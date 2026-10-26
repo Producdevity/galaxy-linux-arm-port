@@ -8,6 +8,7 @@ PortMaster release installation have not passed end-to-end validation.
 
 | Component | Evidence | Boundary |
 | --- | --- | --- |
+| Native JAS memory helpers | Host ASan/UBSan and RG35XX SP, misaligned buffers and guarded extents | Exact general-copy/zero sizes, original fast-helper 16-byte blocks and signed stereo interleave; no DSP/playback proof |
 | Native chord/music-effect resources | Host ASan/UBSan and RG35XX SP, all original JaiChord/JaiMe members | 73 chord tables, 40 parameter entries and 40 sequence positions; immutable canonical input and owned native metadata; not music sequencing/playback |
 | Native BAA startup reader | Host ASan/UBSan, original SMR.szs, AArch64 build and RG35XX SP | 99 real command callbacks, including 48 wave and 48 bank entries; bounded/endian-correct command dispatch, not child-bank decoding or DSP playback |
 | Native audio identities and JAS heap | Host ASan/UBSan and RG35XX SP actual JAS/JAU tests | High-bit animation identities, aligned native roots, interior-gap/head/tail allocation, ARAM slot release and recursive teardown; no DSP or audio playback |

@@ -53,3 +53,4 @@
 0054-native-audio-heap-addresses.patch
 0055-native-audio-archive-reader.patch
 0056-native-rhythm-resource-storage.patch
+0057-native-audio-memory-operations.patch
