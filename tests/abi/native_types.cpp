@@ -7,6 +7,8 @@
 #include <JSystem/JSupport/JSUList.hpp>
 #include <revolution/mem/heapCommon.h>
 
+static_assert(RMGJ01 == 0 && RMGE01 == 1 && RMGP01 == 2 && RMGK01 == 3);
+static_assert(VERSION == RMGE01, "Native data and game code must use the pinned region");
 static_assert(static_cast<char>(-1) < 0, "Petari requires signed plain char");
 static_assert(sizeof(s8) == 1 && sizeof(u8) == 1);
 static_assert(sizeof(s16) == 2 && sizeof(u16) == 2);

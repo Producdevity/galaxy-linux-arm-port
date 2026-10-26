@@ -30,6 +30,12 @@ def main():
     parser.add_argument("--mode", choices=("syntax", "object"), default="syntax")
     args = parser.parse_args()
     tree = args.tree.resolve()
+    versions = ("RMGJ01", "RMGE01", "RMGP01", "RMGK01")
+    lock = Path(__file__).resolve().parents[2] / "third_party/petari.lock.json"
+    region = json.loads(lock.read_text())["region"]
+    if region not in versions:
+        parser.error(f"Unsupported pinned region: {region}")
+    region_flags = [f"-D{name}={i}" for i, name in enumerate(versions)] + [f"-DVERSION={region}"]
     includes = [tree / "include"] + [
         tree / "libs" / name / "include"
         for name in ("JSystem", "RVL_SDK", "nw4r", "RVLFaceLib", "Runtime")
@@ -48,7 +54,7 @@ def main():
         command += (["-fsyntax-only"] if args.mode == "syntax" else ["-c", "-o", "/dev/null"])
         if cpp:
             command.append("-Wno-register")
-        command += args.flag
+        command += region_flags + args.flag
         command += [part for inc in includes for part in ("-I", str(inc))]
         command.append(str(tree / path))
         try:
@@ -71,7 +77,7 @@ def main():
         groups[name] = {"total": len(subset),
                         "passed": sum(r["exit_code"] == 0 for r in subset)}
     headers = sorted(p for inc in includes for p in inc.rglob("*") if p.is_file())
-    report = {"tree": str(tree), "mode": args.mode, "flags": args.flag,
+    report = {"tree": str(tree), "mode": args.mode, "flags": region_flags + args.flag,
               "header_digest": hashlib.sha256("".join(
                   str(p.relative_to(tree)) + hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in headers).encode()).hexdigest(),
