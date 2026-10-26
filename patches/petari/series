@@ -7,3 +7,4 @@
 0008-native-fast-casts.patch
 0009-native-memory-library-declarations.patch
 0010-native-j3d-default-constant-linkage.patch
+0011-native-nerve-instance-linkage.patch

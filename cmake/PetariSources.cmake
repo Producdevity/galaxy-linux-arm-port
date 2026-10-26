@@ -88,3 +88,12 @@ if(BUILD_TESTING)
     set_property(TARGET petari_fast_cast_test PROPERTY C_STANDARD 11)
     add_test(NAME petari_fast_cast COMMAND petari_fast_cast_test)
 endif()
+
+if(BUILD_TESTING)
+    add_executable(petari_nerve_linkage_test
+        "${CMAKE_SOURCE_DIR}/tests/abi/nerve_link_a.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/abi/nerve_link_b.cpp"
+        "${PETARI_SOURCE_DIR}/src/Game/LiveActor/Nerve.cpp")
+    target_link_libraries(petari_nerve_linkage_test PRIVATE petari_headers)
+    add_test(NAME petari_nerve_linkage COMMAND petari_nerve_linkage_test)
+endif()
