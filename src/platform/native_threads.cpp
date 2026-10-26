@@ -180,6 +180,7 @@ void wait_finished(const State& state) {
 }
 void join_native(const State& state, bool consume = true) {
     if (!state->native_joined) {
+        if (local.scheduler_depth) fail("joining while the scheduler is disabled");
         kernel().gate.unlock();
         const int result = pthread_join(state->native, nullptr);
         kernel().gate.lock();
@@ -314,6 +315,7 @@ extern "C" s32 OSSuspendThread(OSThread* record) {
     state->changed.notify_all();
     if (state == current()) checkpoint(state);
     else if (!state->parked) {
+        if (local.scheduler_depth) fail("suspending another thread while the scheduler is disabled");
         std::unique_lock<std::mutex> lock(kernel().gate, std::adopt_lock);
         const bool stopped = state->changed.wait_for(lock, quiesce_timeout, [&] { return state->parked || state->done; });
         lock.release();
@@ -555,6 +557,7 @@ extern "C" void OSUnlockMutex(OSMutex* mutex) {
     }
 }
 namespace galaxy::platform {
+bool thread_in_critical_section() noexcept { return owns_gate(); }
 void begin_cancellation_deferral() noexcept {
     if (local.cancellation_deferrals == UINT_MAX) fail("cancellation deferral overflow");
     ++local.cancellation_deferrals;
