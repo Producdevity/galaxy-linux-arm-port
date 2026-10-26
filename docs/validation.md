@@ -22,6 +22,9 @@ PortMaster release installation have not passed end-to-end validation.
 | Native fonts | Host ASan/UBSan, six original fonts and H700 actual-caller tests | 393,216 character lookups and bounded font publication; glyph drawing and BRLYT rendering remain separate |
 | Native messages and tags | Host ASan/UBSan, 13 original BMG files and H700 actual-caller tests | 7,462 decoded messages; glyph/font/layout rendering remains separate |
 | Native game memory helpers | Host ASan/UBSan and H700 actual memory/message tests | Unaligned copies, overlap, allocation pairing and BE checksum; save-file ingestion remains separate |
+| Native game root arenas / ARAM | Host ASan/UBSan and H700 bootstrap/transfer tests | Two caller-owned roots, full-width RAM pointers, bounded ARAM offsets and teardown; no DSP/audio acceptance |
+| Native game pointer contracts | Host sanitizers, actual caller builds and H700 tests | Camera pointer copy, gravity host identity and pointer/index tables; collision/model payload decoding remains open |
+| Native skeletal transforms | Host sanitizers and H700 actual-buffer tests | Weighted envelopes, scale flags and matrix arrays; normal-matrix setup and model ingestion remain open |
 | Native JKR expandable heaps | Independent review, ASan/UBSan, TSan, optimized builds and H700 tests | Allocation/ownership contracts; not full-game memory pressure |
 | Native solid scene/audio heaps | Independent review, ASan/UBSan, TSan and H700 tests | Head/tail allocation and quiescent rewind/destruction; whole-scene lifetime and RAM pressure remain unverified |
 | GX transform and lighting | Host sanitizer tests, AArch64/H700 CPU tests and seven H700 GLES cases | 7,728 transform-feedback values; candidate arithmetic consistency, not original-GX precision |

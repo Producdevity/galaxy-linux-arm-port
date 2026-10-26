@@ -10,6 +10,7 @@ namespace galaxy::compat {
 // Bootstrap and heap-tree changes require quiesced users and one owner thread.
 bool configure_heap_arena(void* storage, std::size_t size) noexcept;
 bool take_heap_arena(char** storage, std::uint32_t* size) noexcept;
+bool reset_heap_arena_configuration() noexcept;
 
 class HeapAllocationScope {
 public:

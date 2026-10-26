@@ -1,0 +1,17 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+namespace galaxy::platform {
+// Caller-owned, disjoint storage. Configure before boot; release after all heap users.
+bool configure_game_arenas(void* primary, std::size_t primary_size,
+                           void* secondary, std::size_t secondary_size) noexcept;
+bool release_game_arenas() noexcept;
+void create_game_root_heaps();
+
+// ARAM addresses remain offsets; the reserved range includes the SDK's prefix.
+constexpr std::uint32_t aram_prefix = 0x4000;
+constexpr std::uint32_t audio_aram_bytes = 0xe00000;
+constexpr std::uint32_t reserved_aram_bytes = aram_prefix + audio_aram_bytes;
+}

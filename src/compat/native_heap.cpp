@@ -39,6 +39,12 @@ bool configure_heap_arena(void* storage, std::size_t size) noexcept {
     return true;
 }
 
+bool reset_heap_arena_configuration() noexcept {
+    if (JKRHeap::sRootHeap) return false;
+    arena_storage=nullptr; arena_size=0;
+    return true;
+}
+
 bool take_heap_arena(char** storage, std::uint32_t* size) noexcept {
     if (!arena_storage || !storage || !size) return false;
     *storage = arena_storage;
