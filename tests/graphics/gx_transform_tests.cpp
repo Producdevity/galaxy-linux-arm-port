@@ -367,9 +367,20 @@ void fixtures(const std::string& directory) {
     }
 }
 } // namespace
+void unused_raster_colors() {
+    Fixture f(false, 0, 0);auto v=vertex();
+    f.xf(0x1009,1);f.channel(0,false,true,false,0,0,0);f.channel(2,false,true,false,0,0,0);
+    auto vertices=f.vertices({v});require(bool(vertices),"no-color vertex capture");
+    require(!capture_transform(f.decoder.state(),*vertices.snapshot),"live missing color must fail");
+    auto dead=capture_transform(f.decoder.state(),*vertices.snapshot,0);ok(dead);
+    require(dead.snapshot->pipeline.computed_colors==0,"dead channel must not be evaluated");
+    ok(generate_transform_glsl(dead.snapshot->pipeline,TransformArithmetic::float32_candidate_v1));
+    f.texgen(0,2,false,false,2);vertices=f.vertices({v});
+    require(!capture_transform(f.decoder.state(),*vertices.snapshot,0),"color texgen retains missing-color dependency");
+}
 int main(int argc,char** argv) {
     try {
-        projection_and_aliases(); texture_coordinates(); lighting(); failures_and_keys();
+        unused_raster_colors(); projection_and_aliases(); texture_coordinates(); lighting(); failures_and_keys();
         if(argc==3 && std::string(argv[1])=="--fixtures") fixtures(argv[2]);
         else require(argc==1,"usage: galaxy_gx_transform_tests [--fixtures EXISTING_DIRECTORY]");
         std::cout << "GX transform tests passed\n";

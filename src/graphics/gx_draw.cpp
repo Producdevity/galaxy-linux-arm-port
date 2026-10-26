@@ -28,12 +28,15 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
     if (!vertices) return failure(DrawError::vertices, vertices.message);
     if (!add_bytes(vertices.snapshot->storage_bytes())) return failure(DrawError::storage_limit, "draw vertices exceed retained limit");
     packet->vertices = vertices.snapshot;
-    const auto transform = capture_transform(state, *vertices.snapshot);
-    if (!transform) return failure(DrawError::transform, transform.status.message);
-    packet->transform = transform.snapshot;
     const auto tev = capture_tev(state);
     if (!tev) return failure(DrawError::tev, tev.status.message);
     packet->tev = tev.material;
+    std::uint8_t raster_colors = 0;
+    for (unsigned i = 0; i < tev.material->pipeline.stage_count; ++i)
+        raster_colors |= tev_input_use(tev.material->pipeline.stages[i]).raster_mask;
+    const auto transform = capture_transform(state, *vertices.snapshot, raster_colors);
+    if (!transform) return failure(DrawError::transform, transform.status.message);
+    packet->transform = transform.snapshot;
     const auto raster = capture_raster(state);
     if (!raster) return failure(DrawError::raster, raster.status.message);
     packet->raster = raster.snapshot;
@@ -101,8 +104,15 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
             sampler.lod_bias_thirtyseconds || sampler.bias_clamp || sampler.anisotropy != 1 || texture.levels().size() != 1)
             return reject("GLES sampler LOD metric is verified only for matching min/mag at LOD0");
         const auto& scale = packet.raster->coordinates[stage.texture_coord];
-        if ((scale.words[0] | scale.words[1]) & 0x30000)
-            return reject("GX coordinate range-bias or cylindrical wrapping is not implemented");
+        if ((scale.words[0] | scale.words[1]) & 0x20000)
+            return reject("GX cylindrical coordinate wrapping is not implemented");
+        const auto automatic_repeat = [](std::uint32_t word, TextureWrap wrap, unsigned scale, unsigned size) {
+            return !(word & 0x10000) ||
+                (wrap == TextureWrap::repeat && scale == size && (size & (size - 1)) == 0);
+        };
+        if (!automatic_repeat(scale.words[0], sampler.wrap_s, scale.s, desc.width) ||
+            !automatic_repeat(scale.words[1], sampler.wrap_t, scale.t, desc.height))
+            return reject("GX range bias requires the SDK automatic power-of-two repeat mapping");
         p.coordinate_scale[i] = {{float(scale.s) / desc.width, float(scale.t) / desc.height}};
         maps |= 1u << stage.texture_map;
     }

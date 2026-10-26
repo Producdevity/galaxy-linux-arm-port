@@ -32,6 +32,19 @@ void routing_ownership_and_keys() {
     mixed = p; mixed.texture_mask = 0; check(!plan_gles_draw(mixed), "resource mask mismatch rejected");
     mixed = p; mixed.tev.reset(); check(!plan_gles_draw(mixed), "incomplete packet rejected");
 }
+void automatic_repeat_coordinates() {
+    Fixture f;
+    f.bp(0x83, 1u | (1u << 2));
+    f.bp(0x32, 0x10007); f.bp(0x33, 0x10003);
+    const auto repeat = f.capture();
+    const auto plan = plan_gles_draw(packet(repeat));
+    check(pipeline(plan).coordinate_scale[0] == std::array<float,2>{{1,1}},
+          "automatic repeat bias keeps normalized coordinates");
+    f.bp(0x32, 0x1000f);
+    check(!plan_gles_draw(packet(f.capture())), "manually scaled biased coordinates remain rejected");
+    f.bp(0x32, 0x30007);
+    check(!plan_gles_draw(packet(f.capture())), "cylindrical wrap is distinct from repeat");
+}
 void shared_maps_and_dead_inputs() {
     Fixture f;
     f.bp(0x00, 0x412);
@@ -77,7 +90,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        routing_ownership_and_keys(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

@@ -44,10 +44,10 @@ bool uses_lighting_normal(const TransformPipeline& p) {
     return false;
 }
 TransformStatus validate(const TransformPipeline& p) {
-    if (p.color_count > 2 || p.texgen_count > 8 || p.computed_colors > 3 || p.vertex_colors > 3 ||
+    if (p.color_count > 2 || p.texgen_count > 8 || p.computed_colors > 3 || p.raster_colors > 3 || p.vertex_colors > 3 ||
         (p.normal_components != 0 && p.normal_components != 3 && p.normal_components != 9))
         return fail(TransformError::unsupported_state, "invalid transform pipeline counts");
-    unsigned expected = (1u << p.color_count) - 1u;
+    unsigned expected = ((1u << p.color_count) - 1u) & p.raster_colors;
     unsigned color_texgens = 0;
     for (unsigned i = 0; i < p.texgen_count; ++i) {
         const auto& t = p.texgens[i];
@@ -220,7 +220,7 @@ TransformEvaluation evaluate_transform(const TransformPipeline& p, const Transfo
     return r;
 }
 
-TransformCapture capture_transform(const State& s, const VertexSnapshot& vertices) {
+TransformCapture capture_transform(const State& s, const VertexSnapshot& vertices, std::uint8_t raster_colors) {
     TransformCapture r;
     if (vertices.state_revision() != s.revision()) {
         r.status = fail(TransformError::state_mismatch, "vertex and transform state revisions differ"); return r;
@@ -232,7 +232,8 @@ TransformCapture capture_transform(const State& s, const VertexSnapshot& vertice
     TransformUniforms u;
     p.color_count = static_cast<std::uint8_t>(s.xf(0x1009));
     p.texgen_count = static_cast<std::uint8_t>(s.xf(0x103f));
-    p.computed_colors = static_cast<std::uint8_t>((1u << p.color_count)-1u);
+    p.raster_colors = raster_colors;
+    p.computed_colors = static_cast<std::uint8_t>(((1u << p.color_count)-1u) & raster_colors);
     p.orthographic = s.xf(0x1026) != 0;
     p.dual_texture = s.xf(0x1012) != 0;
     const auto& layout = vertices.layout();

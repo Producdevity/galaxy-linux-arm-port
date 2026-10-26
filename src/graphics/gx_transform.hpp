@@ -30,6 +30,7 @@ struct TransformPipeline {
     std::uint8_t color_count = 0;
     std::uint8_t texgen_count = 0;
     std::uint8_t computed_colors = 0;
+    std::uint8_t raster_colors = 3;
     std::uint8_t normal_components = 0;
     std::uint8_t vertex_colors = 0;
     std::uint8_t vertex_texcoords = 0;
@@ -83,7 +84,8 @@ struct TransformCapture {
 // non-finite live inputs are explicit errors. Value-dependent arithmetic
 // validity requires the diagnostic validator or the renderer's input contract.
 // No last-vertex latch emulation: required absent attributes are rejected.
-TransformCapture capture_transform(const State&, const VertexSnapshot&);
+// raster_colors selects TEV consumers; color texgens retain their own dependencies.
+TransformCapture capture_transform(const State&, const VertexSnapshot&, std::uint8_t raster_colors = 3);
 
 // Float32 numerical model derived from GX equations, not original-hardware
 // precision proof. Normals are normalized for lighting; texgen uses raw input.

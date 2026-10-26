@@ -52,7 +52,8 @@ struct GlesDrawResult {
     explicit operator bool() const { return static_cast<bool>(status); }
 };
 // Initial GPU integration domain: orthographic triangles, RGB8/no-depth raster,
-// no coordinate range/cylindrical modifiers, LOD0 with equal min/mag filters,
+// automatic power-of-two repeat bias only, no cylindrical modifiers,
+// LOD0 with equal min/mag filters,
 // and no anisotropy/bias. Edge-LOD cannot affect this admitted sampler domain.
 // Uses explicit candidate transform/TEV arithmetic; filtered texels and raster
 // colors are rounded to RGBA8. This is not original-hardware precision proof.
