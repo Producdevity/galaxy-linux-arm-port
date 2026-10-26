@@ -142,3 +142,28 @@ diff --git a/src/Game/NPC/TalkState.cpp b/src/Game/NPC/TalkState.cpp
      f32 f1 = absolute;
      f32 f2 = camY.dot(up);
      f1 = f1 * f1;
+diff --git a/include/Game/Util/MathUtil.hpp b/include/Game/Util/MathUtil.hpp
+--- a/include/Game/Util/MathUtil.hpp
++++ b/include/Game/Util/MathUtil.hpp
+@@ -7,6 +7,7 @@
+ #include <JSystem/JMath/JMATrigonometric.hpp>
+ #include <revolution/gx.h>
+ #include <revolution/types.h>
++#include <cmath>
+ 
+ namespace MR {
+     /// @brief Initializes the precomputed arccosine table.
+@@ -444,11 +445,11 @@
+     }
+ 
+     inline f32 fabs(f64 x) {
+-        return __fabs(x);
++        return static_cast<f32>(std::fabs(x));
+     }
+ 
+     inline f32 abs(f32 x) {
+-        return __fabsf(x);
++        return std::fabs(x);
+     }
+ 
+     inline s32 abs(s32 x) {

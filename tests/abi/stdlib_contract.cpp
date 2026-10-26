@@ -1,3 +1,4 @@
+#include <Game/Util/MathUtil.hpp>
 #include <utility>
 #include <cmath>
 #include <cstddef>
@@ -13,6 +14,8 @@ static_assert(sizeof(JMath::TAtanTable<1024, f32>) == 4100);
 static_assert(sizeof(JMath::TAsinAcosTable<1024, f32>) == 4100);
 
 int main() {
+    if (MR::abs(-3.5f) != 3.5f || MR::fabs(-7.25) != 7.25f ||
+        std::signbit(MR::abs(-0.0f)) || std::signbit(MR::fabs(-0.0))) return 3;
     const std::pair<int, int> native_pair(7, 11);
     const JMath::SinCosEntry<f32> entry;
     if (native_pair.first != 7 || native_pair.second != 11 || entry.a1 != 0 || entry.b1 != 0) {

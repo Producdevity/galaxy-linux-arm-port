@@ -21,7 +21,7 @@ silently fusing other expressions. Temporary results support in-place operations
 the paired-single copy helpers support overlap. `subInternal` preserves the
 upstream instruction sequence's reversed Z subtraction. Native trigonometric
 table entries retain the two-float layout, names, and upstream initialization;
-they no longer declare an incompatible replacement inside `std`. The two
+they no longer declare an incompatible replacement inside `std`. The
 non-MSL absolute-value intrinsic callers use typed `std::fabs`; obsolete
 `__fabs`/`__fabsf` declarations are removed to avoid glibc symbol collisions.
 
