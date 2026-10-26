@@ -1,4 +1,5 @@
 #include "platform/native_game_memory.hpp"
+#include "platform/native_aralt.hpp"
 #include "compat/native_heap.hpp"
 #include <Game/System/HeapMemoryWatcher.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
@@ -40,6 +41,10 @@ void rejected_transfer(unsigned kind) {
         if(kind==1) ARStartDMA(0,address(&byte),reserved_aram_bytes,1);
         if(kind==2) ARStartDMA(1,UINTPTR_MAX,address(&byte),1);
         if(kind==3) ARStartDMA(2,address(&byte),aram_prefix,1);
+        if(kind==4) checked_audio_aram_offset(reinterpret_cast<void*>((std::uintptr_t{1}<<40)|aram_prefix),1);
+        if(kind==5) checked_audio_aram_offset(reinterpret_cast<void*>(std::uintptr_t{reserved_aram_bytes-1}),2);
+        if(kind==6) audio_aram_span(reserved_aram_bytes-1,2);
+        if(kind==7) audio_aram_span(aram_prefix-1,1);
         _exit(1);
     }
     int status=0; require(waitpid(child,&status,0)==child,"wait failed");
@@ -80,12 +85,16 @@ void exercise() {
     ARStartDMA(0,address(samples.data()),aram_prefix,samples.size());
     ARStartDMA(1,aram_prefix,address(output.data()),output.size());
     require(samples==output,"64-bit main-RAM addresses and ARAM offsets round trip");
+    require(checked_audio_aram_offset(reinterpret_cast<void*>(std::uintptr_t{aram_prefix}),samples.size())==aram_prefix,"stream ARAM handle stays an offset");
+    require(audio_aram_span(aram_prefix,samples.size())==secondary.data+aram_prefix,"DSP receives full-width backing pointer");
+    require(!std::memcmp(audio_aram_span(aram_prefix,samples.size()),samples.data(),samples.size()),"DSP span sees actual DMA bytes");
+    require(audio_aram_span(reserved_aram_bytes,0)==secondary.data+reserved_aram_bytes,"empty end span");
     const auto tail=reserved_aram_bytes-static_cast<u32>(samples.size());
     ARStartDMA(0,address(samples.data()),tail,samples.size());
     ARStartDMA(1,tail,address(output.data()),output.size());
     require(samples==output,"last valid ARAM transfer touches exact payload end");
     ARStartDMA(0,0,reserved_aram_bytes,0);
-    for(unsigned kind=0;kind<4;++kind) rejected_transfer(kind);
+    for(unsigned kind=0;kind<8;++kind) rejected_transfer(kind);
     std::memset(secondary.data+aram_prefix,0x99,audio_aram_bytes);
     require(secondary.data[aram_prefix-1]==0xa5&&secondary.data[reserved_aram_bytes-1]==0x99,
         "full audio capacity leaves prefix intact");

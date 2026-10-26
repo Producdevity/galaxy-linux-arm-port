@@ -1,4 +1,5 @@
 #include "platform/native_aralt.hpp"
+#include "platform/native_game_memory.hpp"
 #include "compat/native_heap.hpp"
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <revolution/aralt.h>
@@ -20,6 +21,22 @@ void reset_aram_service() noexcept {
     std::lock_guard<std::mutex> lock(transfer_mutex);
     storage=nullptr; storage_size=allocation_top=0;
 }
+std::uint32_t checked_audio_aram_offset(const void* handle, std::uint32_t bytes) {
+    std::lock_guard<std::mutex> lock(transfer_mutex);
+    require_initialized();
+    const auto offset = reinterpret_cast<std::uintptr_t>(handle);
+    if (offset < aram_prefix || offset >= storage_size || bytes > storage_size - offset)
+        invalid("invalid audio ARAM handle or extent");
+    return static_cast<std::uint32_t>(offset);
+}
+const std::uint8_t* audio_aram_span(std::uint32_t offset, std::uint32_t bytes) {
+    std::lock_guard<std::mutex> lock(transfer_mutex);
+    require_initialized();
+    if (offset < aram_prefix || offset > storage_size || bytes > storage_size - offset)
+        invalid("audio DSP read exceeds ARAM backing span");
+    return storage + offset;
+}
+
 }
 extern "C" {
 u32 ARGetBaseAddress() { return 0x4000; }
