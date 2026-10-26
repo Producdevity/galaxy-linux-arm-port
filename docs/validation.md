@@ -11,6 +11,7 @@ PortMaster release installation have not passed end-to-end validation.
 | Native ABI and arithmetic | Host ASan/UBSan, optimized build, AArch64 build and H700 execution | Selected actual Petari sources; not whole-game linking |
 | Native matrix routines | Host ASan/UBSan and H700 tests against independent matrix calculations | Original caller surface and alias contracts; reciprocal estimates and full-scene precision remain unverified |
 | GX command/state and owned vertices | Host sanitizers and H700 CPU tests | Geometry/state lifetime; not game rendering |
+| Native GX SDK vertex/list bridge | Independent review, 52,800 parser comparisons, host sanitizers and H700 actual C/C++ SDK tests | Vertex state, bounded lists and source lifetimes; full GX state and GLES scene rendering remain separate |
 | Native clock/calendar | Host ASan/UBSan and H700 tests | Wii-frequency monotonic timing, UTC calendar and OS sleep units; alarms/video/audio cadence remain separate |
 | Native JKR/JAS worker lifecycle | Independent failure reproductions, ASan/UBSan, TSan and H700 tests with real game allocation | Cooperative thread/queue/mutex contracts; game-wide callbacks and shutdown remain unverified |
 | Native alarm service | Independent concurrency review, ASan/UBSan, TSan and H700 tests | Timer ordering, callback cancellation and shutdown; GPU watchdog and audio integration remain separate |

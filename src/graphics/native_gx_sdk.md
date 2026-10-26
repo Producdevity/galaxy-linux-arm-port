@@ -1,0 +1,120 @@
+# Native GX SDK bridge (first integration slice)
+
+`cmake/GxSdk.cmake` adds `galaxy_native_gx_sdk`, linked to the generated patched
+Petari headers, actual SDK `GXAttr.c`, and the independent GX decoder. Patch 0036
+routes both `GXVert.h` application inlines and `GXRegs.h` SDK macros through the
+same typed writer under `GALAXY_NATIVE_GX`. It also implements the native register
+field setter: upstream's non-Metrowerks `FAST_GPFLAGSET` is empty. No MMIO object
+or native pointer truncated to a GX address is used by this target.
+
+This is not a game-ready SDK or renderer. The native dirty dispatcher supports
+only VCD/VAT bits `0x18`; any other dirty state fails before emitting a draw.
+`GXBegin`, display-list operations, `GXFlush`, and the XF-flush/save-context
+`GXSetMisc` tokens are the bounded native entrypoints. Other SDK implementations
+are not linked. There is no successful generic fallback for omitted functions.
+The constructor establishes a zero SDK cache with flush disabled and display-list
+context saving enabled; it does not implement `GXInit` hardware defaults.
+
+## Sources and representation
+
+Create one `NativeGx` on the rendering thread, then use `NativeGxBinding` around
+SDK calls. Only one process-wide binding exists; callbacks may not call SDK
+functions, register/release sources, or mutate referenced data. Binding destruction
+preserves that context's SDK cache. Destroy the binding before its context.
+Unbound writers are programming errors and terminate. Call `finish()` at explicit
+submission boundaries and check `error()`; discard a failed context. C writers
+latch exceptions instead of unwinding across C. Decoder failures retain their
+specific error in `decoder_status()`. Every implemented SDK entrypoint checks
+binding/reentry before touching the cache; the first effective failure is retained
+across native, registry and decoder errors. Ending a failed recording still restores
+the saved SDK context and clears recording state.
+
+Before `GXSetArray`, the allocation owner must retain a `NativeSource` from
+`register_source(pointer, byte_length, encoding)`. Registrations borrow memory;
+they never free it. Releasing the handle removes the range. No allocation header
+or arbitrary pointer is probed to infer a length. Keep the memory alive until the
+handle is released, and release on the owning thread outside callbacks.
+
+- `canonical_big_endian`: original GX array, palette, tiled texture or display-list
+  bytes. Byte colors and byte arrays use this representation too.
+- `native_u16`: homogeneous native signed/unsigned 16-bit component storage.
+- `native_u32`: homogeneous native 32-bit words.
+- `native_f32`: homogeneous IEEE binary32 native float storage. Each word is
+  serialized to canonical big-endian bytes when read, preserving its bits.
+
+The registration covers the complete owned range; `GXSetArray` may bind an
+interior component-aligned pointer. Stride is still the SDK's byte stride. All
+actual reads are checked against the registered extent, including index-derived
+reads. Overlapping registrations are rejected even if their encodings agree.
+Mixed structs cannot be declared once as bytes and again as floats: callers need
+separate typed arrays/canonical scratch storage, or a future explicit field-view
+API. Neither VAT state nor pointer origin establishes byte order.
+
+Retain stable registrations across frames. Same-address mutations become visible
+to later synchronous draws; a sink must own its vertex/state/texture snapshots
+before returning. Retaining a raw callback view or a source address is insufficient.
+Palette loads use the decoder's immutable generations, including repeated loads
+from one address in one frame.
+
+## Display lists and lifetime
+
+`GXBeginDisplayList` accepts an explicit destination and capacity and first flushes
+pending VCD/VAT state to the immediate stream. Writers then record canonical bytes
+without executing them. `GXEndDisplayList` flushes pending VCD/VAT into the
+recording, pads to a nonzero 32-byte count within that capacity and restores the saved SDK cache when save-context was enabled, retaining
+`cpEnable` as upstream does. Save-context off leaves the SDK cache changes intact.
+Configure `GX_MT_DL_SAVE_CONTEXT` before beginning a recording; this stage rejects
+that configuration entrypoint during recording and still restores recording state.
+Overflow returns zero, restores recording state, and permanently fails the context.
+The caller owns destination capacity and lifetime. Recording itself does not
+validate a complete command stream; playback rejects truncated/invalid commands.
+
+A direct `GXCallDisplayList(pointer, nbytes)` may borrow an unregistered canonical
+span for that synchronous call. `Decoder::call_display_list` snapshots it before
+callbacks, charges the outer 9-byte call plus source bytes, counts the outer list
+at depth one, and shares the nested-list parsing/work limits. Such direct calls
+consume no registry tokens. A registered list uses its token and the same decoder.
+
+A list call recorded inside another list requires an explicit live canonical
+registration (except a zero-byte call). The owner must retain that source handle
+and memory through every later playback. Releasing it makes subsequent playback
+fail, rather than aliasing a reused address. A list containing token commands is
+scoped to its originating context; it cannot be moved to a new context/epoch.
+Changing save-context does not copy or extend source lifetimes.
+
+## Bounded first-stage limits
+
+Defaults permit 4096 live ranges, 128 MiB of registered borrowed sources, and
+16 MiB recording capacity. The decoder separately bounds command bytes, expanded
+lists, commands and nesting. Sink snapshot retention needs its own aggregate
+budget; registry accounting is not total renderer memory accounting.
+
+Tokens are aligned, monotonically allocated and never recycled in a context.
+Exhaustion is deterministic and latches failure. This is deliberately not the
+final long-session allocator: allocating fresh registrations every frame would
+exhaust the arena. Before full-game integration, recycling needs explicit draw/list
+leases, invalidation of every SDK/CP/BP address reference and persistent display
+list, and retirement of retained snapshots/GPU resources. A generation attached
+only to a C++ handle cannot protect raw 32-bit tokens embedded in old lists.
+Replacing a context also requires rebuilding its token-bearing lists and clearing
+renderer caches or including a separate epoch key.
+
+## Remaining integration seams
+
+- Native game array owners need explicit bounds, representation, and lifetime.
+  Existing `GXSetArray` signatures cannot supply these by themselves.
+- GD/J3DGD command builders embed addresses separately from GX SDK writers. Their
+  bounded canonical construction and address resolution still need patches.
+- `GXTexObj` has 32-byte public storage, while `GXTexObjInt` grows to 40 bytes on
+  LP64 because of `void* userData`. Linking untouched `GXTexture.c` would overrun
+  object storage. Texture objects need a native layout patch plus image/TLUT
+  registrations before those entrypoints can be linked.
+- GXTransform/GXLight FIFO assembly and other state emitters are not integrated.
+  No GLES renderer, shader, hardware initialization, or gameplay claim follows
+  from this slice.
+
+Primary inputs are pinned Petari `470e9cea4476` GX headers and SDK emitters,
+`GXFifo.c` confirms the RMGE01 end-time `GXGetCPUFifo`/`GXFlush` path.
+The [GX manual](https://www.davidgf.net/downloads/gcwii/gx.pdf), section 4.6.3,
+also specifies flushing lazy state at display-list boundaries. These inputs join
+the independent GX core. No predecessor port implementation was used.

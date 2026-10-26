@@ -1,0 +1,365 @@
+#include "graphics/native_gx_sdk.hpp"
+#include "graphics/gx_vertex.hpp"
+#include "revolution/gx.h"
+#include "revolution/gx/GXRegs.h"
+#undef gx
+
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <functional>
+#include <iostream>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+using namespace galaxy::gx;
+extern "C" void native_gx_c_draw(float);
+extern "C" void native_gx_c_bp(u32);
+extern "C" void native_gx_c_signed_writers(void);
+
+namespace {
+void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
+struct Sink : CommandSink {
+    std::vector<std::shared_ptr<const VertexSnapshot>> draws;
+    std::vector<std::uint32_t> events;
+    std::function<void()> on_draw;
+    bool reject = false;
+    bool draw(const State& state, const Draw& draw, MemoryReader& memory) override {
+        const auto result = capture_vertices(state, draw, memory);
+        if (!result) return false;
+        draws.push_back(result.snapshot);
+        events.push_back(0x10000000u | draw.vertex_count);
+        if (on_draw) on_draw();
+        return !reject;
+    }
+    bool bp_write(const State&, std::uint8_t address, std::uint32_t value) override {
+        events.push_back((std::uint32_t{address} << 24) | value); return !reject;
+    }
+    bool invalidate_vertices() override { events.push_back(0x48000000); return !reject; }
+};
+void direct() {
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+}
+void indexed() {
+    GXClearVtxDesc();
+    GXSetVtxDesc(GX_VA_POS, GX_INDEX8);
+    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+}
+void index_point(std::uint8_t index) {
+    GXBegin(GX_POINTS, GX_VTXFMT0, 1); GXPosition1x8(index); GXEnd();
+}
+float x(const Sink& sink, std::size_t index) { return sink.draws.at(index)->vertices().at(0).position[0]; }
+void append32(std::vector<std::uint8_t>& list, std::uint32_t word) {
+    list.push_back(word >> 24); list.push_back(word >> 16); list.push_back(word >> 8); list.push_back(word);
+}
+std::vector<std::uint8_t> bp_list(std::uint32_t value) {
+    std::vector<std::uint8_t> bytes{0x61}; append32(bytes, value); return bytes;
+}
+void actual_sdk_and_inline_writers() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    direct();
+    native_gx_c_bp(0x41001234);
+    native_gx_c_draw(1.25f);
+    native_gx_c_bp(0x41005678);
+    GXInvalidateVtxCache();
+    require(context.finish(), "actual SDK C/inline stream failed");
+    require(x(sink, 0) == 1.25f, "native float writer changed value");
+    require(sink.events == std::vector<std::uint32_t>{0x41001234,0x10000001,0x41005678,0x48000000}, "command order changed");
+    require((context.state().cp(0x50) & (3u << 9)) == (1u << 9), "actual SDK VCD bit setter is ineffective");
+    require((context.state().cp(0x70) & 15u) == 9, "actual SDK VAT bit setter is ineffective");
+}
+void typed_arrays_and_lifetimes() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    std::array<float, 6> positions{2.5f,3,4, 5.5f,6,7};
+    auto source = context.register_source(positions.data(), sizeof(positions), SourceEncoding::native_f32);
+    require(bool(source), "native array registration failed");
+    require(source.token() != static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(positions.data())), "native pointer used as token");
+    indexed(); GXSetArray(GX_VA_POS, positions.data(), 12); index_point(1);
+    positions[3] = 9.5f;
+    index_point(1);
+    GXSetArray(GX_VA_POS, positions.data()+3, 12); index_point(0);
+    require(context.finish() && x(sink, 0) == 5.5f && x(sink, 1) == 9.5f && x(sink, 2) == 9.5f,
+            "native typed source/callback snapshots changed");
+    require(context.source_count() == 1 && context.source_bytes() == sizeof(positions), "registration accounting wrong");
+    std::uint8_t partial[4]{};
+    require(context.copy(source.token()+1, partial, 4), "unaligned canonical copy rejected");
+    require(partial[0] == 0x20 && partial[1] == 0 && partial[2] == 0 && partial[3] == 0x40, "native words not serialized to BE");
+    require(!context.copy(source.token()+sizeof(positions)-1,partial,2), "source boundary ignored");
+    const auto stale=source.token(); source.reset();
+    require(!context.copy(stale,partial,1) && context.source_count()==0, "expired source remained readable");
+    index_point(0);
+    require(context.error() == NativeError::decoder_failure, "stale array did not fail decoder");
+    require(sink.draws.size()==3, "stale array published draw");
+}
+void canonical_and_native_short_views() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    const std::array<std::uint8_t,12> canonical{0x40,0x20,0,0, 0x40,0x40,0,0, 0x40,0x80,0,0};
+    auto bytes=context.register_source(canonical.data(),canonical.size(),SourceEncoding::canonical_big_endian);
+    indexed(); GXSetArray(GX_VA_POS,canonical.data(),12); index_point(0);
+    require(context.finish() && x(sink,0)==2.5f,"canonical array was host-swapped");
+    std::array<std::int16_t,3> shorts{-1234, 2345, -32768};
+    auto words=context.register_source(shorts.data(),sizeof(shorts),SourceEncoding::native_u16);
+    std::uint8_t result[6]{};
+    require(context.copy(words.token(),result,sizeof(result)),"native shorts unreadable");
+    const std::array<std::uint8_t,6> expected{0xfb,0x2e,0x09,0x29,0x80,0};
+    require(std::equal(expected.begin(),expected.end(),result),"native shorts lost signed bits");
+}
+void display_recording_and_context() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    direct(); native_gx_c_draw(1);
+    std::array<std::uint8_t,128> list{};
+    const auto before=context.state().revision();
+    const auto cache=__GXData->vcdLo;
+    GXBeginDisplayList(list.data(),list.size());
+    GXSetVtxDesc(GX_VA_POS,GX_INDEX8);
+    GXBegin(GX_POINTS,GX_VTXFMT0,1); GXPosition1x8(0);
+    const auto length=GXEndDisplayList();
+    require(length && !(length%32),"recording missing bounded padding");
+    require(context.state().revision()==before && sink.draws.size()==1,"recording executed commands");
+    require(__GXData->vcdLo==cache && !__GXData->inDispList,"save-context failed");
+    native_gx_c_draw(2);
+    require(context.finish() && x(sink,1)==2,"recording changed immediate decoder state");
+    std::array<float,3> values{7,8,9};
+    auto source=context.register_source(values.data(),sizeof(values),SourceEncoding::native_f32);
+    GXSetArray(GX_VA_POS,values.data(),12);
+    GXCallDisplayList(list.data(),length);
+    require(context.finish() && x(sink,2)==7,"recorded list did not execute through same decoder");
+    require(context.source_count()==1,"direct borrowed list leaked source registration");
+}
+void recording_without_save_and_signed_writers() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    direct(); GXSetMisc(GX_MT_DL_SAVE_CONTEXT,0);
+    std::array<std::uint8_t,128> list{};
+    GXBeginDisplayList(list.data(),list.size());
+    GXSetVtxAttrFmt(GX_VTXFMT0,GX_VA_POS,GX_POS_XYZ,GX_S8,0);
+    GXSetVtxDesc(GX_VA_TEX0,GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0,GX_VA_TEX0,GX_TEX_ST,GX_S16,0);
+    GXSetVtxDesc(GX_VA_CLR0,GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0,GX_VA_CLR0,GX_CLR_RGBA,GX_RGBA8,0);
+    // Observe the writer bytes independently of vertex-order interpretation.
+    native_gx_c_signed_writers();
+    const auto size=GXEndDisplayList();
+    require(size==64,"signed writer recording has wrong size");
+    const std::array<std::uint8_t,11> expected{255,2,253,0xfb,0x2e,0x09,0x29,1,2,3,4};
+    require(std::equal(expected.begin(),expected.end(),list.begin()),"C signed or color writers altered bytes");
+    require((__GXData->vatA[0]&15)==3 && __GXData->dirtyState==0,"save-context off discarded cache state");
+}
+void end_flush_and_recording_policy() {
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      std::array<std::uint8_t,34> empty; empty.fill(0xab);
+      GXBeginDisplayList(empty.data()+1,32);
+      require(GXEndDisplayList()==32 && context.error()==NativeError::none &&
+              std::all_of(empty.begin()+1,empty.end()-1,[](std::uint8_t value){return value==0;}) &&
+              empty.front()==0xab && empty.back()==0xab,"empty recording did not publish a bounded NOP list");
+      GXCallDisplayList(empty.data()+1,32);
+      require(context.finish() && sink.events.empty(),"empty list playback changed state"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct(); GXFlush();
+      const auto old_vcd=__GXData->vcdLo;
+      std::array<std::uint8_t,96> list{};
+      GXBeginDisplayList(list.data(),list.size()); GXSetVtxDesc(GX_VA_POS,GX_INDEX8);
+      const auto length=GXEndDisplayList();
+      require(length==32 && __GXData->vcdLo==old_vcd && (context.state().cp(0x50)&0x600)==0x200,
+              "state-only recording changed immediate cache or decoder");
+      GXCallDisplayList(list.data(),length);
+      require(context.finish() && (context.state().cp(0x50)&0x600)==0x400,
+              "GXEndDisplayList omitted pending VCD state"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct(); GXFlush();
+      std::array<std::uint8_t,16> list{};
+      GXBeginDisplayList(list.data(),list.size()); GXSetVtxDesc(GX_VA_POS,GX_INDEX8);
+      require(GXEndDisplayList()==0 && context.error()==NativeError::recording_overflow && !context.recording() && !__GXData->inDispList,
+              "end-time dirty flush overflow failed to restore recording state"); }
+    for (const auto initial : {0u,1u}) {
+      Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct(); GXFlush();
+      GXSetMisc(GX_MT_DL_SAVE_CONTEXT,initial);
+      std::array<std::uint8_t,64> list{}; GXBeginDisplayList(list.data(),list.size());
+      GXSetMisc(GX_MT_DL_SAVE_CONTEXT,!initial);
+      require(context.error()==NativeError::unsupported_state && __GXData->dlSaveContext==initial,
+              "mid-recording save policy changed");
+      require(GXEndDisplayList()==0 && !context.recording() && !__GXData->inDispList && __GXData->dlSaveContext==initial,
+              "rejected save-policy change did not restore recording state");
+    }
+}
+void nested_lists_and_borrow_snapshot() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    auto inner=bp_list(0x41000011);
+    auto source=context.register_source(inner.data(),inner.size(),SourceEncoding::canonical_big_endian);
+    std::array<std::uint8_t,64> outer{};
+    GXBeginDisplayList(outer.data(),outer.size());
+    native_gx_c_bp(0x41000010);
+    GXCallDisplayList(inner.data(),inner.size());
+    native_gx_c_bp(0x41000012);
+    const auto count=GXEndDisplayList();
+    require(count==32 && sink.events.empty(),"nested recording executed early");
+    GXCallDisplayList(outer.data(),count);
+    require(context.finish() && sink.events==std::vector<std::uint32_t>{0x41000010,0x41000011,0x41000012},"nested order wrong");
+    source.reset();
+    GXCallDisplayList(outer.data(),count);
+    require(context.error()==NativeError::decoder_failure,"expired nested-list source aliased new memory");
+}
+void immediate_list_snapshot() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    direct(); native_gx_c_draw(1);
+    std::array<std::uint8_t,64> list{};
+    GXBeginDisplayList(list.data(),list.size()); native_gx_c_draw(2); native_gx_c_draw(3);
+    const auto count=GXEndDisplayList();
+    sink.on_draw=[&] { std::fill(list.begin(),list.end(),0xff); };
+    GXCallDisplayList(list.data(),count);
+    require(context.finish() && x(sink,1)==2 && x(sink,2)==3,"direct list bytes were not snapshotted");
+}
+void errors_and_bounds() {
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      std::array<float,3> values{};
+      auto source=context.register_source(values.data(),sizeof(values),SourceEncoding::native_f32);
+      auto overlap=context.register_source(values.data(),4,SourceEncoding::canonical_big_endian);
+      require(!overlap && context.error()==NativeError::overlapping_source,"ambiguous memory representation accepted"); }
+    { Sink sink; NativeLimits limits; limits.token_end=96; NativeGx context(sink,limits);
+      std::uint8_t value=0;
+      auto a=context.register_source(&value,1,SourceEncoding::canonical_big_endian); const auto first=a.token(); a.reset();
+      auto b=context.register_source(&value,1,SourceEncoding::canonical_big_endian); require(b.token()!=first,"token reused"); b.reset();
+      auto c=context.register_source(&value,1,SourceEncoding::canonical_big_endian);
+      require(!c && context.error()==NativeError::token_exhausted,"token arena wrapped"); }
+    { Sink sink; NativeLimits limits; limits.max_sources=1; NativeGx context(sink,limits);
+      std::uint8_t a{},b{}; auto first=context.register_source(&a,1,SourceEncoding::canonical_big_endian);
+      auto second=context.register_source(&b,1,SourceEncoding::canonical_big_endian);
+      require(!second && context.error()==NativeError::source_limit,"live registration limit ignored"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      direct(); std::array<std::uint8_t,34> list; list.fill(0xab);
+      GXBeginDisplayList(list.data()+1,32); native_gx_c_draw(1); native_gx_c_draw(2); native_gx_c_draw(3);
+      require(GXEndDisplayList()==0 && context.error()==NativeError::recording_overflow,"recording overflow not latched");
+      require(list.front()==0xab && list.back()==0xab && !__GXData->inDispList,"recording overflow escaped destination or restoration"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      direct(); std::array<std::uint8_t,30> list{}; GXBeginDisplayList(list.data(),list.size()); native_gx_c_draw(1);
+      require(GXEndDisplayList()==0 && context.error()==NativeError::recording_overflow,"padding overflow not rejected"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      std::array<std::uint8_t,32> outer{}; auto inner=bp_list(0x41000022);
+      GXBeginDisplayList(outer.data(),outer.size()); GXCallDisplayList(inner.data(),inner.size());
+      require(GXEndDisplayList()==0 && context.error()==NativeError::missing_source,"recorded unowned reference accepted"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      direct(); GXSetNumTexGens(1); native_gx_c_draw(1);
+      require(context.error()==NativeError::unsupported_state && sink.draws.empty(),"unsupported dirty state silently passed"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      direct(); GXBegin(GX_POINTS,GX_VTXFMT0,1);
+      require(!context.finish() && context.decoder_status().error==Error::truncated_command,"truncated command accepted"); }
+}
+void list_budgets_and_empty_calls() {
+    { Sink sink; NativeLimits limits; limits.token_end=64; NativeGx context(sink,limits); NativeGxBinding binding(context);
+      const auto list=bp_list(0x41000001);
+      for (unsigned i=0;i<100;++i) GXCallDisplayList(list.data(),list.size());
+      GXCallDisplayList(nullptr,0);
+      require(context.finish() && sink.events.size()==100 && context.source_count()==0,
+              "direct list calls consumed persistent token space"); }
+    { Sink sink; NativeLimits limits; limits.decoder.max_command_bytes=9; limits.decoder.max_expanded_bytes=13;
+      NativeGx context(sink,limits); NativeGxBinding binding(context); const auto list=bp_list(0x41000001);
+      GXCallDisplayList(list.data(),list.size());
+      require(context.decoder_status().error==Error::work_limit && sink.events.empty(),
+              "direct outer display-list bytes not charged before callbacks"); }
+    { Sink sink; NativeLimits limits; limits.decoder.max_commands=1;
+      NativeGx context(sink,limits); NativeGxBinding binding(context); const auto list=bp_list(0x41000001);
+      GXCallDisplayList(list.data(),list.size());
+      require(context.decoder_status().error==Error::work_limit && sink.events.empty(),
+              "direct outer call not charged as a command"); }
+    { Sink sink; NativeLimits limits; limits.decoder.max_display_list_depth=1;
+      NativeGx context(sink,limits); NativeGxBinding binding(context); const auto inner=bp_list(0x41000001);
+      auto region=context.register_source(inner.data(),inner.size(),SourceEncoding::canonical_big_endian);
+      std::vector<std::uint8_t> outer{0x40}; append32(outer,region.token()); append32(outer,inner.size());
+      GXCallDisplayList(outer.data(),outer.size());
+      require(context.decoder_status().error==Error::display_list_depth && sink.events.empty(),
+              "direct list outer nesting level not charged"); }
+    { Sink sink; NativeLimits limits; limits.decoder.max_command_bytes=9; limits.decoder.max_expanded_bytes=22;
+      NativeGx context(sink,limits); NativeGxBinding binding(context); const auto inner=bp_list(0x41000001);
+      auto region=context.register_source(inner.data(),inner.size(),SourceEncoding::canonical_big_endian);
+      std::vector<std::uint8_t> outer{0x40}; append32(outer,region.token()); append32(outer,inner.size());
+      GXCallDisplayList(outer.data(),outer.size());
+      require(context.decoder_status().error==Error::work_limit && sink.events.empty(),
+              "direct plus nested list expansion budget not combined"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); const std::uint8_t truncated[]={0x61,0x41};
+      GXCallDisplayList(truncated,sizeof(truncated));
+      require(context.decoder_status().error==Error::truncated_command,"borrowed list fragment escaped submission boundary"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      const std::uint32_t native_list[2]={0,0};
+      auto region=context.register_source(native_list,sizeof(native_list),SourceEncoding::native_u32);
+      GXCallDisplayList(native_list,sizeof(native_list));
+      require(context.error()==NativeError::wrong_encoding,"native words silently treated as canonical display list"); }
+}
+void source_palette_reload_and_binding() {
+    Sink sink; NativeGx context(sink);
+    std::array<std::uint8_t,32> palette{}; palette[0]=0x12; palette[1]=0x34;
+    auto region=context.register_source(palette.data(),palette.size(),SourceEncoding::canonical_big_endian);
+    {
+      NativeGxBinding binding(context); direct(); native_gx_c_draw(1);
+      native_gx_c_bp(0x64000000u|(region.token()>>5)); native_gx_c_bp(0x65000400);
+      const State saved=context.state(); std::uint64_t before=0,after=0;
+      require(saved.palette_generation(0,32,before),"first palette generation absent");
+      palette[0]=0x56; palette[1]=0x78; native_gx_c_bp(0x65000400);
+      std::array<std::uint8_t,2> old{},now{};
+      require(saved.read_palette(0,old.data(),old.size()) && context.state().read_palette(0,now.data(),now.size()),"palette read failed");
+      require(old[0]==0x12 && old[1]==0x34 && now[0]==0x56 && now[1]==0x78 &&
+              context.state().palette_generation(0,32,after) && before!=after,"same-address palette reload reused old bytes");
+      bool rejected=false;
+      try { NativeGxBinding nested(context); } catch(const std::logic_error&) { rejected=true; }
+      require(rejected,"nested SDK binding permitted");
+      bool other_thread_rejected=false;
+      std::thread worker([&] {
+          Sink other_sink; NativeGx other(other_sink);
+          try { NativeGxBinding other_binding(other); }
+          catch (const std::logic_error&) { other_thread_rejected=true; }
+      });
+      worker.join();
+      require(other_thread_rejected,"another thread acquired the active SDK context");
+    }
+    { Sink other_sink; NativeGx other(other_sink); NativeGxBinding binding(other); indexed(); GXFlush(); }
+    { NativeGxBinding binding(context); native_gx_c_draw(2); require(context.finish() && x(sink,1)==2,"context rebinding lost SDK cache"); }
+}
+void cache_only_entry_guards_and_first_error() {
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct(); GXFlush();
+      const auto before=*__GXData;
+      sink.on_draw=[] { GXSetVtxDesc(GX_VA_POS,GX_INDEX8); };
+      native_gx_c_draw(1);
+      require(context.error()==NativeError::reentrant_call && __GXData->vcdLo==before.vcdLo &&
+              __GXData->dirtyState==before.dirtyState,"cache-only GXAttr callback bypassed entry guard"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct(); GXFlush();
+      sink.on_draw=[] { GXSetMisc(GX_MT_DL_SAVE_CONTEXT,0); };
+      native_gx_c_draw(1);
+      require(context.error()==NativeError::reentrant_call && __GXData->dlSaveContext==1,
+              "cache-only native SDK callback bypassed entry guard"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      galaxy_gx_write_u8(0xff);
+      require(context.error()==NativeError::decoder_failure && context.decoder_status().error==Error::unknown_opcode,
+              "unknown opcode failure missing");
+      GXSetMisc(GX_MT_ABORT_WAIT_COPYOUT,0);
+      context.fail(NativeError::unsupported_state);
+      require(context.error()==NativeError::decoder_failure && context.decoder_status().error==Error::unknown_opcode,
+              "native error overwrote first decoder failure"); }
+}
+void callbacks_latch_errors() {
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct();
+      sink.on_draw=[] { throw std::runtime_error("callback"); };
+      native_gx_c_draw(1);
+      require(context.error()==NativeError::processing_exception,"exception crossed C writer or did not latch");
+      native_gx_c_draw(2); require(sink.draws.size()==1,"failed callback replayed"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct();
+      sink.on_draw=[] { native_gx_c_bp(0x41000099); };
+      std::array<std::uint8_t,64> list{};
+      GXBeginDisplayList(list.data(),list.size()); native_gx_c_draw(1); native_gx_c_draw(2); const auto count=GXEndDisplayList();
+      GXCallDisplayList(list.data(),count);
+      require(context.error()==NativeError::reentrant_call && sink.draws.size()==1,"reentrant C writer failed to stop list"); }
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct();
+      std::uint8_t data=0; auto source=context.register_source(&data,1,SourceEncoding::canonical_big_endian);
+      sink.on_draw=[&] { source.reset(); };
+      native_gx_c_draw(1);
+      require(context.error()==NativeError::reentrant_call,"source registry mutation during callback accepted"); }
+}
+}
+int main() {
+    try {
+        actual_sdk_and_inline_writers(); typed_arrays_and_lifetimes(); canonical_and_native_short_views();
+        display_recording_and_context(); recording_without_save_and_signed_writers(); end_flush_and_recording_policy();
+        nested_lists_and_borrow_snapshot();
+        immediate_list_snapshot(); errors_and_bounds(); list_budgets_and_empty_calls();
+        source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); callbacks_latch_errors();
+        std::cout << "native GX SDK contracts passed\n";
+    } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
+}

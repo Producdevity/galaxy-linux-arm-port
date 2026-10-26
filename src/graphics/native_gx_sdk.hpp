@@ -1,0 +1,89 @@
+#pragma once
+
+#include "graphics/gx_decoder.hpp"
+
+#include <memory>
+
+namespace galaxy::gx {
+
+enum class SourceEncoding { canonical_big_endian, native_u16, native_u32, native_f32 };
+enum class NativeError {
+    none, invalid_source, overlapping_source, source_limit, token_exhausted,
+    missing_source, wrong_encoding, unsupported_state, recording_state,
+    recording_overflow, reentrant_call, decoder_failure, processing_exception
+};
+struct NativeLimits {
+    std::size_t max_sources = 4096;
+    std::size_t max_source_bytes = 128 * 1024 * 1024;
+    std::size_t max_recording_bytes = 16 * 1024 * 1024;
+    // Exclusive end; configurable downward for exhaustion tests. Never reused.
+    std::uint32_t token_end = 0x40000000;
+    Limits decoder;
+};
+struct SourceRegistry;
+
+class NativeSource {
+public:
+    NativeSource() = default;
+    ~NativeSource();
+    NativeSource(NativeSource&& other) noexcept;
+    NativeSource& operator=(NativeSource&& other) noexcept;
+    NativeSource(const NativeSource&) = delete;
+    NativeSource& operator=(const NativeSource&) = delete;
+    explicit operator bool() const { return token_ != 0; }
+    std::uint32_t token() const { return token_; }
+    void reset() noexcept;
+private:
+    friend class NativeGx;
+    NativeSource(std::weak_ptr<SourceRegistry> registry, std::uint32_t token);
+    std::weak_ptr<SourceRegistry> registry_;
+    std::uint32_t token_ = 0;
+};
+
+class NativeGx final : public MemoryReader {
+public:
+    explicit NativeGx(CommandSink& sink, NativeLimits limits = {});
+    ~NativeGx();
+    NativeGx(const NativeGx&) = delete;
+    NativeGx& operator=(const NativeGx&) = delete;
+
+    // Borrowed, stable allocation-scoped registrations. Owner retains the memory.
+    // Overlapping ranges are rejected, including differing views of one struct.
+    NativeSource register_source(const void* source, std::size_t bytes, SourceEncoding encoding);
+    bool copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) override;
+    NativeError error() const;
+    const Status& decoder_status() const;
+    const State& state() const;
+    bool finish();
+    std::size_t source_count() const;
+    std::size_t source_bytes() const;
+
+    // SDK bridge operations; use the actual patched SDK headers at call sites.
+    bool enter_sdk() noexcept;
+    void write(ByteView bytes) noexcept;
+    std::uint32_t array_address(unsigned attribute, const void* source) noexcept;
+    void begin_list(void* destination, std::size_t capacity) noexcept;
+    std::uint32_t end_list() noexcept;
+    void call_list(const void* source, std::size_t bytes) noexcept;
+    void fail(NativeError error) noexcept;
+    bool recording() const;
+private:
+    friend class NativeGxBinding;
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+// Exactly one binding in the process. All SDK calls, sources and callbacks stay
+// on its thread. Unbound SDK writers are programming errors and terminate.
+// Destroy the binding before its NativeGx. Call finish at submission boundaries.
+class NativeGxBinding {
+public:
+    explicit NativeGxBinding(NativeGx& context);
+    ~NativeGxBinding();
+    NativeGxBinding(const NativeGxBinding&) = delete;
+    NativeGxBinding& operator=(const NativeGxBinding&) = delete;
+private:
+    NativeGx& context_;
+};
+
+} // namespace galaxy::gx

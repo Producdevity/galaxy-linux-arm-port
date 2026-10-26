@@ -111,7 +111,7 @@ bool Decoder::apply_bp(std::uint32_t word) {
     return true;
 }
 
-bool Decoder::execute_list(std::uint32_t address, std::size_t size, unsigned depth, Budget& budget) {
+bool Decoder::charge_list(std::size_t size, unsigned depth, Budget& budget) {
     if (depth > limits_.max_display_list_depth) {
         return fail(Error::display_list_depth, "GX display-list nesting limit exceeded");
     }
@@ -122,14 +122,23 @@ bool Decoder::execute_list(std::uint32_t address, std::size_t size, unsigned dep
         return fail(Error::work_limit, "GX expanded byte limit exceeded");
     }
     budget.bytes += size;
+    return true;
+}
+
+bool Decoder::execute_list(std::uint32_t address, std::size_t size, unsigned depth, Budget& budget) {
+    if (!charge_list(size, depth, budget)) return false;
     std::vector<std::uint8_t> bytes(size);
     if (size && !read_memory(address, bytes.data(), size)) {
         return false;
     }
+    return parse_list({bytes.data(), bytes.size()}, depth, budget);
+}
+
+bool Decoder::parse_list(ByteView bytes, unsigned depth, Budget& budget) {
     std::size_t offset = 0;
-    while (offset < bytes.size()) {
+    while (offset < bytes.size) {
         std::size_t consumed = 0;
-        const auto result = command({bytes.data() + offset, bytes.size() - offset}, consumed, depth, budget);
+        const auto result = command({bytes.data + offset, bytes.size - offset}, consumed, depth, budget);
         if (result == Parse::incomplete) {
             return fail(Error::truncated_command, "GX display list ends inside a command");
         }
@@ -334,6 +343,42 @@ Status Decoder::finish() try {
         fail(Error::reentrant_call, "GX decoder cannot be finished from its callbacks");
     } else if (!pending_.empty()) {
         fail(Error::truncated_command, "GX FIFO ends inside a command");
+    }
+    return status_;
+} catch (...) {
+    latch_exception();
+    throw;
+}
+
+Status Decoder::call_display_list(ByteView bytes) try {
+    if (!status_) return status_;
+    if (feeding_) {
+        fail(Error::reentrant_call, "GX decoder cannot be called from its callbacks");
+        return status_;
+    }
+    if (!pending_.empty()) {
+        fail(Error::truncated_command, "GX display-list call is inside an unfinished command");
+        return status_;
+    }
+    if (bytes.size && !bytes.data) {
+        fail(Error::invalid_input, "null GX display list");
+        return status_;
+    }
+    if (limits_.max_command_bytes < 9) {
+        fail(Error::command_size, "GX command size limit exceeded");
+        return status_;
+    }
+    if (limits_.max_expanded_bytes < 9) {
+        fail(Error::work_limit, "GX command work limit exceeded");
+        return status_;
+    }
+    feeding_ = true;
+    struct Guard { bool& active; ~Guard() { active = false; } } guard{feeding_};
+    Budget budget{1, 9};
+    if (charge_list(bytes.size, 1, budget)) {
+        std::vector<std::uint8_t> snapshot(bytes.size);
+        if (bytes.size) std::memcpy(snapshot.data(), bytes.data, bytes.size);
+        parse_list({snapshot.data(), snapshot.size()}, 1, budget);
     }
     return status_;
 } catch (...) {

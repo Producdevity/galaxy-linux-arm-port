@@ -1,0 +1,442 @@
+#include "graphics/native_gx_sdk.hpp"
+#include "graphics/native_gx_writer.h"
+
+#include "revolution/gx.h"
+#undef gx
+
+#include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <map>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
+
+namespace {
+GXData sdk_data{};
+std::mutex binding_mutex;
+thread_local galaxy::gx::NativeGx* bound_context = nullptr;
+galaxy::gx::NativeGx& current() {
+    if (!bound_context) std::abort();
+    return *bound_context;
+}
+bool pointer_range(const void* source, std::size_t bytes) {
+    const auto address = reinterpret_cast<std::uintptr_t>(source);
+    return source && bytes && bytes <= std::numeric_limits<std::uintptr_t>::max() - address;
+}
+}
+
+extern "C" { GXData* const __GXData = &sdk_data; }
+
+namespace galaxy::gx {
+struct SourceRegistry {
+    struct Region {
+        const std::uint8_t* data;
+        std::size_t size;
+        SourceEncoding encoding;
+    };
+    std::map<std::uint32_t, Region> regions;
+    std::size_t bytes = 0;
+    std::uint64_t next = 32;
+    NativeError mutation_error = NativeError::none;
+    unsigned reading = 0;
+};
+
+NativeSource::NativeSource(std::weak_ptr<SourceRegistry> registry, std::uint32_t token)
+    : registry_(std::move(registry)), token_(token) {}
+NativeSource::~NativeSource() { reset(); }
+NativeSource::NativeSource(NativeSource&& other) noexcept
+    : registry_(std::move(other.registry_)), token_(other.token_) { other.token_ = 0; }
+NativeSource& NativeSource::operator=(NativeSource&& other) noexcept {
+    if (this != &other) {
+        reset();
+        registry_ = std::move(other.registry_);
+        token_ = other.token_;
+        other.token_ = 0;
+    }
+    return *this;
+}
+void NativeSource::reset() noexcept {
+    if (auto registry = registry_.lock()) {
+        if (registry->reading) registry->mutation_error = NativeError::reentrant_call;
+        const auto found = registry->regions.find(token_);
+        if (found != registry->regions.end()) {
+            registry->bytes -= found->second.size;
+            registry->regions.erase(found);
+        }
+    }
+    token_ = 0;
+    registry_.reset();
+}
+
+struct NativeGx::Impl {
+    NativeLimits limits;
+    std::shared_ptr<SourceRegistry> registry = std::make_shared<SourceRegistry>();
+    struct ForwardSink final : CommandSink {
+        NativeGx& context;
+        CommandSink& destination;
+        ForwardSink(NativeGx& value, CommandSink& sink) : context(value), destination(sink) {}
+        bool draw(const State& state, const Draw& command, MemoryReader& memory) override {
+            return destination.draw(state, command, memory) && context.error() == NativeError::none;
+        }
+        bool bp_write(const State& state, std::uint8_t address, std::uint32_t value) override {
+            return destination.bp_write(state, address, value) && context.error() == NativeError::none;
+        }
+        bool invalidate_vertices() override {
+            return destination.invalidate_vertices() && context.error() == NativeError::none;
+        }
+    } forward;
+    Decoder decoder;
+    NativeError error = NativeError::none;
+    GXData cache{};
+    GXData saved{};
+    std::uint8_t* recording = nullptr;
+    std::size_t capacity = 0;
+    std::size_t recorded = 0;
+    bool save_context = false;
+    bool dispatching = false;
+    bool bound = false;
+    std::thread::id thread = std::this_thread::get_id();
+    Impl(NativeGx& memory, CommandSink& sink, NativeLimits value)
+        : limits(value), forward(memory, sink), decoder(memory, forward, value.decoder) {
+        cache.vNumNot = 1;
+        cache.bpSentNot = 1;
+        cache.dlSaveContext = 1;
+    }
+};
+
+NativeGx::NativeGx(CommandSink& sink, NativeLimits limits)
+    : impl_(std::make_unique<Impl>(*this, sink, limits)) {
+    if (!limits.max_sources || !limits.max_source_bytes || !limits.max_recording_bytes ||
+        limits.token_end <= 32 || limits.token_end > 0x40000000 || (limits.token_end & 31)) {
+        fail(NativeError::invalid_source);
+    }
+}
+NativeGx::~NativeGx() {
+    if (impl_->bound) std::abort();
+}
+void NativeGx::fail(NativeError error) noexcept {
+    if (this->error() == NativeError::none) impl_->error = error;
+}
+NativeError NativeGx::error() const {
+    if (impl_->error != NativeError::none) return impl_->error;
+    if (impl_->registry->mutation_error != NativeError::none) return impl_->registry->mutation_error;
+    if (impl_->decoder.status().error == Error::processing_exception) return NativeError::processing_exception;
+    return impl_->decoder.status() ? NativeError::none : NativeError::decoder_failure;
+}
+const Status& NativeGx::decoder_status() const { return impl_->decoder.status(); }
+const State& NativeGx::state() const { return impl_->decoder.state(); }
+std::size_t NativeGx::source_count() const { return impl_->registry->regions.size(); }
+std::size_t NativeGx::source_bytes() const { return impl_->registry->bytes; }
+bool NativeGx::recording() const { return impl_->recording != nullptr; }
+
+NativeSource NativeGx::register_source(const void* source, std::size_t bytes, SourceEncoding encoding) {
+    if (error() != NativeError::none) return {};
+    auto& registry = *impl_->registry;
+    if (impl_->dispatching || registry.reading) { fail(NativeError::reentrant_call); return {}; }
+    const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
+        (encoding == SourceEncoding::native_u32 || encoding == SourceEncoding::native_f32 ? 4u : 1u);
+    if (!pointer_range(source, bytes) || bytes % unit ||
+        (encoding != SourceEncoding::canonical_big_endian && encoding != SourceEncoding::native_u16 &&
+         encoding != SourceEncoding::native_u32 && encoding != SourceEncoding::native_f32)) {
+        fail(NativeError::invalid_source); return {};
+    }
+    const auto begin = reinterpret_cast<std::uintptr_t>(source);
+    for (const auto& entry : registry.regions) {
+        const auto other = reinterpret_cast<std::uintptr_t>(entry.second.data);
+        if (begin < other + entry.second.size && other < begin + bytes) {
+            fail(NativeError::overlapping_source); return {};
+        }
+    }
+    if (registry.regions.size() >= impl_->limits.max_sources ||
+        bytes > impl_->limits.max_source_bytes - registry.bytes) {
+        fail(NativeError::source_limit); return {};
+    }
+    if (bytes > impl_->limits.token_end) { fail(NativeError::token_exhausted); return {}; }
+    const auto reserved = (std::uint64_t{bytes} + 31) & ~std::uint64_t{31};
+    if (reserved > impl_->limits.token_end - registry.next) {
+        fail(NativeError::token_exhausted); return {};
+    }
+    const auto token = static_cast<std::uint32_t>(registry.next);
+    try {
+        registry.regions.emplace(token, SourceRegistry::Region{
+            static_cast<const std::uint8_t*>(source), bytes, encoding});
+    } catch (...) { fail(NativeError::processing_exception); throw; }
+    registry.next += reserved;
+    registry.bytes += bytes;
+    return NativeSource(impl_->registry, token);
+}
+
+bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
+    if (error() != NativeError::none || (bytes && !output)) return false;
+    auto& registry = *impl_->registry;
+    auto found = registry.regions.upper_bound(address);
+    if (found == registry.regions.begin()) return false;
+    --found;
+    const auto& region = found->second;
+    const auto offset = std::size_t{address - found->first};
+    if (offset > region.size || bytes > region.size - offset) return false;
+    if (!bytes) return true;
+    if (region.encoding == SourceEncoding::canonical_big_endian) {
+        std::memcpy(output, region.data + offset, bytes);
+        return true;
+    }
+    const auto unit = region.encoding == SourceEncoding::native_u16 ? 2u : 4u;
+    for (std::size_t i = 0; i < bytes; ++i) {
+        const auto position = offset + i;
+        const auto start = position - position % unit;
+        std::uint32_t word;
+        if (unit == 2) {
+            std::uint16_t short_word;
+            std::memcpy(&short_word, region.data + start, 2);
+            word = short_word;
+        } else {
+            std::memcpy(&word, region.data + start, 4);
+        }
+        output[i] = static_cast<std::uint8_t>(word >> (8 * (unit - 1 - position % unit)));
+    }
+    return true;
+}
+
+bool NativeGx::enter_sdk() noexcept {
+    if (error() != NativeError::none) return false;
+    if (impl_->dispatching) { fail(NativeError::reentrant_call); return false; }
+    return true;
+}
+
+void NativeGx::write(ByteView bytes) noexcept {
+    if (error() != NativeError::none) return;
+    if (impl_->dispatching) { fail(NativeError::reentrant_call); return; }
+    if (bytes.size && !bytes.data) { fail(NativeError::invalid_source); return; }
+    if (impl_->recording) {
+        if (bytes.size > impl_->capacity - impl_->recorded) { fail(NativeError::recording_overflow); return; }
+        if (bytes.size) std::memcpy(impl_->recording + impl_->recorded, bytes.data, bytes.size);
+        impl_->recorded += bytes.size;
+        return;
+    }
+    impl_->dispatching = true;
+    ++impl_->registry->reading;
+    try { impl_->decoder.feed(bytes); }
+    catch (...) { fail(NativeError::processing_exception); }
+    --impl_->registry->reading;
+    impl_->dispatching = false;
+}
+
+bool NativeGx::finish() {
+    if (error() != NativeError::none) return false;
+    if (impl_->dispatching) { fail(NativeError::reentrant_call); return false; }
+    if (recording()) { fail(NativeError::recording_state); return false; }
+    try { impl_->decoder.finish(); }
+    catch (...) { fail(NativeError::processing_exception); }
+    return error() == NativeError::none;
+}
+
+std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) noexcept {
+    if (error() != NativeError::none) return 0;
+    if (attribute > 15 || impl_->dispatching) {
+        fail(attribute > 15 ? NativeError::invalid_source : NativeError::reentrant_call); return 0;
+    }
+    const auto pointer = reinterpret_cast<std::uintptr_t>(source);
+    for (const auto& entry : impl_->registry->regions) {
+        const auto base = reinterpret_cast<std::uintptr_t>(entry.second.data);
+        if (pointer >= base && pointer - base < entry.second.size) {
+            const auto offset = pointer - base;
+            const auto encoding = entry.second.encoding;
+            const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
+                (encoding == SourceEncoding::canonical_big_endian ? 1u : 4u);
+            if (offset % unit) { fail(NativeError::invalid_source); return 0; }
+            return entry.first + static_cast<std::uint32_t>(offset);
+        }
+    }
+    fail(NativeError::missing_source);
+    return 0;
+}
+
+void NativeGx::begin_list(void* destination, std::size_t capacity) noexcept {
+    if (error() != NativeError::none) return;
+    if (recording() || impl_->dispatching) { fail(NativeError::recording_state); return; }
+    if (!pointer_range(destination, capacity) || capacity > impl_->limits.max_recording_bytes ||
+        capacity > std::numeric_limits<std::uint32_t>::max()) {
+        fail(NativeError::invalid_source); return;
+    }
+    if (!finish()) return;
+    impl_->saved = sdk_data;
+    impl_->save_context = sdk_data.dlSaveContext != 0;
+    impl_->recording = static_cast<std::uint8_t*>(destination);
+    impl_->capacity = capacity;
+    impl_->recorded = 0;
+    sdk_data.inDispList = 1;
+}
+
+std::uint32_t NativeGx::end_list() noexcept {
+    if (impl_->dispatching) { fail(NativeError::reentrant_call); return 0; }
+    if (!recording()) { fail(NativeError::recording_state); return 0; }
+    const auto padded = std::max<std::size_t>(32, (impl_->recorded + 31) & ~std::size_t{31});
+    if (padded > impl_->capacity) fail(NativeError::recording_overflow);
+    if (error() == NativeError::none && padded > impl_->recorded)
+        std::memset(impl_->recording + impl_->recorded, 0, padded - impl_->recorded);
+    if (impl_->save_context) {
+        const auto cp_enable = sdk_data.cpEnable;
+        sdk_data = impl_->saved;
+        sdk_data.cpEnable = cp_enable;
+    }
+    sdk_data.inDispList = 0;
+    impl_->recording = nullptr;
+    impl_->capacity = 0;
+    impl_->recorded = 0;
+    return error() == NativeError::none ? static_cast<std::uint32_t>(padded) : 0;
+}
+
+void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
+    if (error() != NativeError::none) return;
+    if (impl_->dispatching) { fail(NativeError::reentrant_call); return; }
+    if ((bytes && !pointer_range(source, bytes)) || bytes > std::numeric_limits<std::uint32_t>::max() ||
+        bytes > impl_->limits.decoder.max_display_list_bytes) {
+        fail(NativeError::invalid_source); return;
+    }
+    const auto pointer = reinterpret_cast<std::uintptr_t>(source);
+    std::uint32_t token = 0;
+    for (const auto& entry : impl_->registry->regions) {
+        const auto base = reinterpret_cast<std::uintptr_t>(entry.second.data);
+        if (pointer < base + entry.second.size && base < pointer + bytes) {
+            if (pointer < base || pointer - base > entry.second.size || bytes > entry.second.size - (pointer - base)) {
+                fail(NativeError::invalid_source); return;
+            }
+            if (entry.second.encoding != SourceEncoding::canonical_big_endian) {
+                fail(NativeError::wrong_encoding); return;
+            }
+            token = entry.first + static_cast<std::uint32_t>(pointer - base);
+            break;
+        }
+    }
+    if (recording() && bytes && !token) { fail(NativeError::missing_source); return; }
+    if (!recording() && !finish()) return;
+    if (token || recording()) {
+        const auto size = static_cast<std::uint32_t>(bytes);
+        const std::uint8_t command[] = {0x40, static_cast<std::uint8_t>(token >> 24),
+            static_cast<std::uint8_t>(token >> 16), static_cast<std::uint8_t>(token >> 8), static_cast<std::uint8_t>(token),
+            static_cast<std::uint8_t>(size >> 24), static_cast<std::uint8_t>(size >> 16),
+            static_cast<std::uint8_t>(size >> 8), static_cast<std::uint8_t>(size)};
+        write({command, sizeof(command)});
+    } else {
+        impl_->dispatching = true;
+        ++impl_->registry->reading;
+        try { impl_->decoder.call_display_list({static_cast<const std::uint8_t*>(source), bytes}); }
+        catch (...) { fail(NativeError::processing_exception); }
+        --impl_->registry->reading;
+        impl_->dispatching = false;
+    }
+}
+
+NativeGxBinding::NativeGxBinding(NativeGx& context) : context_(context) {
+    if (context.impl_->thread != std::this_thread::get_id() || bound_context || !binding_mutex.try_lock())
+        throw std::logic_error("GX SDK binding requires its owner thread and exclusive context");
+    sdk_data = context.impl_->cache;
+    bound_context = &context;
+    context.impl_->bound = true;
+}
+NativeGxBinding::~NativeGxBinding() {
+    if (bound_context != &context_) std::abort();
+    if (context_.recording()) {
+        context_.fail(NativeError::recording_state);
+        context_.end_list();
+    }
+    context_.impl_->cache = sdk_data;
+    context_.impl_->bound = false;
+    bound_context = nullptr;
+    binding_mutex.unlock();
+}
+} // namespace galaxy::gx
+
+extern "C" {
+int galaxy_gx_sdk_guard(void) { return current().enter_sdk(); }
+void galaxy_gx_write_u8(std::uint8_t value) { current().write({&value, 1}); }
+void galaxy_gx_write_u16(std::uint16_t value) {
+    const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
+    current().write({bytes, sizeof(bytes)});
+}
+void galaxy_gx_write_u32(std::uint32_t value) {
+    const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 24), static_cast<std::uint8_t>(value >> 16),
+        static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
+    current().write({bytes, sizeof(bytes)});
+}
+void galaxy_gx_write_f32(float value) {
+    static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
+    std::uint32_t word;
+    std::memcpy(&word, &value, 4);
+    galaxy_gx_write_u32(word);
+}
+std::uint32_t galaxy_gx_array_address(unsigned attribute, const void* source) {
+    return current().array_address(attribute, source);
+}
+
+void __GXSetDirtyState(void) {
+    if (!galaxy_gx_sdk_guard()) return;
+    const auto dirty = sdk_data.dirtyState;
+    if (dirty & ~std::uint32_t{0x18}) {
+        current().fail(galaxy::gx::NativeError::unsupported_state); return;
+    }
+    if (dirty & 8) __GXSetVCD();
+    if (dirty & 16) __GXSetVAT();
+    if (dirty & 24) __GXCalculateVLim();
+    sdk_data.dirtyState = 0;
+}
+void __GXSendFlushPrim(void) {
+    if (!galaxy_gx_sdk_guard()) return;
+    galaxy_gx_write_u8(GX_TRIANGLESTRIP);
+    galaxy_gx_write_u16(sdk_data.vNum);
+    const auto bytes = std::uint32_t{sdk_data.vNum} * sdk_data.vLim;
+    for (std::uint32_t i = 0; i < bytes; i += 4) galaxy_gx_write_u32(0);
+    sdk_data.bpSentNot = 1;
+}
+void GXBegin(GXPrimitive primitive, GXVtxFmt format, u16 count) {
+    if (!galaxy_gx_sdk_guard()) return;
+    __GXSetDirtyState();
+    if (!galaxy_gx_sdk_guard()) return;
+    if (!sdk_data.vNumNot && !sdk_data.bpSentNot) __GXSendFlushPrim();
+    galaxy_gx_write_u8(static_cast<std::uint8_t>(primitive | format));
+    galaxy_gx_write_u16(count);
+}
+void GXBeginDisplayList(void* list, u32 bytes) {
+    if (!galaxy_gx_sdk_guard()) return;
+    __GXSetDirtyState();
+    current().begin_list(list, bytes);
+}
+u32 GXEndDisplayList(void) {
+    if (current().recording() && galaxy_gx_sdk_guard()) __GXSetDirtyState();
+    return current().end_list();
+}
+void GXCallDisplayList(const void* list, u32 bytes) {
+    if (!galaxy_gx_sdk_guard()) return;
+    __GXSetDirtyState();
+    if (!galaxy_gx_sdk_guard()) return;
+    if (!sdk_data.vNumNot && !sdk_data.bpSentNot) __GXSendFlushPrim();
+    current().call_list(list, bytes);
+}
+void GXSetMisc(GXMiscToken token, u32 value) {
+    if (!galaxy_gx_sdk_guard()) return;
+    switch (token) {
+    case GX_MT_NULL: break;
+    case GX_MT_XF_FLUSH:
+        sdk_data.vNum = static_cast<u16>(value);
+        sdk_data.vNumNot = !sdk_data.vNum;
+        sdk_data.bpSentNot = 1;
+        if (sdk_data.vNum) sdk_data.dirtyState |= 8;
+        break;
+    case GX_MT_DL_SAVE_CONTEXT:
+        if (current().recording()) {
+            current().fail(galaxy::gx::NativeError::unsupported_state); return;
+        }
+        sdk_data.dlSaveContext = value != 0;
+        break;
+    default: current().fail(galaxy::gx::NativeError::unsupported_state); break;
+    }
+}
+void GXFlush(void) {
+    if (!galaxy_gx_sdk_guard()) return;
+    __GXSetDirtyState();
+    for (unsigned i = 0; i < 8; ++i) galaxy_gx_write_u32(0);
+    if (!current().recording()) current().finish();
+}
+}

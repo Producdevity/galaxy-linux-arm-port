@@ -32,4 +32,5 @@
 0033-native-arc-contract.patch
 0034-native-matrix-contract.patch
 0035-native-file-ripper-contract.patch
+0036-native-gx-sdk-contract.patch
 0038-native-memory-utilities.patch

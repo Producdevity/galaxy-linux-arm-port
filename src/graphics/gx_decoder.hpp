@@ -64,6 +64,9 @@ public:
     // Processing exceptions latch failure and propagate without changing their type.
     Status feed(ByteView bytes);
     Status finish();
+    // Synchronous canonical span with the same outer-call, nesting and work
+    // budgets as opcode 0x40. Owns a snapshot before invoking the first callback.
+    Status call_display_list(ByteView bytes);
     Status write_u8(std::uint8_t value);
     Status write_u16(std::uint16_t value);
     Status write_u32(std::uint32_t value);
@@ -74,6 +77,8 @@ private:
     enum class Parse { complete, incomplete, failed };
     Parse command(ByteView input, std::size_t& consumed, unsigned depth, Budget& budget);
     bool execute_list(std::uint32_t address, std::size_t size, unsigned depth, Budget& budget);
+    bool charge_list(std::size_t size, unsigned depth, Budget& budget);
+    bool parse_list(ByteView bytes, unsigned depth, Budget& budget);
     bool apply_bp(std::uint32_t word);
     bool load_palette(std::uint32_t control);
     bool read_memory(std::uint32_t address, std::uint8_t* destination, std::size_t size);

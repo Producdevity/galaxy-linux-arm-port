@@ -1,0 +1,21 @@
+#pragma once
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int galaxy_gx_sdk_guard(void);
+void galaxy_gx_write_u8(uint8_t value);
+void galaxy_gx_write_u16(uint16_t value);
+void galaxy_gx_write_u32(uint32_t value);
+void galaxy_gx_write_f32(float value);
+uint32_t galaxy_gx_array_address(unsigned attribute, const void* source);
+
+static inline void galaxy_gx_write_s8(int8_t value) { galaxy_gx_write_u8((uint8_t)value); }
+static inline void galaxy_gx_write_s16(int16_t value) { galaxy_gx_write_u16((uint16_t)value); }
+
+#ifdef __cplusplus
+}
+#endif
