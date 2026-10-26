@@ -5,11 +5,11 @@
 
 namespace galaxy::assets {
 
-bool is_yaz0(const Bytes& source) {
+bool is_yaz0(ByteView source) {
     return source.size() >= 4 && source.be32(0) == 0x59617a30;
 }
 
-Bytes decompress_yaz0(const Bytes& source, std::size_t max_output_size) {
+Bytes decompress_yaz0(ByteView source, std::size_t max_output_size) {
     source.check(0, 16);
     if (!is_yaz0(source)) throw AssetError("invalid Yaz0 magic");
     const std::size_t output_size = source.be32(4);
@@ -40,5 +40,8 @@ Bytes decompress_yaz0(const Bytes& source, std::size_t max_output_size) {
     }
     return Bytes(std::move(output));
 }
+
+bool is_yaz0(const Bytes& source) { return is_yaz0(ByteView(source)); }
+Bytes decompress_yaz0(const Bytes& source, std::size_t limit) { return decompress_yaz0(ByteView(source), limit); }
 
 } // namespace galaxy::assets

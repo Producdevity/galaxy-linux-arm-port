@@ -1,6 +1,6 @@
 #pragma once
 
-#include "assets/bytes.hpp"
+#include "assets/byte_view.hpp"
 
 #include <optional>
 
@@ -24,22 +24,31 @@ struct RarcEntry {
     bool is_compressed() const noexcept { return (flags & 4u) != 0; }
 };
 
-class RarcArchive {
+class RarcView {
 public:
-    explicit RarcArchive(Bytes source);
+    explicit RarcView(ByteView source);
     const std::vector<RarcDirectory>& directories() const noexcept { return directories_; }
     const std::vector<RarcEntry>& entries() const noexcept { return entries_; }
     std::string_view directory_name(std::size_t index) const;
     std::string_view entry_name(std::size_t index) const;
     std::optional<std::size_t> find(std::string_view path) const;
-    Bytes file(std::size_t entry_index) const;
+    ByteView file(std::size_t entry_index) const;
 
 private:
-    Bytes source_;
-    Bytes strings_;
+    ByteView source_;
+    ByteView strings_;
     std::size_t data_offset_ = 0;
     std::vector<RarcDirectory> directories_;
     std::vector<RarcEntry> entries_;
+};
+
+// Owning wrapper: file slices retain storage exactly as Bytes does.
+class RarcArchive : public RarcView {
+public:
+    explicit RarcArchive(Bytes source);
+    Bytes file(std::size_t entry_index) const;
+private:
+    Bytes storage_;
 };
 
 } // namespace galaxy::assets

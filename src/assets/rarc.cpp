@@ -21,7 +21,7 @@ bool same_name(std::string_view query, std::string_view stored, std::uint16_t st
 
 } // namespace
 
-RarcArchive::RarcArchive(Bytes source) : source_(std::move(source)) {
+RarcView::RarcView(ByteView source) : source_(std::move(source)) {
     source_.check(0, 32);
     if (source_.be32(0) != 0x52415243) throw AssetError("invalid RARC magic");
     const std::size_t archive_size = source_.be32(4);
@@ -83,19 +83,19 @@ RarcArchive::RarcArchive(Bytes source) : source_(std::move(source)) {
     }
 }
 
-std::string_view RarcArchive::directory_name(std::size_t index) const {
+std::string_view RarcView::directory_name(std::size_t index) const {
     if (index >= directories_.size()) throw AssetError("RARC directory index outside table");
     const auto offset = directories_[index].name_offset;
     return strings_.cstring(offset, strings_.size() - offset);
 }
 
-std::string_view RarcArchive::entry_name(std::size_t index) const {
+std::string_view RarcView::entry_name(std::size_t index) const {
     if (index >= entries_.size()) throw AssetError("RARC entry index outside table");
     const auto offset = entries_[index].name_offset;
     return strings_.cstring(offset, strings_.size() - offset);
 }
 
-std::optional<std::size_t> RarcArchive::find(std::string_view path) const {
+std::optional<std::size_t> RarcView::find(std::string_view path) const {
     std::size_t directory_index = 0;
     if (!path.empty() && path.front() == '/') path.remove_prefix(1);
     while (!path.empty()) {
@@ -118,11 +118,17 @@ std::optional<std::size_t> RarcArchive::find(std::string_view path) const {
     return std::nullopt;
 }
 
-Bytes RarcArchive::file(std::size_t entry_index) const {
+ByteView RarcView::file(std::size_t entry_index) const {
     if (entry_index >= entries_.size()) throw AssetError("RARC entry index outside table");
     const auto& entry = entries_[entry_index];
     if (entry.is_directory()) throw AssetError("RARC entry is a directory");
     return source_.subview(checked_add(data_offset_, entry.offset_or_directory), entry.size);
+}
+
+RarcArchive::RarcArchive(Bytes source) : RarcView(ByteView(source)), storage_(std::move(source)) {}
+Bytes RarcArchive::file(std::size_t index) const {
+    const auto view = RarcView::file(index);
+    return storage_.subview(static_cast<std::size_t>(view.data() - storage_.data()), view.size());
 }
 
 } // namespace galaxy::assets
