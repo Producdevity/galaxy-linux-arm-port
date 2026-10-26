@@ -3,8 +3,17 @@
 #include <JSystem/JMath/JMath.hpp>
 #include <cmath>
 #include <cstring>
+#include <limits>
 
 namespace galaxy::compat {
+std::int32_t truncate_word(float value) {
+    if (std::isnan(value) || value <= -2147483648.0f)
+        return std::numeric_limits<std::int32_t>::min();
+    if (value >= 2147483648.0f)
+        return std::numeric_limits<std::int32_t>::max();
+    return static_cast<std::int32_t>(value);
+}
+
 float reciprocal_sqrt(float value) {
     return static_cast<float>(1.0 / std::sqrt(static_cast<double>(value)));
 }

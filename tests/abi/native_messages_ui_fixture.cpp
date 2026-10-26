@@ -63,7 +63,8 @@ void Material::SetAnimationEnable(AnimTransform*, bool) { graphics_boundary(); }
 ResourceAccessor::ResourceAccessor() = default;
 ResourceAccessor::~ResourceAccessor() = default;
 ut::Font* ResourceAccessor::GetFont(const char*) { return nullptr; }
-MEMAllocator* Layout::mspAllocator = nullptr;
+namespace { MEMAllocator fixture_allocator{}; }
+MEMAllocator* Layout::mspAllocator = &fixture_allocator;
 } // namespace nw4r::lyt
 extern "C" void* MEMAllocFromAllocator(MEMAllocator*, u32 size) {
     void* memory = std::malloc(size);

@@ -4,7 +4,10 @@
 Petari's RVL SDK. Patch 0034 retains the scalar `PSMTXRotAxisRad`, `C_MTXLookAt`,
 projection and light-projection functions in their original source files.
 `PSMTXScale` and `PSMTXConcat` remain in `native_math.cpp`.
-`PSMTXRotRad` remains Petari's game override in `Game/System/Overwrite.cpp`.
+`PSMTXRotRad` retains the game override from `Game/System/Overwrite.cpp`: JMath's
+original radian lookup tables feed `PSMTXRotTrig`. Patch 0043 excludes the
+duplicate native definition in the game translation unit. It does not substitute
+libm trigonometry for the original table quantization.
 
 All calculations use binary32 intermediates with implicit contraction disabled.
 Explicit `std::fma` calls follow the original instruction grouping. In particular,
@@ -37,3 +40,8 @@ C linkage, cancellation-sensitive accumulation, aliases and canaries, singular
 and near-singular returns, independent long-double elimination, Rodrigues
 rotation, quaternion orthonormality, and GX projection depth (-1 near, 0 far).
 Host tests and AArch64 linking do not establish gameplay or device performance.
+
+Radian, degree and turn table indexing preserves the original rounded float
+product followed by signed-word truncation/saturation, then low-bit table wrap.
+This avoids undefined float-to-u16 conversion after multiple rotations. NaN
+converts to the signed-word indefinite result; FPSCR state is not emulated.

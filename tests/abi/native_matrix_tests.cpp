@@ -1,4 +1,6 @@
 #include <revolution/mtx.h>
+#include <JSystem/JMath/JMATrigonometric.hpp>
+#include "compat/native_math.hpp"
 
 #include <algorithm>
 #include <array>
@@ -28,6 +30,26 @@ void matrix_close(const Mtx matrix, const long double expected[3][4], long doubl
     for (unsigned row = 0; row < 3; ++row)
         for (unsigned column = 0; column < 4; ++column)
             close(matrix[row][column], expected[row][column], tolerance, message);
+}
+
+void angle_conversion() {
+    using galaxy::compat::truncate_word;
+    require(truncate_word(83443.75f) == 83443 && truncate_word(-83443.75f) == -83443,
+            "fctiwz truncates before narrowing table indices");
+    require(truncate_word(2147483648.0f) == INT32_MAX &&
+            truncate_word(-2147483648.0f) == INT32_MIN &&
+            truncate_word(std::numeric_limits<float>::infinity()) == INT32_MAX &&
+            truncate_word(-std::numeric_limits<float>::infinity()) == INT32_MIN &&
+            truncate_word(std::numeric_limits<float>::quiet_NaN()) == INT32_MIN,
+            "fctiwz saturation and NaN result bits");
+    for (float angle : {-7200.0f,-1440.0f,-32.0f,32.0f,1440.0f,7200.0f}) {
+        auto& table = JMath::sSinCosTable;
+        close(table.sinRadian(angle), std::sin(static_cast<long double>(angle)), 0.0008L,
+              "wide radian angle stays within float-product and lookup error");
+        close(table.cosDegree(angle), std::cos(static_cast<long double>(angle)*std::acos(-1.0L)/180), 0.0004L,
+              "wide degree angle wraps without a float-to-u16 conversion");
+        close(table.sinLap(angle), 0, 0.000001L, "integer turns wrap to zero");
+    }
 }
 
 void copies_and_simple_transforms() {
@@ -211,6 +233,16 @@ void inverses() {
 
 void rotations() {
     const char axes[] = {'x','y','z','X','Y','Z'};
+    for (char axis : axes) for (float radians : {-6.0f,-3.0f,-1.0f,0.0f,1.0f,3.0f,6.0f}) {
+        Mtx matrix; PSMTXRotRad(matrix,axis,radians);
+        const long double sn=std::sin(static_cast<long double>(radians));
+        const long double cs=std::cos(static_cast<long double>(radians));
+        const long double x[3][4]={{1,0,0,0},{0,cs,-sn,0},{0,sn,cs,0}};
+        const long double y[3][4]={{cs,0,sn,0},{0,1,0,0},{-sn,0,cs,0}};
+        const long double z[3][4]={{cs,-sn,0,0},{sn,cs,0,0},{0,0,1,0}};
+        matrix_close(matrix,(axis|0x20)=='x'?x:(axis|0x20)=='y'?y:z,0.0004L,
+                     "original radian table rotation within one lookup step");
+    }
     for (char axis : axes) {
         Mtx matrix;
         PSMTXRotTrig(matrix, axis, 1, 0);
@@ -313,6 +345,7 @@ void scalar_algorithms() {
 } // namespace
 
 int main() {
+    angle_conversion();
     require(native_matrix_c_contract() == 1,"new declarations and implementations have C linkage");
     copies_and_simple_transforms();
     vector_transforms();

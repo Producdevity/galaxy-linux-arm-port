@@ -38,3 +38,5 @@
 0039-native-solid-heap.patch
 0040-native-gx-texture-contract.patch
 0041-native-gx-state-contract.patch
+0042-native-layout-resources.patch
+0043-native-radian-matrix-entry.patch

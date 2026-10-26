@@ -1,4 +1,5 @@
 #include <revolution/mtx.h>
+#include <JSystem/JMath/JMATrigonometric.hpp>
 
 #include <cmath>
 #include <cstring>
@@ -115,6 +116,12 @@ void PSMTXScaleApply(const Mtx source, Mtx out, f32 x, f32 y, f32 z) {
         for (unsigned column = 0; column < 4; ++column) result[row][column] = source[row][column] * scales[row];
     }
     std::memcpy(out, result, sizeof(result));
+}
+
+void PSMTXRotRad(Mtx out, char axis, f32 radians) {
+    const f32 sine = JMASinRadian(radians);
+    const f32 cosine = JMACosRadian(radians);
+    PSMTXRotTrig(out, axis, sine, cosine);
 }
 
 void PSMTXRotTrig(Mtx out, char axis, f32 sine, f32 cosine) {
