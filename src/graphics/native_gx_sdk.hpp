@@ -60,6 +60,10 @@ public:
 
     // SDK bridge operations; use the actual patched SDK headers at call sites.
     bool enter_sdk() noexcept;
+    bool begin_resource_callback() noexcept;
+    bool end_resource_callback() noexcept;
+    std::uint32_t canonical_address(const void* source, std::size_t bytes) noexcept;
+    void* canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept;
     void write(ByteView bytes) noexcept;
     std::uint32_t array_address(unsigned attribute, const void* source) noexcept;
     void begin_list(void* destination, std::size_t capacity) noexcept;

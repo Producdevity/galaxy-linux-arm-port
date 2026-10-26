@@ -2,6 +2,7 @@
 #include "graphics/native_gx_writer.h"
 
 #include "revolution/gx.h"
+#include "graphics/native_gx_texture.h"
 #undef gx
 
 #include <algorithm>
@@ -96,6 +97,8 @@ struct NativeGx::Impl {
     std::size_t recorded = 0;
     bool save_context = false;
     bool dispatching = false;
+    bool resource_callback = false;
+    bool texture_initialized = false;
     bool bound = false;
     std::thread::id thread = std::this_thread::get_id();
     Impl(NativeGx& memory, CommandSink& sink, NativeLimits value)
@@ -201,13 +204,54 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
 
 bool NativeGx::enter_sdk() noexcept {
     if (error() != NativeError::none) return false;
-    if (impl_->dispatching) { fail(NativeError::reentrant_call); return false; }
+    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return false; }
     return true;
+}
+
+bool NativeGx::begin_resource_callback() noexcept {
+    if (!enter_sdk()) return false;
+    impl_->resource_callback = true;
+    ++impl_->registry->reading;
+    return true;
+}
+bool NativeGx::end_resource_callback() noexcept {
+    impl_->resource_callback = false;
+    --impl_->registry->reading;
+    return error() == NativeError::none;
+}
+std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes) noexcept {
+    if (!enter_sdk()) return 0;
+    if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
+    const auto pointer = reinterpret_cast<std::uintptr_t>(source);
+    for (const auto& entry : impl_->registry->regions) {
+        const auto begin = reinterpret_cast<std::uintptr_t>(entry.second.data);
+        if (pointer >= begin && pointer - begin < entry.second.size) {
+            if (entry.second.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return 0; }
+            if (bytes > entry.second.size - (pointer - begin)) { fail(NativeError::invalid_source); return 0; }
+            const auto token = entry.first + static_cast<std::uint32_t>(pointer - begin);
+            if ((token & 31) || token >= 0x20000000) { fail(NativeError::invalid_source); return 0; }
+            return token;
+        }
+    }
+    fail(NativeError::missing_source);
+    return 0;
+}
+void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept {
+    if (error() != NativeError::none) return nullptr;
+    if (impl_->dispatching) { fail(NativeError::reentrant_call); return nullptr; }
+    auto found = impl_->registry->regions.upper_bound(token);
+    if (found == impl_->registry->regions.begin()) { fail(NativeError::missing_source); return nullptr; }
+    --found;
+    const auto offset = std::size_t{token - found->first};
+    const auto& region = found->second;
+    if (region.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return nullptr; }
+    if (offset >= region.size || bytes > region.size - offset) { fail(NativeError::missing_source); return nullptr; }
+    return const_cast<std::uint8_t*>(region.data + offset);
 }
 
 void NativeGx::write(ByteView bytes) noexcept {
     if (error() != NativeError::none) return;
-    if (impl_->dispatching) { fail(NativeError::reentrant_call); return; }
+    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
     if (bytes.size && !bytes.data) { fail(NativeError::invalid_source); return; }
     if (impl_->recording) {
         if (bytes.size > impl_->capacity - impl_->recorded) { fail(NativeError::recording_overflow); return; }
@@ -225,7 +269,7 @@ void NativeGx::write(ByteView bytes) noexcept {
 
 bool NativeGx::finish() {
     if (error() != NativeError::none) return false;
-    if (impl_->dispatching) { fail(NativeError::reentrant_call); return false; }
+    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return false; }
     if (recording()) { fail(NativeError::recording_state); return false; }
     try { impl_->decoder.finish(); }
     catch (...) { fail(NativeError::processing_exception); }
@@ -234,7 +278,7 @@ bool NativeGx::finish() {
 
 std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) noexcept {
     if (error() != NativeError::none) return 0;
-    if (attribute > 15 || impl_->dispatching) {
+    if (attribute > 15 || impl_->dispatching || impl_->resource_callback) {
         fail(attribute > 15 ? NativeError::invalid_source : NativeError::reentrant_call); return 0;
     }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
@@ -255,7 +299,8 @@ std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) no
 
 void NativeGx::begin_list(void* destination, std::size_t capacity) noexcept {
     if (error() != NativeError::none) return;
-    if (recording() || impl_->dispatching) { fail(NativeError::recording_state); return; }
+    if (!enter_sdk()) return;
+    if (recording()) { fail(NativeError::recording_state); return; }
     if (!pointer_range(destination, capacity) || capacity > impl_->limits.max_recording_bytes ||
         capacity > std::numeric_limits<std::uint32_t>::max()) {
         fail(NativeError::invalid_source); return;
@@ -270,7 +315,7 @@ void NativeGx::begin_list(void* destination, std::size_t capacity) noexcept {
 }
 
 std::uint32_t NativeGx::end_list() noexcept {
-    if (impl_->dispatching) { fail(NativeError::reentrant_call); return 0; }
+    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return 0; }
     if (!recording()) { fail(NativeError::recording_state); return 0; }
     const auto padded = std::max<std::size_t>(32, (impl_->recorded + 31) & ~std::size_t{31});
     if (padded > impl_->capacity) fail(NativeError::recording_overflow);
@@ -290,7 +335,7 @@ std::uint32_t NativeGx::end_list() noexcept {
 
 void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     if (error() != NativeError::none) return;
-    if (impl_->dispatching) { fail(NativeError::reentrant_call); return; }
+    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
     if ((bytes && !pointer_range(source, bytes)) || bytes > std::numeric_limits<std::uint32_t>::max() ||
         bytes > impl_->limits.decoder.max_display_list_bytes) {
         fail(NativeError::invalid_source); return;
@@ -335,6 +380,10 @@ NativeGxBinding::NativeGxBinding(NativeGx& context) : context_(context) {
     sdk_data = context.impl_->cache;
     bound_context = &context;
     context.impl_->bound = true;
+    if (!context.impl_->texture_initialized) {
+        galaxy_gx_initialize_texture_state();
+        context.impl_->texture_initialized = true;
+    }
 }
 NativeGxBinding::~NativeGxBinding() {
     if (bound_context != &context_) std::abort();
@@ -351,6 +400,16 @@ NativeGxBinding::~NativeGxBinding() {
 
 extern "C" {
 int galaxy_gx_sdk_guard(void) { return current().enter_sdk(); }
+int galaxy_gx_begin_resource_callback(void) { return current().begin_resource_callback(); }
+int galaxy_gx_end_resource_callback(void) { return current().end_resource_callback(); }
+void galaxy_gx_texture_unsupported(void) { current().fail(galaxy::gx::NativeError::unsupported_state); }
+void galaxy_gx_texture_exception(void) { current().fail(galaxy::gx::NativeError::processing_exception); }
+int galaxy_gx_texture_check(int condition) {
+    if (!condition) current().fail(galaxy::gx::NativeError::invalid_source);
+    return condition && current().error() == galaxy::gx::NativeError::none;
+}
+u32 galaxy_gx_texture_address(const void* source, u32 bytes) { return current().canonical_address(source, bytes); }
+void* galaxy_gx_texture_pointer(u32 token, u32 bytes) { return current().canonical_pointer(token, bytes); }
 void galaxy_gx_write_u8(std::uint8_t value) { current().write({&value, 1}); }
 void galaxy_gx_write_u16(std::uint16_t value) {
     const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
@@ -374,9 +433,10 @@ std::uint32_t galaxy_gx_array_address(unsigned attribute, const void* source) {
 void __GXSetDirtyState(void) {
     if (!galaxy_gx_sdk_guard()) return;
     const auto dirty = sdk_data.dirtyState;
-    if (dirty & ~std::uint32_t{0x18}) {
+    if (dirty & ~std::uint32_t{0x19}) {
         current().fail(galaxy::gx::NativeError::unsupported_state); return;
     }
+    if (dirty & 1) __GXSetSUTexRegs();
     if (dirty & 8) __GXSetVCD();
     if (dirty & 16) __GXSetVAT();
     if (dirty & 24) __GXCalculateVLim();

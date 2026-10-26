@@ -1,30 +1,32 @@
-# Native GX SDK bridge (first integration slice)
+# Native GX SDK bridge
 
 `cmake/GxSdk.cmake` adds `galaxy_native_gx_sdk`, linked to the generated patched
-Petari headers, actual SDK `GXAttr.c`, and the independent GX decoder. Patch 0036
+Petari headers, actual SDK `GXAttr.c`/`GXTexture.c`, and the independent GX decoder. Patch 0036
 routes both `GXVert.h` application inlines and `GXRegs.h` SDK macros through the
 same typed writer under `GALAXY_NATIVE_GX`. It also implements the native register
 field setter: upstream's non-Metrowerks `FAST_GPFLAGSET` is empty. No MMIO object
 or native pointer truncated to a GX address is used by this target.
 
 This is not a game-ready SDK or renderer. The native dirty dispatcher supports
-only VCD/VAT bits `0x18`; any other dirty state fails before emitting a draw.
+VCD/VAT and texture-coordinate scale bits `0x19`; other dirty state fails before emitting a draw.
 `GXBegin`, display-list operations, `GXFlush`, and the XF-flush/save-context
-`GXSetMisc` tokens are the bounded native entrypoints. Other SDK implementations
+`GXSetMisc` tokens are the bounded native entrypoints. Texture APIs are described in [the texture boundary](native_gx_texture.md). Other SDK implementations
 are not linked. There is no successful generic fallback for omitted functions.
-The constructor establishes a zero SDK cache with flush disabled and display-list
-context saving enabled; it does not implement `GXInit` hardware defaults.
+The constructor establishes a cache with flush disabled and display-list context
+saving enabled. First binding initializes the texture regions and register IDs;
+it does not implement full `GXInit` hardware defaults.
 
 ## Sources and representation
 
 Create one `NativeGx` on the rendering thread, then use `NativeGxBinding` around
-SDK calls. Only one process-wide binding exists; callbacks may not call SDK
-functions, register/release sources, or mutate referenced data. Binding destruction
+SDK calls. Only one process-wide binding exists; sink callbacks may not call SDK
+functions, register/release sources, or mutate referenced data. Texture region
+callbacks may inspect pure object getters as documented in the texture boundary. Binding destruction
 preserves that context's SDK cache. Destroy the binding before its context.
 Unbound writers are programming errors and terminate. Call `finish()` at explicit
 submission boundaries and check `error()`; discard a failed context. C writers
 latch exceptions instead of unwinding across C. Decoder failures retain their
-specific error in `decoder_status()`. Every implemented SDK entrypoint checks
+specific error in `decoder_status()`. Every mutating SDK entrypoint checks
 binding/reentry before touching the cache; the first effective failure is retained
 across native, registry and decoder errors. Ending a failed recording still restores
 the saved SDK context and clears recording state.
@@ -59,8 +61,8 @@ from one address in one frame.
 ## Display lists and lifetime
 
 `GXBeginDisplayList` accepts an explicit destination and capacity and first flushes
-pending VCD/VAT state to the immediate stream. Writers then record canonical bytes
-without executing them. `GXEndDisplayList` flushes pending VCD/VAT into the
+pending supported dirty state to the immediate stream. Writers then record canonical bytes
+without executing them. `GXEndDisplayList` flushes pending supported dirty state into the
 recording, pads to a nonzero 32-byte count within that capacity and restores the saved SDK cache when save-context was enabled, retaining
 `cpEnable` as upstream does. Save-context off leaves the SDK cache changes intact.
 Configure `GX_MT_DL_SAVE_CONTEXT` before beginning a recording; this stage rejects
@@ -105,10 +107,9 @@ renderer caches or including a separate epoch key.
   Existing `GXSetArray` signatures cannot supply these by themselves.
 - GD/J3DGD command builders embed addresses separately from GX SDK writers. Their
   bounded canonical construction and address resolution still need patches.
-- `GXTexObj` has 32-byte public storage, while `GXTexObjInt` grows to 40 bytes on
-  LP64 because of `void* userData`. Linking untouched `GXTexture.c` would overrun
-  object storage. Texture objects need a native layout patch plus image/TLUT
-  registrations before those entrypoints can be linked.
+- Texture/font/archive owners still need to retain explicit image/TLUT source
+  registrations. Patch 0040 supplies the shared native object ABI and SDK texture
+  emission, without implementing those resource owners or a copy/preload engine.
 - GXTransform/GXLight FIFO assembly and other state emitters are not integrated.
   No GLES renderer, shader, hardware initialization, or gameplay claim follows
   from this slice.
