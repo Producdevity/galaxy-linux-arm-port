@@ -2,6 +2,7 @@
 #include <Game/RhythmLib/AudMePlayer.hpp>
 #include <JSystem/JKernel/JKRMemArchive.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
+#include <JSystem/JKernel/JKRSolidHeap.hpp>
 #include "assets/rarc.hpp"
 #include "assets/yaz0.hpp"
 #include "compat/native_heap.hpp"
@@ -61,8 +62,14 @@ galaxy::assets::Bytes read(const char* path){
 void corpus(const char* chord_path,const char* me_path){
     unsigned chord_tables=0,params=0,sequences=0;
     {const auto bytes=read(chord_path);galaxy::assets::RarcView view{galaxy::assets::ByteView(bytes)};JKRMemArchive archive;require(archive.mountFixed(const_cast<u8*>(bytes.data()),bytes.size(),JKR_MEM_BREAK_FLAG_0),"actual chord archive mount");
+        AudChordInfo info;info.init(&archive);
         AudChordTable table;for(const auto& entry:view.entries()){if(entry.is_directory())continue;auto* raw=static_cast<u8*>(archive.getResource(entry.id));require(raw,"actual chord member");Buffer before(raw,raw+entry.size);
-            require(table.setChordTable(entry.id,&archive)&&table.mLoaded,"actual game chord wrapper");chord_check(table,before.data());require(!std::memcmp(raw,before.data(),before.size()),"all original chord resources immutable");++chord_tables;}}
+            require(table.setChordTable(entry.id,&archive)&&table.mLoaded,"actual game chord wrapper");chord_check(table,before.data());
+            require(info.loadChordInfo(entry.id,false),"actual chord-info load/reset path");
+            for(int i=0;i<info.mTable.mChordCount;++i){require(info.setCurChord(i),"actual current chord selection");const auto* c=before.data()+be32(before.data()+16+i*4);require(info.getRoot()==c[1]&&info.getBassNote()==(c[0]==0x7f?c[1]:c[0]),"actual bass/root getters");}
+            for(int i=0;i<info.mTable.mScaleCount;++i){require(info.setCurScale(i),"actual current scale selection");const auto* scale=before.data()+be32(before.data()+16+info.mTable.mChordCount*4+i*4);for(int n=0;n<12;++n)require(info.getScaleNoteUp(n)==before[be32(scale)+n]&&info.getScaleNoteDown(n)==before[be32(scale+4)+n],"actual scale getters");}
+            require(info.loadChordInfo(entry.id,true),"actual reload preserving current indices");
+            require(!std::memcmp(raw,before.data(),before.size()),"all original chord resources immutable");++chord_tables;}}
     {const auto bytes=read(me_path);JKRMemArchive archive;require(archive.mountFixed(const_cast<u8*>(bytes.data()),bytes.size(),JKR_MEM_BREAK_FLAG_0),"actual ME archive mount");
         auto* table=static_cast<u8*>(archive.getResource("metable.bmt"));auto* seq=static_cast<u8*>(archive.getResource("defaultme.bme"));require(table&&seq,"actual ME resources");
         Buffer before_table(table,table+archive.getResSize(table)),before_seq(seq,seq+archive.getResSize(seq));AudMePlayingParamsHolder holder;holder.setResource(table);params_check(holder,before_table.data());params=holder.mNumEntries;
@@ -73,6 +80,16 @@ void corpus(const char* chord_path,const char* me_path){
 }
 int main(int argc,char** argv){
     alignas(64)static std::array<u8,8<<20> arena;require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"arena");auto* root=JKRExpHeap::createRoot(1,false);require(root,"root");JKRFileLoader::initializeVolumeList();
-    fixtures(root);if(argc==4&&!std::strcmp(argv[1],"--corpus"))corpus(argv[2],argv[3]);else require(argc==1,"usage: rhythm_test [--corpus JaiChord.arc JaiMe.arc]");
+    fixtures(root);
+    if(argc==4&&!std::strcmp(argv[1],"--corpus")) {
+        corpus(argv[2],argv[3]);
+        const auto before=root->getTotalFreeSize();
+        auto* solid=JKRSolidHeap::create(2<<20,root,false);require(solid,"actual audio-style solid heap");
+        auto* previous=solid->becomeCurrentHeap();
+        corpus(argv[2],argv[3]);
+        previous->becomeCurrentHeap();solid->destroy();
+        require(root->getTotalFreeSize()==before,"solid audio archive group fully released");
+        std::puts("original rhythm corpus passed in expandable and solid audio heaps");
+    } else require(argc==1,"usage: rhythm_test [--corpus JaiChord.arc JaiMe.arc]");
     require(root->check()&&!JKRFileLoader::sVolumeList.getNumLinks(),"heap and volume lifetime");root->destroy();require(galaxy::compat::reset_heap_arena_configuration(),"arena release");std::puts("native rhythm resources passed");
 }
