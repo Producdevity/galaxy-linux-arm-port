@@ -8,6 +8,7 @@ PortMaster release installation have not passed end-to-end validation.
 
 | Component | Evidence | Boundary |
 | --- | --- | --- |
+| Combined native startup owner | Host ASan/UBSan and RG35XX SP (muOS 2601.0), constructor rollback and two service lifetimes | Actual Petari root heaps, original title archive DVD read, clock and VI; headless, no game boot; SP peak process RSS 102,384 KiB |
 | Native ABI and arithmetic | Host ASan/UBSan, optimized build, AArch64 build and H700 execution | Selected actual Petari sources; not whole-game linking |
 | Native matrix routines | Host ASan/UBSan and H700 tests against independent matrix calculations | Original caller surface and alias contracts; reciprocal estimates and full-scene precision remain unverified |
 | GX command/state and owned vertices | Host sanitizers and H700 CPU tests | Geometry/state lifetime; not game rendering |
@@ -49,7 +50,9 @@ PortMaster release installation have not passed end-to-end validation.
 | Upstream preparation | Actual parent-to-pin-to-parent patch application and identical rollback digest | Source preparation; not gameplay after an update |
 
 Target: RG35XX H, H700, muOS 2508.4 (`a55cdbe8`), firmware SDL 2.28.5,
-Mali-G31 GLES 3.2 driver `r20p0`. Other devices and firmware are unverified.
+Mali-G31 GLES 3.2 driver `r20p0`. The combined headless startup check also passed on RG35XX SP with muOS 2601.0
+(`bc38efa0`); graphical/input/audio behavior on that firmware is unverified.
+Other devices and firmware are unverified.
 Tests kept volume at zero and the hardware speaker off. The original port's
 save hash was unchanged after normal controller exit and capability testing.
 

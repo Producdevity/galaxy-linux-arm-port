@@ -6,7 +6,7 @@ decompilation. Petari supplies the game implementation and retains its CC0
 license and upstream credits. This project is not affiliated with Nintendo.
 
 Development is at the native-platform foundation stage. There is no playable
-build yet. The initial target is a two-stick H700 handheld running muOS, with
+build yet. The initial target is an H700 handheld running muOS, with
 original 640-wide rendering, 4:3 presentation and a 1 GB physical-memory limit.
 Full-speed gameplay and other firmware support require device validation.
 
@@ -36,8 +36,22 @@ cmake --build build/host --target petari_native_first_boot_objects
 cmake --build build/host --target petari_native_game_objects
 ```
 
-The second target currently exposes remaining compiler failures. These targets
-retain real objects for integration; neither produces a game executable.
+The second target currently exposes remaining compiler failures. The explicit
+`petari_game_link_check` target also retains the real `petari_main` call and all
+game objects; it is a non-running link check, not a launchable application.
+
+The shared native startup owner can be checked against original data:
+
+```sh
+cmake --build build/host --target galaxy_bootstrap_check
+build/host/galaxy_bootstrap_check /path/to/extracted /path/to/embedded
+```
+
+This headless check owns the clock, 32 MiB primary and 64 MiB secondary arenas,
+DVD worker, embedded resources and VI service. It exercises constructor rollback
+and two startup/shutdown lifetimes with actual Petari root heaps and a title
+archive read. It does not open the display/audio or boot the game. The arena
+sizes are a foundation allocation budget, not whole-game memory acceptance.
 
 ## Prepare embedded game data
 

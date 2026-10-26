@@ -1,0 +1,97 @@
+#include "application/native_boot.hpp"
+#include "platform/embedded_assets.hpp"
+#include "platform/native_clock.hpp"
+#include "platform/native_dvd.hpp"
+#include "platform/native_game_memory.hpp"
+#include <JSystem/JKernel/JKRHeap.hpp>
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
+
+namespace galaxy::application {
+namespace {
+std::mutex owner_mutex;
+bool owned = false;
+std::once_flag clock_once;
+struct Owner {
+    Owner() {
+        std::lock_guard<std::mutex> lock(owner_mutex);
+        if (owned) throw std::logic_error("native application already active");
+        owned = true;
+    }
+    ~Owner() { std::lock_guard<std::mutex> lock(owner_mutex); owned = false; }
+};
+struct Arena {
+    void* data = nullptr;
+    std::size_t size;
+    explicit Arena(std::size_t bytes) : size(bytes) {
+        if (posix_memalign(&data, 64, bytes)) throw std::bad_alloc();
+        std::memset(data, 0, bytes);
+    }
+    ~Arena() { std::free(data); }
+};
+assets::Bytes read_fst(const std::string& path) {
+    struct File { int fd; ~File() { if (fd >= 0) close(fd); } } file{open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)};
+    struct stat info{};
+    if (file.fd < 0 || fstat(file.fd, &info) || !S_ISREG(info.st_mode) || info.st_size <= 0 || info.st_size > 8 * 1024 * 1024)
+        throw assets::AssetError("cannot read bounded disc sys/fst.bin");
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(info.st_size));
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const auto count = read(file.fd, bytes.data() + offset, bytes.size() - offset);
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) throw assets::AssetError("incomplete disc sys/fst.bin");
+        offset += static_cast<std::size_t>(count);
+    }
+    return assets::Bytes(std::move(bytes));
+}
+std::string disc_path(const char* root, const char* leaf) {
+    if (!root || !*root) throw assets::AssetError("missing extracted disc directory");
+    return std::string(root) + "/" + leaf;
+}
+}
+struct NativeBoot::Impl {
+    Owner owner;
+    const std::thread::id thread = std::this_thread::get_id();
+    platform::DiscFilesystem disc;
+    platform::EmbeddedAssets embedded;
+    Arena primary{32 * 1024 * 1024}, secondary{64 * 1024 * 1024};
+    bool arenas = false, assets = false, dvd = false, video = false;
+
+    Impl(const char* root, const char* embedded_directory, platform::VideoBackend& backend)
+        : disc(read_fst(disc_path(root, "sys/fst.bin")), disc_path(root, "files").c_str()), embedded(embedded_directory) {
+        try {
+            std::call_once(clock_once, platform::start_native_clock);
+            if (!platform::configure_game_arenas(primary.data, primary.size, secondary.data, secondary.size))
+                throw std::logic_error("cannot configure native game arenas");
+            arenas = true;
+            platform::start_embedded_assets(embedded); assets = true;
+            platform::start_native_dvd(disc); dvd = true;
+            platform::start_native_video(backend); video = true;
+        } catch (...) { stop(); throw; }
+    }
+    void stop() noexcept {
+        if (thread != std::this_thread::get_id()) std::abort();
+        if (video) { platform::stop_native_video(); video = false; }
+        if (dvd) { platform::stop_native_dvd(); dvd = false; }
+        if (assets) { platform::stop_embedded_assets(); assets = false; }
+        if (arenas) {
+            if (JKRHeap::sRootHeap) JKRHeap::sRootHeap->destroy();
+            if (!platform::release_game_arenas()) std::abort();
+            arenas = false;
+        }
+    }
+    ~Impl() { stop(); }
+};
+NativeBoot::NativeBoot(const char* disc, const char* embedded, platform::VideoBackend& backend)
+    : impl_(std::make_unique<Impl>(disc, embedded, backend)) {}
+NativeBoot::~NativeBoot() = default;
+}
