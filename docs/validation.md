@@ -8,6 +8,7 @@ PortMaster release installation have not passed end-to-end validation.
 
 | Component | Evidence | Boundary |
 | --- | --- | --- |
+| Native DSP startup/control | Host ASan/UBSan and RG35XX SP, actual JASDsp callers | Full-width setup/frame buffers, seven idle subframes and actual completion mailbox; active voices/effects explicitly rejected; no sound synthesis, AI device pacing or game boot |
 | Native stream ARAM boundary | Host ASan/UBSan and RG35XX SP, actual stream callers compile | Checked 32-bit offsets, full-width DMA/DSP backing views and rejected high-address aliases/out-of-range reads; not stream playback |
 | Native JAS memory helpers | Host ASan/UBSan and RG35XX SP, misaligned buffers and guarded extents | Exact general-copy/zero sizes, original fast-helper 16-byte blocks and signed stereo interleave; no DSP/playback proof |
 | Native chord/music-effect resources | Host ASan/UBSan and RG35XX SP, all original JaiChord/JaiMe members | 73 chord tables, 40 parameter entries and 40 sequence positions in expandable/solid heaps; actual selection/getters/reload, immutable input and owned metadata; not music sequencing/playback |

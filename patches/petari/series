@@ -55,3 +55,4 @@
 0056-native-rhythm-resource-storage.patch
 0057-native-audio-memory-operations.patch
 0058-native-stream-aram-offsets.patch
+0059-native-dsp-startup-control.patch
