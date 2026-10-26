@@ -23,4 +23,5 @@
 0024-native-async-executor.patch
 0025-native-text-contract.patch
 0026-native-dvd-service.patch
+0027-native-message-contract.patch
 0028-native-calendar-clock.patch
