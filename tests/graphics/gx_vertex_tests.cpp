@@ -1,0 +1,349 @@
+#include "graphics/gx_vertex.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <stdexcept>
+#include <type_traits>
+
+using namespace galaxy::gx;
+namespace {
+void require(bool condition, const char* message) {
+    if (!condition) throw std::runtime_error(message);
+}
+void ok(Status status) { require(static_cast<bool>(status), status.message.c_str()); }
+void ok(const VertexResult& result) { require(static_cast<bool>(result), result.message.c_str()); }
+struct Memory final : MemoryReader {
+    std::map<std::uint32_t, std::vector<std::uint8_t>> regions;
+    std::vector<std::pair<std::uint32_t, std::size_t>> reads;
+    bool throws = false;
+    bool copy(std::uint32_t address, std::uint8_t* destination, std::size_t size) override {
+        if (throws) throw std::runtime_error("memory exception");
+        reads.emplace_back(address, size);
+        auto it = regions.upper_bound(address);
+        if (it == regions.begin()) return false;
+        --it;
+        const auto offset = static_cast<std::size_t>(address - it->first);
+        if (offset > it->second.size() || size > it->second.size() - offset) return false;
+        std::copy_n(it->second.data() + offset, size, destination);
+        return true;
+    }
+};
+struct Sink final : CommandSink {
+    std::vector<std::shared_ptr<const VertexSnapshot>> snapshots;
+    VertexResult result;
+    VertexLimits limits;
+    bool reject = false;
+    bool throws = false;
+    bool draw(const State& state, const Draw& draw, MemoryReader& memory) override {
+        if (throws) throw std::runtime_error("sink exception");
+        if (reject) return false;
+        result = capture_vertices(state, draw, memory, limits);
+        if (result) snapshots.push_back(result.snapshot);
+        return static_cast<bool>(result);
+    }
+    bool bp_write(const State&, std::uint8_t, std::uint32_t) override { return true; }
+    bool invalidate_vertices() override { return true; }
+};
+struct Fixture {
+    Memory memory;
+    Sink sink;
+    Decoder decoder{memory, sink};
+    void cp(std::uint8_t address, std::uint32_t value) {
+        ok(decoder.write_u8(8)); ok(decoder.write_u8(address)); ok(decoder.write_u32(value));
+    }
+    void xf(std::uint16_t address, std::uint32_t value) {
+        ok(decoder.write_u8(0x10)); ok(decoder.write_u16(0));
+        ok(decoder.write_u16(address)); ok(decoder.write_u32(value));
+    }
+    void configure(std::uint32_t low, std::uint32_t high, std::uint32_t a,
+                   std::uint32_t b = 0, std::uint32_t c = 0) {
+        cp(0x50, low); cp(0x60, high); cp(0x70, a); cp(0x80, b); cp(0x90, c);
+    }
+    void array(unsigned attribute, std::uint32_t base, unsigned stride, std::vector<std::uint8_t> bytes) {
+        cp(static_cast<std::uint8_t>(0xa0 + attribute), base);
+        cp(static_cast<std::uint8_t>(0xb0 + attribute), stride);
+        memory.regions[base] = std::move(bytes);
+    }
+    VertexResult capture(const std::vector<std::uint8_t>& bytes, std::uint8_t primitive = 0xb8,
+                         std::uint16_t count = 1, VertexLimits limits = {}) {
+        Draw draw; draw.primitive = primitive; draw.vertex_count = count;
+        std::string error;
+        require(decoder.state().vertex_layout(0, draw.layout, error), error.c_str());
+        draw.vertices = {bytes.data(), bytes.size()};
+        return capture_vertices(decoder.state(), draw, memory, limits);
+    }
+    void draw(std::vector<std::uint8_t> bytes, std::uint16_t count = 1, std::uint8_t primitive = 0xb8) {
+        bytes.insert(bytes.begin(), {primitive, static_cast<std::uint8_t>(count >> 8), static_cast<std::uint8_t>(count)});
+        ok(decoder.feed({bytes.data(), bytes.size()}));
+    }
+};
+
+void numeric_formats() {
+    const std::vector<std::vector<std::uint8_t>> encoded = {
+        {255, 3}, {0x80, 0x7f}, {0xff, 0xff, 0, 3}, {0x80, 0, 0x7f, 0xff},
+        {0xc0,0x20,0,0, 0x3f,0xc0,0,0}
+    };
+    const std::array<std::array<float, 2>, 5> values = {{{255,3}, {-128,127}, {65535,3}, {-32768,32767}, {-2.5f,1.5f}}};
+    for (unsigned format = 0; format < 5; ++format) {
+        for (unsigned mode = 1; mode <= 3; ++mode) {
+            for (unsigned fractional : {0u, 5u, 31u}) {
+                for (bool byte_dequant : {false, true}) {
+                    Fixture f;
+                    f.configure(mode << 9, mode, (format << 1) | (fractional << 4) |
+                        (1u << 21) | (format << 22) | (fractional << 25) | (std::uint32_t{byte_dequant} << 30));
+                    std::vector<std::uint8_t> bytes;
+                    if (mode == 1) { bytes = encoded[format]; bytes.insert(bytes.end(), encoded[format].begin(), encoded[format].end()); }
+                    else {
+                        std::vector<std::uint8_t> array(7, 0xaa);
+                        array.insert(array.end(), encoded[format].begin(), encoded[format].end());
+                        f.array(0, 0x1001, 7, array); f.array(4, 0x2003, 7, array);
+                        bytes = mode == 2 ? std::vector<std::uint8_t>{1,1} : std::vector<std::uint8_t>{0,1,0,1};
+                    }
+                    const auto result = f.capture(bytes); ok(result);
+                    const auto& v = result.snapshot->vertices()[0];
+                    const auto shift = format == 4 || (format < 2 && !byte_dequant) ? 0 : fractional;
+                    for (unsigned component = 0; component < 2; ++component) {
+                        const float expected = std::ldexp(values[format][component], -static_cast<int>(shift));
+                        require(v.position[component] == expected && v.texcoords[0][component] == expected,
+                                "numeric direct/indexed conversion and byte dequant");
+                    }
+                    require(v.position[2] == 0, "XY position fills Z with zero");
+                }
+            }
+        }
+    }
+    Fixture wide; wide.configure(0x600,0,4);
+    wide.array(0,0x1000,7,{});
+    wide.memory.regions[0x1000+0x1234*7]={0xff,0xff,0,1};
+    auto indexed16=wide.capture({0x12,0x34}); ok(indexed16);
+    require(indexed16.snapshot->vertices()[0].position[0]==65535 && wide.memory.reads[0].first==0x8f6c,
+            "index16 high byte is part of the array address");
+    Fixture f; f.configure(0x200, 1, 9 | (4u << 22));
+    const auto result = f.capture({0x80,0,0,0, 0x7f,0x80,0,0, 0x7f,0xc1,0x23,0x45, 0x3f,0,0,0}); ok(result);
+    const auto& v = result.snapshot->vertices()[0];
+    std::uint32_t bits = 0; std::memcpy(&bits, &v.position[2], sizeof(bits));
+    require(std::signbit(v.position[0]) && std::isinf(v.position[1]) && bits == 0x7fc12345,
+            "float signed zero infinity and NaN payload preserved");
+    require(v.texcoords[0][0] == 0.5f && v.texcoords[0][1] == 0, "one-component texcoord");
+}
+
+void normals() {
+    const std::vector<std::vector<std::uint8_t>> vector = {
+        {0x80,0x40,0x7f}, {0x80,0,0x40,0,0x7f,0xff},
+        {0xc0,0,0,0,0x3f,0x80,0,0,0x3f,0xc0,0,0}
+    };
+    const unsigned formats[] = {1,3,4};
+    const std::array<std::array<float, 3>, 3> expected = {{{-2,1,127.0f/64}, {-2,1,32767.0f/16384}, {-2,1,1.5f}}};
+    for (unsigned fmt = 0; fmt < 3; ++fmt) {
+        for (unsigned count : {3u, 9u}) {
+            for (unsigned mode = 1; mode <= 3; ++mode) {
+                Fixture f; f.configure(0x200 | (mode << 11), 0, (formats[fmt] << 10) | (count == 9 ? 0x200 : 0));
+                std::vector<std::uint8_t> normal;
+                for (unsigned i = 0; i < count / 3; ++i) normal.insert(normal.end(), vector[fmt].begin(), vector[fmt].end());
+                std::vector<std::uint8_t> bytes{1,2};
+                if (mode == 1) bytes.insert(bytes.end(), normal.begin(), normal.end());
+                else {
+                    f.array(1, 0x3000, 0, normal);
+                    if (mode == 3) bytes.push_back(0);
+                    bytes.push_back(7);
+                }
+                auto result = f.capture(bytes); ok(result);
+                for (unsigned i = 0; i < count; ++i)
+                    require(result.snapshot->vertices()[0].normal[i] == expected[fmt][i % 3], "normal fixed scale and NBT tuple");
+            }
+        }
+    }
+    for (unsigned mode : {2u, 3u}) {
+        Fixture f; f.configure(0x200 | (mode << 11), 0, 0x80000600);
+        f.array(1, 0x4000, 12, std::vector<std::uint8_t>(48, 0x7e));
+        auto& a = f.memory.regions[0x4000];
+        a[24]=64; a[25]=0; a[26]=0;
+        a[3]=0; a[4]=64; a[5]=0;
+        a[18]=0; a[19]=0; a[20]=64;
+        const auto bytes = mode == 2 ? std::vector<std::uint8_t>{1,2, 2,0,1} : std::vector<std::uint8_t>{1,2, 0,2,0,0,0,1};
+        auto result = f.capture(bytes); ok(result);
+        require(result.snapshot->vertices()[0].normal == std::array<float,9>{1,0,0,0,1,0,0,0,1}, "NBT3 distinct indices and N/B/T byte offsets");
+        require(f.memory.reads == std::vector<std::pair<std::uint32_t,std::size_t>>{{0x4018,3},{0x4003,3},{0x4012,3}}, "NBT3 exact bounded reads");
+    }
+    for (unsigned fmt = 0; fmt < 3; ++fmt) {
+        for (unsigned mode : {1u,2u,3u}) {
+            Fixture f; f.configure(0x200 | (mode << 11),0,0x80000200 | (formats[fmt]<<10));
+            std::vector<std::uint8_t> data;
+            for (unsigned i=0;i<3;++i) data.insert(data.end(),vector[fmt].begin(),vector[fmt].end());
+            std::vector<std::uint8_t> fifo{1,2};
+            if (mode==1) fifo.insert(fifo.end(),data.begin(),data.end());
+            else {
+                f.array(1,0x4500,0,data);
+                fifo.insert(fifo.end(),mode==2 ? 3 : 6,0);
+            }
+            auto result=f.capture(fifo); ok(result);
+            for (unsigned i=0;i<9;++i)
+                require(result.snapshot->vertices()[0].normal[i]==expected[fmt][i%3],"NBT3 flag across S8 S16 F32 and direct/indexed modes");
+        }
+    }
+    Fixture f; f.configure(0x1200, 0, 0x400); f.array(1, 0x5000, 0, {64,0,0});
+    auto result = f.capture({1,2,255}); ok(result);
+    require(result.snapshot->vertices()[0].normal[0] == 1, "maximum non-position index is not a skip marker");
+}
+
+void colors() {
+    const std::vector<std::vector<std::uint8_t>> bytes = {{0xa5,0xa5}, {13,79,201}, {13,79,201,7}, {0x17,0xa0}, {0x04,0x28,0x3f}, {13,79,201,23}};
+    const std::array<std::array<std::uint8_t,4>,6> expected = {{{165,182,41,255}, {13,79,201,255}, {13,79,201,255},
+                                                             {17,119,170,0}, {4,8,130,255}, {13,79,201,23}}};
+    for (unsigned fmt = 0; fmt < 6; ++fmt) {
+        for (unsigned mode = 1; mode <= 3; ++mode) {
+            Fixture f; const auto components = fmt >= 3 ? 1u : 0u;
+            f.configure(0x200 | (mode << 13) | (mode << 15), 0,
+                        (components << 13) | (fmt << 14) | (components << 17) | (fmt << 18));
+            std::vector<std::uint8_t> fifo{2,3};
+            if (mode == 1) {
+                fifo.insert(fifo.end(), bytes[fmt].begin(), bytes[fmt].end());
+                fifo.insert(fifo.end(), bytes[fmt].begin(), bytes[fmt].end());
+            } else {
+                f.array(2, 0x6000, 0, bytes[fmt]); f.array(3, 0x7000, 0, bytes[fmt]);
+                if (mode == 2) fifo.insert(fifo.end(), {255,3});
+                else fifo.insert(fifo.end(), {255,255,0,3});
+            }
+            auto result = f.capture(fifo); ok(result);
+            require(result.snapshot->vertices()[0].colors[0] == expected[fmt] &&
+                    result.snapshot->vertices()[0].colors[1] == expected[fmt], "all packed color formats, channels, index modes");
+        }
+    }
+}
+
+void all_attributes_and_lifetime() {
+    Fixture f;
+    f.configure(0x5ff, 0xffff, 0x00200000, 0x08040201, 0x00804020);
+    f.array(0, 0x8000, 2, {3,4,7,8});
+    for (unsigned t = 0; t < 8; ++t) f.array(4+t, 0x9000 + t*0x100, 2, {static_cast<std::uint8_t>(t+1),static_cast<std::uint8_t>(t+11)});
+    std::vector<std::uint8_t> fifo{0,3,6,9,12,15,18,21,24,1};
+    for (unsigned t = 0; t < 8; ++t) fifo.insert(fifo.end(), {0,0});
+    const auto original_fifo=fifo;
+    auto old = f.capture(fifo); ok(old);
+    auto alias = old.snapshot;
+    fifo.assign(fifo.size(), 0xcc);
+    for (auto& [address, data] : f.memory.regions) { (void)address; std::fill(data.begin(), data.end(), 99); }
+    f.cp(0x30, 0xffffffff); f.xf(0x1018, 0x12345678);
+    const auto& v = alias->vertices()[0];
+    require(v.position == std::array<float,3>{7,8,0}, "owned mutable indexed position");
+    require(v.matrix_indices == std::array<std::uint8_t,9>{0,3,6,9,12,15,18,21,24}, "all matrix attributes decoded in FIFO order");
+    for (unsigned t = 0; t < 8; ++t)
+        require(v.texcoords[t] == std::array<float,2>{float(t+1),float(t+11)}, "all eight independent texture arrays");
+    auto fresh=f.capture(original_fifo); ok(fresh);
+    require(fresh.snapshot->vertices()[0].position[0]==99 && alias->vertices()[0].position[0]==7,"later capture sees mutable arrays without stale caching");
+    old.snapshot.reset(); require(alias->vertices()[0].position[0] == 7, "shared immutable lifetime survives producer result release");
+    static_assert(std::is_same_v<decltype(alias->vertices()), const std::vector<ExpandedVertex>&>);
+    Fixture direct; direct.configure(0x200,0,0);
+    std::vector<std::uint8_t> source{11,12}; auto snapshot = direct.capture(source); ok(snapshot);
+    source[0]=55; require(snapshot.snapshot->vertices()[0].position[0]==11, "direct FIFO bytes are owned after return");
+}
+
+void primitive_indices() {
+    struct Case { std::uint8_t primitive; unsigned count; Topology topology; std::vector<std::uint16_t> expected; };
+    const Case cases[] = {
+        {0x80,8,Topology::triangles,{0,1,2,0,2,3,4,5,6,4,6,7}},
+        {0x90,6,Topology::triangles,{0,1,2,3,4,5}},
+        {0x98,6,Topology::triangles,{0,1,2,1,3,2,2,3,4,3,5,4}},
+        {0xa0,5,Topology::triangles,{0,1,2,0,2,3,0,3,4}},
+        {0xa8,6,Topology::lines,{0,1,2,3,4,5}},
+        {0xb0,4,Topology::lines,{0,1,1,2,2,3}},
+        {0xb8,3,Topology::points,{0,1,2}}
+    };
+    Fixture f; f.configure(0x200,0,0);
+    for (const auto& c : cases) {
+        auto result = f.capture(std::vector<std::uint8_t>(c.count*2,0),c.primitive,c.count); ok(result);
+        require(result.snapshot->indices()==c.expected && result.snapshot->topology()==c.topology, "primitive topology and exact GX ordering");
+        auto empty=f.capture({},c.primitive,0); ok(empty); require(empty.snapshot->indices().empty(),"zero-vertex draw");
+    }
+    auto largest=f.capture(std::vector<std::uint8_t>(65535*2,0),0x98,65535); ok(largest);
+    require(largest.snapshot->indices().size()==196599 && largest.snapshot->indices().back()==65534, "maximum GX count without uint16 wrap");
+    Fixture skip; skip.configure(0x400,0,0); skip.array(0,0xa000,2,{1,2,3,4,5,6});
+    auto result=skip.capture({255,255,255,0,1,2},0x90,6); ok(result);
+    require(result.snapshot->indices()==std::vector<std::uint16_t>{3,4,5} && skip.memory.reads.size()==3, "disabled primitive does not access indexed memory");
+    auto partial=skip.capture({255,0,1},0x90,3);
+    require(partial.error==VertexError::partially_disabled_primitive && !partial.snapshot,"partial disable is explicitly unsupported");
+    Fixture skip16; skip16.configure(0x600,0,0);
+    auto disabled=skip16.capture({255,255,255,255,255,255,255,255},0x80,4); ok(disabled);
+    require(disabled.snapshot->indices().empty() && skip16.memory.reads.empty(),"16-bit skip disables whole quad without lookup");
+}
+
+void limits_and_failures() {
+    Fixture f; f.configure(0x400,0,0); f.array(0,0xfffffff0,255,{1,2});
+    auto overflow=f.capture({1}); require(overflow.error==VertexError::memory_read && f.memory.reads.empty(),"address overflow before read");
+    f.array(0,0xffffffff,0,{1});
+    require(f.capture({0}).error==VertexError::memory_read && f.memory.reads.empty(),"range end overflow before read");
+    f.array(0,0xfffffffE,0,{1,2}); ok(f.capture({0}));
+    f.array(0,0x1000,1,{1});
+    require(f.capture({0}).error==VertexError::memory_read,"undersized array");
+    f.array(0,0x1000,0,{1,2});
+    VertexLimits limit; limit.max_array_bytes=1;
+    require(f.capture({0},0xb8,1,limit).error==VertexError::read_limit,"array byte budget");
+    const auto reads=f.memory.reads.size();
+    limit={}; limit.max_vertices=0; require(f.capture({0},0xb8,1,limit).error==VertexError::storage_limit,"vertex budget");
+    limit={}; limit.max_indices=0; require(f.capture({0},0xb8,1,limit).error==VertexError::storage_limit,"index budget");
+    limit={}; limit.max_storage_bytes=0; require(f.capture({0},0xb8,1,limit).error==VertexError::storage_limit,"storage budget");
+    require(f.memory.reads.size()==reads,"storage checks precede memory reads");
+    require(f.capture({}).error==VertexError::invalid_input && f.capture({0,0}).error==VertexError::invalid_input,"exact FIFO byte count");
+    require(f.capture({0},0x88).error==VertexError::invalid_primitive,"reserved primitive rejected");
+    for (auto opcode : {0x80,0x90,0x98,0xa0,0xa8,0xb0})
+        require(f.capture({0},static_cast<std::uint8_t>(opcode)).error==VertexError::partial_primitive,"incomplete primitive count");
+    Draw draw; std::string error; require(f.decoder.state().vertex_layout(0,draw.layout,error),"valid layout");
+    draw.primitive=0xb8; draw.vertex_count=1; draw.vertices={nullptr,1};
+    require(capture_vertices(f.decoder.state(),draw,f.memory).error==VertexError::invalid_input,"null FIFO bytes");
+    const std::uint8_t data=0; draw.vertices={&data,1}; draw.layout.position.fifo_bytes=999;
+    require(capture_vertices(f.decoder.state(),draw,f.memory).error==VertexError::invalid_layout,"forged layout rejected");
+    f.memory.throws=true; bool threw=false;
+    try { f.capture({0}); } catch (const std::runtime_error&) { threw=true; }
+    require(threw,"memory exceptions propagate without a published snapshot");
+    Fixture mismatch; mismatch.configure(0x2200,0,5u<<14);
+    require(mismatch.capture({0,0,1,2,3,4}).error==VertexError::unsupported_layout,"inconsistent color count explicit rejection");
+}
+
+void matrix_latches() {
+    Fixture f; f.configure(0x203,0,0);
+    f.cp(0x30,3|(6<<6)); f.xf(0x1018,3|(6<<6)); f.xf(0x1019,21);
+    f.draw({9,12,1,2,15,18,3,4},2);
+    require(f.sink.snapshots[0]->vertices()[0].matrix_indices[0]==9 &&
+            f.sink.snapshots[0]->vertices()[1].matrix_indices[0]==15,"per-vertex matrix selection");
+    require(f.decoder.state().matrix_index(0)==15 && f.decoder.state().matrix_index(1)==18,"draw commits final effective indices");
+    require(f.decoder.state().cp(0x30)==std::uint32_t(3|(6<<6)) && f.decoder.state().xf(0x1018)==std::uint32_t(3|(6<<6)),"draw does not forge raw CP/XF register writes");
+    f.cp(0x50,0x200); f.draw({1,2});
+    require(f.sink.snapshots[0]->vertices()[0].matrix_indices[5]==21,"XF matrix index bank B is captured");
+    require(f.sink.snapshots.back()->vertices()[0].matrix_indices[0]==15 &&
+            f.sink.snapshots.back()->vertices()[0].matrix_indices[1]==18,"absent indices use current canonical latches");
+    f.cp(0x30,27); f.draw({1,2});
+    require(f.sink.snapshots.back()->vertices()[0].matrix_indices[0]==15,"CP register image is separate from effective XF latches");
+    f.xf(0x1018,27); f.draw({1,2});
+    require(f.sink.snapshots.back()->vertices()[0].matrix_indices[0]==27,"paired SDK current-matrix write replaces latch");
+    f.cp(0x50,0x201); f.draw({},0);
+    require(f.decoder.state().matrix_index(0)==27,"zero-vertex draw leaves latch");
+    f.cp(0x50,0x401); f.draw({33,255});
+    require(f.decoder.state().matrix_index(0)==27,"disabled vertex does not reach XF");
+    f.cp(0x50,0x201);
+    f.memory.regions[0xb000]={0xb8,0,1,42,1,2};
+    ok(f.decoder.write_u8(0x40)); ok(f.decoder.write_u32(0xb000)); ok(f.decoder.write_u32(6));
+    f.cp(0x50,0x200); f.draw({1,2});
+    require(f.sink.snapshots.back()->vertices()[0].matrix_indices[0]==42,"display list and direct commands share latch");
+    Fixture rejected; rejected.configure(0x201,0,0); rejected.xf(0x1018,6); rejected.sink.reject=true;
+    const std::uint8_t command[]={0xb8,0,1,9,1,2};
+    require(rejected.decoder.feed({command,sizeof(command)}).error==Error::sink_rejected &&
+            rejected.decoder.state().matrix_index(0)==6,"rejected draw does not commit latch");
+    Fixture exception; exception.configure(0x201,0,0); exception.xf(0x1018,6); exception.sink.throws=true;
+    bool threw=false; try { exception.decoder.feed({command,sizeof(command)}); } catch (const std::runtime_error&) { threw=true; }
+    require(threw && exception.decoder.status().error==Error::processing_exception && exception.decoder.state().matrix_index(0)==6,"throwing draw does not commit latch");
+}
+}
+int main() {
+    try {
+        numeric_formats(); normals(); colors(); all_attributes_and_lifetime(); primitive_indices(); limits_and_failures(); matrix_latches();
+        std::cout << "GX vertex expansion and immutable geometry snapshots passed\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

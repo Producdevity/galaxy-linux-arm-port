@@ -59,6 +59,8 @@ public:
     std::uint32_t cp(std::uint8_t address) const { return cp_[address]; }
     std::uint32_t xf(std::uint16_t address) const;
     TexGen texgen(std::uint8_t index) const;
+    // Effective XF row index: PN=0, TEX0..7=1..8; distinct from raw CP/XF writes.
+    std::uint8_t matrix_index(std::uint8_t attribute) const;
     bool vertex_layout(std::uint8_t vat, VertexLayout& layout, std::string& error) const;
     // Offsets are relative to TMEM 0x80000. A State copy retains prior palette bytes.
     bool read_palette(std::size_t offset, std::uint8_t* destination, std::size_t size) const;
@@ -71,6 +73,7 @@ private:
     std::array<std::uint32_t, 256> cp_{};
     std::array<std::uint32_t, xf_words> xf_{};
     std::array<std::shared_ptr<const PaletteBlock>, palette_bytes / 512> palette_{};
+    std::array<std::uint8_t, 9> matrix_indices_{};
     std::uint32_t bp_mask_ = 0x00ffffff;
     std::uint64_t palette_generation_ = 0;
     std::uint64_t revision_ = 0;

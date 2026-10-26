@@ -205,7 +205,15 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
             ok = fail(Error::invalid_xf_range, "GX XF transfer exceeds state memory");
         } else {
             for (std::size_t i = 0; i < count; ++i) {
-                state_.xf_[address + i] = be32(input.data + 5 + i * 4);
+                const auto word = be32(input.data + 5 + i * 4);
+                state_.xf_[address + i] = word;
+                if (address + i == 0x1018 || address + i == 0x1019) {
+                    const unsigned first = address + i == 0x1018 ? 0 : 5;
+                    const unsigned count = first == 0 ? 5 : 4;
+                    for (unsigned m = 0; m < count; ++m) {
+                        state_.matrix_indices_[first + m] = (word >> (6 * m)) & 63;
+                    }
+                }
             }
             ++state_.revision_;
         }
@@ -239,6 +247,27 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
         draw.vertices = {input.data + 3, consumed - 3};
         if (!sink_.draw(state_, draw, memory_)) {
             ok = fail(Error::sink_rejected, "GX sink rejected draw");
+        } else if (status_ && draw.vertex_count) {
+            const auto matrix_bytes = static_cast<std::size_t>(std::count(
+                draw.layout.matrix_indices.begin(), draw.layout.matrix_indices.end(), true));
+            for (std::size_t n = draw.vertex_count; matrix_bytes && n > 0; --n) {
+                const auto* vertex = draw.vertices.data + (n - 1) * draw.layout.stride;
+                const auto mode = draw.layout.position.mode;
+                if ((mode == AttributeMode::index8 && vertex[matrix_bytes] == 255) ||
+                    (mode == AttributeMode::index16 && be16(vertex + matrix_bytes) == 65535)) {
+                    continue;
+                }
+                bool changed = false;
+                for (unsigned m = 0; m < draw.layout.matrix_indices.size(); ++m) {
+                    if (draw.layout.matrix_indices[m]) {
+                        const auto value = static_cast<std::uint8_t>(*vertex++ & 63);
+                        changed |= state_.matrix_indices_[m] != value;
+                        state_.matrix_indices_[m] = value;
+                    }
+                }
+                if (changed) ++state_.revision_;
+                break;
+            }
         }
     }
     return ok && status_ ? Parse::complete : Parse::failed;

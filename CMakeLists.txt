@@ -27,7 +27,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/patches/petari/series")
 file(GLOB petari_patches CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/patches/petari/*.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${petari_patches})
-foreach(module PetariSources Graphics Assets)
+foreach(module PetariSources Graphics Vertex Assets)
   if(EXISTS "${CMAKE_SOURCE_DIR}/cmake/${module}.cmake")
     include("${CMAKE_SOURCE_DIR}/cmake/${module}.cmake")
   endif()

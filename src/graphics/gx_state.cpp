@@ -41,6 +41,13 @@ std::uint32_t State::xf(std::uint16_t address) const {
     return xf_[address];
 }
 
+std::uint8_t State::matrix_index(std::uint8_t attribute) const {
+    if (attribute >= matrix_indices_.size()) {
+        throw std::out_of_range("GX matrix index attribute");
+    }
+    return matrix_indices_[attribute];
+}
+
 TexGen State::texgen(std::uint8_t index) const {
     if (index >= 8) {
         throw std::out_of_range("GX texgen index");
