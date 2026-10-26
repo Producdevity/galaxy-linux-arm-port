@@ -21,6 +21,7 @@ PortMaster release installation have not passed end-to-end validation.
 | Native messages and tags | Host ASan/UBSan, 13 original BMG files and H700 actual-caller tests | 7,462 decoded messages; glyph/font/layout rendering remains separate |
 | Native game memory helpers | Host ASan/UBSan and H700 actual memory/message tests | Unaligned copies, overlap, allocation pairing and BE checksum; save-file ingestion remains separate |
 | Native JKR expandable heaps | Independent review, ASan/UBSan, TSan, optimized builds and H700 tests | Allocation/ownership contracts; not full-game memory pressure |
+| Native solid scene/audio heaps | Independent review, ASan/UBSan, TSan and H700 tests | Head/tail allocation and quiescent rewind/destruction; whole-scene lifetime and RAM pressure remain unverified |
 | GX transform and lighting | Host sanitizer tests, AArch64/H700 CPU tests and seven H700 GLES cases | 7,728 transform-feedback values; candidate arithmetic consistency, not original-GX precision |
 | Native JAS pools and task payloads | Independent pool review, host sanitizers, actual caller object builds and H700 CPU tests | Native allocation/copy contracts; scheduler and playback remain unverified |
 | GX texture capture | Host sanitizer/H700 CPU tests and 602 original textures | Owned texels/palettes/mips; filtering and GPU uploads remain separate |
