@@ -5,6 +5,8 @@ endif()
 
 add_library(petari_headers INTERFACE)
 target_include_directories(petari_headers INTERFACE
+    "${CMAKE_SOURCE_DIR}/src"
+    "${PETARI_SOURCE_DIR}/libs"
     "${PETARI_SOURCE_DIR}/include"
     "${PETARI_SOURCE_DIR}/libs/JSystem/include"
     "${PETARI_SOURCE_DIR}/libs/RVL_SDK/include"
@@ -96,4 +98,10 @@ if(BUILD_TESTING)
         "${PETARI_SOURCE_DIR}/src/Game/LiveActor/Nerve.cpp")
     target_link_libraries(petari_nerve_linkage_test PRIVATE petari_headers)
     add_test(NAME petari_nerve_linkage COMMAND petari_nerve_linkage_test)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(petari_functional_test "${CMAKE_SOURCE_DIR}/tests/abi/functional_contract.cpp")
+    target_link_libraries(petari_functional_test PRIVATE petari_headers)
+    add_test(NAME petari_functional COMMAND petari_functional_test)
 endif()

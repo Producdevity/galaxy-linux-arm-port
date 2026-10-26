@@ -12,3 +12,4 @@
 0012-native-template-and-virtual-declarations.patch
 0013-native-integer-overload-selection.patch
 0015-native-c-library-headers.patch
+0016-native-functional-adapters.patch
