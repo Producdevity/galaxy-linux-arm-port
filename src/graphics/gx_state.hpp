@@ -1,0 +1,79 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace galaxy::gx {
+
+struct ByteView {
+    const std::uint8_t* data = nullptr;
+    std::size_t size = 0;
+};
+
+enum class AttributeMode : std::uint8_t { none, direct, index8, index16 };
+
+struct Attribute {
+    AttributeMode mode = AttributeMode::none;
+    std::uint8_t components = 0;
+    std::uint8_t format = 0;
+    std::uint8_t fraction_bits = 0;
+    std::uint8_t indices = 1;
+    std::size_t fifo_bytes = 0;
+};
+
+struct VertexLayout {
+    std::array<bool, 9> matrix_indices{};
+    Attribute position;
+    Attribute normal;
+    std::array<Attribute, 2> colors{};
+    std::array<Attribute, 8> texcoords{};
+    bool byte_dequant = false;
+    std::size_t stride = 0;
+};
+
+struct TexGen {
+    bool projected = false;
+    bool input_abc1 = false;
+    std::uint8_t type = 0;
+    std::uint8_t source_row = 0;
+    std::uint8_t bump_source = 0;
+    std::uint8_t bump_light = 0;
+};
+
+struct PaletteBlock {
+    std::array<std::uint8_t, 512> bytes{};
+    std::uint64_t generation = 0;
+    std::uint16_t valid_chunks = 0;
+};
+
+class State {
+public:
+    State();
+    static constexpr std::size_t xf_words = 0x1058;
+    static constexpr std::size_t palette_bytes = 512 * 1024;
+
+    std::uint32_t bp(std::uint8_t address) const { return bp_[address]; }
+    std::uint32_t cp(std::uint8_t address) const { return cp_[address]; }
+    std::uint32_t xf(std::uint16_t address) const;
+    TexGen texgen(std::uint8_t index) const;
+    bool vertex_layout(std::uint8_t vat, VertexLayout& layout, std::string& error) const;
+    // Offsets are relative to TMEM 0x80000. A State copy retains prior palette bytes.
+    bool read_palette(std::size_t offset, std::uint8_t* destination, std::size_t size) const;
+    bool palette_generation(std::size_t offset, std::size_t size, std::uint64_t& generation) const;
+    std::uint64_t revision() const { return revision_; }
+
+private:
+    friend class Decoder;
+    std::array<std::uint32_t, 256> bp_{};
+    std::array<std::uint32_t, 256> cp_{};
+    std::array<std::uint32_t, xf_words> xf_{};
+    std::array<std::shared_ptr<const PaletteBlock>, palette_bytes / 512> palette_{};
+    std::uint32_t bp_mask_ = 0x00ffffff;
+    std::uint64_t palette_generation_ = 0;
+    std::uint64_t revision_ = 0;
+};
+
+} // namespace galaxy::gx

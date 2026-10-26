@@ -1,0 +1,325 @@
+#include "graphics/gx_decoder.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <limits>
+
+namespace galaxy::gx {
+namespace {
+std::uint16_t be16(const std::uint8_t* p) {
+    return static_cast<std::uint16_t>((std::uint16_t{p[0]} << 8) | p[1]);
+}
+std::uint32_t be32(const std::uint8_t* p) {
+    return (std::uint32_t{p[0]} << 24) | (std::uint32_t{p[1]} << 16) |
+           (std::uint32_t{p[2]} << 8) | p[3];
+}
+bool supported_cp(std::uint8_t address) {
+    return address == 0x20 || address == 0x30 || address == 0x40 || address == 0x50 || address == 0x60 ||
+           (address >= 0x70 && address <= 0x97 && (address & 15) < 8) ||
+           (address >= 0xa0 && address <= 0xbf);
+}
+bool primitive(std::uint8_t opcode) {
+    switch (opcode & 0xf8) {
+    case 0x80: case 0x90: case 0x98: case 0xa0: case 0xa8: case 0xb0: case 0xb8: return true;
+    default: return false;
+    }
+}
+}
+
+Decoder::Decoder(MemoryReader& memory, CommandSink& sink, Limits limits)
+    : memory_(memory), sink_(sink), limits_(limits) {
+    if (limits_.max_command_bytes < 6 || limits_.max_expanded_bytes < limits_.max_command_bytes ||
+        limits_.max_commands == 0 || limits_.max_display_list_depth > 64) {
+        fail(Error::invalid_input, "invalid GX decoder limits");
+    }
+}
+
+bool Decoder::fail(Error error, const char* message) {
+    if (status_) {
+        status_ = {error, message};
+    }
+    return false;
+}
+
+void Decoder::latch_exception() noexcept {
+    if (status_) {
+        // Allocation failure must not trigger another allocation while unwinding.
+        status_.error = Error::processing_exception;
+        status_.message.clear();
+    }
+}
+
+bool Decoder::read_memory(std::uint32_t address, std::uint8_t* destination, std::size_t size) {
+    const std::uint64_t end = std::uint64_t{address} + size;
+    if (end > (std::uint64_t{1} << 32) || !memory_.copy(address, destination, size)) {
+        return fail(Error::memory_read, "GX memory range is unavailable");
+    }
+    return true;
+}
+
+bool Decoder::load_palette(std::uint32_t control) {
+    const auto offset = std::size_t{control & 0x3ff} * 512;
+    const auto size = std::size_t{(control >> 10) & 0x7ff} * 32;
+    if (size > State::palette_bytes - offset || state_.palette_generation_ == std::numeric_limits<std::uint64_t>::max()) {
+        return fail(Error::invalid_input, "GX TLUT load exceeds palette memory or generation range");
+    }
+    std::vector<std::uint8_t> bytes(size);
+    if (size && !read_memory(state_.bp_[0x64] << 5, bytes.data(), size)) {
+        return false;
+    }
+    const auto generation = ++state_.palette_generation_;
+    for (std::size_t copied = 0; copied < size;) {
+        const auto block_index = (offset + copied) / 512;
+        auto block = state_.palette_[block_index] ? std::make_shared<PaletteBlock>(*state_.palette_[block_index])
+                                                : std::make_shared<PaletteBlock>();
+        const auto count = std::min<std::size_t>(size - copied, 512);
+        std::copy_n(bytes.data() + copied, count, block->bytes.data());
+        block->valid_chunks |= static_cast<std::uint16_t>((1u << (count / 32)) - 1u);
+        block->generation = generation;
+        state_.palette_[block_index] = std::move(block);
+        copied += count;
+    }
+    return true;
+}
+
+bool Decoder::apply_bp(std::uint32_t word) {
+    const auto address = static_cast<std::uint8_t>(word >> 24);
+    const auto value = word & 0xffffff;
+    if (address == 0xfe) {
+        state_.bp_mask_ = value;
+        state_.bp_[address] = value;
+    } else {
+        const auto merged = (state_.bp_[address] & ~state_.bp_mask_) | (value & state_.bp_mask_);
+        if (address == 0x65 && !load_palette(merged)) {
+            return false;
+        }
+        state_.bp_[address] = merged;
+        state_.bp_mask_ = 0xffffff;
+        state_.bp_[0xfe] = state_.bp_mask_;
+    }
+    ++state_.revision_;
+    if (!sink_.bp_write(state_, address, state_.bp_[address])) {
+        return fail(Error::sink_rejected, "GX sink rejected BP operation");
+    }
+    return true;
+}
+
+bool Decoder::execute_list(std::uint32_t address, std::size_t size, unsigned depth, Budget& budget) {
+    if (depth > limits_.max_display_list_depth) {
+        return fail(Error::display_list_depth, "GX display-list nesting limit exceeded");
+    }
+    if (size > limits_.max_display_list_bytes) {
+        return fail(Error::command_size, "GX display-list size limit exceeded");
+    }
+    if (size > limits_.max_expanded_bytes - budget.bytes) {
+        return fail(Error::work_limit, "GX expanded byte limit exceeded");
+    }
+    budget.bytes += size;
+    std::vector<std::uint8_t> bytes(size);
+    if (size && !read_memory(address, bytes.data(), size)) {
+        return false;
+    }
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        std::size_t consumed = 0;
+        const auto result = command({bytes.data() + offset, bytes.size() - offset}, consumed, depth, budget);
+        if (result == Parse::incomplete) {
+            return fail(Error::truncated_command, "GX display list ends inside a command");
+        }
+        if (result == Parse::failed) {
+            return false;
+        }
+        offset += consumed;
+    }
+    return true;
+}
+
+Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned depth, Budget& budget) {
+    consumed = 1;
+    if (input.size == 0) {
+        return Parse::incomplete;
+    }
+    const auto opcode = input.data[0];
+    Draw draw;
+    if (opcode == 0 || opcode == 0x48) {
+        consumed = 1;
+    } else if (opcode == 0x08) {
+        consumed = 6;
+    } else if (opcode == 0x61 || opcode == 0x20 || opcode == 0x28 || opcode == 0x30 || opcode == 0x38) {
+        consumed = 5;
+    } else if (opcode == 0x40) {
+        consumed = 9;
+    } else if (opcode == 0x10) {
+        consumed = 5;
+        if (input.size >= 5) {
+            if (input.data[1] != 0 || (input.data[2] & 0xf0) != 0) {
+                fail(Error::invalid_input, "GX XF transfer count exceeds sixteen words");
+                return Parse::failed;
+            }
+            consumed += (std::size_t{input.data[2]} + 1) * 4;
+        }
+    } else if (primitive(opcode)) {
+        consumed = 3;
+        if (input.size >= 3) {
+            draw.primitive = opcode & 0xf8;
+            draw.vat = opcode & 7;
+            draw.vertex_count = be16(input.data + 1);
+            std::string error;
+            if (!state_.vertex_layout(draw.vat, draw.layout, error)) {
+                fail(Error::invalid_vertex_layout, error.c_str());
+                return Parse::failed;
+            }
+            consumed += draw.layout.stride * draw.vertex_count;
+        }
+    } else {
+        fail(Error::unknown_opcode, "unsupported GX opcode");
+        return Parse::failed;
+    }
+    if (consumed > limits_.max_command_bytes) {
+        fail(Error::command_size, "GX command size limit exceeded");
+        return Parse::failed;
+    }
+    if (input.size < consumed) {
+        return Parse::incomplete;
+    }
+    if (++budget.commands > limits_.max_commands || (depth == 0 && consumed > limits_.max_expanded_bytes - budget.bytes)) {
+        fail(Error::work_limit, "GX command work limit exceeded");
+        return Parse::failed;
+    }
+    if (depth == 0) {
+        budget.bytes += consumed;
+    }
+    bool ok = true;
+    if (opcode == 0x08) {
+        const auto address = input.data[1];
+        if (!supported_cp(address)) {
+            ok = fail(Error::unsupported_register, "unsupported GX CP register");
+        } else {
+            state_.cp_[address] = be32(input.data + 2);
+            ++state_.revision_;
+        }
+    } else if (opcode == 0x10) {
+        const auto address = be16(input.data + 3);
+        const auto count = (consumed - 5) / 4;
+        if (address >= State::xf_words || count > State::xf_words - address) {
+            ok = fail(Error::invalid_xf_range, "GX XF transfer exceeds state memory");
+        } else {
+            for (std::size_t i = 0; i < count; ++i) {
+                state_.xf_[address + i] = be32(input.data + 5 + i * 4);
+            }
+            ++state_.revision_;
+        }
+    } else if (opcode == 0x20 || opcode == 0x28 || opcode == 0x30 || opcode == 0x38) {
+        const auto word = be32(input.data + 1);
+        const auto destination = word & 0xfff;
+        const auto count = ((word >> 12) & 15) + 1;
+        const auto array = 12 + (opcode - 0x20) / 8;
+        const std::uint64_t source = std::uint64_t{state_.cp_[0xa0 + array]} +
+                                     std::uint64_t{word >> 16} * (state_.cp_[0xb0 + array] & 0xff);
+        std::array<std::uint8_t, 64> bytes{};
+        if (destination + count > 0x1000) {
+            ok = fail(Error::invalid_xf_range, "GX indexed XF transfer exceeds matrix memory");
+        } else if (source > std::numeric_limits<std::uint32_t>::max()) {
+            ok = fail(Error::memory_read, "GX indexed XF address overflow");
+        } else if ((ok = read_memory(static_cast<std::uint32_t>(source), bytes.data(), count * 4))) {
+            for (std::size_t i = 0; i < count; ++i) {
+                state_.xf_[destination + i] = be32(bytes.data() + i * 4);
+            }
+            ++state_.revision_;
+        }
+    } else if (opcode == 0x61) {
+        ok = apply_bp(be32(input.data + 1));
+    } else if (opcode == 0x40) {
+        ok = execute_list(be32(input.data + 1), be32(input.data + 5), depth + 1, budget);
+    } else if (opcode == 0x48) {
+        if (!sink_.invalidate_vertices()) {
+            ok = fail(Error::sink_rejected, "GX sink rejected vertex-cache invalidation");
+        }
+    } else if (primitive(opcode)) {
+        draw.vertices = {input.data + 3, consumed - 3};
+        if (!sink_.draw(state_, draw, memory_)) {
+            ok = fail(Error::sink_rejected, "GX sink rejected draw");
+        }
+    }
+    return ok && status_ ? Parse::complete : Parse::failed;
+}
+
+Status Decoder::feed(ByteView bytes) try {
+    if (!status_) {
+        return status_;
+    }
+    if (feeding_) {
+        fail(Error::reentrant_call, "GX decoder cannot be called from its callbacks");
+        return status_;
+    }
+    if (bytes.size && !bytes.data) {
+        fail(Error::invalid_input, "null GX command buffer");
+        return status_;
+    }
+    feeding_ = true;
+    struct Guard { bool& active; ~Guard() { active = false; } } guard{feeding_};
+    Budget budget;
+    std::size_t offset = 0;
+    while (offset < bytes.size || !pending_.empty()) {
+        std::size_t consumed = 0;
+        const bool buffered = !pending_.empty();
+        const auto input = buffered ? ByteView{pending_.data(), pending_.size()}
+                                    : ByteView{bytes.data + offset, bytes.size - offset};
+        const auto result = command(input, consumed, 0, budget);
+        if (result == Parse::failed) {
+            break;
+        }
+        if (result == Parse::complete) {
+            if (buffered) {
+                pending_.clear();
+            } else {
+                offset += consumed;
+            }
+        } else if (buffered) {
+            const auto count = std::min(consumed - pending_.size(), bytes.size - offset);
+            if (!count) {
+                break;
+            }
+            pending_.insert(pending_.end(), bytes.data + offset, bytes.data + offset + count);
+            offset += count;
+        } else {
+            pending_.assign(bytes.data + offset, bytes.data + bytes.size);
+            break;
+        }
+    }
+    return status_;
+} catch (...) {
+    latch_exception();
+    throw;
+}
+
+Status Decoder::finish() try {
+    if (feeding_) {
+        fail(Error::reentrant_call, "GX decoder cannot be finished from its callbacks");
+    } else if (!pending_.empty()) {
+        fail(Error::truncated_command, "GX FIFO ends inside a command");
+    }
+    return status_;
+} catch (...) {
+    latch_exception();
+    throw;
+}
+
+Status Decoder::write_u8(std::uint8_t value) { return feed({&value, 1}); }
+Status Decoder::write_u16(std::uint16_t value) {
+    const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
+    return feed({bytes, sizeof(bytes)});
+}
+Status Decoder::write_u32(std::uint32_t value) {
+    const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 24), static_cast<std::uint8_t>(value >> 16),
+                                static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
+    return feed({bytes, sizeof(bytes)});
+}
+Status Decoder::write_f32(float value) {
+    static_assert(sizeof(float) == sizeof(std::uint32_t) && std::numeric_limits<float>::is_iec559);
+    std::uint32_t word;
+    std::memcpy(&word, &value, sizeof(word));
+    return write_u32(word);
+}
+
+} // namespace galaxy::gx

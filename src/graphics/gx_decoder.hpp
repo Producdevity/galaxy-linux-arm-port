@@ -1,0 +1,91 @@
+#pragma once
+
+#include "graphics/gx_state.hpp"
+
+#include <string>
+#include <vector>
+
+namespace galaxy::gx {
+
+class MemoryReader {
+public:
+    virtual ~MemoryReader() = default;
+    // GX addresses are tokens in a registered byte-addressable space, never native pointers.
+    // Return exactly size canonical big-endian GX bytes, or false. Native arrays need
+    // an explicit typed view/conversion. Do not call back into Decoder.
+    virtual bool copy(std::uint32_t address, std::uint8_t* destination, std::size_t size) = 0;
+};
+
+struct Draw {
+    std::uint8_t primitive = 0;
+    std::uint8_t vat = 0;
+    std::uint16_t vertex_count = 0;
+    VertexLayout layout;
+    ByteView vertices;
+};
+
+class CommandSink {
+public:
+    virtual ~CommandSink() = default;
+    // Synchronous callbacks: views expire on return. Retained work must own state and
+    // vertex/array/texture snapshots. The decoder does not retire GPU resources.
+    virtual bool draw(const State& state, const Draw& command, MemoryReader& memory) = 0;
+    virtual bool bp_write(const State& state, std::uint8_t address, std::uint32_t value) = 0;
+    virtual bool invalidate_vertices() = 0;
+};
+
+enum class Error {
+    none, invalid_input, unknown_opcode, unsupported_register, invalid_vertex_layout,
+    truncated_command, invalid_xf_range, memory_read, display_list_depth, work_limit,
+    command_size, sink_rejected, reentrant_call, processing_exception
+};
+
+struct Status {
+    Error error = Error::none;
+    std::string message;
+    explicit operator bool() const { return error == Error::none; }
+};
+
+struct Limits {
+    std::size_t max_command_bytes = 16 * 1024 * 1024;
+    std::size_t max_display_list_bytes = 16 * 1024 * 1024;
+    std::size_t max_expanded_bytes = 64 * 1024 * 1024;
+    std::size_t max_commands = 1024 * 1024;
+    unsigned max_display_list_depth = 16;
+};
+
+class Decoder {
+public:
+    Decoder(MemoryReader& memory, CommandSink& sink, Limits limits = {});
+    const State& state() const { return state_; }
+    const Status& status() const { return status_; }
+    // Feeds may end anywhere, including within a vertex. Whole commands commit in order.
+    // Errors latch; discard this decoder after failure. Earlier commands remain applied.
+    // Processing exceptions latch failure and propagate without changing their type.
+    Status feed(ByteView bytes);
+    Status finish();
+    Status write_u8(std::uint8_t value);
+    Status write_u16(std::uint16_t value);
+    Status write_u32(std::uint32_t value);
+    Status write_f32(float value);
+
+private:
+    struct Budget { std::size_t commands = 0; std::size_t bytes = 0; };
+    enum class Parse { complete, incomplete, failed };
+    Parse command(ByteView input, std::size_t& consumed, unsigned depth, Budget& budget);
+    bool execute_list(std::uint32_t address, std::size_t size, unsigned depth, Budget& budget);
+    bool apply_bp(std::uint32_t word);
+    bool load_palette(std::uint32_t control);
+    bool read_memory(std::uint32_t address, std::uint8_t* destination, std::size_t size);
+    bool fail(Error error, const char* message);
+    void latch_exception() noexcept;
+    State state_;
+    MemoryReader& memory_;
+    CommandSink& sink_;
+    Limits limits_;
+    Status status_;
+    std::vector<std::uint8_t> pending_;
+    bool feeding_ = false;
+};
+
+} // namespace galaxy::gx
