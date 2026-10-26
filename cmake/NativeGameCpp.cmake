@@ -1,0 +1,20 @@
+if(BUILD_TESTING)
+    add_executable(petari_native_game_contract_test
+        "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/native_game_contract_tests.cpp"
+        "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/native_game_contract_fixture.cpp"
+        "${PETARI_SOURCE_DIR}/src/Game/Util/HashUtil.cpp"
+        "${PETARI_SOURCE_DIR}/src/Game/Camera/CameraParamChunk.cpp"
+        "${PETARI_SOURCE_DIR}/src/Game/Camera/CameraParamString.cpp"
+        "${PETARI_SOURCE_DIR}/src/Game/Gravity/PlanetGravityManager.cpp"
+        "${PETARI_SOURCE_DIR}/src/Game/Gravity/PlanetGravity.cpp"
+        "${PETARI_SOURCE_DIR}/src/Game/Gravity/GravityInfo.cpp")
+    target_link_libraries(petari_native_game_contract_test PRIVATE petari_native_math galaxy_native_gx_sdk)
+    target_compile_options(petari_native_game_contract_test PRIVATE -ffunction-sections -fdata-sections -ffp-contract=off)
+    if(APPLE)
+        target_link_options(petari_native_game_contract_test PRIVATE -Wl,-dead_strip)
+    else()
+        target_link_options(petari_native_game_contract_test PRIVATE -Wl,--gc-sections)
+    endif()
+    add_test(NAME petari_native_game_contract COMMAND petari_native_game_contract_test)
+    set_tests_properties(petari_native_game_contract PROPERTIES TIMEOUT 30)
+endif()
