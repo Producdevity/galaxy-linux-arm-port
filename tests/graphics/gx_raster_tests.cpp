@@ -1,0 +1,147 @@
+#include "graphics/gx_decoder.hpp"
+#include "graphics/gx_raster.hpp"
+
+#include <cmath>
+#include <cstring>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+using namespace galaxy::gx;
+namespace {
+void check(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
+struct Memory : MemoryReader {
+    bool copy(std::uint32_t, std::uint8_t*, std::size_t) override { return false; }
+};
+struct Sink : CommandSink {
+    bool draw(const State&, const Draw&, MemoryReader&) override { return true; }
+    bool bp_write(const State&, std::uint8_t, std::uint32_t) override { return true; }
+    bool invalidate_vertices() override { return true; }
+};
+struct Fixture {
+    Memory memory;
+    Sink sink;
+    Decoder decoder{memory, sink};
+    void bp(unsigned reg, std::uint32_t word) {
+        check(bool(decoder.write_u8(0x61)), "BP opcode");
+        check(bool(decoder.write_u32((reg << 24) | word)), "BP payload");
+    }
+    void xf(unsigned reg, float value) {
+        check(bool(decoder.write_u8(0x10)), "XF opcode");
+        check(bool(decoder.write_u32(reg)), "XF header");
+        check(bool(decoder.write_f32(value)), "XF payload");
+    }
+    Fixture() {
+        const float viewport[] = {320, -228, 16777216, 662, 570, 16777216};
+        for (unsigned i = 0; i < 6; ++i) xf(0x101a + i, viewport[i]);
+        bp(0x20, 0x156156); bp(0x21, 0x3d531d); bp(0x59, 0x02acab);
+        bp(0x00, 0x11); bp(0x40, 0x06); bp(0x41, 0x00f4a9);
+        bp(0x42, 0); bp(0x43, 0); bp(0x44, 3); bp(0x68, 0);
+        bp(0xf3, 0x3f0000);
+    }
+    RasterCapture capture() { return capture_raster(decoder.state()); }
+};
+void rect(const RasterRect& r, int x, int y, int w, int h) {
+    check(r.x == x && r.y == y && r.width == w && r.height == h, "rectangle mismatch");
+}
+void baseline() {
+    Fixture f;
+    const auto c = f.capture(); check(bool(c), "baseline capture");
+    const auto p = plan_gles_raster(*c.snapshot); check(bool(p), "baseline GLES plan");
+    rect(p.plan.viewport, 0, 0, 640, 456); rect(p.plan.scissor, 0, 0, 640, 456);
+    check(p.plan.blend && p.plan.color_write && p.plan.source_factor == 4 && p.plan.destination_factor == 5,
+          "original font source-alpha blend");
+    check(c.snapshot->viewport.xf[2] == 16777216 && c.snapshot->viewport.xf[5] == 16777216,
+          "original GX depth units remain 2^24");
+    f.bp(0x59, 0x02b0b0); // Physical offset 352,344 instead of342,342.
+    const auto shifted = f.capture(); check(bool(shifted), "offset capture");
+    check(shifted.snapshot->viewport.left == -10 && shifted.snapshot->viewport.top == -2,
+          "quad offset translates viewport as well as scissor");
+    rect(shifted.snapshot->scissor, 0, 2, 630, 454);
+    check(!plan_gles_raster(*shifted.snapshot), "offset-wrap equivalence remains unverified");
+    rect(p.plan.viewport, 0, 0, 640, 456); rect(c.snapshot->scissor, 0, 0, 640, 456);
+    check(c.snapshot->state_revision != shifted.snapshot->state_revision, "owned revision");
+}
+void viewport_and_scissor() {
+    Fixture f;
+    // Upper-left 100,50; 200x100 in original top-left EFB coordinates.
+    f.xf(0x101a, 100); f.xf(0x101b, -50); f.xf(0x101d, 542); f.xf(0x101e, 442);
+    f.bp(0x20, (442u << 12) | 392u); f.bp(0x21, (641u << 12) | 491u);
+    auto c = f.capture(); auto p = plan_gles_raster(*c.snapshot);
+    check(bool(p), "subviewport plan"); rect(p.plan.viewport, 100, 306, 200, 100);
+    rect(p.plan.scissor, 100, 306, 200, 100);
+    // A single lower-right pixel uses inclusive GX end coordinates.
+    f.bp(0x20, (641u << 12) | 491u); c = f.capture(); p = plan_gles_raster(*c.snapshot);
+    check(bool(p), "one-pixel scissor"); rect(p.plan.scissor, 299, 306, 1, 1);
+    f.bp(0x20, (642u << 12) | 492u); c = f.capture(); p = plan_gles_raster(*c.snapshot);
+    check(bool(p), "inverted rectangle is empty"); rect(p.plan.scissor, 300, 306, 0, 0);
+    f.bp(0x20, 0x156156); f.bp(0x21, 0x3d531d); c = f.capture();
+    check(!plan_gles_raster(*c.snapshot), "guard-band region may not silently disappear");
+    f.xf(0x101a, 0); c = f.capture(); check(!plan_gles_raster(*c.snapshot), "zero viewport unsupported");
+    f.xf(0x101a, -1); c = f.capture(); check(!plan_gles_raster(*c.snapshot), "negative width unsupported");
+    f.xf(0x101a, 320); f.xf(0x101d, 662.25f); c = f.capture();
+    check(!plan_gles_raster(*c.snapshot), "fractional jitter not rounded away");
+    for (float v : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                    -std::numeric_limits<float>::infinity()}) {
+        f.xf(0x101c, v); c = f.capture();
+        check(!c && !c.snapshot && c.status.error == RasterError::invalid_viewport, "nonfinite fails atomically");
+    }
+}
+void coverage_oracle() {
+    Fixture f;
+    std::uint32_t random = 0x572ac9;
+    auto next = [&] { random = random * 1664525u + 1013904223u; return random; };
+    for (unsigned trial = 0; trial < 2000; ++trial) {
+        const int x0 = next() & 2047, y0 = next() & 2047;
+        const int x1 = next() & 2047, y1 = next() & 2047;
+        const int qx = (next() & 1023) * 2, qy = (next() & 1023) * 2;
+        f.bp(0x20, (unsigned(x0) << 12) | unsigned(y0));
+        f.bp(0x21, (unsigned(x1) << 12) | unsigned(y1));
+        f.bp(0x59, (unsigned(qy / 2) << 10) | unsigned(qx / 2));
+        const auto c = f.capture(); check(bool(c), "bounded scissor capture");
+        const auto& r = c.snapshot->scissor;
+        check(r.x >= 0 && r.y >= 0 && r.width >= 0 && r.height >= 0 &&
+              r.x + r.width <= 640 && r.y + r.height <= 456, "scissor bounded to EFB");
+        for (unsigned sample = 0; sample < 64; ++sample) {
+            const int x = next() % 640, y = next() % 456;
+            const bool original = x + qx >= x0 && x + qx <= x1 && y + qy >= y0 && y + qy <= y1;
+            const int gl_y = 455 - y;
+            const bool captured = x >= r.x && x < r.x + r.width && gl_y >= r.y && gl_y < r.y + r.height;
+            check(original == captured, "independent original-coordinate pixel membership");
+        }
+    }
+}
+void preserved_state_and_gates() {
+    const std::pair<unsigned, unsigned> unsupported[] = {
+        {0x00,0x111},{0x00,0x211},{0x00,0x4011},{0x00,0x80011},
+        {0x40,0x07},{0x40,0x16},{0x41,0xf4ab},{0x41,0xf4ad},{0x41,0xf4b9},{0x41,0xfca9},
+        {0x41,0xf6a9},{0x41,0xf4c9},{0x42,0x100},{0x42,0x200},
+        {0x43,1},{0x43,2},{0x43,8},{0x44,1},{0x44,2},{0x68,1},
+        {0x22,1u<<22},{0xe8,1u<<10},{0xf1,2u<<21}
+    };
+    for (auto [reg, word] : unsupported) {
+        Fixture f; f.bp(reg, word); const auto c = f.capture();
+        check(bool(c), "unsupported state is still captured");
+        check(!plan_gles_raster(*c.snapshot), "unsupported effect must not be ignored");
+    }
+    Fixture f;
+    f.bp(0x30, 0x300ff); f.bp(0x31, 0x3007f);
+    f.bp(0x3e, 0xffff); f.bp(0x3f, 0xffff);
+    f.bp(0xee, 0x123456); f.bp(0xef, 0xabcdef); f.bp(0xf2, 0x112233);
+    const auto c = f.capture();
+    check(c.snapshot->coordinates[0].s == 256 && c.snapshot->coordinates[0].t == 128,
+          "SU scale is size plus one");
+    check(c.snapshot->coordinates[0].words[0] == 0x300ff && c.snapshot->coordinates[0].words[1] == 0x3007f,
+          "coordinate modifier flags retained for sampling policy");
+    check(c.snapshot->coordinates[7].s == 65536 && c.snapshot->coordinates[7].t == 65536,
+          "maximum coordinate scale not truncated to16bits");
+    check(c.snapshot->fog[6] == 0x123456 && c.snapshot->fog[7] == 0xabcdef && c.snapshot->fog[10] == 0x112233,
+          "inactive fog parameters preserved");
+}
+}
+int main() {
+    try {
+        baseline(); viewport_and_scissor(); coverage_oracle(); preserved_state_and_gates();
+        std::cout << "GX raster tests passed: 128000 original-coordinate pixel membership checks\n";
+    } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
+}

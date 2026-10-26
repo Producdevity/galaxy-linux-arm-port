@@ -1,0 +1,65 @@
+#pragma once
+
+#include "graphics/gx_state.hpp"
+
+namespace galaxy::gx {
+
+struct RasterRect { int x = 0, y = 0, width = 0, height = 0; };
+struct RasterViewport {
+    std::array<float, 6> xf{}; // sx, sy, sz, ox, oy, oz; original depth units.
+    double left = 0, top = 0, width = 0, height = 0;
+};
+struct RasterScale {
+    std::array<std::uint32_t, 2> words{};
+    std::uint32_t s = 1, t = 1;
+};
+struct RasterSnapshot {
+    RasterViewport viewport;
+    RasterRect scissor; // Clipped to the EFB, GLES lower-left origin.
+    std::array<int, 2> quad_offset{};
+    std::array<std::uint32_t, 2> scissor_words{};
+    std::array<RasterScale, 8> coordinates{};
+    std::uint32_t gen_mode = 0, line_point = 0;
+    std::uint32_t z_mode = 0, color_mode = 0, destination_alpha = 0, pixel_control = 0;
+    std::uint32_t field_mask = 0, texture_field_mode = 0;
+    std::array<std::uint32_t, 11> fog{}; // BP e8..f2, including range coefficients.
+    std::uint64_t state_revision = 0;
+};
+enum class RasterError { none, invalid_viewport, unsupported_state };
+struct RasterStatus {
+    RasterError error = RasterError::none;
+    std::string message;
+    explicit operator bool() const { return error == RasterError::none; }
+};
+struct RasterCapture {
+    RasterStatus status;
+    std::shared_ptr<const RasterSnapshot> snapshot;
+    explicit operator bool() const { return static_cast<bool>(status); }
+};
+
+inline constexpr int efb_width = 640;
+inline constexpr int efb_height = 456;
+
+// Owns raster registers at the draw boundary. No clipping of the viewport:
+// clipping it would change interpolation. Only the scissor intersects the EFB.
+// Depth stays in original GX units; this does not assert GLES D24 equivalence.
+RasterCapture capture_raster(const State&);
+
+struct GlesRasterPlan {
+    RasterRect viewport, scissor;
+    bool blend = false, color_write = false;
+    std::uint8_t source_factor = 0, destination_factor = 0;
+};
+struct GlesRasterResult {
+    RasterStatus status;
+    GlesRasterPlan plan;
+    explicit operator bool() const { return static_cast<bool>(status); }
+};
+// Explicit initial GLES domain: default quad offset, integral viewport, RGB8, smooth unculled
+// triangles, no depth/field/fog/logic/dither/constant-alpha effects. RGB8 EFB
+// alpha is kept opaque and cannot be used as a blend factor in this domain.
+// Alpha compare belongs to TEV; texture coordinate modifiers are checked by
+// the sampling pipeline. Unsupported state is rejected, never dropped.
+GlesRasterResult plan_gles_raster(const RasterSnapshot&);
+
+} // namespace galaxy::gx

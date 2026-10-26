@@ -1,0 +1,105 @@
+#include "graphics/gx_raster.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <limits>
+
+namespace galaxy::gx {
+namespace {
+float as_float(std::uint32_t word) {
+    float value;
+    std::memcpy(&value, &word, sizeof value);
+    return value;
+}
+bool integral_int(double value) {
+    return std::isfinite(value) && std::trunc(value) == value &&
+        value >= std::numeric_limits<int>::min() && value <= std::numeric_limits<int>::max();
+}
+}
+
+RasterCapture capture_raster(const State& state) {
+    auto result = std::make_shared<RasterSnapshot>();
+    auto& r = *result;
+    for (unsigned i = 0; i < r.viewport.xf.size(); ++i) {
+        r.viewport.xf[i] = as_float(state.xf(0x101a + i));
+        if (!std::isfinite(r.viewport.xf[i]))
+            return {{RasterError::invalid_viewport, "non-finite GX viewport"}, {}};
+    }
+    const auto offset = state.bp(0x59);
+    r.quad_offset = {{int(offset & 0x3ff) * 2, int((offset >> 10) & 0x3ff) * 2}};
+    const auto& v = r.viewport.xf;
+    r.viewport.left = double(v[3]) - v[0] - r.quad_offset[0];
+    r.viewport.top = double(v[4]) + v[1] - r.quad_offset[1];
+    r.viewport.width = double(v[0]) * 2;
+    r.viewport.height = double(v[1]) * -2;
+    r.scissor_words = {{state.bp(0x20), state.bp(0x21)}};
+    const int left = int((r.scissor_words[0] >> 12) & 0x7ff) - r.quad_offset[0];
+    const int top = int(r.scissor_words[0] & 0x7ff) - r.quad_offset[1];
+    const int right = int((r.scissor_words[1] >> 12) & 0x7ff) + 1 - r.quad_offset[0];
+    const int bottom = int(r.scissor_words[1] & 0x7ff) + 1 - r.quad_offset[1];
+    const int x0 = std::clamp(left, 0, efb_width), x1 = std::clamp(right, 0, efb_width);
+    const int y0 = std::clamp(top, 0, efb_height), y1 = std::clamp(bottom, 0, efb_height);
+    r.scissor = {x0, efb_height - y1, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+    for (unsigned i = 0; i < r.coordinates.size(); ++i) {
+        auto& c = r.coordinates[i];
+        c.words = {{state.bp(0x30 + i * 2), state.bp(0x31 + i * 2)}};
+        c.s = (c.words[0] & 0xffff) + 1;
+        c.t = (c.words[1] & 0xffff) + 1;
+    }
+    r.gen_mode = state.bp(0x00);
+    r.line_point = state.bp(0x22);
+    r.z_mode = state.bp(0x40);
+    r.color_mode = state.bp(0x41);
+    r.destination_alpha = state.bp(0x42);
+    r.pixel_control = state.bp(0x43);
+    r.field_mask = state.bp(0x44);
+    r.texture_field_mode = state.bp(0x68);
+    for (unsigned i = 0; i < r.fog.size(); ++i) r.fog[i] = state.bp(0xe8 + i);
+    r.state_revision = state.revision();
+    return {{}, std::move(result)};
+}
+
+GlesRasterResult plan_gles_raster(const RasterSnapshot& r) {
+    auto reject = [](const char* message) {
+        return GlesRasterResult{{RasterError::unsupported_state, message}, {}};
+    };
+    if (r.quad_offset != std::array<int, 2>{{342, 342}})
+        return reject("non-default GX quad-offset wrapping semantics remain unverified");
+    const double gl_y = efb_height - r.viewport.top - r.viewport.height;
+    if (!integral_int(r.viewport.left) || !integral_int(gl_y) ||
+        !integral_int(r.viewport.width) || !integral_int(r.viewport.height) ||
+        r.viewport.width <= 0 || r.viewport.height <= 0)
+        return reject("fractional, reversed, empty or out-of-range GLES viewport");
+    if (r.scissor.width && r.scissor.height &&
+        (r.scissor.x < r.viewport.left || r.scissor.y < gl_y ||
+         double(r.scissor.x) + r.scissor.width > r.viewport.left + r.viewport.width ||
+         double(r.scissor.y) + r.scissor.height > gl_y + r.viewport.height))
+        return reject("GX guard-band clipping outside the viewport is not implemented");
+    if (r.gen_mode & ((1u << 8) | (1u << 9) | (3u << 14) | (1u << 19)))
+        return reject("flat shading, multisampling, culling or Z-freeze is not implemented");
+    if (r.pixel_control & 0x3f)
+        return reject("GLES checkpoint requires RGB8 with linear Z encoding");
+    if (r.z_mode & 0x11)
+        return reject("GX depth comparison and writes are not implemented");
+    if ((r.field_mask & 3) != 3 || (r.texture_field_mode & 1) || (r.line_point & (1u << 22)))
+        return reject("interlaced field state is not implemented");
+    if ((r.fog[0] & (1u << 10)) || (r.fog[9] & (7u << 21)))
+        return reject("GX fog or range adjustment is not implemented");
+    if (r.color_mode & ((1u << 1) | (1u << 2) | (1u << 4) | (1u << 11)))
+        return reject("logic, dither, alpha writes or subtract blend is not implemented");
+    if (r.destination_alpha & 0x700)
+        return reject("constant alpha or YUV state is not implemented");
+    GlesRasterPlan p;
+    p.viewport = {int(r.viewport.left), int(gl_y), int(r.viewport.width), int(r.viewport.height)};
+    p.scissor = r.scissor;
+    p.blend = (r.color_mode & 1) != 0;
+    p.color_write = (r.color_mode & 8) != 0;
+    p.source_factor = (r.color_mode >> 8) & 7;
+    p.destination_factor = (r.color_mode >> 5) & 7;
+    if (p.blend && (p.source_factor >= 6 || p.destination_factor >= 6))
+        return reject("destination-alpha blend factors are not implemented");
+    return {{}, p};
+}
+
+} // namespace galaxy::gx
