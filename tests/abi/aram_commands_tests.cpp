@@ -57,6 +57,7 @@ int main(int argc,char** argv){
     for(unsigned i=0;i<source.size();++i)source[i]=u8(i*37+19);
     result.fill(0xcd);
     require(reinterpret_cast<uintptr_t>(source.data())>UINT32_MAX,"full-width main RAM");
+    JKRAramPiece::lock();JKRAramPiece::lock();JKRAramPiece::unlock();JKRAramPiece::unlock();
     auto* command=JKRAramPiece::prepareCommand(0,reinterpret_cast<uintptr_t>(source.data()),0x4000,256,nullptr,completion);
     require(reinterpret_cast<uintptr_t>(command)>UINT32_MAX&&command->mSrc==reinterpret_cast<uintptr_t>(source.data()),"command and stored source retain native pointer width");
     JKRAramPiece::startDMA(command);
@@ -66,6 +67,9 @@ int main(int argc,char** argv){
     OSMessage message=nullptr;
     require(OSReceiveMessage(&command->mMessageQueue,&message,OS_MESSAGE_NOBLOCK)&&message==command,"own queue receives exact command after transfer");
     require(result==source,"bidirectional real command transfer");
+    require(!JKRAramPiece::sync(command,1),"nonblocking sync on an empty completion queue");
+    transfer(*command,1,0x4000,reinterpret_cast<uintptr_t>(result.data()),256);
+    require(JKRAramPiece::sync(command,0),"blocking SDK sync consumes actual transfer completion with recursive mutex");
     OSMessageQueue external;OSMessage slot;OSInitMessageQueue(&external,&slot,1);command->field_0x5C=&external;
     transfer(*command,0,reinterpret_cast<uintptr_t>(source.data()),0x4020,32);
     require(OSReceiveMessage(&external,&message,OS_MESSAGE_NOBLOCK)&&message==command,"external completion queue");

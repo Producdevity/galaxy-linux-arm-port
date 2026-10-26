@@ -3,7 +3,8 @@
 Main-memory addresses and command callbacks retain `uintptr_t`; ARAM storage
 addresses remain checked offsets in the registered secondary arena. The native
 `startDMA` copies bytes through `ARStartDMA` before invoking the actual Petari
-completion dispatcher. Console address cutoffs no longer turn transfers into
+completion dispatcher. Its command mutex is initialized once as a native
+recursive mutex before use; orderSync nests orderAsync and sync locks. Console address cutoffs no longer turn transfers into
 successful no-ops. Callback, own-queue, external-queue and decompression-queue
 handoffs retain the original dispatcher semantics.
 
