@@ -28,3 +28,5 @@ The build verifies the Petari revision and applies the explicit compatibility
 patch series to a generated build tree. The submodule remains pristine. There
 is no automatic download during configuration and no fallback to original
 PowerPC objects. See [upstream maintenance](docs/upstream.md).
+
+Current proof and remaining requirements are recorded in [validation status](docs/validation.md).

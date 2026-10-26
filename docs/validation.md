@@ -1,0 +1,41 @@
+# Validation status
+
+This is a platform foundation, not a playable build. Game boot, full-speed
+simulation/rendering, audio, saves, motion routes, sustained memory use and
+PortMaster release installation have not passed end-to-end validation.
+
+## Verified on 2026-10-26
+
+| Component | Evidence | Boundary |
+| --- | --- | --- |
+| Native ABI and arithmetic | Host ASan/UBSan, optimized build, AArch64 build and H700 execution | Selected actual Petari sources; not whole-game linking |
+| GX command/state and owned vertices | Host sanitizers and H700 CPU tests | Geometry/state lifetime; not game rendering |
+| Yaz0/RARC/BCSV readers | Host sanitizers, H700 fixtures and original-disc corpus | Does not validate J3D, audio, movie or RVL ARC semantics |
+| GLES capability probe | Normal muOS frontend launch, framebuffer readback and screen capture | Feature semantics; not a frame-rate benchmark |
+| Upstream preparation | Actual parent-to-pin-to-parent patch application and identical rollback digest | Source preparation; not gameplay after an update |
+
+Target: RG35XX H, H700, muOS 2508.4 (`a55cdbe8`), firmware SDL 2.28.5,
+Mali-G31 GLES 3.2 driver `r20p0`. Other devices and firmware are unverified.
+Tests kept volume at zero and the hardware speaker off. The original port's
+save hash was unchanged after normal controller exit and capability testing.
+
+The GLES probe passed a 640x456 RGBA8/D24 framebuffer, source-alpha blending,
+two consecutive ARM framebuffer-fetch draws with independently written alpha,
+and early-depth writes from a fragment shader that discards. The screen output
+was 640x480. `GL_ARM_shader_framebuffer_fetch` is present;
+`GL_EXT_blend_func_extended` is absent. These checks do not establish complete
+GX EFB, TEV, copy, filtering or rasterization fidelity.
+
+Original input is RMGE01 revision 0. Its main DOL SHA1 matches Petari's
+`config/RMGE01/build.sha1`. The asset corpus exercised 2,228 RARC archives,
+14,179 BCSV tables, 4,971,544 typed cells and 49,576 path lookups without reader
+or sanitizer errors. Four RVL ARC payloads and one JAudio payload are outside
+those readers; movie/model/audio payload semantics remain separate work.
+
+The update rehearsal used parent `f0b9b3a39c6858ab90381dada8828677c56edff6`
+and pin `470e9cea44760a6c70851207a13c5caa68c4db37`, with the five-patch stack
+at `a28568a`. That upstream step changes only AXAlloc.c, outside the current
+native targets. Later compatibility patches and actual gameplay still need an
+update/rollback acceptance run.
+
+Private input, binary hashes, logs and captures remain outside version control.
