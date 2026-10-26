@@ -14,3 +14,4 @@
 0015-native-c-library-headers.patch
 0016-native-functional-adapters.patch
 0017-native-iterator-tag-declarations.patch
+0018-native-audio-sequence-byte-reads.patch
