@@ -54,6 +54,11 @@ struct TevStage {
     bool texture_enabled = false;
 };
 
+struct TevInputUse { bool texture = false; std::uint8_t raster_mask = 0; };
+// For a validated stage; alpha comparison A/B operands using the color compare
+// result do not consume their encoded alpha inputs.
+TevInputUse tev_input_use(const TevStage&);
+
 struct TevPipeline {
     std::array<TevStage, 16> stages{};
     std::uint8_t stage_count = 1;

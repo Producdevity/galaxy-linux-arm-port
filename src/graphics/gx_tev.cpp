@@ -281,6 +281,11 @@ std::string alpha_comparison_expression(TevCompare op, unsigned index) {
 }
 } // namespace
 
+TevInputUse tev_input_use(const TevStage& stage) {
+    return {uses_texture(stage), static_cast<std::uint8_t>(uses_raster(stage) && stage.raster != TevRaster::zero
+        ? 1u << static_cast<unsigned>(stage.raster) : 0)};
+}
+
 TevCapture capture_tev(const State& state) {
     TevPipeline pipeline;
     TevUniforms uniforms;

@@ -1,0 +1,61 @@
+#pragma once
+
+#include "graphics/gx_raster.hpp"
+#include "graphics/gx_tev.hpp"
+#include "graphics/gx_texture.hpp"
+#include "graphics/gx_transform.hpp"
+
+namespace galaxy::gx {
+
+struct DrawLimits {
+    VertexLimits vertices;
+    TextureLimits textures;
+    std::size_t max_retained_bytes = 32 * 1024 * 1024;
+};
+struct DrawPacket {
+    std::shared_ptr<const VertexSnapshot> vertices;
+    std::shared_ptr<const TransformSnapshot> transform;
+    std::shared_ptr<const TevMaterial> tev;
+    std::shared_ptr<const RasterSnapshot> raster;
+    std::array<std::shared_ptr<const TextureSnapshot>, 8> textures{};
+    std::uint8_t texture_mask = 0;
+    std::size_t retained_bytes = 0;
+};
+enum class DrawError { none, vertices, transform, tev, raster, texture, missing_input, storage_limit, unsupported_state };
+struct DrawStatus {
+    DrawError error = DrawError::none;
+    std::string message;
+    explicit operator bool() const { return error == DrawError::none; }
+};
+struct DrawCapture {
+    DrawStatus status;
+    std::shared_ptr<const DrawPacket> packet;
+    explicit operator bool() const { return static_cast<bool>(status); }
+};
+// Synchronous: complete owned capture or no packet. Captures each consumed map
+// once, even if multiple TEV stages use it. Does not cache by pointer/address.
+// max_retained_bytes bounds published payload, not allocator or temporary read
+// storage; per-component limits additionally bound each capture's scratch.
+// The caller bounds retained packets and preserves source bytes until return.
+DrawCapture capture_draw(const State&, const Draw&, MemoryReader&, DrawLimits = {},
+                         TextureCmprModel = TextureCmprModel::reject_unverified);
+
+struct GlesDrawPipeline {
+    GlesRasterPlan raster;
+    std::array<std::array<float, 2>, 16> coordinate_scale{};
+    std::vector<std::uint8_t> key;
+    std::string vertex, fragment;
+};
+struct GlesDrawResult {
+    DrawStatus status;
+    GlesDrawPipeline pipeline;
+    explicit operator bool() const { return static_cast<bool>(status); }
+};
+// Initial GPU integration domain: orthographic triangles, RGB8/no-depth raster,
+// no coordinate range/cylindrical modifiers, LOD0 with equal min/mag filters,
+// and no anisotropy/bias. Edge-LOD cannot affect this admitted sampler domain.
+// Uses explicit candidate transform/TEV arithmetic; filtered texels and raster
+// colors are rounded to RGBA8. This is not original-hardware precision proof.
+GlesDrawResult plan_gles_draw(const DrawPacket&);
+
+} // namespace galaxy::gx
