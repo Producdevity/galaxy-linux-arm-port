@@ -1,6 +1,8 @@
 set(petari_native_game_sources ${PETARI_GAME_SOURCES} ${PETARI_ENGINE_SOURCES} ${PETARI_NW4R_SOURCES})
 list(REMOVE_ITEM petari_native_game_sources
     "${PETARI_SOURCE_DIR}/src/Game/System/FileRipper.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Speaker/SpkTable.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/Speaker/SpkWave.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JKernel/JKRMemArchive.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/dspproc.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/osdsp_task.cpp"

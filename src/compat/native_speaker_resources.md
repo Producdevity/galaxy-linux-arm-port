@@ -1,0 +1,18 @@
+# Native speaker resources
+
+SpkTable reads serialized big-endian parameters and 32-bit name offsets into
+owned native metadata. SpkWave reads the declared resource extent, wave offsets,
+byte lengths and loop positions, converting signed big-endian PCM16 into owned
+native samples. Canonical archive bytes remain immutable. Reload replaces owned
+storage only after parsing succeeds; copying these owners is disabled.
+
+Pointer-only inputs require an exact live native archive resource or expandable
+JKR allocation. Unknown/interior pointers and invalid extents fail. Native
+metadata can outlive the input bytes, but mResource remains an identity only;
+callers must not use it as a relocated wire image. Speaker output/device mixing
+is outside this reader. No Wii speaker transport is emulated by these classes.
+
+Tests compare every parameter, name, loop position and all 110,873 PCM samples
+in the original 34-wave SpkRes.arc, verify immutable source bytes and reload,
+and exercise signed boundary samples and invalid indices. This is resource
+loading proof, not audible output, DSP synthesis or game boot.

@@ -21,6 +21,10 @@ int main(){
     require(galaxy::platform::configure_game_arenas(primary.data(),primary.size(),secondary.data(),secondary.size()),"game arenas");galaxy::platform::create_game_root_heaps();ARInit(nullptr,0);
     auto* root=JKRHeap::sRootHeap;auto* heap=JKRSolidHeap::create(1<<20,root,false);require(heap,"real JAS audio heap");JASDram=heap;
     JASDsp::boot(complete);JASDsp::initBuffer();
+    static_assert(sizeof(JASDsp::TChannel)==0x180);
+    static_assert(offsetof(JASDsp::TChannel,_50)==0x50);
+    for(unsigned bus=0;bus<6;++bus){JASDsp::CH_BUF[0].setBusConnect(bus,0);JASDsp::CH_BUF[0].setMixerInitVolume(bus,0x100+bus);}
+    for(unsigned bus=0;bus<6;++bus)require(JASDsp::CH_BUF[0]._10[bus][1]==0x100+bus&&JASDsp::CH_BUF[0]._10[bus][2]==0x100+bus,"all six actual JAS mixer rows retain independent storage");
     require(galaxy::platform::native_dsp_stats().tables_ready,"real SDK startup table registration");
     require(reinterpret_cast<uintptr_t>(JASDsp::CH_BUF)>UINT32_MAX,"full-width channel table");
     std::array<s16,7*80+2> left,right;left.fill(1234);right.fill(-1234);
