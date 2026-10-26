@@ -19,11 +19,8 @@ if(BUILD_TESTING)
         "${PETARI_SOURCE_DIR}/src/Game/Util/MessageUtil.cpp"
         "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_TagProcessorBase.cpp"
         "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_TextWriterBase.cpp"
-        "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_LinkList.cpp"
-        "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_ResFontBase.cpp"
-        "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_Font.cpp"
-        "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_CharStrmReader.cpp")
-    target_link_libraries(petari_native_messages_test PRIVATE petari_native_messages)
+        "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_LinkList.cpp")
+    target_link_libraries(petari_native_messages_test PRIVATE petari_native_messages petari_native_fonts)
     target_compile_options(petari_native_messages_test PRIVATE -ffunction-sections -fdata-sections)
     if(APPLE)
         target_link_options(petari_native_messages_test PRIVATE -Wl,-dead_strip)

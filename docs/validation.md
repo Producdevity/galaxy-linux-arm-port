@@ -14,6 +14,7 @@ PortMaster release installation have not passed end-to-end validation.
 | Native JKR/JAS worker lifecycle | Independent failure reproductions, ASan/UBSan, TSan and H700 tests with real game allocation | Cooperative thread/queue/mutex contracts; game-wide callbacks and shutdown remain unverified |
 | Native named task executor | Host ASan/UBSan, TSan and H700 tests | Actual executor/functor ownership, bounded queues and teardown; not game-wide concurrency |
 | Native UTF-16 text | Host ASan/UBSan and H700 tests with actual file-select and nw4r reader code | Text widths and admitted formatting; BMG/tag rendering and RFL wire data remain separate |
+| Native fonts | Host ASan/UBSan, six original fonts and H700 actual-caller tests | 393,216 character lookups and bounded font publication; glyph drawing and BRLYT rendering remain separate |
 | Native messages and tags | Host ASan/UBSan, 13 original BMG files and H700 actual-caller tests | 7,462 decoded messages; glyph/font/layout rendering remains separate |
 | Native JKR expandable heaps | Independent review, ASan/UBSan, TSan, optimized builds and H700 tests | Allocation/ownership contracts; not full-game memory pressure |
 | GX transform and lighting | Host sanitizer tests, AArch64/H700 CPU tests and seven H700 GLES cases | 7,728 transform-feedback values; candidate arithmetic consistency, not original-GX precision |

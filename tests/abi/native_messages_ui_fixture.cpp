@@ -1,3 +1,4 @@
+#include "native_font_fixture.hpp"
 #include <Game/Screen/CustomTagProcessor.hpp>
 #include <Game/Screen/LayoutCoreUtil.hpp>
 #include <Game/System/Language.hpp>
@@ -16,6 +17,7 @@
 #include <stdexcept>
 
 namespace {
+std::size_t layout_allocations = 0;
 [[noreturn]] void graphics_boundary() {
     throw std::runtime_error("unexpected graphics operation in text lifecycle fixture");
 }
@@ -63,12 +65,16 @@ ResourceAccessor::~ResourceAccessor() = default;
 ut::Font* ResourceAccessor::GetFont(const char*) { return nullptr; }
 MEMAllocator* Layout::mspAllocator = nullptr;
 } // namespace nw4r::lyt
-extern "C" void* MEMAllocFromAllocator(MEMAllocator*, u32 size) { return std::malloc(size); }
-extern "C" void MEMFreeToAllocator(MEMAllocator*, void* memory) { std::free(memory); }
+extern "C" void* MEMAllocFromAllocator(MEMAllocator*, u32 size) {
+    void* memory = std::malloc(size);
+    if (memory) ++layout_allocations;
+    return memory;
+}
+extern "C" void MEMFreeToAllocator(MEMAllocator*, void* memory) {
+    if (memory) --layout_allocations;
+    std::free(memory);
+}
 namespace nw4r::ut {
-ResFont::ResFont() { graphics_boundary(); }
-ResFont::~ResFont() = default;
-bool ResFont::SetResource(void*) { graphics_boundary(); }
 CharWriter::CharWriter() { graphics_boundary(); }
 CharWriter::~CharWriter() = default;
 f32 CharWriter::GetFontWidth() const { graphics_boundary(); }
@@ -152,6 +158,31 @@ void exercise_textbox_lifecycle() {
     box.FreeStringBuffer();
     check(processor.mArgumentBindings.find(old_tag) == nullptr);
     box.SetTagProcessor(nullptr);
+    struct FontAccessor : ResourceAccessor {
+        std::vector<u8> bytes = font_fixture::fixture();
+        u32 length = bytes.size();
+        void* GetResource(ResType type, const char*, u32* size) override {
+            if (type != 'font' || !size) std::abort();
+            *size = length;
+            return bytes.data();
+        }
+    } font_accessor;
+    resources.pResAccessor = &font_accessor;
+    const auto allocations_before = layout_allocations;
+    {
+        TextBox with_font(&resource, resources);
+        check(with_font.mpFont && with_font.mpFont->HasGlyph('A'));
+        nw4r::ut::Glyph glyph{};
+        with_font.mpFont->GetGlyph(&glyph, 'E');
+        check(glyph.pTexture == font_accessor.bytes.data() + 128);
+        check(layout_allocations == allocations_before + 3);
+    }
+    check(layout_allocations == allocations_before);
+    --font_accessor.length;
+    rejected = false;
+    try { TextBox invalid_font(&resource, resources); }
+    catch (const std::runtime_error&) { rejected = true; }
+    check(rejected && layout_allocations == allocations_before);
 }
 class GameSystemObjHolder;
 namespace MR {
