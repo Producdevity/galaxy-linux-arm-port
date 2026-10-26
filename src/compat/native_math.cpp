@@ -19,6 +19,8 @@ float reciprocal_sqrt(float value) {
 }
 } // namespace galaxy::compat
 
+u32 __cntlzw(u32 value) { return value ? static_cast<u32>(__builtin_clz(value)) : 32u; }
+
 f32 __frsqrte(f32 value) { return galaxy::compat::reciprocal_sqrt(value); }
 
 f32 JMAHermiteInterpolation(f32 time, f32 start, f32 start_value, f32 start_tangent,

@@ -11,6 +11,8 @@ PortMaster release installation have not passed end-to-end validation.
 | Native ABI and arithmetic | Host ASan/UBSan, optimized build, AArch64 build and H700 execution | Selected actual Petari sources; not whole-game linking |
 | Native matrix routines | Host ASan/UBSan and H700 tests against independent matrix calculations | Original caller surface and alias contracts; reciprocal estimates and full-scene precision remain unverified |
 | GX command/state and owned vertices | Host sanitizers and H700 CPU tests | Geometry/state lifetime; not game rendering |
+| Native GD/J3D material lists | Host ASan/UBSan and H700 actual-encoder replay tests | Command bytes, native resource tokens, mutable palette/vertex replay and bounds; not full-model rendering |
+| Native J3D transforms | Host ASan/UBSan and H700 tests | Four PPC-only normal/projection routines; Gekko estimate-bit identity and full-scene precision remain unverified |
 | Native GX SDK vertex/list bridge | Independent review, 52,800 parser comparisons, host sanitizers and H700 actual C/C++ SDK tests | Vertex state, bounded lists and source lifetimes; full GX state and GLES scene rendering remain separate |
 | Native clock/calendar | Host ASan/UBSan and H700 tests | Wii-frequency monotonic timing, UTC calendar and OS sleep units; alarms/video/audio cadence remain separate |
 | Native JKR/JAS worker lifecycle | Independent failure reproductions, ASan/UBSan, TSan and H700 tests with real game allocation | Cooperative thread/queue/mutex contracts; game-wide callbacks and shutdown remain unverified |
@@ -34,6 +36,8 @@ PortMaster release installation have not passed end-to-end validation.
 | Native map tables | Independent ownership review, ASan/UBSan original corpus and H700 JMap fixtures | 14,181 tables / 4,971,957 cells through actual getters; stage ownership compiles, full placement remains unverified |
 | Embedded startup resources | Host ASan/UBSan and H700 original-data tests | Actual galaxy progression/sort and ArchiveHolder calls; complete game initialization remains unverified |
 | Native U8 layout archives | Host ASan/UBSan, four original archives and H700 C/C++ accessor tests | 339 entries / 320 files, immutable member views; layout/material/animation decoding remains separate |
+| Original layouts and text | Host sanitizer corpus tests and normal-frontend H700 rendering | Original title/menu layouts and localized text; diagnostic composition, not GameSystem/title boot |
+| CPU/GPU texture caches | 52-test host suite, H700 replay and pixel-identical title captures | Settled layout diagnostic improved from 42 to 688 frames per 20 seconds; not gameplay FPS or whole-device memory acceptance |
 | GLES capability probe | Normal muOS frontend launch, framebuffer readback and screen capture | Feature semantics; not a frame-rate benchmark |
 | Upstream preparation | Actual parent-to-pin-to-parent patch application and identical rollback digest | Source preparation; not gameplay after an update |
 
