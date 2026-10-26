@@ -26,6 +26,7 @@ PortMaster release installation have not passed end-to-end validation.
 | Native JKR archives | Host ASan/UBSan, 2,228 original archives and H700 actual-caller tests | 24,788 member byte comparisons; MEM mode, ownership and lookup, not payload rendering or audio DVD mode |
 | Native map tables | Independent ownership review, ASan/UBSan original corpus and H700 JMap fixtures | 14,181 tables / 4,971,957 cells through actual getters; stage ownership compiles, full placement remains unverified |
 | Embedded startup resources | Host ASan/UBSan and H700 original-data tests | Actual galaxy progression/sort and ArchiveHolder calls; complete game initialization remains unverified |
+| Native U8 layout archives | Host ASan/UBSan, four original archives and H700 C/C++ accessor tests | 339 entries / 320 files, immutable member views; layout/material/animation decoding remains separate |
 | GLES capability probe | Normal muOS frontend launch, framebuffer readback and screen capture | Feature semantics; not a frame-rate benchmark |
 | Upstream preparation | Actual parent-to-pin-to-parent patch application and identical rollback digest | Source preparation; not gameplay after an update |
 
