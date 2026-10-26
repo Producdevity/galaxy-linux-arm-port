@@ -34,6 +34,13 @@ bool attribute_size(Attribute& attribute, bool color, bool normal, std::string& 
 
 State::State() { bp_[0xfe] = bp_mask_; }
 
+std::uint32_t State::tev_register(bool konst, std::uint8_t half) const {
+    if (half >= 8) {
+        throw std::out_of_range("GX TEV register half");
+    }
+    return tev_registers_[konst ? 1 : 0][half];
+}
+
 std::uint32_t State::xf(std::uint16_t address) const {
     if (address >= xf_.size()) {
         throw std::out_of_range("GX XF address");

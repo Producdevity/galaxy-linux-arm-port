@@ -99,6 +99,40 @@ void bp_mask_and_order() {
     ok(d.finish());
 }
 
+void tev_register_banks() {
+    Memory memory; Sink sink; Decoder d(memory, sink);
+    bp(d, 0xe2, 0x456123); bp(d, 0xe3, 0x321654);
+    bp(d, 0xe2, 0x8ab0cd); bp(d, 0xe3, 0x8ef087);
+    require(d.state().tev_register(false, 2) == 0x456123 && d.state().tev_register(false, 3) == 0x321654,
+            "konst writes preserve regular TEV bank");
+    require(d.state().tev_register(true, 2) == 0x0ab0cd && d.state().tev_register(true, 3) == 0x0ef087,
+            "konst bank retains both halves");
+    require(d.state().bp(0xe2) == 0x8ab0cd, "raw BP retains last banked command");
+    State captured = d.state();
+    bp(d, 0xfe, 0xff); bp(d, 0xe2, 0x12);
+    require(d.state().tev_register(true, 2) == 0x0ab012 && d.state().tev_register(false, 2) == 0x456123,
+            "masked payload uses merged bank selector");
+    bp(d, 0xfe, 0); bp(d, 0xe2, 0xffffff);
+    require(d.state().tev_register(true, 2) == 0x0ab012, "zero mask preserves selected bank");
+    bp(d, 0xe2, 0x123456);
+    require(d.state().tev_register(false, 2) == 0x123456 && d.state().tev_register(true, 2) == 0x0ab012,
+            "full bank switches update only selected bank");
+    require(captured.tev_register(false, 2) == 0x456123 && captured.tev_register(true, 2) == 0x0ab0cd,
+            "state capture owns both bank values");
+    bool caught = false;
+    try { d.state().tev_register(false, 8); } catch (const std::out_of_range&) { caught = true; }
+    require(caught, "TEV half bounds");
+    ok(d.finish());
+    bp(d, 0xfe, 0x800000);
+    const auto revision = d.state().revision();
+    ok(d.write_u8(0x61));
+    require(d.write_u32(0xe2800000).error == Error::unsupported_register,
+            "partially masked cross-bank switch is explicit unsupported state");
+    require(d.state().bp(0xe2) == 0x123456 && d.state().tev_register(false, 2) == 0x123456 &&
+            d.state().tev_register(true, 2) == 0x0ab012 && d.state().revision() == revision,
+            "unsupported bank switch does not mutate either bank or raw BP");
+}
+
 void texgen_fields() {
     Memory memory; Sink sink; Decoder d(memory, sink);
     xf(d, 0x1040, 0x00000282); // STQ projection, AB11 input, TEX0 source.
@@ -371,10 +405,10 @@ void every_split_boundary() {
 
 int main() {
     try {
-        bp_mask_and_order(); texgen_fields(); layouts_and_streaming(); indexed_xf_and_bounds();
+        bp_mask_and_order(); tev_register_banks(); texgen_fields(); layouts_and_streaming(); indexed_xf_and_bounds();
         palettes_snapshot_and_reload(); lists_mutation_and_shared_state(); rejected_inputs_and_limits(); failed_memory_is_not_applied(); immutable_list_during_execution();
         callback_reentry_is_rejected(); processing_exceptions_latch(); every_split_boundary();
-        std::cout << "GX core: 12 test groups passed\n";
+        std::cout << "GX core: 13 test groups passed\n";
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {
         std::cerr << "GX core failure: " << error.what() << '\n';

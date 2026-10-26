@@ -90,10 +90,17 @@ bool Decoder::apply_bp(std::uint32_t word) {
         state_.bp_[address] = value;
     } else {
         const auto merged = (state_.bp_[address] & ~state_.bp_mask_) | (value & state_.bp_mask_);
+        if (address >= 0xe0 && address <= 0xe7 && state_.bp_mask_ != 0xffffff &&
+            ((merged ^ state_.bp_[address]) & 0x800000)) {
+            return fail(Error::unsupported_register, "partially masked TEV bank switch is unsupported");
+        }
         if (address == 0x65 && !load_palette(merged)) {
             return false;
         }
         state_.bp_[address] = merged;
+        if (address >= 0xe0 && address <= 0xe7) {
+            state_.tev_registers_[(merged >> 23) & 1][address - 0xe0] = merged & 0x7fffff;
+        }
         state_.bp_mask_ = 0xffffff;
         state_.bp_[0xfe] = state_.bp_mask_;
     }

@@ -57,6 +57,8 @@ public:
 
     std::uint32_t bp(std::uint8_t address) const { return bp_[address]; }
     std::uint32_t cp(std::uint8_t address) const { return cp_[address]; }
+    // E0..E7 select separate regular/konst banks with BP bit23. half is 0..7.
+    std::uint32_t tev_register(bool konst, std::uint8_t half) const;
     std::uint32_t xf(std::uint16_t address) const;
     TexGen texgen(std::uint8_t index) const;
     // Effective XF row index: PN=0, TEX0..7=1..8; distinct from raw CP/XF writes.
@@ -71,6 +73,7 @@ private:
     friend class Decoder;
     std::array<std::uint32_t, 256> bp_{};
     std::array<std::uint32_t, 256> cp_{};
+    std::array<std::array<std::uint32_t, 8>, 2> tev_registers_{};
     std::array<std::uint32_t, xf_words> xf_{};
     std::array<std::shared_ptr<const PaletteBlock>, palette_bytes / 512> palette_{};
     std::array<std::uint8_t, 9> matrix_indices_{};
