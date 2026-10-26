@@ -71,6 +71,24 @@ enum class TextureError {
     dimension_limit, level_limit, source_limit, storage_limit, memory_read, palette_read
 };
 class TextureSnapshot;
+struct TextureResult;
+struct TextureCacheLimits { std::size_t bytes = 32 * 1024 * 1024, entries = 128; };
+struct TextureCacheStats { std::uint64_t hits = 0, misses = 0; std::size_t bytes = 0, entries = 0; };
+// Owner-thread cache of immutable decoded content. Exact source/TLUT bytes form
+// the key; addresses and sampler state do not. Evicted data can remain alive in
+// caller-owned packets, whose retention is bounded separately.
+class TextureCache {
+public:
+    explicit TextureCache(TextureCacheLimits = {});
+    ~TextureCache();
+    TextureCache(const TextureCache&) = delete;
+    TextureCache& operator=(const TextureCache&) = delete;
+    TextureCacheStats stats() const;
+private:
+    friend TextureResult capture_texture(const State&, std::uint8_t, MemoryReader&, TextureCmprModel, TextureLimits, TextureCache*);
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 struct TextureResult {
     TextureError error = TextureError::none;
     std::string message;
@@ -80,7 +98,7 @@ struct TextureResult {
 class TextureSnapshot {
 public:
     const TextureDescriptor& descriptor() const { return descriptor_; }
-    const std::vector<TextureLevel>& levels() const { return levels_; }
+    const std::vector<TextureLevel>& levels() const { return *levels_; }
     const std::vector<TexturePaletteChunk>& palette() const { return palette_; }
     TextureCmprModel cmpr_model() const { return cmpr_model_; }
     std::uint64_t state_revision() const { return state_revision_; }
@@ -88,10 +106,10 @@ public:
     std::size_t storage_bytes() const { return storage_bytes_; }
     std::size_t peak_storage_bytes() const { return storage_bytes_ + source_bytes_read_; }
 private:
-    friend TextureResult capture_texture(const State&, std::uint8_t, MemoryReader&, TextureCmprModel, TextureLimits);
+    friend TextureResult capture_texture(const State&, std::uint8_t, MemoryReader&, TextureCmprModel, TextureLimits, TextureCache*);
     TextureSnapshot() = default;
     TextureDescriptor descriptor_;
-    std::vector<TextureLevel> levels_;
+    std::shared_ptr<const std::vector<TextureLevel>> levels_;
     std::vector<TexturePaletteChunk> palette_;
     TextureCmprModel cmpr_model_ = TextureCmprModel::reject_unverified;
     std::uint64_t state_revision_ = 0;
@@ -104,12 +122,12 @@ private:
 // pointers. Owns all visible mip texels and referenced 32-byte TLUT chunks.
 // Captures levels 0..ceil(max LOD), capped at 1x1; non-mip filters need only LOD0.
 // Failure publishes nothing; allocation/provider exceptions propagate. There is
-// no cache. Callers must bound aggregate retained snapshots and GPU resources.
+// an optional content cache. Callers bound retained snapshots and GPU resources.
 // TEV routing, SU coordinate scales, texgen/projection, filtering precision and
 // GX cache-invalidation/coherence are external. A GLES upload must preserve
 // each supplied level and sampler field or explicitly reject unsupported ones.
 TextureResult capture_texture(const State&, std::uint8_t map, MemoryReader&,
                               TextureCmprModel = TextureCmprModel::reject_unverified,
-                              TextureLimits = {});
+                              TextureLimits = {}, TextureCache* = nullptr);
 
 } // namespace galaxy::gx

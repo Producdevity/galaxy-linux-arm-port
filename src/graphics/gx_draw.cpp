@@ -14,7 +14,7 @@ void key_part(std::vector<std::uint8_t>& key, const std::vector<std::uint8_t>& p
 }
 
 DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& memory,
-                         DrawLimits limits, TextureCmprModel cmpr) {
+                         DrawLimits limits, TextureCmprModel cmpr, TextureCache* cache) {
     auto packet = std::make_shared<DrawPacket>();
     packet->retained_bytes = sizeof(DrawPacket) + sizeof(TransformSnapshot) + sizeof(TevMaterial) + sizeof(RasterSnapshot);
     auto add_bytes = [&](std::size_t bytes) {
@@ -50,7 +50,7 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
             return failure(DrawError::missing_input, "TEV consumes an unavailable texture coordinate");
         const auto map = stage.texture_map;
         if (packet->textures[map]) continue;
-        const auto texture = capture_texture(state, map, memory, cmpr, limits.textures);
+        const auto texture = capture_texture(state, map, memory, cmpr, limits.textures, cache);
         if (!texture) return failure(DrawError::texture, texture.message);
         if (!add_bytes(texture.snapshot->storage_bytes()))
             return failure(DrawError::storage_limit, "draw textures exceed retained limit");

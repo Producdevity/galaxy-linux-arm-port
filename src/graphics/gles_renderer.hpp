@@ -7,6 +7,7 @@ namespace galaxy::gx {
 struct GlesLimits {
     std::size_t texture_bytes = 32 * 1024 * 1024;
     std::size_t programs = 32;
+    std::size_t textures = 128;
 };
 struct GlesStats {
     std::uint64_t draws = 0, shader_compiles = 0, texture_uploads = 0;

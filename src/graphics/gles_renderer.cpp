@@ -69,8 +69,14 @@ GLenum factor(unsigned value, bool source) {
     return factors[value];
 }
 bool same_image(const TextureSnapshot& a, const TextureSnapshot& b) {
+    if (&a.levels() == &b.levels()) return true;
     const auto& x = a.levels()[0]; const auto& y = b.levels()[0];
     return x.width == y.width && x.height == y.height && x.rgba == y.rgba;
+}
+bool same_texture(const TextureSnapshot& a, const TextureSnapshot& b) {
+    const auto& x=a.descriptor().sampler;const auto& y=b.descriptor().sampler;
+    return x.wrap_s==y.wrap_s && x.wrap_t==y.wrap_t && x.min_filter==y.min_filter &&
+           x.linear_magnification==y.linear_magnification && same_image(a,b);
 }
 }
 
@@ -89,8 +95,12 @@ struct GlesRenderer::Impl {
     bool context_valid = false;
     bool failed = false;
     GLuint framebuffer = 0, color = 0, depth = 0, vao = 0, vbo = 0, ibo = 0, ubo = 0;
-    std::array<GLuint, 8> textures{};
-    std::array<std::shared_ptr<const TextureSnapshot>, 8> images{};
+    struct Texture {
+        GLuint name;
+        std::shared_ptr<const TextureSnapshot> image;
+        std::uint64_t used;
+    };
+    std::vector<Texture> textures;
     std::vector<Program> programs;
     std::vector<GLsync> frames;
     std::array<GLint, 2> max_viewport{};
@@ -101,7 +111,7 @@ struct GlesRenderer::Impl {
         if (!context_valid) return;
         for (auto frame : frames) glDeleteSync(frame);
         for (const auto& p : programs) glDeleteProgram(p.name);
-        glDeleteTextures(textures.size(), textures.data());
+        for (const auto& texture : textures) if (texture.name) glDeleteTextures(1, &texture.name);
         if (vbo) glDeleteBuffers(1, &vbo);
         if (ibo) glDeleteBuffers(1, &ibo);
         if (ubo) glDeleteBuffers(1, &ubo);
@@ -118,7 +128,7 @@ struct GlesRenderer::Impl {
         if (failed) throw std::runtime_error("GLES renderer failed; destroy it before further rendering");
     }
     void initialize() {
-        if (!limits.programs || limits.programs > 256 || !limits.texture_bytes)
+        if (!limits.programs || limits.programs > 256 || !limits.texture_bytes || !limits.textures || limits.textures > 256)
             throw std::invalid_argument("invalid GLES cache budget");
         if (!glGetString(GL_VERSION)) throw std::runtime_error("GLES context is not current");
         context_valid = true;
@@ -150,7 +160,7 @@ struct GlesRenderer::Impl {
         glEnableVertexAttribArray(14);
         glVertexAttribIPointer(14, 3, GL_UNSIGNED_INT, sizeof(GpuVertex), reinterpret_cast<const void*>(offsetof(GpuVertex, matrices)));
         glGenBuffers(1, &ibo); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
-        glGenBuffers(1, &ubo); glGenTextures(textures.size(), textures.data());
+        glGenBuffers(1, &ubo);
         programs.reserve(limits.programs); frames.reserve(2);
         gl_check("renderer initialization");
     }
@@ -183,43 +193,56 @@ struct GlesRenderer::Impl {
         } catch (...) { glDeleteProgram(p.name); throw; }
     }
     void bind_textures(const DrawPacket& packet) {
-        std::size_t required = 0;
-        for (unsigned i = 0; i < 8; ++i) {
-            const auto& image = packet.textures[i] ? packet.textures[i] : images[i];
-            if (!image) continue;
-            const auto bytes = image->levels()[0].rgba.size();
-            if (required > limits.texture_bytes || bytes > limits.texture_bytes - required)
-                throw std::runtime_error("GLES texture cache budget exceeded");
-            required += bytes;
+        std::size_t required=0, count=0;
+        for (unsigned i=0; i<8; ++i) if (packet.textures[i]) {
+            bool duplicate=false;
+            for (unsigned j=0; j<i; ++j)
+                if (packet.textures[j] && same_texture(*packet.textures[i],*packet.textures[j])) duplicate=true;
+            if (duplicate) continue;
+            const auto bytes=packet.textures[i]->levels()[0].rgba.size();
+            if (++count>limits.textures || required>limits.texture_bytes || bytes>limits.texture_bytes-required)
+                throw std::runtime_error("GLES active textures exceed cache budget");
+            required+=bytes;
         }
-        glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
-        glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
-        glPixelStorei(GL_UNPACK_IMAGE_HEIGHT, 0);
-        glPixelStorei(GL_UNPACK_SKIP_IMAGES, 0);
-        for (unsigned i = 0; i < 8; ++i) if (packet.textures[i]) {
-            const auto& image = packet.textures[i];
-            const auto& level = image->levels()[0];
-            glBindSampler(i, 0);
-            glActiveTexture(GL_TEXTURE0 + i); glBindTexture(GL_TEXTURE_2D, textures[i]);
-            if (!images[i] || !same_image(*images[i], *image)) {
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, level.width, level.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, level.rgba.data());
-                ++stats.texture_uploads;
+        glBindBuffer(GL_PIXEL_UNPACK_BUFFER,0);
+        glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH,0);
+        glPixelStorei(GL_UNPACK_SKIP_ROWS,0);
+        glPixelStorei(GL_UNPACK_SKIP_PIXELS,0);
+        glPixelStorei(GL_UNPACK_IMAGE_HEIGHT,0);
+        glPixelStorei(GL_UNPACK_SKIP_IMAGES,0);
+        for (unsigned i=0; i<8; ++i) if (packet.textures[i]) {
+            const auto& image=packet.textures[i];const auto& level=image->levels()[0];
+            auto found=std::find_if(textures.begin(),textures.end(),[&](const auto& entry){return same_texture(*entry.image,*image);});
+            glBindSampler(i,0);glActiveTexture(GL_TEXTURE0+i);
+            if (found!=textures.end()) {
+                found->used=++sequence;glBindTexture(GL_TEXTURE_2D,found->name);continue;
             }
-            const auto& s = image->descriptor().sampler;
-            const auto filter = s.min_filter == TextureMinFilter::linear ? GL_LINEAR : GL_NEAREST;
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap(s.wrap_s));
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap(s.wrap_t));
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-            glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MIN_LOD, 0); glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_LOD, 0);
-            gl_check("GX texture upload and sampler");
-            images[i] = image;
+            const auto bytes=level.rgba.size();
+            while (textures.size()>=limits.textures || stats.texture_bytes>limits.texture_bytes-bytes) {
+                auto oldest=textures.end();
+                for (auto it=textures.begin();it!=textures.end();++it) {
+                    bool active=false;
+                    for (const auto& requested:packet.textures)
+                        if (requested && same_texture(*it->image,*requested)) active=true;
+                    if (!active && (oldest==textures.end() || it->used<oldest->used)) oldest=it;
+                }
+                if (oldest==textures.end()) throw std::runtime_error("GLES texture eviction cannot fit active draw");
+                glDeleteTextures(1,&oldest->name);stats.texture_bytes-=oldest->image->levels()[0].rgba.size();textures.erase(oldest);
+            }
+            textures.push_back({0,image,++sequence});auto& entry=textures.back();
+            glGenTextures(1,&entry.name);glBindTexture(GL_TEXTURE_2D,entry.name);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,level.width,level.height,0,GL_RGBA,GL_UNSIGNED_BYTE,level.rgba.data());
+            const auto& sampler=image->descriptor().sampler;
+            const auto filter=sampler.min_filter==TextureMinFilter::linear?GL_LINEAR:GL_NEAREST;
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,filter);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,filter);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,wrap(sampler.wrap_s));
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,wrap(sampler.wrap_t));
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_BASE_LEVEL,0);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,0);
+            glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MIN_LOD,0);glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MAX_LOD,0);
+            gl_check("GX texture upload and sampler");++stats.texture_uploads;stats.texture_bytes+=bytes;
         }
-        stats.texture_bytes = required;
     }
     void bound_frames() {
         if (!frames.empty()) {

@@ -32,13 +32,13 @@ struct DrawCapture {
     std::shared_ptr<const DrawPacket> packet;
     explicit operator bool() const { return static_cast<bool>(status); }
 };
-// Synchronous: complete owned capture or no packet. Captures each consumed map
+// Synchronous: complete immutable capture or no packet. Captures each consumed map
 // once, even if multiple TEV stages use it. Does not cache by pointer/address.
 // max_retained_bytes bounds published payload, not allocator or temporary read
 // storage; per-component limits additionally bound each capture's scratch.
 // The caller bounds retained packets and preserves source bytes until return.
 DrawCapture capture_draw(const State&, const Draw&, MemoryReader&, DrawLimits = {},
-                         TextureCmprModel = TextureCmprModel::reject_unverified);
+                         TextureCmprModel = TextureCmprModel::reject_unverified, TextureCache* = nullptr);
 
 struct GlesDrawPipeline {
     GlesRasterPlan raster;

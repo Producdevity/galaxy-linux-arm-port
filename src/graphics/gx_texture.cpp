@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
 
 namespace galaxy::gx {
 namespace {
@@ -99,8 +100,60 @@ bool add_budget(std::size_t& amount, std::size_t add, std::size_t limit) {
 }
 }
 
+struct TextureCache::Impl {
+    struct Entry {
+        TextureFormat format;
+        TexturePaletteFormat palette_format;
+        TextureCmprModel model;
+        std::uint16_t width, height;
+        std::vector<std::uint8_t> source;
+        std::vector<TexturePaletteChunk> palette;
+        std::shared_ptr<const std::vector<TextureLevel>> levels;
+        std::size_t bytes;
+        std::uint64_t used;
+    };
+    explicit Impl(TextureCacheLimits value): limits(value) {
+        limits.entries=std::min(limits.entries,limits.bytes/sizeof(Entry));
+        entries.reserve(limits.entries);
+        if (entries.capacity()>limits.bytes/sizeof(Entry)) throw std::invalid_argument("texture cache metadata exceeds budget");
+        stats.bytes=entries.capacity()*sizeof(Entry);
+    }
+    TextureCacheLimits limits;
+    TextureCacheStats stats;
+    std::vector<Entry> entries;
+    std::uint64_t sequence = 0;
+    auto find(const TextureDescriptor& d, TextureCmprModel model, std::size_t count,
+              const std::vector<std::uint8_t>& source, const std::vector<TexturePaletteChunk>& palette) {
+        return std::find_if(entries.begin(), entries.end(), [&](const Entry& entry) {
+            if (entry.format != d.format || entry.palette_format != d.palette_format || entry.model != model ||
+                entry.width != d.width || entry.height != d.height || entry.levels->size() != count ||
+                entry.source != source || entry.palette.size() != palette.size()) return false;
+            for (std::size_t i=0; i<palette.size(); ++i)
+                if (entry.palette[i].first_index != palette[i].first_index || entry.palette[i].bytes != palette[i].bytes)
+                    return false;
+            return true;
+        });
+    }
+    void insert(const TextureDescriptor& d, TextureCmprModel model, std::vector<std::uint8_t> source,
+                const std::vector<TexturePaletteChunk>& palette, std::shared_ptr<const std::vector<TextureLevel>> levels) {
+        std::size_t bytes = source.capacity() + palette.size()*sizeof(TexturePaletteChunk) +
+                            levels->capacity()*sizeof(TextureLevel);
+        for (const auto& level : *levels) bytes += level.rgba.capacity();
+        if (!limits.entries || bytes > limits.bytes-entries.capacity()*sizeof(Entry)) return;
+        while (!entries.empty() && (entries.size() >= limits.entries || stats.bytes > limits.bytes-bytes)) {
+            auto oldest=std::min_element(entries.begin(),entries.end(),[](const auto& a,const auto& b){return a.used<b.used;});
+            stats.bytes-=oldest->bytes;entries.erase(oldest);
+        }
+        entries.push_back({d.format,d.palette_format,model,d.width,d.height,std::move(source),palette,std::move(levels),bytes,++sequence});
+        stats.bytes+=bytes;stats.entries=entries.size();
+    }
+};
+TextureCache::TextureCache(TextureCacheLimits limits):impl_(std::make_unique<Impl>(limits)) {}
+TextureCache::~TextureCache() = default;
+TextureCacheStats TextureCache::stats() const { return impl_->stats; }
+
 TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader& memory,
-                              TextureCmprModel model, TextureLimits limits) {
+                              TextureCmprModel model, TextureLimits limits, TextureCache* cache) {
     if (map >= 8) return failure(TextureError::invalid_map, "GX texture map exceeds seven");
     if (model != TextureCmprModel::reject_unverified && model != TextureCmprModel::s3tc_candidate_v1)
         return failure(TextureError::unsupported_cmpr_model, "unknown CMPR arithmetic model");
@@ -207,9 +260,18 @@ TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader
             !state.palette_generation(offset, chunk.bytes.size(), chunk.generation))
             return failure(TextureError::palette_read, "GX texture references unloaded or out-of-range TLUT entries");
     }
-    out->levels_.resize(count);
+    if (cache) {
+        auto& c=*cache->impl_;
+        auto found=c.find(d,out->cmpr_model_,count,source,out->palette_);
+        if (found!=c.entries.end()) {
+            ++c.stats.hits;found->used=++c.sequence;out->levels_=found->levels;
+            return {TextureError::none,{},std::move(out)};
+        }
+        ++c.stats.misses;
+    }
+    auto levels=std::make_shared<std::vector<TextureLevel>>(count);
     for (std::size_t i = 0; i < count; ++i) {
-        auto& level = out->levels_[i];
+        auto& level = (*levels)[i];
         level = std::move(layout[i]);
         level.rgba.resize(std::size_t{level.width} * level.height * 4);
         walk(level, tile, source.data(), [&](const std::uint8_t* p, unsigned n, unsigned x, unsigned y, std::size_t dest) {
@@ -222,6 +284,8 @@ TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader
             std::copy(color.begin(), color.end(), level.rgba.begin() + static_cast<std::ptrdiff_t>(dest));
         });
     }
+    out->levels_=levels;
+    if (cache) cache->impl_->insert(d,out->cmpr_model_,std::move(source),out->palette_,levels);
     return {TextureError::none, {}, std::move(out)};
 }
 } // namespace galaxy::gx

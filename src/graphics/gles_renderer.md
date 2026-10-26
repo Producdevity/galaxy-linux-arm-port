@@ -2,14 +2,20 @@
 
 Build with `GALAXY_GLES=ON` and the target's GLES3.1 headers/library. The frontend
 owns SDL and keeps the same context current on the constructing thread through
-renderer destruction. The renderer owns a640x456 RGBA8/D24 EFB and presents it to
+renderer destruction. The renderer owns a 640x456 RGBA8/D24 EFB and presents it to
 the drawable. It currently accepts only the explicit `plan_gles_draw` domain;
 original RGBA6/dither/depth, GX copy side effects and game presentation are pending.
 
-Texture reuse compares owned RGBA content and dimensions, then applies current
-sampler state. It never treats an address as an immutable resource generation.
-Eight map slots retain at most the configured texture payload budget; program
-retention is capped separately. These limits exclude driver/compiler internals,
+The optional owner-thread texture cache compares current source and palette bytes
+before reusing immutable decoded mip levels. Sampler state and palette generations
+are captured afresh. Its byte budget includes retained entry capacity and vector
+payloads, excluding allocator overhead; packets may separately retain evicted data.
+
+The renderer retains textures by owned RGBA content, dimensions and admitted sampler
+state, so changing map slots does not force another upload. LRU eviction protects
+every texture used by the current draw. Texture bytes and object counts are bounded
+separately; program retention is also capped. Neither cache assumes that an address
+is an immutable resource generation. These limits exclude driver/compiler internals,
 in-flight allocations and CPU packet storage, so they are not whole-device RAM
 acceptance. A previous-frame fence is retired at presentation; the frontend must
 present regularly and bound submitted work per frame.

@@ -52,8 +52,8 @@ struct Test {
         bp(0x65, static_cast<unsigned>(offset / 512) | (chunks << 10));
     }
     TextureResult capture(unsigned map = 0, TextureLimits limits = {},
-                          TextureCmprModel model = TextureCmprModel::reject_unverified) {
-        return capture_texture(decoder.state(), static_cast<std::uint8_t>(map), memory, model, limits);
+                          TextureCmprModel model = TextureCmprModel::reject_unverified, TextureCache* cache = nullptr) {
+        return capture_texture(decoder.state(), static_cast<std::uint8_t>(map), memory, model, limits, cache);
     }
 };
 void pixel(const TextureSnapshot& image, unsigned x, unsigned y, std::array<std::uint8_t,4> expected,
@@ -66,6 +66,35 @@ void pixel(const TextureSnapshot& image, unsigned x, unsigned y, std::array<std:
 }
 void error(const TextureResult& result, TextureError expected) {
     check(result.error == expected && !result.snapshot, "error must publish no snapshot");
+}
+void content_cache() {
+    TextureCache cache;
+    check(cache.stats().bytes>0,"cache includes reserved entry metadata");
+    Test t;t.memory.image.assign(32,0x45);t.setup(1,8,4);
+    auto capture=[&] {return t.capture(0,{},TextureCmprModel::reject_unverified,&cache);};
+    auto first=capture();ok(first);auto second=capture();ok(second);
+    check(&first.snapshot->levels()==&second.snapshot->levels(),"identical content shares immutable decoded levels");
+    t.bp(0x80,5);auto sampler=capture();ok(sampler);
+    check(&first.snapshot->levels()==&sampler.snapshot->levels() && first.snapshot->state_revision()!=sampler.snapshot->state_revision(),
+          "sampler state and revision remain fresh on cache hits");
+    t.memory.image[0]=0x91;auto changed=capture();ok(changed);
+    pixel(*first.snapshot,0,0,{0x45,0x45,0x45,0x45});pixel(*changed.snapshot,0,0,{0x91,0x91,0x91,0x91});
+    check(&first.snapshot->levels()!=&changed.snapshot->levels(),"same-address mutation decodes new content");
+    t.memory.image_token+=32;t.setup(1,8,4);auto moved=capture();ok(moved);
+    check(&moved.snapshot->levels()==&changed.snapshot->levels(),"cache identity is content, not address");
+    t.memory.fail=true;error(capture(),TextureError::memory_read);t.memory.fail=false;
+    t.setup(8,8,8);t.memory.image.assign(32,0);t.memory.tlut.assign(32,0);t.memory.tlut[0]=0xff;t.memory.tlut[1]=0x12;t.palette(0,0,1);
+    auto paletted=capture();ok(paletted);t.memory.tlut[1]=0x34;t.palette(0,0,1);auto palette_changed=capture();ok(palette_changed);
+    pixel(*paletted.snapshot,0,0,{0x12,0x12,0x12,255});pixel(*palette_changed.snapshot,0,0,{0x34,0x34,0x34,255});
+    check(&paletted.snapshot->levels()!=&palette_changed.snapshot->levels(),"same-address palette mutation invalidates decoded content");
+    TextureCache one({4096,1});t.setup(1,8,4);t.memory.image.assign(32,1);
+    auto a=t.capture(0,{},TextureCmprModel::reject_unverified,&one);ok(a);
+    t.memory.image[0]=2;ok(t.capture(0,{},TextureCmprModel::reject_unverified,&one));t.memory.image[0]=1;
+    auto b=t.capture(0,{},TextureCmprModel::reject_unverified,&one);ok(b);
+    check(one.stats().entries==1 && one.stats().bytes<=4096 && one.stats().misses==3 && &a.snapshot->levels()!=&b.snapshot->levels(),
+          "LRU eviction bounds retention without invalidating old packets");
+    TextureCache tiny({1,1});ok(t.capture(0,{},TextureCmprModel::reject_unverified,&tiny));
+    check(tiny.stats().bytes==0 && tiny.stats().entries==0,"oversized entry is decoded without caching");
 }
 void direct_formats() {
     struct Example { unsigned format; std::vector<std::uint8_t> data; std::array<std::uint8_t,4> c0, c1; };
@@ -228,7 +257,7 @@ void failures_and_ownership() {
 }
 int main() {
     static_assert(std::is_same_v<decltype(TextureResult{}.snapshot),std::shared_ptr<const TextureSnapshot>>);
-    try { direct_formats();tiling_and_padding();palettes();mipmaps_and_samplers();sampler_boundaries();compression();failures_and_ownership(); }
+    try { content_cache();direct_formats();tiling_and_padding();palettes();mipmaps_and_samplers();sampler_boundaries();compression();failures_and_ownership(); }
     catch(const std::exception& e){std::cerr<<"GX texture test failed: "<<e.what()<<'\n';return 1;}
     std::cout<<"GX texture formats, tiling, mipmaps, palettes, sampler, ownership and limits passed\n";
     return 0;

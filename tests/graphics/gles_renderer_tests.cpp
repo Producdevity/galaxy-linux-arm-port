@@ -84,6 +84,18 @@ void fence_failure_and_thread_owner() {
     other.draw(packet(captured));
     check(other.stats().draws == 1, "owner remains usable after foreign-thread rejection");
 }
+void resident_texture_cache() {
+    GlesRenderer renderer;Fixture f;auto first=f.capture();renderer.draw(packet(first));
+    std::fill(f.memory.bytes.begin(),f.memory.bytes.end(),0x42);auto second=f.capture();renderer.draw(packet(second));
+    renderer.draw(packet(first));renderer.draw(packet(second));
+    check(renderer.stats().texture_uploads==2,"alternating content stays resident");
+    f.bp(0x83,1);auto repeat=f.capture();renderer.draw(packet(repeat));
+    check(renderer.stats().texture_uploads==3,"sampler state is part of resident texture identity");
+    renderer.draw(packet(second));check(renderer.stats().texture_uploads==3,"sampler variant does not overwrite earlier object");
+    GlesLimits limits;limits.textures=1;limits.texture_bytes=128;
+    GlesRenderer bounded(limits);bounded.draw(packet(first));bounded.draw(packet(second));bounded.draw(packet(first));
+    check(bounded.stats().texture_uploads==3 && bounded.stats().texture_bytes==128,"resident eviction obeys entry and byte budgets");
+}
 void validation_precedes_mutation() {
     GlesRenderer renderer;
     DrawPacket incomplete;
@@ -98,6 +110,7 @@ void validation_precedes_mutation() {
 } // namespace
 int main() {
     try {
+        resident_texture_cache();
         failed_upload_poison();
         inherited_transfer_state();
         fence_failure_and_thread_owner();
