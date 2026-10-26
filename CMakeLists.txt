@@ -33,6 +33,8 @@ foreach(module PetariSources Threads Clock NativeGameDeclarations NativeGameDecl
   endif()
 endforeach()
 if(BUILD_TESTING)
+  add_test(NAME embedded_assets
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/assets/test_extract_embedded.py")
   add_test(NAME upstream_workflow
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/upstream/test_prepare_petari.py")
 endif()

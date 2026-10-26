@@ -29,4 +29,18 @@ patch series to a generated build tree. The submodule remains pristine. There
 is no automatic download during configuration and no fallback to original
 PowerPC objects. See [upstream maintenance](docs/upstream.md).
 
+## Prepare embedded game data
+
+After extracting your RMGE01 revision 0 disc, retain its `files/` and `sys/`
+directories. Three resources also live inside `sys/main.dol`; extract them with:
+
+```sh
+python3 tools/extract_embedded_assets.py --dol /path/to/sys/main.dol --output /path/to/embedded
+```
+
+The tool verifies the original executable against Petari's pinned SHA-1 and
+uses its symbol map. It preserves existing files and rejects conflicting
+output. These extracted files are user-owned game data, not build inputs or
+redistributable port files. This step does not produce a playable port.
+
 Current proof and remaining requirements are recorded in [validation status](docs/validation.md).
