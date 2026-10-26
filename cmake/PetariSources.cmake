@@ -1,0 +1,81 @@
+# PETARI_SOURCE_DIR must name the generated, patched tree.
+if(NOT EXISTS "${PETARI_SOURCE_DIR}/libs/RVL_SDK/include/revolution/types.h")
+    message(FATAL_ERROR "Prepare the pinned Petari tree before including PetariSources.cmake")
+endif()
+
+add_library(petari_headers INTERFACE)
+target_include_directories(petari_headers INTERFACE
+    "${PETARI_SOURCE_DIR}/include"
+    "${PETARI_SOURCE_DIR}/libs/JSystem/include"
+    "${PETARI_SOURCE_DIR}/libs/RVL_SDK/include"
+    "${PETARI_SOURCE_DIR}/libs/nw4r/include"
+    "${PETARI_SOURCE_DIR}/libs/RVLFaceLib/include"
+    "${PETARI_SOURCE_DIR}/libs/Runtime/include"
+)
+target_compile_features(petari_headers INTERFACE cxx_std_17)
+# Legacy register annotations have no semantics on the native compiler.
+target_compile_options(petari_headers INTERFACE
+    "$<$<COMPILE_LANG_AND_ID:C,Clang,AppleClang,GNU>:-fsigned-char>"
+    "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-fsigned-char>"
+    "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-Wno-register>"
+)
+
+# These are census categories, not lists of sources approved for linking.
+file(GLOB_RECURSE PETARI_GAME_SOURCES CONFIGURE_DEPENDS
+    "${PETARI_SOURCE_DIR}/src/Game/*.cpp")
+file(GLOB_RECURSE PETARI_ENGINE_SOURCES CONFIGURE_DEPENDS
+    "${PETARI_SOURCE_DIR}/src/JSystem/*.cpp")
+file(GLOB_RECURSE PETARI_NW4R_SOURCES CONFIGURE_DEPENDS
+    "${PETARI_SOURCE_DIR}/src/nw4r/*.cpp")
+file(GLOB_RECURSE PETARI_FACE_SOURCES CONFIGURE_DEPENDS
+    "${PETARI_SOURCE_DIR}/src/RVLFaceLib/*.c")
+file(GLOB_RECURSE PETARI_PLATFORM_REPLACEMENT_SOURCES CONFIGURE_DEPENDS
+    "${PETARI_SOURCE_DIR}/src/RVL_SDK/*.c")
+file(GLOB_RECURSE PETARI_COMPILER_RUNTIME_EXCLUDED_SOURCES CONFIGURE_DEPENDS
+    "${PETARI_SOURCE_DIR}/src/MSL_C/*"
+    "${PETARI_SOURCE_DIR}/src/Runtime/*"
+    "${PETARI_SOURCE_DIR}/src/MetroTRK/*")
+
+# Native object coverage used by the ABI tests. Grow only with reviewed seams.
+set(PETARI_ABI_TEST_SOURCES
+    "${PETARI_SOURCE_DIR}/src/JSystem/JSupport/JSUList.cpp"
+)
+
+if(BUILD_TESTING)
+    add_executable(petari_abi_test
+        "${CMAKE_SOURCE_DIR}/tests/abi/native_types.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/abi/types_c.c"
+        ${PETARI_ABI_TEST_SOURCES})
+    target_link_libraries(petari_abi_test PRIVATE petari_headers)
+    set_property(TARGET petari_abi_test PROPERTY C_STANDARD 11)
+    add_test(NAME petari_abi COMMAND petari_abi_test)
+
+    add_executable(petari_matrix_lookup_test
+        "${CMAKE_SOURCE_DIR}/tests/abi/matrix_lookup.cpp")
+    target_link_libraries(petari_matrix_lookup_test PRIVATE petari_headers)
+    add_test(NAME petari_matrix_lookup COMMAND petari_matrix_lookup_test)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(petari_stdlib_test "${CMAKE_SOURCE_DIR}/tests/abi/stdlib_contract.cpp")
+    target_link_libraries(petari_stdlib_test PRIVATE petari_headers)
+    add_test(NAME petari_stdlib COMMAND petari_stdlib_test)
+endif()
+
+add_library(petari_native_math STATIC
+    "${CMAKE_SOURCE_DIR}/src/compat/native_math.cpp"
+    "${PETARI_SOURCE_DIR}/src/JSystem/JMath/JMath.cpp"
+    "${PETARI_SOURCE_DIR}/src/JSystem/JMath/JMATrigonometric.cpp")
+target_link_libraries(petari_native_math PUBLIC petari_headers)
+target_include_directories(petari_native_math PUBLIC "${CMAKE_SOURCE_DIR}/src")
+# Native instruction replacements spell fused operations explicitly.
+target_compile_options(petari_native_math PRIVATE
+    "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-ffp-contract=off>")
+
+if(BUILD_TESTING)
+    add_executable(petari_native_math_test "${CMAKE_SOURCE_DIR}/tests/abi/native_math_tests.cpp")
+    target_link_libraries(petari_native_math_test PRIVATE petari_native_math)
+    target_compile_options(petari_native_math_test PRIVATE
+        "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-ffp-contract=off>")
+    add_test(NAME petari_native_math COMMAND petari_native_math_test)
+endif()
