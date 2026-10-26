@@ -44,7 +44,7 @@ single-precision refinement can overflow its estimate square on tiny subnormal
 inputs; that caller behavior has not been replaced or advertised as supported.
 
 Remaining compatibility work includes SDK matrix operations beyond scale/concat,
-native allocation, and broader source defects: unbounded float-to-integer trig
+solid/unit heap allocation, and broader source defects: unbounded float-to-integer trig
 indices, NaN table indexing, generic `TVec2` helpers returning local references,
 and integer-vector alias/alignment assumptions. These tests do not establish
 whole-game linking, gameplay fidelity, or performance.
@@ -55,3 +55,6 @@ and exact u16-to-f32 conversion. The Gekko manual pp2-57/58 specifies these rule
 FSelect follows p12-85, including negative zero and NaN. Tests cover every u16
 round trip and s16 integer boundary, fractional inputs, nonfinite values, and
 C/C++ linkage. No dynamic GQR register emulation or FPSCR behavior is claimed.
+
+The native JKRExpHeap implementation and allocation ownership contract are
+documented in [heap.md](heap.md).
