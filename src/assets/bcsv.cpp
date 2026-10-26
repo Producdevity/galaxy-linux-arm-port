@@ -17,7 +17,7 @@ std::size_t width(BcsvType type) {
 
 } // namespace
 
-BcsvTable::BcsvTable(Bytes source) : source_(std::move(source)) {
+BcsvView::BcsvView(ByteView source) : source_(source) {
     source_.check(0, 16);
     row_count_ = source_.be32(0);
     const std::size_t field_count = source_.be32(4);
@@ -51,7 +51,7 @@ BcsvTable::BcsvTable(Bytes source) : source_(std::move(source)) {
     }
 }
 
-std::uint32_t BcsvTable::hash_name(std::string_view name) noexcept {
+std::uint32_t BcsvView::hash_name(std::string_view name) noexcept {
     std::uint32_t hash = 0;
     // Petari JGadget hashes signed char values on the original target.
     for (unsigned char c : name) {
@@ -62,29 +62,29 @@ std::uint32_t BcsvTable::hash_name(std::string_view name) noexcept {
     return hash;
 }
 
-std::optional<std::size_t> BcsvTable::find_field(std::string_view name) const noexcept {
+std::optional<std::size_t> BcsvView::find_field(std::string_view name) const noexcept {
     const auto hash = hash_name(name);
     for (std::size_t i = 0; i < fields_.size(); ++i)
         if (fields_[i].hash == hash) return i;
     return std::nullopt;
 }
 
-const BcsvField& BcsvTable::field_at(std::size_t field) const {
+const BcsvField& BcsvView::field_at(std::size_t field) const {
     if (field >= fields_.size()) throw AssetError("BCSV field index outside table");
     return fields_[field];
 }
 
-std::size_t BcsvTable::value_offset(std::size_t row, const BcsvField& field) const {
+std::size_t BcsvView::value_offset(std::size_t row, const BcsvField& field) const {
     if (row >= row_count_) throw AssetError("BCSV row index outside table");
     return data_offset_ + row * row_size_ + field.offset;
 }
 
-Bytes BcsvTable::row_bytes(std::size_t row) const {
+ByteView BcsvView::row_bytes(std::size_t row) const {
     if (row >= row_count_) throw AssetError("BCSV row index outside table");
     return source_.subview(data_offset_ + row * row_size_, row_size_);
 }
 
-std::uint32_t BcsvTable::unsigned_value(std::size_t row, std::size_t field_index) const {
+std::uint32_t BcsvView::unsigned_value(std::size_t row, std::size_t field_index) const {
     const auto& field = field_at(field_index);
     const auto at = value_offset(row, field);
     std::uint32_t value;
@@ -97,7 +97,7 @@ std::uint32_t BcsvTable::unsigned_value(std::size_t row, std::size_t field_index
     return (value & field.mask) >> field.shift;
 }
 
-std::int32_t BcsvTable::signed_value(std::size_t row, std::size_t field_index) const {
+std::int32_t BcsvView::signed_value(std::size_t row, std::size_t field_index) const {
     const auto& field = field_at(field_index);
     const auto at = value_offset(row, field);
     if (field.shift != 0) throw AssetError("BCSV signed field has a shift");
@@ -115,13 +115,13 @@ std::int32_t BcsvTable::signed_value(std::size_t row, std::size_t field_index) c
     return static_cast<std::int32_t>((raw & (1u << (bits - 1))) != 0 ? value - (std::int64_t(1) << bits) : value);
 }
 
-float BcsvTable::float_value(std::size_t row, std::size_t field_index) const {
+float BcsvView::float_value(std::size_t row, std::size_t field_index) const {
     const auto& field = field_at(field_index);
     if (field.type != BcsvType::float_value) throw AssetError("BCSV field is not a float");
     return source_.be_float(value_offset(row, field));
 }
 
-std::string_view BcsvTable::string_value(std::size_t row, std::size_t field_index) const {
+std::string_view BcsvView::string_value(std::size_t row, std::size_t field_index) const {
     const auto& field = field_at(field_index);
     const auto at = value_offset(row, field);
     if (field.type == BcsvType::inline_string)
@@ -130,6 +130,13 @@ std::string_view BcsvTable::string_value(std::size_t row, std::size_t field_inde
     const auto offset = checked_add(strings_offset_, source_.be32(at));
     source_.check(offset, 0);
     return source_.cstring(offset, source_.size() - offset);
+}
+
+BcsvTable::BcsvTable(Bytes source) : BcsvView(ByteView(source)), storage_(std::move(source)) {}
+
+Bytes BcsvTable::row_bytes(std::size_t row) const {
+    const auto view = BcsvView::row_bytes(row);
+    return storage_.subview(static_cast<std::size_t>(view.data() - storage_.data()), view.size());
 }
 
 } // namespace galaxy::assets

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "assets/bytes.hpp"
+#include "assets/byte_view.hpp"
 
 #include <optional>
 
@@ -19,9 +19,9 @@ struct BcsvField {
     BcsvType type;
 };
 
-class BcsvTable {
+class BcsvView {
 public:
-    explicit BcsvTable(Bytes source);
+    explicit BcsvView(ByteView source);
     std::size_t row_count() const noexcept { return row_count_; }
     std::size_t row_size() const noexcept { return row_size_; }
     const std::vector<BcsvField>& fields() const noexcept { return fields_; }
@@ -31,17 +31,26 @@ public:
     std::int32_t signed_value(std::size_t row, std::size_t field) const;
     float float_value(std::size_t row, std::size_t field) const;
     std::string_view string_value(std::size_t row, std::size_t field) const;
-    Bytes row_bytes(std::size_t row) const;
+    ByteView row_bytes(std::size_t row) const;
 
 private:
     const BcsvField& field_at(std::size_t field) const;
     std::size_t value_offset(std::size_t row, const BcsvField& field) const;
-    Bytes source_;
+    ByteView source_;
     std::size_t row_count_ = 0;
     std::size_t row_size_ = 0;
     std::size_t data_offset_ = 0;
     std::size_t strings_offset_ = 0;
     std::vector<BcsvField> fields_;
+};
+
+// Retains ownership of the source; BcsvView instead borrows an immutable span.
+class BcsvTable : public BcsvView {
+public:
+    explicit BcsvTable(Bytes source);
+    Bytes row_bytes(std::size_t row) const;
+private:
+    Bytes storage_;
 };
 
 } // namespace galaxy::assets
