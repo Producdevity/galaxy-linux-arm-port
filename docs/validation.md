@@ -10,6 +10,8 @@ PortMaster release installation have not passed end-to-end validation.
 | --- | --- | --- |
 | Native ABI and arithmetic | Host ASan/UBSan, optimized build, AArch64 build and H700 execution | Selected actual Petari sources; not whole-game linking |
 | GX command/state and owned vertices | Host sanitizers and H700 CPU tests | Geometry/state lifetime; not game rendering |
+| Native JKR expandable heaps | Independent review, ASan/UBSan, TSan, optimized builds and H700 tests | Allocation/ownership contracts; not full-game memory pressure |
+| TEV shader foundation | CPU oracle tests and 51 exact-pixel GLES cases on H700 | Explicit candidate arithmetic consistency; original-GX precision is unverified |
 | Yaz0/RARC/BCSV readers | Host sanitizers, H700 fixtures and original-disc corpus | Does not validate J3D, audio, movie or RVL ARC semantics |
 | GLES capability probe | Normal muOS frontend launch, framebuffer readback and screen capture | Feature semantics; not a frame-rate benchmark |
 | Upstream preparation | Actual parent-to-pin-to-parent patch application and identical rollback digest | Source preparation; not gameplay after an update |
@@ -25,6 +27,12 @@ and early-depth writes from a fragment shader that discards. The screen output
 was 640x480. `GL_ARM_shader_framebuffer_fetch` is present;
 `GL_EXT_blend_func_extended` is absent. These checks do not establish complete
 GX EFB, TEV, copy, filtering or rasterization fidelity.
+
+The TEV probe used the normal frontend launch/return path and a 640x456 RGBA8
+framebuffer. All 51 cases matched their CPU results exactly with no GL errors,
+including 17 discard cases. `fixed8_candidate_v1` is an explicit provisional
+arithmetic model, not a claim of original-hardware equivalence. Texture sampling,
+lighting, fog, indirect stages and EFB composition remain separate components.
 
 Original input is RMGE01 revision 0. Its main DOL SHA1 matches Petari's
 `config/RMGE01/build.sha1`. The asset corpus exercised 2,228 RARC archives,
