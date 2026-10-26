@@ -8,7 +8,8 @@ PortMaster release installation have not passed end-to-end validation.
 
 | Component | Evidence | Boundary |
 | --- | --- | --- |
-| Native BAA startup reader | Host ASan/UBSan, original SMR.szs and AArch64 build | 99 real command callbacks, including 48 wave and 48 bank entries; bounded/endian-correct command dispatch, not child-bank decoding or DSP playback; SP test pending |
+| Native chord/music-effect resources | Host ASan/UBSan and RG35XX SP, all original JaiChord/JaiMe members | 73 chord tables, 40 parameter entries and 40 sequence positions; immutable canonical input and owned native metadata; not music sequencing/playback |
+| Native BAA startup reader | Host ASan/UBSan, original SMR.szs, AArch64 build and RG35XX SP | 99 real command callbacks, including 48 wave and 48 bank entries; bounded/endian-correct command dispatch, not child-bank decoding or DSP playback |
 | Native audio identities and JAS heap | Host ASan/UBSan and RG35XX SP actual JAS/JAU tests | High-bit animation identities, aligned native roots, interior-gap/head/tail allocation, ARAM slot release and recursive teardown; no DSP or audio playback |
 | Combined native startup owner | Host ASan/UBSan and RG35XX SP (muOS 2601.0), constructor rollback and two service lifetimes | Actual Petari root heaps, original title archive DVD read, clock and VI; headless, no game boot; SP peak process RSS 102,384 KiB |
 | Native ABI and arithmetic | Host ASan/UBSan, optimized build, AArch64 build and H700 execution | Selected actual Petari sources; not whole-game linking |

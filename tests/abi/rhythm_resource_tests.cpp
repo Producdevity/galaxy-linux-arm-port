@@ -1,0 +1,78 @@
+#include <Game/RhythmLib/AudChordInfo.hpp>
+#include <Game/RhythmLib/AudMePlayer.hpp>
+#include <JSystem/JKernel/JKRMemArchive.hpp>
+#include <JSystem/JKernel/JKRExpHeap.hpp>
+#include "assets/rarc.hpp"
+#include "assets/yaz0.hpp"
+#include "compat/native_heap.hpp"
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+
+namespace {
+using Buffer=std::vector<u8>;
+void require(bool ok,const char* reason){if(!ok){std::fprintf(stderr,"rhythm: %s\n",reason);std::abort();}}
+void put16(Buffer& b,std::size_t p,u16 v){b[p]=v>>8;b[p+1]=v;}
+void put32(Buffer& b,std::size_t p,u32 v){b[p]=v>>24;b[p+1]=v>>16;b[p+2]=v>>8;b[p+3]=v;}
+u32 be32(const u8* p){return u32(p[0])<<24|u32(p[1])<<16|u32(p[2])<<8|p[3];}
+u16 be16(const u8* p){return u16(p[0])<<8|p[1];}
+struct Allocation {
+    JKRHeap* heap;void* data;
+    Allocation(JKRHeap* h,const Buffer& b):heap(h),data(h->alloc(b.size(),32)){require(data,"resource allocation");std::memcpy(data,b.data(),b.size());}
+    ~Allocation(){heap->free(data);}
+};
+void chord_check(const AudChordTable& t,const u8* raw){
+    const auto chords=be16(raw+12),scales=be16(raw+14);
+    require(t.mChordCount==chords&&t.mScaleCount==scales,"native chord/scale counts");
+    for(unsigned i=0;i<chords;++i)require(!std::memcmp(t.mChordPtr[i],raw+be32(raw+16+i*4),8),"chord byte fields");
+    for(unsigned i=0;i<scales;++i){const auto* s=raw+be32(raw+16+chords*4+i*4);require(!std::memcmp(t.mScalePtr[i]->up,raw+be32(s),12)&&!std::memcmp(t.mScalePtr[i]->down,raw+be32(s+4),12),"scale note arrays");}
+}
+void params_check(const AudMePlayingParamsHolder& t,const u8* raw){
+    require(t.mNumEntries==be32(raw),"ME count");
+    const auto* entries=raw+be32(raw+4);const auto* names=raw+be32(raw+8);
+    for(unsigned i=0;i<t.mNumEntries;++i){const auto* p=entries+i*8;const auto& n=t.mParams[i];
+        require(n.mPriority==p[0]&&n.mChordVolume==p[1]&&n._2==p[2]&&n._3==p[3]&&n._4==be16(p+4)&&n._6==p[6]&&n._7==p[7],"native ME parameter fields");
+        require(!std::strcmp(t.mNames[i],reinterpret_cast<const char*>(raw+be32(names+i*4))),"ME names");}
+}
+void fixtures(JKRHeap* heap){
+    Buffer chord(80);put32(chord,4,0x43495453);put16(chord,12,1);put16(chord,14,1);put32(chord,16,24);put32(chord,20,32);put32(chord,32,40);put32(chord,36,52);
+    for(unsigned i=0;i<8;++i)chord[24+i]=i+1;for(unsigned i=0;i<12;++i){chord[40+i]=i;chord[52+i]=11-i;}
+    AudChordTable table;
+    {Allocation a(heap,chord);require(table.setChordTableResource(a.data),"fixture chord load");chord_check(table,chord.data());require(!std::memcmp(a.data,chord.data(),chord.size()),"chord source immutable");
+        require(table.setChordTableResource(a.data),"repeat canonical chord load");
+        put32(chord,16,UINT32_MAX);std::memcpy(a.data,chord.data(),chord.size());require(!table.setChordTableResource(a.data)&&table.mChordCount==1,"invalid chord offset rejects transaction");}
+    require(table.mChordPtr[0]->mBass==1&&table.mScalePtr[0]->up[11]==11,"native chord storage outlives input");
+    require(!table.setChordTableResource(reinterpret_cast<void*>(1)),"unknown chord pointer rejected");
+    Buffer me(80);put32(me,0,1);put32(me,4,16);put32(me,8,24);put32(me,24,32);me[16]=9;me[17]=127;put16(me,20,0x1234);std::memcpy(me.data()+32,"long-music-effect-name",23);
+    AudMePlayingParamsHolder holder;
+    {Allocation a(heap,me);holder.setResource(a.data);params_check(holder,me.data());require(!std::memcmp(a.data,me.data(),me.size()),"ME source immutable");
+        put32(me,24,UINT32_MAX);std::memcpy(a.data,me.data(),me.size());bool failed=false;try{holder.setResource(a.data);}catch(const galaxy::assets::AssetError&){failed=true;}require(failed&&holder.mParams[0]._4==0x1234,"bad ME offset leaves old native table intact");}
+    require(!std::strcmp(holder.mNames[0],"long-music-effect-name"),"owned native names outlive input");
+    Buffer seq(32);put32(seq,0,2);put32(seq,4,16);put32(seq,8,UINT32_MAX);Allocation a(heap,seq);AudMeMgr manager;manager.setMeSeq(a.data);
+    require(manager.getSeqStartPos(0)==16&&manager.getSeqStartPos(1)==-1&&manager.getSeqStartPos(2)==-1,"BE sequence positions and missing IDs");
+    require(!std::memcmp(a.data,seq.data(),seq.size()),"sequence source remains canonical");manager.setMeSeq(nullptr);require(manager.getSeqStartPos(0)==-1,"sequence clear");
+}
+galaxy::assets::Bytes read(const char* path){
+    std::ifstream in(path,std::ios::binary|std::ios::ate);require(bool(in),"archive open");auto n=in.tellg();require(n>0&&n<32*1024*1024,"archive size");Buffer b(static_cast<std::size_t>(n));in.seekg(0);require(bool(in.read(reinterpret_cast<char*>(b.data()),b.size())),"archive read");
+    galaxy::assets::Bytes bytes(std::move(b));return galaxy::assets::is_yaz0(bytes)?galaxy::assets::decompress_yaz0(bytes,32*1024*1024):bytes;
+}
+void corpus(const char* chord_path,const char* me_path){
+    unsigned chord_tables=0,params=0,sequences=0;
+    {const auto bytes=read(chord_path);galaxy::assets::RarcView view{galaxy::assets::ByteView(bytes)};JKRMemArchive archive;require(archive.mountFixed(const_cast<u8*>(bytes.data()),bytes.size(),JKR_MEM_BREAK_FLAG_0),"actual chord archive mount");
+        AudChordTable table;for(const auto& entry:view.entries()){if(entry.is_directory())continue;auto* raw=static_cast<u8*>(archive.getResource(entry.id));require(raw,"actual chord member");Buffer before(raw,raw+entry.size);
+            require(table.setChordTable(entry.id,&archive)&&table.mLoaded,"actual game chord wrapper");chord_check(table,before.data());require(!std::memcmp(raw,before.data(),before.size()),"all original chord resources immutable");++chord_tables;}}
+    {const auto bytes=read(me_path);JKRMemArchive archive;require(archive.mountFixed(const_cast<u8*>(bytes.data()),bytes.size(),JKR_MEM_BREAK_FLAG_0),"actual ME archive mount");
+        auto* table=static_cast<u8*>(archive.getResource("metable.bmt"));auto* seq=static_cast<u8*>(archive.getResource("defaultme.bme"));require(table&&seq,"actual ME resources");
+        Buffer before_table(table,table+archive.getResSize(table)),before_seq(seq,seq+archive.getResSize(seq));AudMePlayingParamsHolder holder;holder.setResource(table);params_check(holder,before_table.data());params=holder.mNumEntries;
+        AudMeMgr manager;manager.setMeSeq(seq);sequences=be32(seq);for(unsigned i=0;i<sequences;++i){const auto v=be32(seq+4+i*4);require(manager.getSeqStartPos(i)==(v==UINT32_MAX?-1:static_cast<s32>(v)),"all actual sequence entry points");}
+        require(!std::memcmp(table,before_table.data(),before_table.size())&&!std::memcmp(seq,before_seq.data(),before_seq.size()),"original ME inputs immutable");}
+    std::printf("original rhythm tables=%u ME_params=%u sequence_positions=%u; native getter comparisons passed, no playback\n",chord_tables,params,sequences);
+}
+}
+int main(int argc,char** argv){
+    alignas(64)static std::array<u8,8<<20> arena;require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"arena");auto* root=JKRExpHeap::createRoot(1,false);require(root,"root");JKRFileLoader::initializeVolumeList();
+    fixtures(root);if(argc==4&&!std::strcmp(argv[1],"--corpus"))corpus(argv[2],argv[3]);else require(argc==1,"usage: rhythm_test [--corpus JaiChord.arc JaiMe.arc]");
+    require(root->check()&&!JKRFileLoader::sVolumeList.getNumLinks(),"heap and volume lifetime");root->destroy();require(galaxy::compat::reset_heap_arena_configuration(),"arena release");std::puts("native rhythm resources passed");
+}
