@@ -30,6 +30,9 @@ forever. The raw output is rounded to 32 bytes and its tail is zeroed, preservin
 the original allocation/content contract. Compressed output uses the big-endian
 declared size. Zero-length output receives a distinct minimal heap allocation.
 The native signed DVD offset/allocation limits are checked before conversion.
+The optional output-size overload reports raw physical length or decoded length,
+excluding raw tail padding; it resets the extent to zero on failure. Existing
+signatures remain available.
 
 The shared payload decoder writes directly into the final output, with bounded
 input callbacks, checked back-reference distance, overlapping copies and final
@@ -86,10 +89,8 @@ archives were checked against outputs of the frozen pre-refactor asset binary:
 Font.arc, Message.arc, ObjNameTable.arc and TitleLogo.arc. Input/output hashes
 and oracle identity remain private evidence; no original assets are shipped.
 
-Host ASan/UBSan and AArch64 compilation/linkage are required. These tests do not
-claim device execution or complete asynchronous game-loader integration.
-FileHolder/FileLoaderThread still require a separate completion/failure gate:
-`setContext` sends its message before writing READING, which can overwrite the
-waiter's DONE state, and state/context/request publication is not yet a native
-synchronized contract. FileRipper failure must not be mounted or published as a
-successful archive. Bootstrap/shutdown must also surround quiesced loader users.
+Host ASan/UBSan and AArch64 compilation/linkage are required. The separate
+[native loader contract](native_file_loader.md) covers synchronized completion,
+multiple receivers, failure publication, and archive-before-backing teardown.
+FileRipper setup/shutdown must surround quiesced loader users. These component
+tests do not establish a complete game boot or rendering.

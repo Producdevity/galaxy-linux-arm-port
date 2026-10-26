@@ -74,8 +74,8 @@ void exercise(const char* directory,JKRExpHeap* heap,bool synthetic){
         require(holder.getArchive("ErrorMessageArchive.arc")==entry->mArchive,"actual bounded ArchiveHolder publication");
         require(entry->mArchive->countResource()>0,"actual error archive members");
         if(synthetic)require(ByteView(entry->mArchive->getResource("dummy.bin"),4).be32(0)==0xdeadbeef,"actual borrowed embedded member");
-        delete entry;holder.mEntries.clear();OSDestroyMutex(&holder.mMutex);
     }
+    require(!JKRFileLoader::sVolumeList.getNumLinks(),"holder destruction unmounts borrowed embedded resources");
     stop_embedded_assets();
     require(heap->check()&&heap->getTotalFreeSize()==before,"embedded consumers release all game allocations");
 }

@@ -128,7 +128,7 @@ class Stream {
 };
 int compression(ByteView source) { return source.size() >= 4 ? FileRipper::checkCompressed(source.data()) : 0; }
 void* load(const char* path, u8* destination, std::size_t capacity, bool decompress, JKRHeap* heap,
-           FileRipper::AllocDirection direction) {
+           FileRipper::AllocDirection direction, u32* output_size) {
     if (!state.buffer)
         throw AssetError("FileRipper has not been set up");
     Lock lock;
@@ -150,6 +150,7 @@ void* load(const char* path, u8* destination, std::size_t capacity, bool decompr
             std::memset(output.get() + file.info.length, 0, size - file.info.length);
     }
     galaxy::platform::thread_checkpoint();
+    if (output_size) *output_size = kind == 2 ? static_cast<u32>(size) : file.info.length;
     return output.release();
 }
 } // namespace
@@ -189,17 +190,27 @@ s32 FileRipper::checkCompressed(const u8* data) {
 }
 void* FileRipper::loadToMainRAM(const char* path, u8* destination, bool decompress, JKRHeap* heap,
                                 AllocDirection direction) {
+    return loadToMainRAM(path, destination, decompress, heap, direction, nullptr);
+}
+void* FileRipper::loadToMainRAM(const char* path, u8* destination, bool decompress, JKRHeap* heap,
+                                AllocDirection direction, u32* output_size) {
+    if (output_size) *output_size = 0;
     const auto capacity = destination ? galaxy::compat::resolve_native_resource_size(destination) : 0;
     if (destination && !capacity) {
         report("unknown provided destination capacity");
         return nullptr;
     }
-    return loadToMainRAM(path, destination, capacity, decompress, heap, direction);
+    return loadToMainRAM(path, destination, capacity, decompress, heap, direction, output_size);
 }
 void* FileRipper::loadToMainRAM(const char* path, u8* destination, std::size_t capacity, bool decompress, JKRHeap* heap,
                                 AllocDirection direction) {
+    return loadToMainRAM(path, destination, capacity, decompress, heap, direction, nullptr);
+}
+void* FileRipper::loadToMainRAM(const char* path, u8* destination, std::size_t capacity, bool decompress, JKRHeap* heap,
+                                AllocDirection direction, u32* output_size) {
+    if (output_size) *output_size = 0;
     try {
-        return load(path, destination, capacity, decompress, heap, direction);
+        return load(path, destination, capacity, decompress, heap, direction, output_size);
     } catch (const AssetError& error) {
         report(error.what());
         galaxy::platform::thread_checkpoint();
@@ -208,6 +219,10 @@ void* FileRipper::loadToMainRAM(const char* path, u8* destination, std::size_t c
 }
 namespace galaxy::platform {
 void* decompress_archive_member(const void* source, std::size_t size, JKRHeap* heap, int alignment) {
+    return decompress_archive_member(source, size, heap, alignment, nullptr);
+}
+void* decompress_archive_member(const void* source, std::size_t size, JKRHeap* heap, int alignment, std::uint32_t* extent) {
+    if (extent) *extent = 0;
     try {
         const ByteView input(source, size);
         const auto kind = compression(input);
@@ -222,6 +237,7 @@ void* decompress_archive_member(const void* source, std::size_t size, JKRHeap* h
         } else if (size)
             std::memcpy(output.get(), source, size);
         thread_checkpoint();
+        if (extent) *extent = static_cast<std::uint32_t>(output_size);
         return output.release();
     } catch (const AssetError& error) {
         report(error.what());

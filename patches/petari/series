@@ -33,6 +33,7 @@
 0034-native-matrix-contract.patch
 0035-native-file-ripper-contract.patch
 0036-native-gx-sdk-contract.patch
+0037-native-file-loader-contract.patch
 0038-native-memory-utilities.patch
 0039-native-solid-heap.patch
 0040-native-gx-texture-contract.patch

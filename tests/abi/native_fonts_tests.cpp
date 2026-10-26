@@ -30,7 +30,7 @@ JKRMemArchive* receiveArchive(const char* path) {
 void getMountedArchiveAndHeap(const char*, JKRArchive**, JKRHeap**) {
     throw std::runtime_error("embedded archive loader outside font fixture");
 }
-void* decompressFileFromArchive(JKRArchive*, const char*, JKRHeap*, int) {
+void* decompressFileFromArchive(JKRArchive*, const char*, JKRHeap*, int, u32*) {
     throw std::runtime_error("embedded decompression outside font fixture");
 }
 } // namespace MR
