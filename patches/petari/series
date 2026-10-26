@@ -3,3 +3,4 @@
 0003-dependent-matrix-member-lookup.patch
 0004-native-standard-library-contracts.patch
 0005-native-vector-math.patch
+0006-native-dvd-loader-contracts.patch
