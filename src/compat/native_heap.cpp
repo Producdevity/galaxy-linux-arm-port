@@ -1,6 +1,6 @@
 #include "compat/native_heap.hpp"
+#include "platform/native_threads.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
-#include <cerrno>
 #include <climits>
 #include <cstdarg>
 #include <cstdio>
@@ -22,33 +22,6 @@ private:
     bool previous_;
 };
 
-void check_mutex(int result) {
-    if (result) {
-        std::fprintf(stderr, "Native heap mutex failed: %d\n", result);
-        std::abort();
-    }
-}
-}
-
-extern "C" void OSInitMutex(OSMutex* mutex) {
-    pthread_mutexattr_t attributes;
-    check_mutex(pthread_mutexattr_init(&attributes));
-    check_mutex(pthread_mutexattr_settype(&attributes, PTHREAD_MUTEX_RECURSIVE));
-    check_mutex(pthread_mutex_init(&mutex->native, &attributes));
-    check_mutex(pthread_mutexattr_destroy(&attributes));
-}
-extern "C" void OSDestroyMutex(OSMutex* mutex) { check_mutex(pthread_mutex_destroy(&mutex->native)); }
-extern "C" void OSLockMutex(OSMutex* mutex) { check_mutex(pthread_mutex_lock(&mutex->native)); }
-extern "C" void OSUnlockMutex(OSMutex* mutex) {
-    const int result = pthread_mutex_unlock(&mutex->native);
-    // The original OS operation ignores an unlock by a non-owner.
-    if (result != EPERM) check_mutex(result);
-}
-extern "C" BOOL OSTryLockMutex(OSMutex* mutex) {
-    const int result = pthread_mutex_trylock(&mutex->native);
-    if (result == EBUSY) return false;
-    check_mutex(result);
-    return true;
 }
 
 namespace galaxy::compat {
@@ -92,6 +65,7 @@ HeapAllocationScope::~HeapAllocationScope() {
 bool heap_allocation_enabled() noexcept { return scoped_allocations; }
 
 void* try_heap_allocate(std::size_t size, int alignment, JKRHeap* heap) noexcept {
+    galaxy::platform::CancellationDeferral cancellation;
     if (size > INT32_MAX || alignment == INT_MIN) return nullptr;
     unsigned value = alignment < 0 ? static_cast<unsigned>(-alignment) : static_cast<unsigned>(alignment);
     if (value && (value & (value - 1))) return nullptr;
@@ -112,6 +86,7 @@ void* try_standard_heap_allocate(std::size_t size, int alignment) noexcept {
 bool heap_error_handler_enabled() noexcept { return !suppress_heap_errors; }
 
 void release_owned_allocation(void* pointer) noexcept {
+    galaxy::platform::CancellationDeferral cancellation;
     if (!pointer) return;
     if (auto* heap = JKRHeap::findFromRoot(pointer)) heap->free(pointer);
     else std::free(pointer);

@@ -1,4 +1,5 @@
 #include "compat/native_heap.hpp"
+#include "platform/native_threads.hpp"
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <climits>
 #include <cstdlib>
@@ -6,6 +7,7 @@
 
 namespace {
 void* allocate(std::size_t size, std::size_t alignment) {
+    galaxy::platform::CancellationDeferral cancellation;
     for (;;) {
         void* result = nullptr;
         if (galaxy::compat::heap_allocation_enabled()) {

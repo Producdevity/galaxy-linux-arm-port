@@ -5,7 +5,7 @@ add_library(petari_native_heap STATIC
     "${PETARI_SOURCE_DIR}/src/JSystem/JKernel/JKRExpHeap.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JKernel/JKRDisposer.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JSupport/JSUList.cpp")
-target_link_libraries(petari_native_heap PUBLIC petari_headers Threads::Threads)
+target_link_libraries(petari_native_heap PUBLIC petari_headers Threads::Threads petari_native_threads)
 target_include_directories(petari_native_heap PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src")
 add_library(petari_scoped_new OBJECT "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_heap_new.cpp")
 target_link_libraries(petari_scoped_new PUBLIC petari_native_heap)

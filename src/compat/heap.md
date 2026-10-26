@@ -78,3 +78,7 @@ workload performance and device memory pressure remain separate verification.
 Primary contracts: [POSIX mutex locking](https://pubs.opengroup.org/onlinepubs/9799919799/functions/pthread_mutex_lock.html),
 [C++ allocation functions](https://eel.is/c++draft/new.delete), and
 [new-expression failure/cleanup](https://eel.is/c++draft/expr.new).
+
+Native mutex ownership and memory-operation cancellation boundaries are provided
+by the [thread seam](../platform/threads.md). Heap/pool cleanup completes before
+a pending cooperative cancellation can be delivered.
