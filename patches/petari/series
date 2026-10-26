@@ -20,3 +20,4 @@
 0020-native-thread-contracts.patch
 0021-native-game-declarations.patch
 0023-native-game-declarations-2.patch
+0024-native-async-executor.patch
