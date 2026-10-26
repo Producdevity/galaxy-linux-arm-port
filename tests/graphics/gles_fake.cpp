@@ -1,0 +1,177 @@
+#include "graphics/gx_transform.hpp"
+#include <GLES3/gl31.h>
+#include <map>
+namespace fake {
+GLenum error = GL_NO_ERROR;
+GLenum wait_result = GL_ALREADY_SIGNALED;
+GLuint next = 0, active = 0, bound[16]{}, samplers[16]{}, pack_buffer = 0, unpack_buffer = 0;
+std::map<GLuint, unsigned char> first;
+std::map<GLenum, GLint> pixel;
+unsigned uploads = 0, draws = 0, draw_first = 0, sampler_seen = 0, pack_seen = 0, unpack_seen = 0, pack_pbo_seen = 0,
+         unpack_pbo_seen = 0;
+std::size_t pack_required = 0, unpack_required = 0;
+} // namespace fake
+namespace {
+std::size_t transfer_bytes(GLsizei width, GLsizei height, bool pack) {
+    const auto length = fake::pixel[pack ? GL_PACK_ROW_LENGTH : GL_UNPACK_ROW_LENGTH];
+    const auto rows = fake::pixel[pack ? GL_PACK_SKIP_ROWS : GL_UNPACK_SKIP_ROWS];
+    const auto pixels = fake::pixel[pack ? GL_PACK_SKIP_PIXELS : GL_UNPACK_SKIP_PIXELS];
+    const auto alignment = fake::pixel[pack ? GL_PACK_ALIGNMENT : GL_UNPACK_ALIGNMENT];
+    const std::size_t row_bytes = std::size_t(length ? length : width) * 4;
+    const std::size_t a = alignment ? alignment : 4;
+    const auto stride = (row_bytes + a - 1) / a * a;
+    return std::size_t(rows + height - 1) * stride + std::size_t(pixels + width) * 4;
+}
+} // namespace
+extern "C" {
+void glActiveTexture(GLenum texture) { fake::active = texture - GL_TEXTURE0; }
+void glAttachShader(GLuint program, GLuint shader) {}
+void glBindBuffer(GLenum target, GLuint buffer) {
+    if (target == GL_PIXEL_PACK_BUFFER)
+        fake::pack_buffer = buffer;
+    if (target == GL_PIXEL_UNPACK_BUFFER)
+        fake::unpack_buffer = buffer;
+}
+void glBindBufferBase(GLenum target, GLuint index, GLuint buffer) {}
+void glBindFramebuffer(GLenum target, GLuint framebuffer) {}
+void glBindRenderbuffer(GLenum target, GLuint renderbuffer) {}
+void glBindSampler(GLuint unit, GLuint sampler) { fake::samplers[unit] = sampler; }
+void glBindTexture(GLenum target, GLuint texture) { fake::bound[fake::active] = texture; }
+void glBindVertexArray(GLuint array) {}
+void glBlendEquation(GLenum mode) {}
+void glBlendFuncSeparate(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha) {}
+void glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1,
+                       GLint dstY1, GLbitfield mask, GLenum filter) {}
+void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage) {}
+GLenum glCheckFramebufferStatus(GLenum target) { return GL_FRAMEBUFFER_COMPLETE; }
+void glClear(GLbitfield mask) {}
+void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha) {}
+void glClearDepthf(GLfloat d) {}
+GLenum glClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout) { return fake::wait_result; }
+void glColorMask(GLboolean red, GLboolean green, GLboolean blue, GLboolean alpha) {}
+void glCompileShader(GLuint shader) {}
+GLuint glCreateProgram(void) { return ++fake::next; }
+GLuint glCreateShader(GLenum type) { return ++fake::next; }
+void glDeleteBuffers(GLsizei n, const GLuint *buffers) {}
+void glDeleteFramebuffers(GLsizei n, const GLuint *framebuffers) {}
+void glDeleteProgram(GLuint program) {}
+void glDeleteRenderbuffers(GLsizei n, const GLuint *renderbuffers) {}
+void glDeleteShader(GLuint shader) {}
+void glDeleteSync(GLsync sync) {}
+void glDeleteTextures(GLsizei n, const GLuint *textures) {}
+void glDeleteVertexArrays(GLsizei n, const GLuint *arrays) {}
+void glDepthMask(GLboolean flag) {}
+void glDisable(GLenum cap) {}
+void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices) {
+    ++fake::draws;
+    fake::draw_first = fake::first[fake::bound[3]];
+    fake::sampler_seen = fake::samplers[3];
+}
+void glEnable(GLenum cap) {}
+void glEnableVertexAttribArray(GLuint index) {}
+GLsync glFenceSync(GLenum condition, GLbitfield flags) { return reinterpret_cast<GLsync>(++fake::next); }
+void glFramebufferRenderbuffer(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer) {}
+void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {}
+void glGenBuffers(GLsizei n, GLuint *buffers) {
+    for (GLsizei i = 0; i < n; ++i)
+        buffers[i] = ++fake::next;
+}
+void glGenFramebuffers(GLsizei n, GLuint *framebuffers) {
+    for (GLsizei i = 0; i < n; ++i)
+        framebuffers[i] = ++fake::next;
+}
+void glGenRenderbuffers(GLsizei n, GLuint *renderbuffers) {
+    for (GLsizei i = 0; i < n; ++i)
+        renderbuffers[i] = ++fake::next;
+}
+void glGenSamplers(GLsizei count, GLuint *samplers) {
+    for (GLsizei i = 0; i < count; ++i)
+        samplers[i] = ++fake::next;
+}
+void glDeleteSamplers(GLsizei, const GLuint *) {}
+void glGenTextures(GLsizei n, GLuint *textures) {
+    for (GLsizei i = 0; i < n; ++i)
+        textures[i] = ++fake::next;
+}
+void glGenVertexArrays(GLsizei n, GLuint *arrays) {
+    for (GLsizei i = 0; i < n; ++i)
+        arrays[i] = ++fake::next;
+}
+void glGetActiveUniformBlockiv(GLuint program, GLuint uniformBlockIndex, GLenum pname, GLint *params) {
+    *params = sizeof(galaxy::gx::TransformUniforms);
+}
+GLenum glGetError(void) {
+    auto e = fake::error;
+    fake::error = GL_NO_ERROR;
+    return e;
+}
+void glGetIntegerv(GLenum pname, GLint *data) {
+    switch (pname) {
+    case GL_MAJOR_VERSION:
+        *data = 3;
+        break;
+    case GL_MINOR_VERSION:
+        *data = 1;
+        break;
+    case GL_MAX_VERTEX_ATTRIBS:
+        *data = 16;
+        break;
+    case GL_MAX_UNIFORM_BLOCK_SIZE:
+        *data = 16384;
+        break;
+    case GL_MAX_VIEWPORT_DIMS:
+        data[0] = 16384;
+        data[1] = 16384;
+        break;
+    default:
+        *data = 0;
+    }
+}
+void glGetProgramInfoLog(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {}
+void glGetProgramiv(GLuint program, GLenum pname, GLint *params) { *params = GL_TRUE; }
+void glGetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {}
+void glGetShaderiv(GLuint shader, GLenum pname, GLint *params) { *params = GL_TRUE; }
+const GLubyte *glGetString(GLenum name) {
+    return reinterpret_cast<const GLubyte *>("OpenGL ES 3.1 private dispatch fixture");
+}
+GLuint glGetUniformBlockIndex(GLuint program, const GLchar *uniformBlockName) { return 0; }
+GLint glGetUniformLocation(GLuint program, const GLchar *name) { return -1; }
+void glLinkProgram(GLuint program) {}
+void glPixelStorei(GLenum pname, GLint param) {
+    if (pname == 0xffffffffu)
+        fake::error = GL_INVALID_ENUM;
+    else
+        fake::pixel[pname] = param;
+}
+void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void *pixels) {
+    fake::pack_seen = fake::pixel[GL_PACK_SKIP_ROWS];
+    fake::pack_pbo_seen = fake::pack_buffer;
+    fake::pack_required = transfer_bytes(width, height, true);
+}
+void glRenderbufferStorage(GLenum target, GLenum internalformat, GLsizei width, GLsizei height) {}
+void glSamplerParameteri(GLuint sampler, GLenum pname, GLint param) {}
+void glScissor(GLint x, GLint y, GLsizei width, GLsizei height) {}
+void glShaderSource(GLuint shader, GLsizei count, const GLchar *const *string, const GLint *length) {}
+void glTexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border,
+                  GLenum format, GLenum type, const void *pixels) {
+    ++fake::uploads;
+    fake::unpack_seen = fake::pixel[GL_UNPACK_SKIP_ROWS];
+    fake::unpack_pbo_seen = fake::unpack_buffer;
+    fake::unpack_required = transfer_bytes(width, height, false);
+    if (!fake::unpack_seen && !fake::unpack_buffer)
+        fake::first[fake::bound[fake::active]] = static_cast<const unsigned char *>(pixels)[0];
+}
+void glTexParameterf(GLenum target, GLenum pname, GLfloat param) {}
+void glTexParameteri(GLenum target, GLenum pname, GLint param) {}
+void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height) {}
+void glUniform1i(GLint location, GLint v0) {}
+void glUniform2f(GLint location, GLfloat v0, GLfloat v1) {}
+void glUniform2i(GLint location, GLint v0, GLint v1) {}
+void glUniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3) {}
+void glUniformBlockBinding(GLuint program, GLuint uniformBlockIndex, GLuint uniformBlockBinding) {}
+void glUseProgram(GLuint program) {}
+void glVertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer) {}
+void glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride,
+                           const void *pointer) {}
+void glViewport(GLint x, GLint y, GLsizei width, GLsizei height) {}
+}
