@@ -10,6 +10,7 @@ PortMaster release installation have not passed end-to-end validation.
 | --- | --- | --- |
 | Native ABI and arithmetic | Host ASan/UBSan, optimized build, AArch64 build and H700 execution | Selected actual Petari sources; not whole-game linking |
 | GX command/state and owned vertices | Host sanitizers and H700 CPU tests | Geometry/state lifetime; not game rendering |
+| Native clock/calendar | Host ASan/UBSan and H700 tests | Wii-frequency monotonic timing, UTC calendar and OS sleep units; alarms/video/audio cadence remain separate |
 | Native JKR/JAS worker lifecycle | Independent failure reproductions, ASan/UBSan, TSan and H700 tests with real game allocation | Cooperative thread/queue/mutex contracts; game-wide callbacks and shutdown remain unverified |
 | Native named task executor | Host ASan/UBSan, TSan and H700 tests | Actual executor/functor ownership, bounded queues and teardown; not game-wide concurrency |
 | Native UTF-16 text | Host ASan/UBSan and H700 tests with actual file-select and nw4r reader code | Text widths and admitted formatting; BMG/tag rendering and RFL wire data remain separate |
