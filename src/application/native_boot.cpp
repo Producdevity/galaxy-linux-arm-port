@@ -4,6 +4,7 @@
 #include "platform/native_dvd.hpp"
 #include "platform/native_game_memory.hpp"
 #include <JSystem/JKernel/JKRHeap.hpp>
+#include <JSystem/JKernel/JKRFileLoader.hpp>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -20,7 +21,7 @@ namespace galaxy::application {
 namespace {
 std::mutex owner_mutex;
 bool owned = false;
-std::once_flag clock_once;
+std::once_flag runtime_once;
 struct Owner {
     Owner() {
         std::lock_guard<std::mutex> lock(owner_mutex);
@@ -69,7 +70,10 @@ struct NativeBoot::Impl {
     Impl(const char* root, const char* embedded_directory, platform::VideoBackend& backend)
         : disc(read_fst(disc_path(root, "sys/fst.bin")), disc_path(root, "files").c_str()), embedded(embedded_directory) {
         try {
-            std::call_once(clock_once, platform::start_native_clock);
+            std::call_once(runtime_once, [] {
+                platform::start_native_clock();
+                JKRFileLoader::initializeVolumeList();
+            });
             if (!platform::configure_game_arenas(primary.data, primary.size, secondary.data, secondary.size))
                 throw std::logic_error("cannot configure native game arenas");
             arenas = true;

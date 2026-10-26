@@ -2,6 +2,7 @@
 #include "platform/native_game_memory.hpp"
 #include "platform/embedded_assets.hpp"
 #include <JSystem/JKernel/JKRDisposer.hpp>
+#include <JSystem/JKernel/JKRFileLoader.hpp>
 #include <Game/System/HeapMemoryWatcher.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <revolution/dvd.h>
@@ -33,6 +34,7 @@ struct Consumer : JKRDisposer {
 };
 void check() {
     DVDInit(); VIInit();
+    require(!JKRFileLoader::getGlbResource("missing-bootstrap-resource", nullptr), "archive volume service initialized");
     HeapMemoryWatcher::createRootHeap();
     require(JKRHeap::sRootHeap && HeapMemoryWatcher::sRootHeapGDDR3, "Petari root heap startup");
     (void)new (JKRHeap::sRootHeap, 0) Consumer;
