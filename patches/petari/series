@@ -5,3 +5,5 @@
 0005-native-vector-math.patch
 0006-native-dvd-loader-contracts.patch
 0008-native-fast-casts.patch
+0009-native-memory-library-declarations.patch
+0010-native-j3d-default-constant-linkage.patch
