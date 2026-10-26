@@ -29,6 +29,16 @@ patch series to a generated build tree. The submodule remains pristine. There
 is no automatic download during configuration and no fallback to original
 PowerPC objects. See [upstream maintenance](docs/upstream.md).
 
+The startup and remaining game sources also have explicit object-build targets:
+
+```sh
+cmake --build build/host --target petari_native_first_boot_objects
+cmake --build build/host --target petari_native_game_objects
+```
+
+The second target currently exposes remaining compiler failures. These targets
+retain real objects for integration; neither produces a game executable.
+
 ## Prepare embedded game data
 
 After extracting your RMGE01 revision 0 disc, retain its `files/` and `sys/`

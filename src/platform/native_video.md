@@ -1,0 +1,23 @@
+# Native VI scheduling
+
+The frontend starts one borrowed VideoBackend before Petari calls VIInit, and
+stops it before releasing the backend or framebuffer storage. VI calls, retrace
+callbacks and presentation stay on that thread. The backend supplies monotonic
+time, absolute waits and the display operation; the default clock uses steady_clock.
+
+NTSC retraces use the exact 60000/1001 rate. The public u32 counter follows elapsed
+time and wraps naturally. Dispatch coalesces elapsed fields after a stall; it does
+not replay old presentations. MainLoop's empty-queue wait pumps VI on the owner
+thread, and its tick-duration path also pumps callbacks. This keeps callback GPU
+work on the context thread without blocking forever on an undelivered callback.
+
+Configuration, black state and framebuffer selection are copied at VIFlush and
+latched after the pre-retrace callback, before presentation and the post callback.
+VIGetNextFrameBuffer reports the flushed selection. Current/next framebuffer
+pointers are borrowed; the caller keeps them valid until retired and unbound.
+The initial RMGE01 backend admits NTSC interlaced, double-strike and progressive
+mode metadata. Other television standards fail explicitly.
+
+Host sanitizers and H700 tests cover clocks, counter wrap, callback/queue order,
+coalescing and deferred state. H700 paced 60 retraces in 1.001092 seconds. These
+are scheduling tests; they do not establish physical presentation or gameplay FPS.

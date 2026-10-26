@@ -1,0 +1,88 @@
+#include "platform/native_video.hpp"
+#include <revolution/os.h>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+#include <vector>
+
+using namespace galaxy::platform;
+namespace {
+void require(bool value,const char* why) {if(!value){std::fprintf(stderr,"native VI: %s\n",why);std::abort();}}
+struct Fake : VideoBackend {
+    std::uint64_t now=123456789, sleeps=0;
+    std::vector<VideoOutput> outputs;
+    std::uint64_t monotonic_ns() override {return now;}
+    void wait_until_ns(std::uint64_t value) override {require(value>now,"future deadline");now=value;++sleeps;}
+    void retrace(const VideoOutput& value) override {outputs.push_back(value);}
+};
+OSMessageQueue queue;
+std::array<OSMessage,1> messages;
+std::thread::id owner;
+std::vector<unsigned> sequence;
+int first,second;
+void pre(u32 count) {
+    require(std::this_thread::get_id()==owner,"pre callback thread");
+    sequence.push_back(1);
+    VISetNextFrameBuffer(&second);VIFlush();
+    require(count==VIGetRetraceCount(),"callback counter");
+}
+void post(u32 count) {
+    require(std::this_thread::get_id()==owner,"post callback thread");
+    sequence.push_back(2);
+    OSSendMessage(&queue,reinterpret_cast<OSMessage>(std::uintptr_t(count)),OS_MESSAGE_NOBLOCK);
+}
+GXRenderModeObj mode() {
+    GXRenderModeObj result{};result.viTVmode=VI_TVMODE_NTSC_PROG;
+    result.fbWidth=640;result.efbHeight=456;result.xfbHeight=456;result.viWidth=640;result.viHeight=456;return result;
+}
+void deterministic() {
+    Fake clock;const auto epoch=clock.now;owner=std::this_thread::get_id();
+    start_native_video(clock);VIInit();VIInit();
+    require(VIGetRetraceCount()==0&&VIGetTvFormat()==VI_NTSC&&VIGetDTVStatus()==1,"initial video state");
+    auto config=mode();VIConfigure(&config);VISetNextFrameBuffer(&first);VISetBlack(FALSE);VIFlush();
+    config.fbWidth=1;
+    require(!VIGetCurrentFrameBuffer()&&VIGetNextFrameBuffer()==&first,"buffer deferred until retrace");
+    VIWaitForRetrace();
+    require(clock.now-epoch==16683334&&VIGetRetraceCount()==1,"first NTSC deadline rounded upward");
+    require(clock.outputs.back().configured&&clock.outputs.back().mode.fbWidth==640&&!clock.outputs.back().black&&
+        VIGetCurrentFrameBuffer()==&first,"flushed copied mode and buffer latched");
+    VISetNextFrameBuffer(&second);
+    require(VIGetNextFrameBuffer()==&first,"next framebuffer exposes flushed state only");
+    VISetBlack(TRUE);VIWaitForRetrace();require(!clock.outputs.back().black&&VIGetCurrentFrameBuffer()==&first,
+        "unflushed state must not latch");
+    VIFlush();VIWaitForRetrace();require(clock.outputs.back().black,"flushed black state latches");
+    OSInitMessageQueue(&queue,messages.data(),messages.size());
+    require(!VISetPreRetraceCallback(pre)&&!VISetPostRetraceCallback(post),"callback installation");
+    VIWaitForRetrace();
+    require(sequence==std::vector<unsigned>{1,2}&&VIGetCurrentFrameBuffer()==&second,"pre-flush latch and callback order");
+    OSMessage message=nullptr;
+    require(OSReceiveMessage(&queue,&message,OS_MESSAGE_NOBLOCK)&&reinterpret_cast<std::uintptr_t>(message)==VIGetRetraceCount(),
+        "actual JUTVideo-shaped one-slot retrace queue");
+    require(VISetPreRetraceCallback(nullptr)==pre&&VISetPostRetraceCallback(nullptr)==post,"callback replacement returns prior callback");
+    const auto before=clock.outputs.size();const auto slept=clock.sleeps;
+    clock.now=epoch+1001000000000ull;
+    require(VIGetRetraceCount()==60000,"exact NTSC rational counter");
+    pump_native_video();require(clock.outputs.size()==before+1&&clock.outputs.back().retrace==60000&&clock.sleeps==slept,
+        "missed retraces coalesce without replaying presentations");
+    pump_native_video();require(clock.outputs.size()==before+1,"same deadline not dispatched twice");
+    clock.now=epoch+static_cast<std::uint64_t>((static_cast<unsigned __int128>(UINT32_MAX)+2)*1001000000000ull/60000)+1;
+    require(VIGetRetraceCount()==1,"public retrace counter wraps at 32 bits");
+    stop_native_video();
+}
+struct Real : VideoBackend {
+    std::uint64_t fields=0;
+    void retrace(const VideoOutput& output) override {fields=output.retrace;}
+};
+void paced() {
+    Real backend;start_native_video(backend);auto config=mode();VIConfigure(&config);VIFlush();
+    const auto begin=std::chrono::steady_clock::now();
+    for(unsigned i=0;i<60;++i) VIWaitForRetrace();
+    const auto seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-begin).count();
+    require(seconds>=0.99&&seconds<2.5&&backend.fields>=60,"real monotonic retrace pacing");
+    std::printf("native VI: %llu elapsed retraces in %.6f s\n",static_cast<unsigned long long>(backend.fields),seconds);
+    stop_native_video();
+}
+}
+int main(){deterministic();paced();std::puts("native VI clock, callbacks, flush and owner-thread pacing passed");}

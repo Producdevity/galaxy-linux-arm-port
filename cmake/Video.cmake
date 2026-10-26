@@ -1,0 +1,8 @@
+add_library(petari_native_video STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_video.cpp")
+target_link_libraries(petari_native_video PUBLIC petari_headers Threads::Threads)
+if(BUILD_TESTING)
+    add_executable(petari_native_video_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/native_video_tests.cpp")
+    target_link_libraries(petari_native_video_test PRIVATE petari_native_video petari_native_threads)
+    add_test(NAME petari_native_video COMMAND petari_native_video_test)
+    set_tests_properties(petari_native_video PROPERTIES TIMEOUT 10)
+endif()

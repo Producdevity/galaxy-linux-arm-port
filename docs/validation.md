@@ -14,6 +14,10 @@ PortMaster release installation have not passed end-to-end validation.
 | Native GD/J3D material lists | Host ASan/UBSan and H700 actual-encoder replay tests | Command bytes, native resource tokens, mutable palette/vertex replay and bounds; not full-model rendering |
 | Native J3D transforms | Host ASan/UBSan and H700 tests | Four PPC-only normal/projection routines; Gekko estimate-bit identity and full-scene precision remain unverified |
 | Native GX SDK vertex/list bridge | Independent review, 52,800 parser comparisons, host sanitizers and H700 actual C/C++ SDK tests | Vertex state, bounded lists and source lifetimes; full GX state and GLES scene rendering remain separate |
+| Native VI / frame waits | Host sanitizers and H700 clock/callback tests | 60 NTSC retraces in 1.001092 s; owner-thread scheduling, not physical presentation or gameplay FPS |
+| Native GX startup/copy state | Host sanitizers and H700 actual SDK tests | Defaults, bounded native resources, PE state and copy formulas; copy effects/completion remain open |
+| DrawSync message widths | Host sanitizers and H700 actual worker tests | Full-width FIFO identities, token handling and stop/join; GX controls recorded by test doubles |
+| Native JSU streams / engine C++ | Host sanitizers, actual source builds and H700 tests | Pointer-safe byte transfers, seek bounds, vector construction and square root; typed asset ingestion remains open |
 | Native clock/calendar | Host ASan/UBSan and H700 tests | Wii-frequency monotonic timing, UTC calendar and OS sleep units; alarms/video/audio cadence remain separate |
 | Native JKR/JAS worker lifecycle | Independent failure reproductions, ASan/UBSan, TSan and H700 tests with real game allocation | Cooperative thread/queue/mutex contracts; game-wide callbacks and shutdown remain unverified |
 | Native alarm service | Independent concurrency review, ASan/UBSan, TSan and H700 tests | Timer ordering, callback cancellation and shutdown; GPU watchdog and audio integration remain separate |

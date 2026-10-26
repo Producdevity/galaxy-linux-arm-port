@@ -1,0 +1,25 @@
+#pragma once
+
+#include <revolution/vi.h>
+#include <cstdint>
+
+namespace galaxy::platform {
+struct VideoOutput {
+    GXRenderModeObj mode{};
+    void* framebuffer = nullptr;
+    bool configured = false;
+    bool black = true;
+    std::uint64_t retrace = 0;
+};
+class VideoBackend {
+public:
+    virtual ~VideoBackend() = default;
+    virtual std::uint64_t monotonic_ns();
+    virtual void wait_until_ns(std::uint64_t deadline);
+    virtual void retrace(const VideoOutput&) = 0;
+};
+// Borrowed backend and callbacks stay on this thread; stop before their storage dies.
+void start_native_video(VideoBackend&);
+void stop_native_video();
+void pump_native_video();
+}
