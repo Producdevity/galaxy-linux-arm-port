@@ -1,0 +1,138 @@
+#include <JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp>
+#include <JSystem/J3DGraphAnimator/J3DJointTree.hpp>
+
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace {
+void require(bool value, const char* message) {
+    if (!value) { std::fprintf(stderr, "%s\n", message); std::abort(); }
+}
+void near(f32 actual, long double expected, const char* message) {
+    require(std::isfinite(actual) && std::fabs(actual - expected) <= 1e-5L + std::fabs(expected) * 1e-6L, message);
+}
+void reference_concat(const Mtx left, const Mtx right, Mtx output) {
+    Mtx result;
+    for (unsigned row = 0; row < 3; ++row) for (unsigned column = 0; column < 4; ++column) {
+        long double value = column == 3 ? left[row][3] : 0;
+        for (unsigned k = 0; k < 3; ++k) value += static_cast<long double>(left[row][k]) * right[k][column];
+        result[row][column] = static_cast<f32>(value);
+    }
+    std::memcpy(output, result, sizeof(result));
+}
+void matrix_near(const Mtx actual, const Mtx expected, const char* message) {
+    for (unsigned row = 0; row < 3; ++row) for (unsigned column = 0; column < 4; ++column)
+        near(actual[row][column], expected[row][column], message);
+}
+struct Fixture {
+    J3DJointTree tree;
+    J3DMtxBuffer buffer;
+    std::array<Mtx, 3> animated{}, inverse{};
+    std::array<Mtx, 5> output{};
+    std::array<u8, 3> counts{1, 2, 3}, scale_flags{1, 1, 1};
+    std::array<u16, 6> indices{2, 0, 1, 1, 2, 0};
+    std::array<f32, 6> weights{1, .25f, .75f, .5f, 0, -.25f};
+    std::array<u8, 5> envelope_flags{0xa5, 0xcc, 0xcc, 0xcc, 0x5a};
+    Fixture() {
+        require(!buffer.mJointTree && !buffer.mpAnmMtx && !buffer.mpWeightEvlpMtx && buffer.mMtxNum == 1,
+                "actual J3DMtxBuffer initialization");
+        for (unsigned joint = 0; joint < 3; ++joint) for (unsigned row = 0; row < 3; ++row) for (unsigned column = 0; column < 4; ++column) {
+            animated[joint][row][column] = float((joint + 1) * (row + 1)) + float(column) - 2;
+            inverse[joint][row][column] = column == 3 ? float(int(joint) - int(row)) :
+                row == column ? float(joint + 1) : .25f * float(int(row) - int(column));
+        }
+        for (auto& matrix : output) for (auto& row : matrix) for (auto& value : row) value = 12345;
+        tree.mJointNum = 3; tree.mWEvlpMtxNum = 3;
+        tree.mWEvlpMixMtxNum = counts.data(); tree.mWEvlpMixMtxIndex = indices.data();
+        tree.mWEvlpMixWeight = weights.data(); tree.mInvJointMtx = inverse.data();
+        buffer.mJointTree = &tree; buffer.mpAnmMtx = animated.data(); buffer.mpScaleFlagArr = scale_flags.data();
+        buffer.mpWeightEvlpMtx = output.data() + 1; buffer.mpEvlpScaleFlagArr = envelope_flags.data() + 1;
+    }
+    void check() {
+        const auto before_animated = animated, before_inverse = inverse;
+        buffer.calcWeightEnvelopeMtx();
+        unsigned cursor = 0;
+        for (unsigned envelope = 0; envelope < tree.mWEvlpMtxNum; ++envelope) {
+            const unsigned count = counts[envelope] ? counts[envelope] : 1;
+            u8 flag = 1;
+            for (unsigned influence = 0; influence < count; ++influence) flag &= scale_flags[indices[cursor + influence]];
+            require(buffer.getEnvScaleFlag(envelope) == flag, "envelope flags must bitwise-AND every influence");
+            for (unsigned row = 0; row < 3; ++row) for (unsigned column = 0; column < 4; ++column) {
+                long double expected = 0;
+                for (unsigned influence = 0; influence < count; ++influence) {
+                    const auto joint = indices[cursor + influence];
+                    long double product = column == 3 ? animated[joint][row][3] : 0;
+                    for (unsigned k = 0; k < 3; ++k)
+                        product += static_cast<long double>(animated[joint][row][k]) * inverse[joint][k][column];
+                    expected += product * weights[cursor + influence];
+                }
+                near(buffer.mpWeightEvlpMtx[envelope][row][column], expected, "weighted affine matrix sum");
+            }
+            cursor += count;
+        }
+        for (unsigned edge : {0u, 4u}) for (const auto& row : output[edge]) for (auto value : row)
+            require(value == 12345, "envelope matrix canary");
+        require(envelope_flags.front() == 0xa5 && envelope_flags.back() == 0x5a, "envelope flag canary");
+        require(std::memcmp(before_animated.data(), animated.data(), sizeof(animated)) == 0 &&
+                std::memcmp(before_inverse.data(), inverse.data(), sizeof(inverse)) == 0, "envelope altered input matrices");
+    }
+};
+void weighted_envelopes() {
+    Fixture fixture; fixture.check();
+    fixture.scale_flags = {3, 2, 0xff}; fixture.check();
+    fixture.scale_flags = {1, 0, 1}; fixture.check();
+    fixture.counts = {2, 1, 1}; fixture.indices = {0, 1, 2, 0, 0, 0};
+    fixture.weights = {1, 0, 1, .25f, 0, 0}; fixture.check();
+    require(fixture.buffer.getEnvScaleFlag(0) == 0, "zero-weight joint still affects scale flag");
+    fixture.animated[0][0][3] += 17; fixture.check();
+    fixture.tree.mWEvlpMtxNum = 1; fixture.counts[0] = 0; fixture.check();
+    J3DJointTree empty_tree; J3DMtxBuffer empty;
+    empty.mJointTree = &empty_tree; empty.calcWeightEnvelopeMtx();
+    require(!empty.mpWeightEvlpMtx && !empty.mpEvlpScaleFlagArr, "zero envelopes must not access absent arrays");
+}
+void envelope_alias() {
+    Fixture fixture; fixture.tree.mWEvlpMtxNum = 1; fixture.counts[0] = 2;
+    fixture.indices = {0, 0, 0, 0, 0, 0}; fixture.weights = {.5f, .5f, 0, 0, 0, 0};
+    PSMTXIdentity(fixture.inverse[0]);
+    Mtx before; std::memcpy(before, fixture.animated[0], sizeof(before));
+    fixture.buffer.mpWeightEvlpMtx = fixture.animated.data();
+    fixture.buffer.calcWeightEnvelopeMtx();
+    for (unsigned row = 0; row < 3; ++row) for (unsigned column = 0; column < 4; ++column)
+        near(fixture.animated[0][row][column], before[row][column] * (column < 2 ? .75L : 1.0L),
+             "envelope alias must preserve per-influence first-pair stores and final last-pair stores");
+}
+void array_concat() {
+    const Mtx left = {{2, -1, 3, 11}, {0, 4, -2, -7}, {1, 0, 5, 13}};
+    std::array<Mtx, 9> source{}, output{}, expected{};
+    for (unsigned i = 0; i < source.size(); ++i) for (unsigned row = 0; row < 3; ++row) for (unsigned column = 0; column < 4; ++column)
+        source[i][row][column] = float(i * 12 + row * 4 + column + 1);
+    for (u32 count : {0u, 1u, 2u, 7u}) {
+        for (auto& matrix : output) for (auto& row : matrix) for (auto& value : row) value = 12345;
+        for (unsigned i = 1; i <= count; ++i) reference_concat(left, source[i], expected[i]);
+        Mtx mutable_left; std::memcpy(mutable_left, left, sizeof(left));
+        J3DPSMtxArrayConcat(mutable_left, source[1], output[1], count);
+        for (unsigned i = 1; i <= count; ++i) matrix_near(output[i], expected[i], "matrix-array affine product");
+        for (unsigned edge : {0u, count + 1}) for (const auto& row : output[edge]) for (auto value : row)
+            require(value == 12345, "matrix-array output canary");
+        auto in_place = source;
+        J3DPSMtxArrayConcat(mutable_left, in_place[1], in_place[1], count);
+        for (unsigned i = 1; i <= count; ++i) matrix_near(in_place[i], expected[i], "matrix-array in-place source alias");
+        require(std::memcmp(in_place[0], source[0], sizeof(Mtx)) == 0 &&
+                std::memcmp(in_place[count + 1], source[count + 1], sizeof(Mtx)) == 0, "matrix-array in-place canaries");
+    }
+    std::array<Mtx, 2> aliased{}, sequential{};
+    std::memcpy(aliased[0], left, sizeof(left));
+    reference_concat(left, source[1], sequential[0]); reference_concat(sequential[0], source[2], sequential[1]);
+    J3DPSMtxArrayConcat(aliased[0], source[1], aliased[0], 2);
+    matrix_near(aliased[0], sequential[0], "array left alias first product");
+    matrix_near(aliased[1], sequential[1], "array left operand must reload after each destination write");
+    J3DPSMtxArrayConcat(nullptr, nullptr, nullptr, 0);
+}
+}
+int main() {
+    weighted_envelopes(); envelope_alias(); array_concat();
+    std::puts("J3D actual-buffer weighted envelopes, scale flags and matrix-array concatenation passed");
+}
