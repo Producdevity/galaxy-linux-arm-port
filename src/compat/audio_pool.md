@@ -50,8 +50,7 @@ heap. It exercises allocation/free/reuse/exhaustion, alignment, object lifetimes
 constructor exceptions, invalid native sizes, partial and initial OOM, chunk
 reclamation, recursive locking and concurrent pool use. Actual native layouts
 are exercised for JASChannel, JAIStream, JAISoundChild, AudSeStrategy, AudMe and
-SpkSound. Further concrete layouts are blocked by unrelated sequence-reader,
-JGadget iterator and audible-header compatibility issues.
+SpkSound. Other concrete classes still require complete audio integration.
 
 `petari_audio_task_layout` compiles the actual task-thread translation unit. It
 does not link or execute task scheduling, callbacks or audio. Host sanitizer and
@@ -62,3 +61,15 @@ integration work.
 
 The integrated pool test also passes on the H700 muOS target after SHA-256
 verification. This CPU-only test does not open audio or validate playback.
+
+Patch `0019-native-audio-task-payload-sizes.patch` replaces fixed console byte
+counts with the actual stream/wave payload sizes and allocates JKRThread message
+arrays by native element type. Resource-load callback arguments retain pointer
+width through the declaration, copied task and invocation. The actual dynamic
+sequence caller is compiled to check that callback signature. These changes do
+not alter fixed-width archive fields or packed integer command messages.
+
+`petari_audio_task_payload_test` checks copied native fields, recursive
+resubmission, pointer-sized queue storage and oversized allocation rejection.
+The old console byte counts serve as negative controls. It passes under host
+sanitizers and on H700; it does not execute the complete asynchronous scheduler.
