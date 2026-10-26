@@ -1,5 +1,7 @@
 #include "graphics/native_gx_sdk.hpp"
 #include "graphics/native_gx_writer.h"
+#include "graphics/native_gx_startup.h"
+#include <revolution/gx/GXRegs.h>
 
 #include "revolution/gx.h"
 #include "graphics/native_gx_texture.h"
@@ -91,6 +93,10 @@ struct NativeGx::Impl {
     } forward;
     Decoder decoder;
     NativeError error = NativeError::none;
+    struct StartupSource { const void* data; std::size_t size; NativeSource lease; };
+    std::vector<StartupSource> startup_sources;
+    alignas(8) GXFifoObj startup_fifo{};
+    std::array<std::uint16_t,5> poke{};
     GXData cache{};
     GXData saved{};
     std::uint8_t* recording = nullptr;
@@ -201,6 +207,36 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
         output[i] = static_cast<std::uint8_t>(word >> (8 * (unit - 1 - position % unit)));
     }
     return true;
+}
+
+bool NativeGx::retain_startup_source(const void* data, std::size_t size) {
+    if (!enter_sdk()) return false;
+    for (const auto& source:impl_->startup_sources)
+        if (source.data==data && source.size==size) return true;
+    auto lease=register_source(data,size,SourceEncoding::canonical_big_endian);
+    if (!lease) return false;
+    impl_->startup_sources.push_back({data,size,std::move(lease)});
+    return true;
+}
+GXFifoObj* NativeGx::initialize_startup_fifo(void* data, std::uint32_t size) {
+    if (!enter_sdk()) return nullptr;
+    if (recording()) {fail(NativeError::recording_state);return nullptr;}
+    if (!pointer_range(data,size) || (reinterpret_cast<std::uintptr_t>(data)&31) ||
+        size<0x10000 || (size&31)) {fail(NativeError::invalid_source);return nullptr;}
+    __GXFifoObj value{};
+    value.base=static_cast<u8*>(data); value.top=value.base+size-4;value.size=size;
+    value.hiWatermark=size-0x4000;value.loWatermark=(size/2)&~31u;
+    value.rdPtr=data;value.wrPtr=data;value.bind_cpu=GX_TRUE;value.bind_gp=GX_TRUE;
+    static_assert(sizeof(value)<=sizeof(impl_->startup_fifo));
+    std::memset(&impl_->startup_fifo,0,sizeof(impl_->startup_fifo));
+    std::memcpy(&impl_->startup_fifo,&value,sizeof(value));
+    return &impl_->startup_fifo;
+}
+std::array<std::uint16_t,5> NativeGx::poke_registers() const {return impl_->poke;}
+void NativeGx::set_poke_register(unsigned index,std::uint16_t value) {
+    if (!enter_sdk()) return;
+    if(index>=impl_->poke.size()) {fail(NativeError::unsupported_state);return;}
+    impl_->poke[index]=value;
 }
 
 bool NativeGx::enter_sdk() noexcept {
@@ -496,5 +532,65 @@ void GXFlush(void) {
     __GXSetDirtyState();
     for (unsigned i = 0; i < 8; ++i) galaxy_gx_write_u32(0);
     if (!current().recording()) current().finish();
+}
+}
+
+extern "C" {
+GXFifoObj* galaxy_gx_startup_fifo(void* data,u32 size) {
+    return current().initialize_startup_fifo(data,size);
+}
+int galaxy_gx_startup_source(const void* data,u32 bytes) {
+    try {return current().retain_startup_source(data,bytes);}
+    catch(...) {current().fail(galaxy::gx::NativeError::processing_exception);return 0;}
+}
+void GXPokeAlphaMode(GXCompare function,u8 threshold) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(static_cast<unsigned>(function)<=7)) return;
+    current().set_poke_register(3,(static_cast<u16>(function)<<8)|threshold);
+}
+void GXPokeAlphaRead(GXAlphaReadMode mode) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(static_cast<unsigned>(mode)<=2)) return;
+    current().set_poke_register(4,static_cast<u16>(mode)|4);
+}
+void GXPokeAlphaUpdate(GXBool enabled) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1)) return;
+    u32 reg=current().poke_registers()[1];SC_PE_CMODE0_SET_ALPHA_MASK(reg,enabled);
+    current().set_poke_register(1,reg);
+}
+void GXPokeColorUpdate(GXBool enabled) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1)) return;
+    u32 reg=current().poke_registers()[1];SC_PE_CMODE0_SET_COLOR_MASK(reg,enabled);
+    current().set_poke_register(1,reg);
+}
+void GXPokeDither(GXBool enabled) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1)) return;
+    u32 reg=current().poke_registers()[1];SC_PE_CMODE0_SET_DITHER_ENABLE(reg,enabled);
+    current().set_poke_register(1,reg);
+}
+void GXPokeBlendMode(GXBlendMode type,GXBlendFactor source,GXBlendFactor destination,GXLogicOp operation) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(static_cast<unsigned>(type)<=3 &&
+        static_cast<unsigned>(source)<=7 && static_cast<unsigned>(destination)<=7 && static_cast<unsigned>(operation)<=15)) return;
+    u32 reg=current().poke_registers()[1];
+    SC_PE_CMODE0_SET_BLEND_ENABLE(reg,type==GX_BM_BLEND||type==GX_BM_SUBTRACT);
+    SC_PE_CMODE0_SET_BLENDOP(reg,type==GX_BM_SUBTRACT);SC_PE_CMODE0_SET_LOGICOP_ENABLE(reg,type==GX_BM_LOGIC);
+    SC_PE_CMODE0_SET_LOGICOP(reg,operation);SC_PE_CMODE0_SET_SFACTOR(reg,source);SC_PE_CMODE0_SET_DFACTOR(reg,destination);
+    current().set_poke_register(1,reg);
+}
+void GXPokeDstAlpha(GXBool enabled,u8 alpha) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1)) return;
+    current().set_poke_register(2,alpha|(static_cast<u16>(enabled)<<8));
+}
+void GXPokeZMode(GXBool enabled,GXCompare function,GXBool update) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1 && update<=1 && static_cast<unsigned>(function)<=7)) return;
+    current().set_poke_register(0,enabled|(static_cast<u16>(function)<<1)|(static_cast<u16>(update)<<4));
+}
+void GXSetGPMetric(GXPerf0 first,GXPerf1 second) {
+    if (!galaxy_gx_sdk_guard()) return;
+    if(first!=GX_PERF0_NONE||second!=GX_PERF1_NONE) {current().fail(galaxy::gx::NativeError::unsupported_state);return;}
+    sdk_data.perf0=first;sdk_data.perf1=second;
+}
+void GXClearGPMetric() {
+    if (!galaxy_gx_sdk_guard()) return;
+    if(sdk_data.perf0!=GX_PERF0_NONE||sdk_data.perf1!=GX_PERF1_NONE)
+        current().fail(galaxy::gx::NativeError::unsupported_state);
 }
 }

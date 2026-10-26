@@ -1,6 +1,7 @@
 #pragma once
 
 #include "graphics/gx_decoder.hpp"
+#include <revolution/gx/GXFifo.h>
 
 #include <memory>
 
@@ -71,6 +72,10 @@ public:
     void call_list(const void* source, std::size_t bytes) noexcept;
     void fail(NativeError error) noexcept;
     bool recording() const;
+    bool retain_startup_source(const void*, std::size_t);
+    GXFifoObj* initialize_startup_fifo(void*, std::uint32_t);
+    std::array<std::uint16_t, 5> poke_registers() const;
+    void set_poke_register(unsigned, std::uint16_t);
 private:
     friend class NativeGxBinding;
     struct Impl;
