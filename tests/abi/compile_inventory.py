@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--cxx", default="clang++")
     parser.add_argument("--flag", action="append", default=[])
     parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--mode", choices=("syntax", "object"), default="syntax")
     args = parser.parse_args()
     tree = args.tree.resolve()
     includes = [tree / "include"] + [
@@ -42,8 +43,9 @@ def main():
     def compile_one(path):
         cpp = path.suffix == ".cpp"
         command = [args.cxx if cpp else args.cc,
-                   "-std=c++17" if cpp else "-std=c11", "-fsyntax-only",
+                   "-std=c++17" if cpp else "-std=c11",
                    "-ferror-limit=4", "-fsigned-char"]
+        command += (["-fsyntax-only"] if args.mode == "syntax" else ["-c", "-o", "/dev/null"])
         if cpp:
             command.append("-Wno-register")
         command += args.flag
@@ -69,7 +71,7 @@ def main():
         groups[name] = {"total": len(subset),
                         "passed": sum(r["exit_code"] == 0 for r in subset)}
     headers = sorted(p for inc in includes for p in inc.rglob("*") if p.is_file())
-    report = {"tree": str(tree), "flags": args.flag,
+    report = {"tree": str(tree), "mode": args.mode, "flags": args.flag,
               "header_digest": hashlib.sha256("".join(
                   str(p.relative_to(tree)) + hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in headers).encode()).hexdigest(),
