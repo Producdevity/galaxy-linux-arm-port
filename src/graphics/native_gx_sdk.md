@@ -1,17 +1,20 @@
 # Native GX SDK bridge
 
 `cmake/GxSdk.cmake` adds `galaxy_native_gx_sdk`, linked to the generated patched
-Petari headers, actual SDK `GXAttr.c`/`GXTexture.c`, and the independent GX decoder. Patch 0036
+Petari headers, actual SDK attribute, texture, geometry, transform, light, indirect, TEV and pixel
+state emitters, and the independent GX decoder. Patch 0036
 routes both `GXVert.h` application inlines and `GXRegs.h` SDK macros through the
 same typed writer under `GALAXY_NATIVE_GX`. It also implements the native register
 field setter: upstream's non-Metrowerks `FAST_GPFLAGSET` is empty. No MMIO object
 or native pointer truncated to a GX address is used by this target.
 
-This is not a game-ready SDK or renderer. The native dirty dispatcher supports
-VCD/VAT and texture-coordinate scale bits `0x19`; other dirty state fails before emitting a draw.
+This is not a game-ready SDK or renderer. The actual SDK dirty dispatcher supports
+bits `0x1fffff1f`; reserved dirty state fails before emitting a draw.
+[Patch 0041 state contracts](native_gx_state.md) describe its typed matrix/light
+writers, packed colors, and CharWriter integration.
 `GXBegin`, display-list operations, `GXFlush`, and the XF-flush/save-context
-`GXSetMisc` tokens are the bounded native entrypoints. Texture APIs are described in [the texture boundary](native_gx_texture.md). Other SDK implementations
-are not linked. There is no successful generic fallback for omitted functions.
+`GXSetMisc` tokens are the bounded native entrypoints. Texture APIs are described in [the texture boundary](native_gx_texture.md). SDK
+implementations outside these modules are not linked. There is no successful generic fallback for omitted functions.
 The constructor establishes a cache with flush disabled and display-list context
 saving enabled. First binding initializes the texture regions and register IDs;
 it does not implement full `GXInit` hardware defaults.
@@ -110,9 +113,9 @@ renderer caches or including a separate epoch key.
 - Texture/font/archive owners still need to retain explicit image/TLUT source
   registrations. Patch 0040 supplies the shared native object ABI and SDK texture
   emission, without implementing those resource owners or a copy/preload engine.
-- GXTransform/GXLight FIFO assembly and other state emitters are not integrated.
-  No GLES renderer, shader, hardware initialization, or gameplay claim follows
-  from this slice.
+- Hardware initialization, FIFO synchronization, copy/preload engines and remaining
+  SDK modules are not integrated. The state bridge and actual CharWriter capture
+  do not establish renderer or gameplay correctness.
 
 Primary inputs are pinned Petari `470e9cea4476` GX headers and SDK emitters,
 `GXFifo.c` confirms the RMGE01 end-time `GXGetCPUFifo`/`GXFlush` path.

@@ -3,6 +3,7 @@
 
 #include "revolution/gx.h"
 #include "graphics/native_gx_texture.h"
+#include "graphics/native_gx_state.h"
 #undef gx
 
 #include <algorithm>
@@ -382,6 +383,7 @@ NativeGxBinding::NativeGxBinding(NativeGx& context) : context_(context) {
     context.impl_->bound = true;
     if (!context.impl_->texture_initialized) {
         galaxy_gx_initialize_texture_state();
+        galaxy_gx_initialize_state();
         context.impl_->texture_initialized = true;
     }
 }
@@ -399,6 +401,14 @@ NativeGxBinding::~NativeGxBinding() {
 } // namespace galaxy::gx
 
 extern "C" {
+int galaxy_gx_state_check(int condition) {
+    if (!condition) current().fail(galaxy::gx::NativeError::invalid_source);
+    return condition && current().error() == galaxy::gx::NativeError::none;
+}
+int galaxy_gx_dirty_allowed(u32 state) {
+    if (state & ~u32{0x1fffff1f}) current().fail(galaxy::gx::NativeError::unsupported_state);
+    return current().error() == galaxy::gx::NativeError::none;
+}
 int galaxy_gx_sdk_guard(void) { return current().enter_sdk(); }
 int galaxy_gx_begin_resource_callback(void) { return current().begin_resource_callback(); }
 int galaxy_gx_end_resource_callback(void) { return current().end_resource_callback(); }
@@ -430,18 +440,6 @@ std::uint32_t galaxy_gx_array_address(unsigned attribute, const void* source) {
     return current().array_address(attribute, source);
 }
 
-void __GXSetDirtyState(void) {
-    if (!galaxy_gx_sdk_guard()) return;
-    const auto dirty = sdk_data.dirtyState;
-    if (dirty & ~std::uint32_t{0x19}) {
-        current().fail(galaxy::gx::NativeError::unsupported_state); return;
-    }
-    if (dirty & 1) __GXSetSUTexRegs();
-    if (dirty & 8) __GXSetVCD();
-    if (dirty & 16) __GXSetVAT();
-    if (dirty & 24) __GXCalculateVLim();
-    sdk_data.dirtyState = 0;
-}
 void __GXSendFlushPrim(void) {
     if (!galaxy_gx_sdk_guard()) return;
     galaxy_gx_write_u8(GX_TRIANGLESTRIP);

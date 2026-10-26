@@ -238,7 +238,7 @@ void errors_and_bounds() {
       GXBeginDisplayList(outer.data(),outer.size()); GXCallDisplayList(inner.data(),inner.size());
       require(GXEndDisplayList()==0 && context.error()==NativeError::missing_source,"recorded unowned reference accepted"); }
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
-      direct(); GXSetNumTexGens(1); native_gx_c_draw(1);
+      direct(); __GXData->dirtyState |= 0x20; native_gx_c_draw(1);
       require(context.error()==NativeError::unsupported_state && sink.draws.empty(),"unsupported dirty state silently passed"); }
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
       direct(); GXBegin(GX_POINTS,GX_VTXFMT0,1);
