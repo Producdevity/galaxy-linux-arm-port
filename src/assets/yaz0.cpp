@@ -1,43 +1,34 @@
 #include "assets/yaz0.hpp"
-
-#include <algorithm>
+#include "assets/yaz0_decode.hpp"
 #include <utility>
 
 namespace galaxy::assets {
 
-bool is_yaz0(ByteView source) {
-    return source.size() >= 4 && source.be32(0) == 0x59617a30;
+bool is_yaz0(ByteView source) { return source.size() >= 4 && source.be32(0) == 0x59617a30; }
+
+std::size_t yaz0_decoded_size(ByteView source) {
+    source.check(0, 16);
+    if (!is_yaz0(source))
+        throw AssetError("invalid Yaz0 magic");
+    return source.be32(4);
+}
+
+std::size_t decompress_yaz0_into(ByteView source, void* destination, std::size_t capacity) {
+    const auto size = yaz0_decoded_size(source);
+    if (size > capacity)
+        throw AssetError("Yaz0 output exceeds destination");
+    std::size_t input = 16;
+    detail::decode_yaz0_payload([&] { return source.u8(input++); }, static_cast<std::uint8_t*>(destination), size,
+                                [] {});
+    return size;
 }
 
 Bytes decompress_yaz0(ByteView source, std::size_t max_output_size) {
-    source.check(0, 16);
-    if (!is_yaz0(source)) throw AssetError("invalid Yaz0 magic");
-    const std::size_t output_size = source.be32(4);
-    if (output_size > max_output_size) throw AssetError("Yaz0 output exceeds limit");
-    std::vector<std::uint8_t> output(output_size);
-    std::size_t input = 16;
-    std::size_t written = 0;
-    while (written < output_size) {
-        const auto flags = source.u8(input++);
-        for (unsigned bit = 0; bit < 8 && written < output_size; ++bit) {
-            if ((flags & (0x80u >> bit)) != 0) {
-                output[written++] = source.u8(input++);
-                continue;
-            }
-            const auto first = source.u8(input++);
-            const auto second = source.u8(input++);
-            const std::size_t distance = ((first & 0x0fu) << 8) + second + 1;
-            std::size_t count = (first >> 4) + 2;
-            if ((first >> 4) == 0) count = source.u8(input++) + 18u;
-            if (distance > written) throw AssetError("Yaz0 back-reference before output");
-            // JKR's bounded decoder stops at the requested decoded size.
-            count = std::min(count, output_size - written);
-            for (std::size_t i = 0; i < count; ++i) {
-                output[written] = output[written - distance];
-                ++written;
-            }
-        }
-    }
+    const auto size = yaz0_decoded_size(source);
+    if (size > max_output_size)
+        throw AssetError("Yaz0 output exceeds limit");
+    std::vector<std::uint8_t> output(size);
+    decompress_yaz0_into(source, output.data(), output.size());
     return Bytes(std::move(output));
 }
 

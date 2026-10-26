@@ -99,6 +99,8 @@ void contract(JKRExpHeap* heap) {
     require(archive->readResource(destination.data(),8,"comp.bin")==3&&!std::memcmp(destination.data(),"abc",3),"compressed reads independent of mutable cache");
     auto* yay=archive->getResource("sub/yay.bin");require(yay&&archive->getExpandedResSize(yay)==UINT32_MAX&&archive->readResource(destination.data(),8,"sub/yay.bin")==0,"unsupported Yay0 explicit failure");
     require(archive->getResource("empty.bin")&&archive->getResSize(archive->getResource("empty.bin"))==0,"empty file has distinct nonnull cache");
+    require(galaxy::compat::resolve_native_resource_size(archive->getResource("empty.bin"))==0,
+            "empty resource retains exact zero extent instead of allocation capacity");
     require(JKRFileLoader::getGlbResource("hello.bin",nullptr)==resource,"actual volume resource lookup");
     auto* duplicate=new(heap,0)JKRMemArchive;const auto refs=archive->_34;
     require(!duplicate->mountFixed(unaligned.data()+1,raw.size(),JKR_MEM_BREAK_FLAG_0)&&archive->_34==refs,"duplicate memory mount does not leak reference");delete duplicate;

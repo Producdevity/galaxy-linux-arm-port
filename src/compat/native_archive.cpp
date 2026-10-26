@@ -44,8 +44,8 @@ u32 exact_allocation_size(void* data, JKRHeap** owner = nullptr) {
     if (size && owner) *owner = heap;
     return size;
 }
-u32 known_resource_size(void* data) {
-    if (!data) return 0;
+bool known_resource_size(void* data, u32* size) {
+    if (!data) return false;
     Lock lock(&JKRFileLoader::sVolumeListMutex);
     for (auto* link = JKRFileLoader::sVolumeList.mHead; link; link = link->mNext) {
         auto* archive = static_cast<JKRArchive*>(link->mData);
@@ -55,12 +55,13 @@ u32 known_resource_size(void* data) {
         if (!s) continue;
         Lock cache(&s->mutex);
         for (u32 i = 0; i < archive->mInfoBlock->mNrFiles; ++i)
-            if (archive->mFiles[i].mFileData == data) return archive->mFiles[i].mDataSize;
+            if (archive->mFiles[i].mFileData == data) { *size = archive->mFiles[i].mDataSize; return true; }
     }
-    return 0;
+    return false;
 }
 u32 known_source_size(void* data) {
-    if (const auto size = known_resource_size(data)) return size;
+    u32 size = 0;
+    if (known_resource_size(data, &size)) return size;
     return data ? exact_allocation_size(data) : 0;
 }
 bool duplicate_source(const void* source) {
@@ -154,7 +155,8 @@ bool JKRMemArchive::open(void* data, u32 size, JKRMemBreakFlag ownership) {
     JKRHeap* source_heap = nullptr;
     u32 owned_size = 0;
     if (ownership == JKR_MEM_BREAK_FLAG_1) {
-        if (known_resource_size(data)) { report("cannot take ownership of another archive resource"); return false; }
+        u32 resource_size = 0;
+        if (known_resource_size(data, &resource_size)) { report("cannot take ownership of another archive resource"); return false; }
         owned_size = exact_allocation_size(data, &source_heap);
         if (owned_size < size) { report("owned mount requires an exact live game allocation"); return false; }
     }

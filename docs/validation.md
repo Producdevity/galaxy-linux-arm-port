@@ -28,6 +28,7 @@ PortMaster release installation have not passed end-to-end validation.
 | Original disc file access | Host corpus and H700 CPU fixtures | 2,447 FST entries and 2,371 files opened with exact sizes and edge reads |
 | Native asynchronous DVD service | Independent callback-order review, ASan/UBSan, TSan, original-file byte comparisons and H700 actual JKR tests | I/O and callback ownership; archive loading and shared game callback consumers remain separate |
 | Native JKR archives | Host ASan/UBSan, 2,228 original archives and H700 actual-caller tests | 24,788 member byte comparisons; MEM mode, ownership and lookup, not payload rendering or audio DVD mode |
+| Streaming native FileRipper | Host ASan/UBSan, four original startup archives and H700 tests | Direct-to-output decompression, exact bounds and cancellation; whole FileLoader publication remains separate |
 | Native map tables | Independent ownership review, ASan/UBSan original corpus and H700 JMap fixtures | 14,181 tables / 4,971,957 cells through actual getters; stage ownership compiles, full placement remains unverified |
 | Embedded startup resources | Host ASan/UBSan and H700 original-data tests | Actual galaxy progression/sort and ArchiveHolder calls; complete game initialization remains unverified |
 | Native U8 layout archives | Host ASan/UBSan, four original archives and H700 C/C++ accessor tests | 339 entries / 320 files, immutable member views; layout/material/animation decoding remains separate |

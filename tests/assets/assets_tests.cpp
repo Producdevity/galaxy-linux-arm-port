@@ -104,6 +104,12 @@ void bytes_tests() {
 void yaz0_tests() {
     const auto literal = yaz(3, {0xe0, 'a', 'b', 'c'});
     require(decompress_yaz0(Bytes(literal), 3).be16(1) == 0x6263, "literal stream");
+    std::uint8_t direct[] = {0xa5,0xa5,0xa5,0xa5,0xa5};
+    require(yaz0_decoded_size(ByteView(literal.data(), literal.size())) == 3, "bounded Yaz0 declared size");
+    require(decompress_yaz0_into(ByteView(literal.data(), literal.size()), direct + 1, 3) == 3 &&
+            direct[0] == 0xa5 && direct[4] == 0xa5 && !std::memcmp(direct + 1, "abc", 3), "direct output decoder and canaries");
+    rejects([&] { decompress_yaz0_into(ByteView(literal.data(), literal.size()), direct + 1, 2); }, "direct output capacity");
+    rejects([&] { decompress_yaz0_into(ByteView(literal.data(), literal.size()), nullptr, 3); }, "direct output null pointer");
     const auto repeat = yaz(7, {0xe0, 'a', 'b', 'c', 0x20, 0x02});
     const auto result = decompress_yaz0(Bytes(repeat), 7);
     require(std::memcmp(result.data(), "abcabca", 7) == 0, "overlapping short back-reference");
