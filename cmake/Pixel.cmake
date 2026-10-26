@@ -1,0 +1,11 @@
+add_library(galaxy_gx_pixel STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/gx_pixel.cpp")
+target_link_libraries(galaxy_gx_pixel PUBLIC galaxy_gx_core)
+target_compile_features(galaxy_gx_pixel PUBLIC cxx_std_17)
+set_target_properties(galaxy_gx_pixel PROPERTIES CXX_EXTENSIONS OFF)
+
+if(BUILD_TESTING)
+    add_executable(galaxy_gx_pixel_tests "${CMAKE_CURRENT_LIST_DIR}/../tests/graphics/gx_pixel_tests.cpp")
+    target_link_libraries(galaxy_gx_pixel_tests PRIVATE galaxy_gx_pixel)
+    add_test(NAME galaxy_gx_pixel COMMAND galaxy_gx_pixel_tests)
+    set_tests_properties(galaxy_gx_pixel PROPERTIES TIMEOUT 60)
+endif()
