@@ -1,0 +1,10 @@
+add_library(galaxy_gx_transform STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/gx_transform.cpp")
+target_link_libraries(galaxy_gx_transform PUBLIC galaxy_gx_vertex)
+target_compile_features(galaxy_gx_transform PUBLIC cxx_std_17)
+set_target_properties(galaxy_gx_transform PROPERTIES CXX_EXTENSIONS OFF)
+
+if(BUILD_TESTING)
+    add_executable(galaxy_gx_transform_tests "${CMAKE_CURRENT_LIST_DIR}/../tests/graphics/gx_transform_tests.cpp")
+    target_link_libraries(galaxy_gx_transform_tests PRIVATE galaxy_gx_transform)
+    add_test(NAME galaxy_gx_transform COMMAND galaxy_gx_transform_tests)
+endif()
