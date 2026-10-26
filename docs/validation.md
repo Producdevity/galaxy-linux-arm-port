@@ -8,6 +8,7 @@ PortMaster release installation have not passed end-to-end validation.
 
 | Component | Evidence | Boundary |
 | --- | --- | --- |
+| Native audio identities and JAS heap | Host ASan/UBSan and RG35XX SP actual JAS/JAU tests | High-bit animation identities, aligned native roots, interior-gap/head/tail allocation, ARAM slot release and recursive teardown; no DSP or audio playback |
 | Combined native startup owner | Host ASan/UBSan and RG35XX SP (muOS 2601.0), constructor rollback and two service lifetimes | Actual Petari root heaps, original title archive DVD read, clock and VI; headless, no game boot; SP peak process RSS 102,384 KiB |
 | Native ABI and arithmetic | Host ASan/UBSan, optimized build, AArch64 build and H700 execution | Selected actual Petari sources; not whole-game linking |
 | Native matrix routines | Host ASan/UBSan and H700 tests against independent matrix calculations | Original caller surface and alias contracts; reciprocal estimates and full-scene precision remain unverified |

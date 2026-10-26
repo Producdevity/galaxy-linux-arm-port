@@ -49,3 +49,5 @@
 0050-native-engine-cpp-contracts.patch
 0051-native-gx-startup-copy-state.patch
 0052-native-mainloop-video-pump.patch
+0053-native-audio-animation-identity.patch
+0054-native-audio-heap-addresses.patch

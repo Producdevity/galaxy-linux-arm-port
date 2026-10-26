@@ -27,7 +27,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${CMAKE_SOURCE_DIR}/patches/petari/series")
 file(GLOB petari_patches CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/patches/petari/*.patch")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${petari_patches})
-foreach(module PetariSources Matrix J3DTransform Threads Clock Video Alarm NativeGameDeclarations NativeGameDeclarations2 NativeText Heap SolidHeap GameMemory Memory AsyncExecutor AudioPools AudioTaskPayloads Graphics Vertex Transform Tev Texture Raster Pixel Depth Draw Gles GxSdk GxStartup NativeGd J3DSkinning NativeGameCpp Assets Disc Dvd Archive FileRipper FileLoader Arc NativeFonts NativeCharWriter NativeMessages NativeLayout NativeStream JMap Embedded DrawSyncMessages NativeGame Application)
+foreach(module PetariSources Matrix J3DTransform Threads Clock Video Alarm NativeGameDeclarations NativeGameDeclarations2 NativeText Heap SolidHeap GameMemory Memory AsyncExecutor AudioPools AudioTaskPayloads AudioIdentity AudioHeap Graphics Vertex Transform Tev Texture Raster Pixel Depth Draw Gles GxSdk GxStartup NativeGd J3DSkinning NativeGameCpp Assets Disc Dvd Archive FileRipper FileLoader Arc NativeFonts NativeCharWriter NativeMessages NativeLayout NativeStream JMap Embedded DrawSyncMessages NativeGame Application)
   if(EXISTS "${CMAKE_SOURCE_DIR}/cmake/${module}.cmake")
     include("${CMAKE_SOURCE_DIR}/cmake/${module}.cmake")
   endif()
