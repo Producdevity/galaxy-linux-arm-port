@@ -169,7 +169,6 @@ void corpus(int argc, char** argv) {
 } // namespace
 const nw4r::ut::detail::RuntimeTypeInfo nw4r::lyt::Pane::typeInfo(nullptr);
 namespace MR {
-void copyMemory(void* dst, const void* src, u32 size) { std::memcpy(dst, src, size); }
 bool isPlayerLuigi() { return false; }
 } // namespace MR
 void exercise_textbox_lifecycle();

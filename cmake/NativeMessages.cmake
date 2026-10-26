@@ -20,7 +20,7 @@ if(BUILD_TESTING)
         "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_TagProcessorBase.cpp"
         "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_TextWriterBase.cpp"
         "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_LinkList.cpp")
-    target_link_libraries(petari_native_messages_test PRIVATE petari_native_messages petari_native_fonts)
+    target_link_libraries(petari_native_messages_test PRIVATE petari_native_messages petari_native_fonts petari_native_memory)
     target_compile_options(petari_native_messages_test PRIVATE -ffunction-sections -fdata-sections)
     if(APPLE)
         target_link_options(petari_native_messages_test PRIVATE -Wl,-dead_strip)
