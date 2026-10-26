@@ -79,3 +79,12 @@ if(BUILD_TESTING)
         "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-ffp-contract=off>")
     add_test(NAME petari_native_math COMMAND petari_native_math_test)
 endif()
+
+if(BUILD_TESTING)
+    add_executable(petari_fast_cast_test
+        "${CMAKE_SOURCE_DIR}/tests/abi/fast_cast.cpp"
+        "${CMAKE_SOURCE_DIR}/tests/abi/fast_cast_c.c")
+    target_link_libraries(petari_fast_cast_test PRIVATE petari_headers)
+    set_property(TARGET petari_fast_cast_test PROPERTY C_STANDARD 11)
+    add_test(NAME petari_fast_cast COMMAND petari_fast_cast_test)
+endif()

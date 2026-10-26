@@ -48,3 +48,10 @@ native allocation, and broader source defects: unbounded float-to-integer trig
 indices, NaN table indexing, generic `TVec2` helpers returning local references,
 and integer-vector alias/alignment assumptions. These tests do not establish
 whole-game linking, gameplay fidelity, or performance.
+
+Native fixed-scale fast casts use the GQR2/3/5 zero-scale contracts initialized
+by OSInitFastCast: truncation toward zero, saturation, NaN to the positive limit,
+and exact u16-to-f32 conversion. The Gekko manual pp2-57/58 specifies these rules;
+FSelect follows p12-85, including negative zero and NaN. Tests cover every u16
+round trip and s16 integer boundary, fractional inputs, nonfinite values, and
+C/C++ linkage. No dynamic GQR register emulation or FPSCR behavior is claimed.
