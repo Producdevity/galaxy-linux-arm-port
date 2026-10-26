@@ -11,6 +11,9 @@ PortMaster release installation have not passed end-to-end validation.
 | Native ABI and arithmetic | Host ASan/UBSan, optimized build, AArch64 build and H700 execution | Selected actual Petari sources; not whole-game linking |
 | GX command/state and owned vertices | Host sanitizers and H700 CPU tests | Geometry/state lifetime; not game rendering |
 | Native JKR expandable heaps | Independent review, ASan/UBSan, TSan, optimized builds and H700 tests | Allocation/ownership contracts; not full-game memory pressure |
+| GX transform and lighting | Host sanitizer tests, AArch64/H700 CPU tests and seven H700 GLES cases | 7,728 transform-feedback values; candidate arithmetic consistency, not original-GX precision |
+| Native JAS pools and task payloads | Independent pool review, host sanitizers, actual caller object builds and H700 CPU tests | Native allocation/copy contracts; scheduler and playback remain unverified |
+| GX texture capture | Host sanitizer/H700 CPU tests and 602 original textures | Owned texels/palettes/mips; filtering and GPU uploads remain separate |
 | TEV shader foundation | CPU oracle tests and 51 exact-pixel GLES cases on H700 | Explicit candidate arithmetic consistency; original-GX precision is unverified |
 | Yaz0/RARC/BCSV readers | Host sanitizers, H700 fixtures and original-disc corpus | Does not validate J3D, audio, movie or RVL ARC semantics |
 | GLES capability probe | Normal muOS frontend launch, framebuffer readback and screen capture | Feature semantics; not a frame-rate benchmark |
