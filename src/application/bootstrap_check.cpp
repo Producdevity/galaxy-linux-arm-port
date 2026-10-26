@@ -1,4 +1,6 @@
 #include "application/native_boot.hpp"
+#include "assets/rarc.hpp"
+#include <JSystem/JKernel/JKRArchive.hpp>
 #include "platform/native_game_memory.hpp"
 #include "platform/embedded_assets.hpp"
 #include <JSystem/JKernel/JKRDisposer.hpp>
@@ -48,6 +50,26 @@ void check() {
     require(read == static_cast<int>(header.size()) && closed, "DVD worker read/close");
     require((header[0]=='Y' && header[1]=='a' && header[2]=='z' && header[3]=='0') ||
             (header[0]=='R' && header[1]=='A' && header[2]=='R' && header[3]=='C'), "original title archive header");
+    const auto free_before = JKRHeap::sRootHeap->getTotalFreeSize();
+    require(DVDOpen("/AudioRes/Seqs/JaiSeq.arc", &file), "original sequence archive");
+    std::vector<u8> sequence_bytes(file.length);
+    require(DVDReadPrio(&file, sequence_bytes.data(), sequence_bytes.size(), 0, 2) == static_cast<s32>(sequence_bytes.size()), "sequence archive bytes");
+    DVDClose(&file);
+    const galaxy::assets::RarcView sequence({sequence_bytes.data(), sequence_bytes.size()});
+    auto* sequence_archive = JKRArchive::mount("/AudioRes/Seqs/JaiSeq.arc", JKRArchive::MOUNT_MODE_MEM, JKRHeap::sRootHeap, JKRArchive::MOUNT_DIRECTION_1);
+    require(sequence_archive, "native resident sequence archive mount");
+    unsigned sequences = 0;
+    for (std::size_t i = 0; i < sequence.entries().size(); ++i) {
+        const auto& entry = sequence.entries()[i];
+        if (entry.is_directory()) continue;
+        const auto expected = sequence.file(i);
+        const auto* actual = sequence_archive->getResource(entry.id);
+        require(actual && sequence_archive->getResSize(actual) == expected.size() && !std::memcmp(actual, expected.data(), expected.size()), "original sequence bytes preserved");
+        ++sequences;
+    }
+    sequence_archive->unmount();
+    require(JKRHeap::sRootHeap->getTotalFreeSize() == free_before, "sequence archive ownership released");
+    std::printf("sequence_archive=PASS entries=%u source_bytes=%zu\n", sequences, sequence_bytes.size());
     const auto before = OSGetTime();
     VIWaitForRetrace(); VIWaitForRetrace();
     require(OSGetTime() > before, "monotonic game clock");
