@@ -80,11 +80,11 @@ struct NativeBoot::Impl {
     }
     void stop() noexcept {
         if (thread != std::this_thread::get_id()) std::abort();
+        if (arenas && JKRHeap::sRootHeap) JKRHeap::sRootHeap->destroy();
         if (video) { platform::stop_native_video(); video = false; }
         if (dvd) { platform::stop_native_dvd(); dvd = false; }
         if (assets) { platform::stop_embedded_assets(); assets = false; }
         if (arenas) {
-            if (JKRHeap::sRootHeap) JKRHeap::sRootHeap->destroy();
             if (!platform::release_game_arenas()) std::abort();
             arenas = false;
         }

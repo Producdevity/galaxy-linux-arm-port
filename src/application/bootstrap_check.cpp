@@ -1,5 +1,7 @@
 #include "application/native_boot.hpp"
 #include "platform/native_game_memory.hpp"
+#include "platform/embedded_assets.hpp"
+#include <JSystem/JKernel/JKRDisposer.hpp>
 #include <Game/System/HeapMemoryWatcher.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <revolution/dvd.h>
@@ -19,10 +21,21 @@ struct Video : galaxy::platform::VideoBackend {
         ++retraces;
     }
 };
+unsigned disposed = 0;
+struct Consumer : JKRDisposer {
+    ~Consumer() override {
+        (void)VIGetRetraceCount();
+        require(DVDConvertPathToEntrynum("/LayoutData/TitleLogo.arc") >= 0, "DVD remains live during heap disposal");
+        require(galaxy::platform::embedded_asset(galaxy::platform::EmbeddedAsset::story_progress).size() != 0,
+                "embedded storage remains live during heap disposal");
+        ++disposed;
+    }
+};
 void check() {
     DVDInit(); VIInit();
     HeapMemoryWatcher::createRootHeap();
     require(JKRHeap::sRootHeap && HeapMemoryWatcher::sRootHeapGDDR3, "Petari root heap startup");
+    (void)new (JKRHeap::sRootHeap, 0) Consumer;
     auto* bytes = JKRHeap::sRootHeap->alloc(4096, 32);
     require(bytes, "root allocation"); JKRHeap::sRootHeap->free(bytes);
     DVDFileInfo file{};
@@ -58,7 +71,7 @@ int main(int argc, char** argv) {
             require(duplicate, "duplicate application startup rejected");
             check();
         }
-        require(!JKRHeap::sRootHeap, "application shutdown released root heaps");
+        require(!JKRHeap::sRootHeap && disposed == 2, "application shutdown disposes consumers and releases roots");
         rusage usage{}; require(!getrusage(RUSAGE_SELF, &usage), "memory measurement");
 #ifdef __APPLE__
         const auto peak_kib = usage.ru_maxrss / 1024;
