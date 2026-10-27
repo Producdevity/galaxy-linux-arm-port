@@ -21,6 +21,7 @@
 #include <JSystem/JKernel/JKRMemArchive.hpp>
 #include <JSystem/JUtility/JUTException.hpp>
 #include <nw4r/lyt/layout.h>
+#include <nw4r/lyt/group.h>
 #include <nw4r/lyt/pane.h>
 #include <nw4r/lyt/textBox.h>
 #include <nw4r/lyt/window.h>
@@ -111,6 +112,51 @@ Buffer minimal() {
     block(b,36,"pan1",76);b[44]=1;b[45]=4;b[46]=255;std::memcpy(b.data()+48,"RootPane",8);
     real(b,96,1);real(b,100,1);real(b,104,608);real(b,108,456);
     block(b,112,"grp1",28);std::memcpy(b.data()+120,"RootGroup",9);return b;
+}
+void groups(JKRExpHeap* heap) {
+    auto bytes=minimal();
+    const auto marker=[&](const char* name){auto at=bytes.size();bytes.resize(at+8);block(bytes,at,name,8);};
+    const auto group=[&](const char* name,std::initializer_list<const char*> panes){
+        auto at=bytes.size();bytes.resize(at+28+16*panes.size());block(bytes,at,"grp1",28+16*panes.size());
+        std::memcpy(bytes.data()+at+8,name,std::strlen(name));put16(bytes,at+24,panes.size());
+        auto p=at+28;for(auto* pane:panes){std::memcpy(bytes.data()+p,pane,std::strlen(pane));p+=16;}
+    };
+    marker("grs1");group("Selection",{"RootPane"});marker("grs1");group("Ignored",{"RootPane"});
+    marker("gre1");group("Second",{"RootPane","Absent"});marker("gre1");
+    put32(bytes,8,bytes.size());put16(bytes,14,10);const auto original=bytes;
+    Allocator allocator(heap);Accessor accessor;Layout::mspAllocator=&allocator.api;const auto before=heap->getTotalFreeSize();bool complete=false;
+    for(std::size_t fail=0;fail<16;++fail){
+        allocator.calls=0;allocator.fail_at=fail;
+        {Layout layout;if(layout.Build(bytes.data(),bytes.size(),&accessor)){
+            auto* groups=layout.GetGroupContainer();require(groups->mGroupList.GetSize()==2,"only direct child groups are retained");
+            require(!groups->FindGroupByName("RootGroup")&&!groups->FindGroupByName("Ignored"),"root/deeper groups match original NW4R semantics");
+            for(auto* name:{"Selection","Second"}){auto* g=groups->FindGroupByName(name);require(g&&g->GetPaneList().GetSize()==1,"actual group membership ignores absent pane names");require(g->GetPaneList().GetBeginIter()->mTarget==layout.mpRootPane,"group links actual native pane");}
+            complete=true;
+        }else require(!layout.mpRootPane&&!layout.mpGroupContainer,"failed group build publishes nothing");}
+        require(allocator.live==0&&heap->getTotalFreeSize()==before,"group and pane-link allocation rollback");if(complete)break;
+    }
+    require(complete&&bytes==original,"groups build without changing canonical bytes");allocator.fail_at=SIZE_MAX;
+    for(unsigned kind=0;kind<3;++kind){auto bad=bytes;if(kind==0){bad.resize(bad.size()-8);put16(bad,14,9);}if(kind==1)std::memcpy(bad.data()+140,"gre1",4);if(kind==2)put16(bad,148+24,65535);put32(bad,8,bad.size());Layout layout;require(!layout.Build(bad.data(),bad.size(),&accessor),"unbalanced groups or invalid member extent accepted");}
+    require(allocator.live==0&&heap->getTotalFreeSize()==before,"malformed group cleanup");Layout::mspAllocator=nullptr;
+}
+Buffer pattern_fixture() {
+    Buffer b(112);block(b,0,"RLAN",0xfeff000a);put32(b,8,b.size());put16(b,12,16);put16(b,14,1);
+    const unsigned a=16;block(b,a,"pai1",96);put16(b,a+8,1);put16(b,a+12,1);put16(b,a+14,1);put32(b,a+16,32);
+    put32(b,a+20,4);std::memcpy(b.data()+a+24,"A.tpl",6);put32(b,a+32,36);
+    std::memcpy(b.data()+a+36,"Material",9);b[a+56]=1;b[a+57]=1;put32(b,a+60,28);
+    block(b,a+64,"RLTP",0x01000000);put32(b,a+72,12);b[a+78]=1;put16(b,a+80,1);put32(b,a+84,12);
+    return b;
+}
+void patterns(JKRExpHeap* heap) {
+    auto bytes=pattern_fixture();const auto original=bytes;galaxy::assets::Brlan parsed({bytes.data(),bytes.size()});
+    require(parsed.files.size()==1&&parsed.files[0]=="A.tpl"&&parsed.contents[0].infos[0].targets[0].steps[0].value==0,
+            "canonical texture-pattern file table and step value");
+    for(unsigned kind=0;kind<4;++kind){auto bad=bytes;if(kind==0)put32(bad,16+20,UINT32_MAX);if(kind==1)put16(bad,16+92,1);if(kind==2)bad[16+77]=1;if(kind==3)bad[16+78]=2;
+        bool rejected=false;try{(void)galaxy::assets::Brlan({bad.data(),bad.size()});}catch(const galaxy::assets::AssetError&){rejected=true;}require(rejected,"invalid texture filename, index, target or curve accepted");}
+    Allocator allocator(heap);Accessor accessor;Layout::mspAllocator=&allocator.api;const auto before=heap->getTotalFreeSize();
+    {auto base=minimal();Layout layout;require(layout.Build(base.data(),base.size(),&accessor),"pattern failure layout");const auto live=allocator.live;
+     require(!layout.CreateAnimTransform(bytes.data(),bytes.size(),&accessor)&&allocator.live==live,"missing pattern image must roll back the animator");}
+    require(allocator.live==0&&heap->getTotalFreeSize()==before&&bytes==original,"pattern failure leaves no allocations or source changes");Layout::mspAllocator=nullptr;
 }
 Buffer window_fixture(u8 frames) {
     const std::size_t window_size=124+std::size_t(frames)*8;
@@ -251,7 +297,9 @@ struct Fonts {
 Pane* pane(Layout& l,const char* name){auto* p=l.mpRootPane->FindPaneByName(name,true);require(p,"original named pane missing");return p;}
 AnimTransform* animate(Layout& layout,LayoutHolder& holder,const char* name,float frame){
     u32 size=0;auto* data=holder.GetResource('anim',name,&size);require(data&&size,"bounded original animation lookup");
-    auto* animation=layout.CreateAnimTransform(data,size,&holder);require(animation,"original animation attach");
+    try { (void)galaxy::assets::Brlan({data,size}); }
+    catch(const std::exception& error) { throw std::runtime_error(std::string(name)+": "+error.what()); }
+    auto* animation=layout.CreateAnimTransform(data,size,&holder);if(!animation)throw std::runtime_error(std::string("original animation attach: ")+name);
     layout.BindAnimation(animation);animation->mFrame=frame;layout.Animate(0);return animation;
 }
 void localized(Layout& layout,MessageData& messages,Fonts& font_data) {
@@ -283,7 +331,7 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
     Fonts font_data(root+"/LayoutData/Font.arc");Mounted message_archive(root+"/UsEnglish/MessageData/Message.arc");
     auto* bmg=message_archive.archive.getResource("Message.bmg");auto* ids=message_archive.archive.getResource("MessageId.tbl");
     require(bmg&&ids,"original message members");MessageData messages(bmg,message_archive.archive.getResSize(bmg),ids,message_archive.archive.getResSize(ids));
-    for(const char* name:{"TitleLogo","PressStart","FileSelect","PauseMenu"}) {
+    for(const char* name:{"TitleLogo","PressStart","FileSelect","PauseMenu","DPDPointer"}) {
         Mounted archive(root+"/LayoutData/"+name+".arc");LayoutHolder holder(archive.archive);Allocator allocator(heap);Layout::mspAllocator=&allocator.api;
         u32 size=0;auto filename=std::string(name)+".brlyt";auto* bytes=holder.GetResource('blyt',filename.c_str(),&size);
         require(bytes&&size,"actual LayoutHolder bounded delivery");Buffer original(static_cast<u8*>(bytes),static_cast<u8*>(bytes)+size);
@@ -291,6 +339,8 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
         {
             Layout layout;require(layout.Build(bytes,size,&holder),"original layout build");near(layout.mLayoutSize.width,608,"original width");near(layout.mLayoutSize.height,456,"original height");
             auto definition=galaxy::assets::Brlyt({bytes,size});require(layout.GetTextureSources().size()==definition.textures.size(),"unique original TPL source spans");
+            require(layout.GetGroupContainer()->mGroupList.GetSize()==definition.groups.size(),"original group count preserved");
+            for(const auto& def:definition.groups){auto* actual=layout.GetGroupContainer()->FindGroupByName(def.name.c_str());require(actual,"original group name lookup");unsigned count=0;for(const auto& member:def.panes)count+=layout.mpRootPane->FindPaneByName(member.c_str(),true)!=nullptr;require(actual->GetPaneList().GetSize()==count,"original group member links");}
             for(const auto& p:definition.panes){auto* actual=pane(layout,p.name.c_str());near(actual->mSize.width,p.size[0],"native pane width");require(actual->mAlpha==p.alpha,"native pane alpha");}
             for(u32 i=0;i<holder.mAnimRes.mCount;++i){auto* info=holder.mAnimRes.getFileInfo(i);auto* a=animate(layout,holder,info->mName,0);layout.UnbindAnimation(a);}
             if(!std::strcmp(name,"TitleLogo")){
@@ -300,6 +350,19 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
                 a=animate(layout,holder,"ReactionA.brlan",80);require(pane(layout,"PicBloomA")->GetMaterial()->GetTevColor(1).a==120,"original signed TEV animation");layout.UnbindAnimation(a);
             }else if(!std::strcmp(name,"PressStart")){
                 localized(layout,messages,font_data);auto* a=animate(layout,holder,"Appear.brlan",30);require(pane(layout,"PressAB")->mAlpha==255,"PressStart alpha endpoint");layout.UnbindAnimation(a);
+            }
+            if(!std::strcmp(name,"DPDPointer")){
+                auto* a=animate(layout,holder,"HandType.brlan",0);require(a->mNativeTextures&&a->mNativeData->definition.files.size()==6,"original pointer has six pattern images");
+                for(unsigned frame=0;frame<3;++frame){a->mFrame=frame;layout.Animate(0);unsigned checked=0;
+                    for(const auto& content:a->mNativeData->definition.contents){if(!content.material)continue;auto* material=layout.mpRootPane->FindMaterialByName(content.name.c_str(),true);if(!material)continue;
+                        for(const auto& info:content.infos)if(info.kind==0x524c5450)for(const auto& target:info.targets){if(target.id>=material->GetTextureNum())continue;
+                            auto index=target.steps.front().value;for(const auto& key:target.steps)if(key.frame<=frame)index=key.value;
+                            u32 n=0;auto* raw=holder.GetResource('timg',a->mNativeData->definition.files.at(index).c_str(),&n);galaxy::assets::Tpl expected({raw,n});
+                            require(material->GetTexturePtr(target.id)->mImage==expected.textures[0].image.data(),"original pointer frame selects exact canonical texture");++checked;
+                        }}require(checked>0,"original pattern curve checks cover materials");
+                }
+                Sink sink;galaxy::gx::NativeGx context(sink);galaxy::gx::NativeGxBinding binding(context);charwriter_fixture::inherited_state();DrawInfo draw;draw.mViewRect=nw4r::ut::Rect(0,0,608,456);layout.CalculateMtx(draw);layout.Draw(draw);finish(context,sink);
+                require(context.source_count()==0,"initial and animated TPL registrations merge and release");layout.UnbindAnimation(a);
             }
         }
         require(allocator.live==0&&heap->getTotalFreeSize()==free_before&&heap->check(),"original layout/animation heap restored");
@@ -362,6 +425,6 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
 int main(int argc,char** argv){try{
     alignas(64) static std::array<u8,128*1024*1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"heap arena");auto* heap=JKRExpHeap::createRoot(arena.size(),false);require(heap,"root heap");
-    JKRFileLoader::initializeVolumeList();synthetic(heap);windows(heap);text_span(heap);if(argc==2||argc==3)corpus(heap,argv[1],argc==3?argv[2]:nullptr);else require(argc==1,"usage: layout test [original extracted files root [embedded root]]");
+    JKRFileLoader::initializeVolumeList();synthetic(heap);groups(heap);patterns(heap);windows(heap);text_span(heap);if(argc==2||argc==3)corpus(heap,argv[1],argc==3?argv[2]:nullptr);else require(argc==1,"usage: layout test [original extracted files root [embedded root]]");
     heap->destroy();std::cout<<"native layout tests passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

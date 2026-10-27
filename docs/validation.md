@@ -12,8 +12,9 @@ failure traps. Native startup now passes sound-name conversion, worker input,
 loading-frame format changes, logo layout construction, J3D default textures,
 utility depth clear, the strap picture's first textured draw and 98 stationed
 models, including texture-matrix command expansion. Player-resource loading
-now completes after 98 models. The next failure is unsupported layout group
-sections in DPDPointer. The original 256-byte `revival.btk` loads with all samples
+now completes after 98 models. DPDPointer group construction and all nine pointer animations now pass on host/SP,
+including original texture-pattern images. The latest run stops at NANDInitBanner;
+an earlier pointer-blur GX texture validation error is still being investigated. The original 256-byte `revival.btk` loads with all samples
 bounded by its physical extent.
 The earlier LLVM out-of-memory message was caused by native model payloads
 exhausting a fixed game heap, through the installed allocation-failure handler.
@@ -53,7 +54,7 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
   and archive heaps reserve 18 and 40 MiB, with 10 MiB player child heaps.
   Native model/shape/animation payloads and parser bookkeeping use host storage,
   with game-heap disposer anchors for cleanup.
-  The latest startup peaked at 216,084 KiB process RSS; sampled device available
+  The latest startup peaked at 223,108 KiB process RSS; sampled device available
   memory stayed above 652 MiB, with no swap. This short trace does not establish
   sustained total physical/driver RAM use.
 - Layout TPL registration is synchronous and draw-scoped. Monotonic GX token

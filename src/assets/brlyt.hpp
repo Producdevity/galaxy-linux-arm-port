@@ -38,6 +38,10 @@ struct LayoutPane {
     std::array<float, 4> inflation{};
     std::vector<LayoutWindowFrame> frames;
 };
+struct LayoutGroup {
+    std::string name;
+    std::vector<std::string> panes;
+};
 class Brlyt {
 public:
     explicit Brlyt(ByteView source);
@@ -46,5 +50,6 @@ public:
     std::vector<std::string> textures, fonts;
     std::vector<LayoutMaterial> materials;
     std::vector<LayoutPane> panes;
+    std::vector<LayoutGroup> groups;
 };
 } // namespace galaxy::assets

@@ -65,6 +65,7 @@ Brlyt::Brlyt(ByteView source) {
     auto sections = layout_reader::blocks(source, 0x524c5954);
     bool layout = false, texture_list = false, font_list = false, material_list = false, root_group = false;
     std::vector<std::size_t> parents; std::optional<std::size_t> last;
+    unsigned group_depth = 0;
     for (auto section : sections) {
         auto b = section.bytes;
         switch (section.kind) {
@@ -148,17 +149,28 @@ Brlyt::Brlyt(ByteView source) {
         case 0x70616531:
             require(b.size() == 8 && !parents.empty() && !root_group, "unbalanced pane end marker");
             last = parents.back(); parents.pop_back(); break;
-        case 0x67727031:
-            require(!root_group && !panes.empty() && parents.empty(), "unsupported child group or misplaced root group");
-            b.check(0, 28); require(b.size() == 28 + std::size_t(b.be16(24)) * 16, "root group length mismatch");
+        case 0x67727031: {
+            require(!panes.empty() && parents.empty(), "group outside completed pane tree");
+            b.check(0, 28); const auto count = b.be16(24);
+            require(b.size() == 28 + std::size_t(count) * 16, "group length mismatch");
+            LayoutGroup group; group.name = fixed(b, 8, 16);
+            for (unsigned i = 0; i < count; ++i) group.panes.push_back(fixed(b, 28 + i * 16, 16));
+            if (root_group && group_depth == 1) groups.push_back(std::move(group));
             root_group = true; break;
+        }
+        case 0x67727331:
+            require(root_group && b.size() == 8 && group_depth < 256, "invalid group begin marker");
+            ++group_depth; break;
+        case 0x67726531:
+            require(root_group && b.size() == 8 && group_depth, "unbalanced group end marker");
+            --group_depth; break;
         default: {
             const char kind[]{char(section.kind >> 24), char(section.kind >> 16), char(section.kind >> 8), char(section.kind), 0};
             throw AssetError(std::string("unsupported layout section ") + kind);
         }
         }
     }
-    require(layout && !panes.empty() && parents.empty() && root_group, "incomplete layout tree");
+    require(layout && !panes.empty() && parents.empty() && root_group && !group_depth, "incomplete layout tree");
     for (const auto& m : materials) for (const auto& texture : m.textures)
         require(texture.index < textures.size(), "material texture index outside list");
 }

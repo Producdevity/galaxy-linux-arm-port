@@ -3,6 +3,7 @@
 #include "compat/native_heap.hpp"
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <nw4r/lyt/bounding.h>
+#include <nw4r/lyt/group.h>
 #include <nw4r/lyt/layout.h>
 #include <nw4r/lyt/material.h>
 #include <nw4r/lyt/picture.h>
@@ -29,13 +30,25 @@ NativeLayoutData::NativeLayoutData(const void* data, std::size_t size, nw4r::lyt
         else if (found->size() != bytes) throw assets::AssetError("inconsistent layout texture extent");
     }
 }
+NativeAnimationTextures::NativeAnimationTextures(const assets::Brlan& definition, nw4r::lyt::ResourceAccessor& accessor) {
+    textures.reserve(definition.files.size());
+    for (const auto& name : definition.files) {
+        u32 size=0; auto* data=accessor.GetResource('timg',name.c_str(),&size);
+        if (!data || !size) throw assets::AssetError("missing animation texture resource");
+        textures.emplace_back(assets::ByteView(data,size));
+        if (textures.back().textures.empty()) throw assets::AssetError("empty animation texture palette");
+        const auto found=std::find_if(sources.begin(),sources.end(),[data](auto span){return span.data()==data;});
+        if (found==sources.end()) sources.emplace_back(data,size);
+        else if (found->size()!=size) throw assets::AssetError("conflicting animation texture extent");
+    }
+}
 NativeAnimationData::NativeAnimationData(const void* data, std::size_t size) : definition(assets::ByteView(data, size)) {
     std::memcpy(header.signature, "RLAN", 4); header.byteOrder = 0xfeff;
     header.version = definition.source.be16(6); header.fileSize = size; header.headerSize = 16;
     header.dataBlocks = definition.source.be16(14);
     std::memcpy(block.blockHeader.kind, "pai1", 4);
     block.blockHeader.size = definition.source.be32(definition.animation_offset + 4);
-    block.frameSize = definition.frames; block.loop = definition.loop; block.animContNum = definition.contents.size();
+    block.frameSize = definition.frames; block.loop = definition.loop; block.fileNum = definition.files.size(); block.animContNum = definition.contents.size();
 }
 std::unique_ptr<NativeLayoutData> decode_native_layout(const void* data, std::size_t size, nw4r::lyt::ResourceAccessor& accessor) {
     auto* heap = JKRHeap::findFromRoot(const_cast<void*>(data));
@@ -196,6 +209,19 @@ bool Layout::Build(const void* source, std::size_t size, ResourceAccessor* acces
             panes.push_back(pane);
         }
         candidate.mpGroupContainer=create<GroupContainer>();
+        for (const auto& def : data->definition.groups) {
+            const res::Group empty{};
+            auto* group = create<Group>(&empty, candidate.mpRootPane);
+            candidate.mpGroupContainer->AppendGroup(group);
+            std::memcpy(group->mName, def.name.data(), std::min(def.name.size(), sizeof(group->mName)-1));
+            for (const auto& name : def.panes) {
+                if (auto* target = candidate.mpRootPane->FindPaneByName(name.c_str(), true)) {
+                    auto* link = create<detail::PaneLink>();
+                    link->mTarget = target;
+                    group->mPaneLinkList.PushBack(link);
+                }
+            }
+        }
         mLayoutSize=Size(data->definition.size[0],data->definition.size[1]);
         _20=data->definition.centered ? ORIGINTYPE_CENTER : ORIGINTYPE_TOPLEFT;
         mTextureSources=std::move(data->sources);

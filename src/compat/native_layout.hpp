@@ -13,6 +13,11 @@ struct NativeLayoutData {
     std::vector<assets::Tpl> textures;
     std::vector<assets::ByteView> sources;
 };
+struct NativeAnimationTextures {
+    NativeAnimationTextures(const assets::Brlan&, nw4r::lyt::ResourceAccessor&);
+    std::vector<assets::Tpl> textures;
+    std::vector<assets::ByteView> sources;
+};
 struct NativeAnimationData {
     NativeAnimationData(const void*, std::size_t);
     assets::Brlan definition;

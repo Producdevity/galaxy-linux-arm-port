@@ -27,5 +27,6 @@ public:
     std::uint16_t frames = 0;
     bool loop = false;
     std::vector<LayoutAnimationContent> contents;
+    std::vector<std::string> files;
 };
 } // namespace galaxy::assets
