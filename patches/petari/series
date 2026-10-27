@@ -137,3 +137,4 @@
 0137-native-j3d-array-base-tokens.patch
 0138-native-sound-metadata.patch
 0139-native-particle-emitter-user-pointer.patch
+0140-native-ast-stream-metadata.patch

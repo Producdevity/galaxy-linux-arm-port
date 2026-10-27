@@ -45,9 +45,6 @@ continues. This is a completed initialization signal, not a wave-ready flag.
 
 The queue is initialized in `create()` before resume, not in the inline library
 constructor: the game supplies a strong alternate constructor in
-`Game/System/Overwrite.cpp`. The actual SP executable passes this handoff, native resource initialization
-and zero-history effect processing. Its next failure is the unadapted sound-name
-table reader. All 85 host sanitizer tests pass. Zero-history DSP checks also
-pass on SP, including rejection of active voices, nonzero history, forged
-pointers and oversized spans before any output or completion. Complete audio
-initialization and game boot remain unverified.
+`Game/System/Overwrite.cpp`. Host and SP tests cover the initialization handoff, zero-history processing and
+rejection of active voices, nonzero history, forged pointers and oversized spans.
+These checks do not establish general voice synthesis or audible playback.

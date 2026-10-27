@@ -1,5 +1,6 @@
 add_library(galaxy_assets STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/assets/bytes.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/assets/ast.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/assets/yaz0.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/assets/rarc.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/assets/bcsv.cpp"
@@ -18,6 +19,9 @@ if(BUILD_TESTING)
     add_executable(galaxy_assets_tests "${CMAKE_CURRENT_LIST_DIR}/../tests/assets/assets_tests.cpp")
     target_link_libraries(galaxy_assets_tests PRIVATE galaxy_assets)
     add_test(NAME galaxy_assets COMMAND galaxy_assets_tests)
+    add_executable(galaxy_ast_tests "${CMAKE_CURRENT_LIST_DIR}/../tests/assets/ast_tests.cpp")
+    target_link_libraries(galaxy_ast_tests PRIVATE galaxy_assets)
+    add_test(NAME galaxy_ast COMMAND galaxy_ast_tests)
     add_executable(galaxy_jpac_tests "${CMAKE_CURRENT_LIST_DIR}/../tests/assets/jpac_tests.cpp")
     target_link_libraries(galaxy_jpac_tests PRIVATE galaxy_assets)
     add_test(NAME galaxy_jpac COMMAND galaxy_jpac_tests)
