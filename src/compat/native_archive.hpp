@@ -5,6 +5,7 @@
 
 class JKRMemArchive;
 class JKRArchive;
+namespace galaxy::assets { class ByteView; }
 
 namespace galaxy::compat {
 // Pinned RMGE01 maximum observed archive is 3,089,920 bytes; this is not a mod limit promise.
@@ -17,6 +18,7 @@ struct ArchiveMemoryStats {
 };
 // Only exact live native archive resources or validated JKR allocation bases.
 std::uint32_t resolve_native_resource_size(const void* data);
+assets::ByteView original_archive_resource(const JKRArchive& archive, std::uint16_t id);
 void materialize_archive_resources(JKRArchive& archive);
 ArchiveMemoryStats archive_memory_stats(const JKRMemArchive& archive);
 } // namespace galaxy::compat

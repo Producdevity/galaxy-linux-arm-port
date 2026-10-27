@@ -74,6 +74,13 @@ void contract(JKRExpHeap* heap) {
     require(stats.source_bytes==raw.size()&&!stats.owned_source_bytes&&!stats.cached_bytes,"borrowed source has no full archive copy");
     require(stats.metadata_bytes>sizeof(JKRArchive::RarcHeader)+12*sizeof(JKRArchive::SDIFileEntry),"decoded native metadata counted");
     require(archive->mFiles[2].mFileData==nullptr&&archive->mFiles[2].mFileID==300,"serialized cache slot ignored");
+    const auto view_free=heap->getTotalFreeSize();
+    const auto original_view=galaxy::compat::original_archive_resource(*archive,300);
+    require(original_view.size()==4&&original_view.be32(0)==0xdeadbeef&&!archive->mFiles[2].mFileData&&heap->getTotalFreeSize()==view_free,"bounded original view neither caches nor allocates");
+    for(const auto id:{u16(5),u16(65535)}){
+        bool rejected=false;try{galaxy::compat::original_archive_resource(*archive,id);}catch(const galaxy::assets::AssetError&){rejected=true;}
+        require(rejected,"compressed or missing original member rejected");
+    }
     auto* resource=static_cast<u8*>(archive->getResource("/HELLO.BIN"));
     require(resource&&reinterpret_cast<std::uintptr_t>(resource)%32==0&&!std::memcmp(resource,"\xde\xad\xbe\xef",4),"raw member snapshot and32-byte alignment");
     require(JKRHeap::findFromRoot(resource)==heap,"cache belongs to selected game heap");
@@ -95,6 +102,7 @@ void contract(JKRExpHeap* heap) {
     std::array<u8,8> destination;destination.fill(0xa5);
     require(archive->readResource(destination.data()+1,2,"comp.bin")==2&&!std::memcmp(destination.data()+1,"ab",2)&&destination[0]==0xa5&&destination[3]==0xa5,"bounded Yaz0 read after getResource");
     static_cast<u8*>(compressed)[0]='X';resource[0]=0;
+    require(original_view.be32(0)==0xdeadbeef,"original view remains independent of mutable cache");
     require(archive->readResource(destination.data(),4,u16(300))==4&&destination[0]==0xde,"readResource reads immutable source after cache mutation");
     require(archive->readResource(destination.data(),8,"comp.bin")==3&&!std::memcmp(destination.data(),"abc",3),"compressed reads independent of mutable cache");
     auto* yay=archive->getResource("sub/yay.bin");require(yay&&archive->getExpandedResSize(yay)==UINT32_MAX&&archive->readResource(destination.data(),8,"sub/yay.bin")==0,"unsupported Yay0 explicit failure");

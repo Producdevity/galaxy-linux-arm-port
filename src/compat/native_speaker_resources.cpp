@@ -1,3 +1,5 @@
+#include <Game/Speaker/SpkData.hpp>
+#include "compat/native_audio_resource.hpp"
 #include <Game/Speaker/SpkTable.hpp>
 #include <Game/Speaker/SpkWave.hpp>
 #include "assets/byte_view.hpp"
@@ -7,9 +9,7 @@
 
 namespace {
 galaxy::assets::ByteView resource(const void* data){
-    const auto size=galaxy::compat::resolve_native_resource_size(data);
-    if(!size)throw galaxy::assets::AssetError("speaker resource requires an exact live resource/allocation");
-    return {data,size};
+    return galaxy::compat::audio_resource_view(data);
 }
 }
 SpkTable::SpkTable():mInitialized(false),mResourceCount(0),mParameters(nullptr),mNames(nullptr){}
@@ -51,3 +51,16 @@ s32 SpkWave::getWaveSize(s32 index)const{return mResource?getWaveData(index)->mS
 u32 SpkWave::getLoopStartPos(s32 index)const{return mResource?getWaveData(index)->mLoopStartPos:0;}
 u32 SpkWave::getLoopEndPos(s32 index)const{return mResource?getWaveData(index)->mLoopEndPos:0;}
 s16* SpkWave::getWave(s32 index)const{return mResource?getWaveData(index)->mWave:nullptr;}
+
+void SpkData::loadTable(u16 id) {
+    if (!mArchive) throw galaxy::assets::AssetError("speaker archive is missing");
+    const auto bytes = galaxy::compat::original_archive_resource(*mArchive, id);
+    galaxy::compat::AudioResourceScope scope(bytes);
+    mTable.setResource(const_cast<u8*>(bytes.data()));
+}
+void SpkData::loadWave(u16 id) {
+    if (!mArchive) throw galaxy::assets::AssetError("speaker archive is missing");
+    const auto bytes = galaxy::compat::original_archive_resource(*mArchive, id);
+    galaxy::compat::AudioResourceScope scope(bytes);
+    mWave.setResource(const_cast<u8*>(bytes.data()));
+}

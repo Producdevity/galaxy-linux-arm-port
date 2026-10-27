@@ -38,6 +38,11 @@ lookups share that cache. Original archive bytes remain unchanged. These bytes
 are still the original file encoding; this bridge does not make BRFNT/J3D/BCSV
 or other payload structures native. Their consumers need bounded native readers.
 
+`original_archive_resource` returns a bounded immutable view of one uncompressed
+member without populating the mutable cache. Missing, compressed and non-MEM
+sources fail. The mounted archive and its source must outlive the view; this
+API does not register its pointer as a persistent mutable resource.
+
 `materialize_archive_resources` fills all non-directory cache entries on a
 mounted native MEM archive. It is idempotent and preserves raw member encoding,
 mutable ownership and immutable source bytes. Call it while the selected heap
