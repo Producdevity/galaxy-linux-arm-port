@@ -5,6 +5,7 @@ add_library(galaxy_assets STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/assets/bcsv.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/assets/jpac.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/assets/kcl.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/assets/rfl.cpp"
 )
 target_include_directories(galaxy_assets PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src")
 target_compile_features(galaxy_assets PUBLIC cxx_std_17)

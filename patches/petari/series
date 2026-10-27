@@ -128,3 +128,5 @@
 0128-native-collision-resources.patch
 0129-native-sdk-expandable-heaps.patch
 0130-native-nand-read-completion-declarations.patch
+0131-native-rfl-layout-and-cached-data.patch
+0132-native-gd-unsigned-mask-word.patch
