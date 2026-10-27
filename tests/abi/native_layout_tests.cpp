@@ -422,6 +422,31 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
     }
 }
 }
+void sealed_source(JKRExpHeap* heap) {
+    const auto before=heap->getTotalFreeSize();
+    auto bytes=minimal(),motion=pattern_fixture();Accessor accessor;
+    auto* source=JKRExpHeap::create(65536,heap,false);require(source,"layout source heap");
+    auto* layout_bytes=source->alloc(bytes.size(),16);auto* animation_bytes=source->alloc(motion.size(),16);
+    require(layout_bytes&&animation_bytes,"canonical source storage");
+    std::memcpy(layout_bytes,bytes.data(),bytes.size());std::memcpy(animation_bytes,motion.data(),motion.size());
+    require(source->adjustSize()>0,"resource heap trimmed");
+    while(source->getMaxAllocatableSize(16)>=16)
+        require(source->alloc(source->getMaxAllocatableSize(16),16),"exhaust resource heap");
+    const auto remaining=source->getFreeSize();
+    Allocator allocator(heap);Layout::mspAllocator=&allocator.api;
+    {
+        galaxy::compat::HeapAllocationScope allocation(heap);
+        Layout layout;require(layout.Build(layout_bytes,bytes.size(),&accessor),"late layout decoding from sealed resources");
+        auto animation=galaxy::compat::decode_native_animation(animation_bytes,motion.size());
+        require(animation&&animation->definition.files.size()==1&&animation->definition.files[0]=="A.tpl",
+                "late animation decoding from sealed resources");
+        require(source->getFreeSize()==remaining,"parser metadata does not allocate in resource heap");
+    }
+    require(!std::memcmp(layout_bytes,bytes.data(),bytes.size())&&!std::memcmp(animation_bytes,motion.data(),motion.size()),
+            "sealed layout and animation bytes stay immutable");
+    require(allocator.live==0,"late layout objects released");Layout::mspAllocator=nullptr;source->destroy();
+    require(heap->getTotalFreeSize()==before,"late parser and object teardown restores owner heap");
+}
 void sealed_layout(JKRExpHeap* heap) {
     auto bytes=minimal();Accessor accessor;
     auto* child=JKRExpHeap::create(65536,heap,false);require(child,"trimmed layout owner");
@@ -465,6 +490,6 @@ void source_heap_disposal(JKRExpHeap* heap) {
 int main(int argc,char** argv){try{
     alignas(64) static std::array<u8,128*1024*1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"heap arena");auto* heap=JKRExpHeap::createRoot(arena.size(),false);require(heap,"root heap");
-    JKRFileLoader::initializeVolumeList();sealed_layout(heap);source_heap_disposal(heap);synthetic(heap);groups(heap);patterns(heap);windows(heap);text_span(heap);if(argc==2||argc==3)corpus(heap,argv[1],argc==3?argv[2]:nullptr);else require(argc==1,"usage: layout test [original extracted files root [embedded root]]");
+    JKRFileLoader::initializeVolumeList();sealed_source(heap);sealed_layout(heap);source_heap_disposal(heap);synthetic(heap);groups(heap);patterns(heap);windows(heap);text_span(heap);if(argc==2||argc==3)corpus(heap,argv[1],argc==3?argv[2]:nullptr);else require(argc==1,"usage: layout test [original extracted files root [embedded root]]");
     heap->destroy();std::cout<<"native layout tests passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

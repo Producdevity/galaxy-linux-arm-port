@@ -84,13 +84,11 @@ NativeAnimationData::NativeAnimationData(const void* data, std::size_t size) : d
     block.frameSize = definition.frames; block.loop = definition.loop; block.fileNum = definition.files.size(); block.animContNum = definition.contents.size();
 }
 std::unique_ptr<NativeLayoutData> decode_native_layout(const void* data, std::size_t size, nw4r::lyt::ResourceAccessor& accessor) {
-    auto* heap = JKRHeap::findFromRoot(const_cast<void*>(data));
-    HeapAllocationScope scope(heap ? heap : JKRHeap::getCurrentHeap());
+    HostAllocationScope payload;
     return std::make_unique<NativeLayoutData>(data, size, accessor);
 }
 std::shared_ptr<const NativeAnimationData> decode_native_animation(const void* data, std::size_t size) {
-    auto* heap = JKRHeap::findFromRoot(const_cast<void*>(data));
-    HeapAllocationScope scope(heap ? heap : JKRHeap::getCurrentHeap());
+    HostAllocationScope payload;
     return std::make_shared<NativeAnimationData>(data, size);
 }
 bool same_animation_source(const NativeAnimationData* a, const NativeAnimationData* b) noexcept {
