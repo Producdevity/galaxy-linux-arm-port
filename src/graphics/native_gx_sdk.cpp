@@ -39,6 +39,7 @@ extern "C" { GXData* const __GXData = &sdk_data; }
 namespace galaxy::gx {
 NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().register_source(data, bytes, encoding); }
 std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().share_source(data, bytes, encoding); }
+NativeSource register_bound_texture_storage(void* data, std::size_t bytes) { return current().register_texture_storage(data, bytes); }
 FramebufferView bound_framebuffer(const void* data) { return current().framebuffer(data); }
 void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_order_release); }
 struct SourceRegistry {
@@ -46,6 +47,7 @@ struct SourceRegistry {
         const std::uint8_t* data;
         std::size_t size;
         SourceEncoding encoding;
+        std::uint8_t* writable = nullptr;
     };
     std::map<std::uint32_t, Region> regions;
     std::map<std::uintptr_t, std::weak_ptr<const NativeSource>> shared;
@@ -91,6 +93,7 @@ struct NativeGx::Impl {
     std::shared_ptr<SourceRegistry> registry = std::make_shared<SourceRegistry>();
     EfbClearBackend* clear = nullptr;
     DisplayCopyBackend* display_copy = nullptr;
+    TextureCopyBackend* texture_copy = nullptr;
     struct Framebuffer { std::uint8_t* data; std::size_t capacity; unsigned width=0,height=0; std::size_t stride=0; };
     std::vector<Framebuffer> framebuffers;
     struct ForwardSink final : CommandSink {
@@ -132,10 +135,11 @@ struct NativeGx::Impl {
     }
 };
 
-NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear, DisplayCopyBackend* copy)
+NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear, DisplayCopyBackend* copy, TextureCopyBackend* texture_copy)
     : impl_(std::make_unique<Impl>(*this, sink, limits, completion)) {
     impl_->clear = clear;
     impl_->display_copy = copy;
+    impl_->texture_copy = texture_copy;
     if (!limits.max_sources || !limits.max_source_bytes || !limits.max_recording_bytes ||
         limits.token_end <= 32 || limits.token_end > 0x40000000 || (limits.token_end & 31)) {
         fail(NativeError::invalid_source);
@@ -211,6 +215,40 @@ void NativeGx::copy_display(void *destination, bool clear) {
     found->width = plan.width;
     found->height = plan.height;
     found->stride = plan.stride;
+}
+void NativeGx::copy_texture(void* destination, bool clear) {
+    if (!impl_->bound || !enter_sdk() || recording())
+        throw std::logic_error("invalid native texture-copy boundary");
+    if (!impl_->texture_copy) throw std::logic_error("native texture-copy backend required");
+    galaxy::compat::HostAllocationScope host;
+    const auto address = reinterpret_cast<std::uintptr_t>(destination);
+    std::uint8_t* writable = nullptr;
+    std::size_t capacity = 0;
+    for (const auto& entry : impl_->registry->regions) {
+        const auto& r = entry.second;
+        const auto base = reinterpret_cast<std::uintptr_t>(r.data);
+        if (r.writable && address >= base && address-base < r.size) {
+            writable = r.writable+(address-base);
+            capacity = r.size-(address-base);
+            break;
+        }
+    }
+    if (!writable || (address & 31))
+        throw std::invalid_argument("texture-copy destination requires registered writable storage");
+    __GXSetDirtyState();
+    if (!finish()) throw std::runtime_error("native GX command stream failed before texture copy");
+    const auto plan = plan_texture_copy(state(),
+        {sdk_data.cpTexSrc,sdk_data.cpTexSize,sdk_data.cpTexStride,sdk_data.cpTex,sdk_data.cpTexZ != 0},clear);
+    if (texture_copy_bytes(plan) > capacity)
+        throw std::invalid_argument("texture copy exceeds registered storage");
+    impl_->dispatching = true;
+    ++impl_->registry->reading;
+    try {
+        impl_->texture_copy->copy_texture(plan,writable,capacity);
+        if (error() != NativeError::none) throw std::runtime_error("texture-copy backend violated native GX boundary");
+    } catch (...) { --impl_->registry->reading; impl_->dispatching = false; fail(NativeError::processing_exception); throw; }
+    --impl_->registry->reading;
+    impl_->dispatching = false;
 }
 GXDrawSyncCallback NativeGx::set_draw_sync_callback(GXDrawSyncCallback callback) {
     if (!enter_sdk() || recording()) throw std::logic_error("invalid draw-sync callback registration");
@@ -298,6 +336,15 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
     registry.next += reserved;
     registry.bytes += bytes;
     return NativeSource(impl_->registry, token);
+}
+
+NativeSource NativeGx::register_texture_storage(void* data, std::size_t bytes) {
+    if (!pointer_range(data,bytes) || (reinterpret_cast<std::uintptr_t>(data) & 31) || (bytes & 31)) {
+        fail(NativeError::invalid_source); return {};
+    }
+    auto lease = register_source(data,bytes,SourceEncoding::canonical_big_endian);
+    if (lease) impl_->registry->regions.at(lease.token()).writable = static_cast<std::uint8_t*>(data);
+    return lease;
 }
 
 std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std::size_t bytes, SourceEncoding encoding) {
@@ -583,6 +630,7 @@ NativeGxBinding::~NativeGxBinding() {
 
 extern "C" {
 void galaxy_gx_register_framebuffer(void* data, size_t capacity) { current().register_framebuffer(data,capacity); }
+void GXCopyTex(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid texture-copy clear flag");current().copy_texture(data,clear!=GX_FALSE); }
 void GXCopyDisp(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid display-copy clear flag");current().copy_display(data,clear!=GX_FALSE); }
 void galaxy_gx_check_cpu_pointer(const void* pointer) {
     if (!pointer) throw std::invalid_argument("null native GX object");

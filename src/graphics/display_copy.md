@@ -23,7 +23,8 @@ and Advanced Rendering section14:
 - https://pokeacer.xyz/wii/pdf/GX.pdf
 - https://pokeacer.xyz/wii/pdf/Advanced_GX.pdf
 
-A single fixed320x456 RGBA8 GPU copy texture uses583,680 bytes. Readback writes the
+A shared fixed640x456 RGBA8 GPU transfer texture uses1,167,360 bytes.
+It also stages EFB format reinterpretation; display copies use its left half. Readback writes the
 actual registered XFB with its row stride; padding remains untouched. Conversion
 has no per-frame CPU pixel loop or temporary frame allocation. Copy-clear follows
 readback and honors independent RGB, alpha and depth-update masks. It converts

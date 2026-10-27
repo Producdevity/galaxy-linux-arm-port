@@ -4,6 +4,7 @@
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
 #include "graphics/display_copy.hpp"
+#include "graphics/texture_copy.hpp"
 
 namespace galaxy::gx {
 
@@ -15,7 +16,7 @@ struct GlesLimits {
 struct GlesStats {
     std::uint64_t draws = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
-    std::uint64_t display_copies = 0, presentations = 0;
+    std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0;
     TextureCacheStats capture_cache;
 };
 // Requires a current GLES3.1 context owned by the constructing thread, kept
@@ -23,13 +24,12 @@ struct GlesStats {
 // Owns a640x456 EFB; present copies it to the requested drawable. This initial
 // draw sink admits plan_gles_draw's explicit domain. Native MainLoop clears
 // use a separate validated operation. Native display copies and VI presentation
-// admit the explicit domain documented in display_copy.md; texture copies remain
-// unimplemented.
+// admit the explicit domains documented in display_copy.md and texture_copy.md.
 // This does not establish original-GX numerical precision. Transfer state and
 // sampler bindings are set explicitly. A failure after GL mutation latches:
 // only stats and destruction remain available, since driver state cannot be
 // rolled back reliably. Unsupported packet validation precedes GL mutation.
-class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend, public DisplayCopyBackend {
+class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend, public DisplayCopyBackend, public TextureCopyBackend {
 public:
     explicit GlesRenderer(GlesLimits = {});
     ~GlesRenderer();
@@ -41,6 +41,7 @@ public:
     void clear_efb(const EfbClear&) override;
     void present(int drawable_width, int drawable_height);
     void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override;
+    void copy_texture(const TextureCopy&, std::uint8_t*, std::size_t) override;
     void present_framebuffer(const FramebufferView&, int drawable_width, int drawable_height, bool black = false);
     void wait_until_idle() override;
     // RGBA8 rows from the lower-left, for bounded development validation.

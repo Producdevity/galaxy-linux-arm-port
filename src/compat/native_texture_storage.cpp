@@ -15,8 +15,7 @@ struct NativeTextureStorage : JKRDisposer {
     explicit NativeTextureStorage(std::size_t count)
         : bytes(new (32) u8[count + sizeof(ResTIMG)]{}) {
         if (!bytes) throw std::bad_alloc();
-        source = galaxy::gx::register_bound_source(bytes.get() + sizeof(ResTIMG), count,
-            galaxy::gx::SourceEncoding::canonical_big_endian);
+        source = galaxy::gx::register_bound_texture_storage(bytes.get() + sizeof(ResTIMG), count);
         if (!source) throw std::runtime_error("cannot register owned native texture image");
     }
 };

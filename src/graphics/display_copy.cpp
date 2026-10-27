@@ -47,26 +47,7 @@ DisplayCopy plan_display_copy(const State &state, DisplayCopyRegisters r, bool c
     p.filter = {{(a & 63) + ((a >> 6) & 63), ((a >> 12) & 63) + ((a >> 18) & 63) + (b & 63),
                  ((b >> 6) & 63) + ((b >> 12) & 63)}};
     display_copy_bytes(p);
-    if (clear) {
-        EfbClear c;
-        c.rectangle = {p.x, efb_height - p.y - p.height, p.width, p.height};
-        c.rgba6 = (state.bp(0x43) & 7) == 1;
-        c.color_write = state.bp(0x41) & 8;
-        c.alpha_write = c.rgba6 && (state.bp(0x41) & 16);
-        c.depth_write = state.bp(0x40) & 16;
-        c.depth = state.bp(0x51);
-        std::array<std::uint8_t, 4> color{{std::uint8_t(state.bp(0x4f)), std::uint8_t(state.bp(0x50) >> 8),
-                                           std::uint8_t(state.bp(0x50)), std::uint8_t(state.bp(0x4f) >> 8)}};
-        if (c.rgba6) {
-            for (auto &channel : color) {
-                auto code = channel >> 2;
-                channel = (code << 2) | (code >> 4);
-            }
-        } else
-            color[3] = 255;
-        c.tile.fill(color);
-        p.clear = c;
-    }
+    if (clear) p.clear = plan_copy_clear(state,{p.x,efb_height-p.y-p.height,p.width,p.height});
     return p;
 }
 void validate_framebuffer(const FramebufferView &f) {

@@ -13,4 +13,7 @@ if(BUILD_TESTING)
 endif()
 
 add_library(galaxy_display_copy STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/display_copy.cpp")
-target_link_libraries(galaxy_display_copy PUBLIC galaxy_gx_core)
+target_link_libraries(galaxy_display_copy PUBLIC galaxy_gx_core galaxy_efb_clear)
+
+add_library(galaxy_texture_copy STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/texture_copy.cpp")
+target_link_libraries(galaxy_texture_copy PUBLIC galaxy_gx_core galaxy_efb_clear)

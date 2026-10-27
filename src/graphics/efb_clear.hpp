@@ -16,6 +16,7 @@ struct EfbClear {
 // the existing candidate_v1 alpha reduction and MSB replication convention.
 EfbClear plan_efb_clear(const State&, int x, int y, int width, int height,
                        std::array<std::uint8_t, 4> color);
+EfbClear plan_copy_clear(const State&, RasterRect);
 class EfbClearBackend {
 public:
     virtual ~EfbClearBackend() = default;

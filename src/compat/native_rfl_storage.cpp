@@ -98,7 +98,9 @@ extern "C" void galaxy_rfl_register_model(void* work, unsigned resolution, unsig
     const auto bytes = count * std::size_t(RFLiGetMaskBufSize(static_cast<RFLResolution>(resolution)));
     if (!bytes || images + bytes > RFLGetModelBufferSize(static_cast<RFLResolution>(resolution), expressions))
         throw std::invalid_argument("invalid native RFL model workspace");
-    sources->add(static_cast<u8*>(work) + images, bytes, Encoding::canonical_big_endian);
+    auto masks = galaxy::gx::register_bound_texture_storage(static_cast<u8*>(work) + images,bytes);
+    if (!masks) throw std::runtime_error("cannot register writable native RFL masks");
+    sources->ranges.push_back(std::move(masks));
     publish(std::move(sources));
 }
 extern "C" void galaxy_rfl_register_texture_resource(void* resource, std::size_t bytes) {

@@ -4,6 +4,7 @@
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
 #include "graphics/display_copy.hpp"
+#include "graphics/texture_copy.hpp"
 #include <revolution/gx/GXManage.h>
 #include <revolution/gx/GXFifo.h>
 
@@ -47,6 +48,7 @@ private:
 
 // Register on the bound GX owner; the returned lease must expire before its bytes.
 NativeSource register_bound_source(const void*, std::size_t, SourceEncoding);
+NativeSource register_bound_texture_storage(void*, std::size_t);
 std::shared_ptr<const NativeSource> share_bound_source(const void*, std::size_t, SourceEncoding);
 FramebufferView bound_framebuffer(const void*);
 
@@ -54,7 +56,7 @@ class NativeGx final : public MemoryReader {
 public:
     // Borrowed sink and optional completion/clear backends outlive this context.
     explicit NativeGx(CommandSink& sink, NativeLimits limits = {}, GpuCompletionBackend* completion = nullptr,
-                      EfbClearBackend* clear = nullptr, DisplayCopyBackend* copy = nullptr);
+                      EfbClearBackend* clear = nullptr, DisplayCopyBackend* copy = nullptr, TextureCopyBackend* texture_copy = nullptr);
     ~NativeGx();
     NativeGx(const NativeGx&) = delete;
     NativeGx& operator=(const NativeGx&) = delete;
@@ -62,6 +64,7 @@ public:
     // Borrowed, stable allocation-scoped registrations. Owner retains the memory.
     // Overlapping ranges are rejected, including differing views of one struct.
     NativeSource register_source(const void* source, std::size_t bytes, SourceEncoding encoding);
+    NativeSource register_texture_storage(void*, std::size_t);
     std::shared_ptr<const NativeSource> share_source(const void*, std::size_t, SourceEncoding);
     bool copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) override;
     NativeError error() const;
@@ -73,6 +76,7 @@ public:
     void register_framebuffer(void*, std::size_t);
     FramebufferView framebuffer(const void*) const;
     void copy_display(void*, bool clear);
+    void copy_texture(void*, bool clear);
     GXDrawSyncCallback set_draw_sync_callback(GXDrawSyncCallback);
     GXDrawDoneCallback set_draw_done_callback(GXDrawDoneCallback);
     void wait_until_gpu_idle();

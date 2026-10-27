@@ -1,0 +1,59 @@
+#include "graphics/texture_copy.hpp"
+#include <stdexcept>
+
+namespace galaxy::gx {
+std::size_t texture_copy_bytes(const TextureCopy& p) {
+    const auto tile_bytes = p.format == 6 ? 64u : 32u;
+    if (p.x < 0 || p.y < 0 || p.width <= 0 || p.height <= 0 || p.x > efb_width || p.y > efb_height ||
+        p.width > efb_width-p.x || p.height > efb_height-p.y || (p.width & 3) || (p.height & 3) ||
+        (p.format != 4 && p.format != 5 && p.format != 6) || (p.stride & 31) ||
+        p.stride < std::size_t(p.width/4)*tile_bytes || p.stride > 1023*32)
+        throw std::invalid_argument("invalid native texture-copy format/geometry/stride");
+    return std::size_t(p.height/4-1)*p.stride+std::size_t(p.width/4)*tile_bytes;
+}
+TextureCopy plan_texture_copy(const State& state, TextureCopyRegisters r, bool clear) {
+    constexpr std::uint32_t allowed = 3u | 0x78u | 0x800u | 0x18000u | 0xff000000u;
+    const auto id = r.command >> 24;
+    if ((r.source >> 24) != 0x49 || (r.size >> 24) != 0x4a || (r.stride >> 24) != 0x4d ||
+        (r.source & 0x00f00000) || (r.size & 0x00f00000) || (r.stride & 0x00fffc00) ||
+        (r.command & ~allowed) || (id && id != 0x52) || ((r.command >> 15) & 3) != 2 ||
+        r.depth || (state.bp(0) & (1u<<9)) || (state.bp(0x43) & 7) > 1 || (state.bp(0x43) & 0x38))
+        throw std::runtime_error("unsupported native texture-copy AA/depth/scale/field/conversion");
+    const auto a = state.bp(0x53), b = state.bp(0x54);
+    if ((a & 63) + ((a >> 6) & 63) || ((b >> 6) & 63) + ((b >> 12) & 63) ||
+        ((a >> 12) & 63) + ((a >> 18) & 63) + (b & 63) != 64)
+        throw std::runtime_error("filtered native texture copy is not implemented");
+    TextureCopy p;
+    p.x = r.source & 1023; p.y = (r.source >> 10) & 1023;
+    p.width = (r.size & 1023) + 1; p.height = ((r.size >> 10) & 1023) + 1;
+    p.format = ((r.command >> 4) & 7) | ((r.command & 8) ? 8 : 0);
+    p.stride = (r.stride & 1023)*32;
+    p.rgba6 = (state.bp(0x43) & 7) == 1;
+    texture_copy_bytes(p);
+    if (clear) p.clear = plan_copy_clear(state,{p.x,efb_height-p.y-p.height,p.width,p.height});
+    return p;
+}
+void encode_texture_copy(const TextureCopy& p, ByteView rgba, std::uint8_t* destination, std::size_t capacity) {
+    const auto required = texture_copy_bytes(p);
+    const auto address = reinterpret_cast<std::uintptr_t>(destination);
+    if (!destination || (address & 31) || capacity < required || capacity > UINTPTR_MAX-address ||
+        !rgba.data || rgba.size != std::size_t(p.width)*p.height*4)
+        throw std::invalid_argument("invalid texture-copy storage");
+    const auto tile_bytes = p.format == 6 ? 64u : 32u;
+    for (int y = 0; y < p.height; ++y) for (int x = 0; x < p.width; ++x) {
+        const auto* c = rgba.data+(std::size_t(p.height-1-y)*p.width+x)*4;
+        const unsigned alpha = p.rgba6 ? c[3] : 255;
+        auto* tile = destination+std::size_t(y/4)*p.stride+std::size_t(x/4)*tile_bytes;
+        const auto pixel = (y&3)*4+(x&3);
+        if (p.format == 6) {
+            tile[pixel*2] = alpha; tile[pixel*2+1] = c[0];
+            tile[32+pixel*2] = c[1]; tile[33+pixel*2] = c[2];
+        } else {
+            const unsigned word = p.format == 4 ? (c[0]>>3)<<11 | (c[1]>>2)<<5 | (c[2]>>3) :
+                alpha >= 224 ? 0x8000 | (c[0]>>3)<<10 | (c[1]>>3)<<5 | (c[2]>>3) :
+                (alpha>>5)<<12 | (c[0]>>4)<<8 | (c[1]>>4)<<4 | (c[2]>>4);
+            tile[pixel*2] = word>>8; tile[pixel*2+1] = word;
+        }
+    }
+}
+} // namespace galaxy::gx

@@ -129,10 +129,10 @@ void rgb8_replacement_boundary() {
     GlesRenderer renderer; EfbClear clear;clear.rectangle={0,0,640,456};clear.rgba6=true;
     clear.color_write=true;clear.alpha_write=true;renderer.clear_efb(clear);
     Fixture f;auto partial=f.capture();
-    rejects([&]{renderer.draw(packet(partial));}, "partial RGB8 draw cannot reinterpret RGBA6");
+    renderer.draw(packet(partial));
     f.full_opaque_quad();auto full=f.capture();renderer.draw(packet(full));
     renderer.draw(packet(partial));
-    check(renderer.stats().draws==2, "full opaque replacement switches format for subsequent RGB8 draws");
+    check(renderer.stats().draws==3, "partial and full draws can switch EFB format");
 }
 void clear_boundary() {
     GlesRenderer renderer; EfbClear clear; clear.rectangle={0,0,640,456};
@@ -142,7 +142,7 @@ void clear_boundary() {
     clear.rectangle={0,0,640,456};renderer.clear_efb(clear);
     clear.rgba6=true;clear.alpha_write=true;clear.color_write=true;renderer.clear_efb(clear);
     clear.rectangle={1,1,2,2};clear.rgba6=false;
-    rejects([&]{renderer.clear_efb(clear);},"partial clear cannot reinterpret EFB storage");
+    renderer.clear_efb(clear);
     clear.rectangle={0,0,640,456};renderer.clear_efb(clear);
     fake::error=GL_INVALID_OPERATION;
     rejects([&]{renderer.clear_efb(clear);},"clear propagates driver failure");

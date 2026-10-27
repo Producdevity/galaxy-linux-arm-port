@@ -44,4 +44,24 @@ EfbClear plan_efb_clear(const State& state, int x, int y, int width, int height,
     }
     return result;
 }
+EfbClear plan_copy_clear(const State& state, RasterRect rectangle) {
+    EfbClear c;
+    c.rectangle = rectangle;
+    c.rgba6 = (state.bp(0x43) & 7) == 1;
+    c.color_write = state.bp(0x41) & 8;
+    c.alpha_write = c.rgba6 && (state.bp(0x41) & 16);
+    c.depth_write = state.bp(0x40) & 16;
+    c.depth = state.bp(0x51);
+    std::array<std::uint8_t, 4> color{{std::uint8_t(state.bp(0x4f)), std::uint8_t(state.bp(0x50) >> 8),
+                                      std::uint8_t(state.bp(0x50)), std::uint8_t(state.bp(0x4f) >> 8)}};
+    if (c.rgba6) {
+        for (auto &channel : color) {
+            auto code = channel >> 2;
+            channel = (code << 2) | (code >> 4);
+        }
+    } else
+        color[3] = 255;
+    c.tile.fill(color);
+    return c;
+}
 } // namespace galaxy::gx
