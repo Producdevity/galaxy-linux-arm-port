@@ -4,7 +4,32 @@ This is a platform foundation, not a playable build. Game boot, full-speed
 simulation/rendering, audio, saves, motion routes, sustained memory use and
 PortMaster release installation have not passed end-to-end validation.
 
-## Verified on 2026-10-26
+## Verified on 2026-10-27
+
+The actual Petari game sources compile for AArch64. The strict executable still
+has 43 unresolved SDK services; the private game diagnostic replaces them with
+explicit failure traps. It reaches the loading loop, native XFB/VI presentation,
+original wave/instrument/remix/speaker initialization and zero-history DSP
+effects. It next faults in the unadapted `JAUSoundNameTable` reader. No logo,
+title, gameplay, game music/effects or gameplay FPS is proven.
+
+- All 85 host ASan/UBSan tests pass. The final DSP concurrency case also passes
+  ASan/UBSan, TSan and SP execution.
+- Normal frontend-owned SP graphics checks passed 8,928,000 exact comparisons
+  across display copy, filtering, masks, selected XFB presentation and YUV decode.
+  These compare candidate arithmetic, without original-Wii precision proof.
+- All six original remix groups and all 110,873 speaker PCM samples match native
+  metadata on host/SP. Speaker decoding uses the original 256 KiB archive heap
+  with zero member-cache bytes; it does not establish speaker output.
+- The 3 MiB native audio reservation remains inside the existing 32+64 MiB game
+  arenas. The latest actual-game trace peaked at 158,080 KiB process RSS;
+  this short startup trace does not establish total physical/driver RAM use.
+
+Current device: RG35XX SP, H700, muOS 2601.0 (`bc38efa0`), firmware SDL 2.28.5,
+Mali-G31 GLES 3.2, 640x480 presentation and original 640x456 EFB. Tests remain
+volume 0, muted and SPK off. Other firmware/device coverage remains open.
+
+## Earlier foundation checks on 2026-10-26
 
 | Component | Evidence | Boundary |
 | --- | --- | --- |
@@ -57,7 +82,7 @@ PortMaster release installation have not passed end-to-end validation.
 
 Target: RG35XX H, H700, muOS 2508.4 (`a55cdbe8`), firmware SDL 2.28.5,
 Mali-G31 GLES 3.2 driver `r20p0`. The combined headless startup check also passed on RG35XX SP with muOS 2601.0
-(`bc38efa0`); graphical/input/audio behavior on that firmware is unverified.
+(`bc38efa0`); later SP graphics/audio-transport checks are listed above. Game input and audio playback remain unverified.
 Other devices and firmware are unverified.
 Tests kept volume at zero and the hardware speaker off. The original port's
 save hash was unchanged after normal controller exit and capability testing.
