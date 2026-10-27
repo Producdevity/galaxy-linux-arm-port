@@ -114,6 +114,29 @@ void contract(JKRExpHeap* heap) {
     require(resource[0]==0,"detached storage survives unmount");JKRHeap::free(resource,heap);
     require(heap->getTotalFreeSize()==before&&heap->check(),"borrowed mount returns all native allocations");
 }
+void prepared_cache(JKRExpHeap* heap) {
+    const auto before=heap->getTotalFreeSize();
+    auto raw=fixture();const auto original=raw;
+    auto* parent=JKRExpHeap::create(64*1024,heap,false);require(parent,"cache parent");
+    auto* archive=new(parent,0)JKRMemArchive;
+    require(archive->mountFixed(raw.data(),raw.size(),JKR_MEM_BREAK_FLAG_0),"cache fixture mount");
+    galaxy::compat::materialize_archive_resources(*archive);
+    const auto ready=parent->getTotalFreeSize();
+    galaxy::compat::materialize_archive_resources(*archive);
+    require(parent->getTotalFreeSize()==ready,"cache preparation is idempotent");
+    auto* child=JKRExpHeap::create(UINT32_MAX,parent,false);require(child,"consume remaining parent storage");
+    require(parent->getMaxAllocatableSize(32)==0,"parent exhausted as in JAU section split");
+    const galaxy::assets::RarcView expected(galaxy::assets::ByteView(raw.data(),raw.size()));
+    unsigned count=0;
+    for(unsigned i=0;i<archive->mInfoBlock->mNrFiles;++i){
+        if(!(archive->mFiles[i].mFlag&JKRArchive::FILE_FLAG_FILE))continue;
+        const auto source=expected.file(i);auto* actual=archive->getIdxResource(i);
+        require(actual&&archive->getResSize(actual)==s32(source.size())&&!std::memcmp(actual,source.data(),source.size()),"all prepared members available after parent split");++count;
+    }
+    require(count==7&&raw==original,"nested, sparse and empty files cached without source mutation");
+    child->destroy();archive->unmount();parent->destroy();
+    require(heap->getTotalFreeSize()==before&&heap->check(),"prepared cache restores parent heap");
+}
 void ownership(JKRExpHeap* heap) {
     const auto raw=fixture();const auto before=heap->getTotalFreeSize();
     void* memory=JKRHeap::alloc(raw.size(),32,heap);std::memcpy(memory,raw.data(),raw.size());
@@ -228,6 +251,6 @@ int main(int argc,char** argv) {
     require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"arena");auto* heap=JKRExpHeap::createRoot(arena.size(),false);require(heap,"heap");
     JKRFileLoader::initializeVolumeList();
     if(argc==4&&!std::strcmp(argv[1],"--corpus"))corpus(heap,argv[2],argv[3]);
-    else {require(argc==1,"usage: archive test [--corpus FST FILES]");contract(heap);ownership(heap);disc(heap);}
+    else {require(argc==1,"usage: archive test [--corpus FST FILES]");contract(heap);prepared_cache(heap);ownership(heap);disc(heap);}
     heap->destroy();std::puts("Native archive adapted Petari caller, ownership and bounded resource tests passed");
 }

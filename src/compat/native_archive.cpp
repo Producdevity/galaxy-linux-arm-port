@@ -309,6 +309,17 @@ u32 JKRMemArchive::getExpandedResSize(const void* resource) const {
 
 namespace galaxy::compat {
 std::uint32_t resolve_native_resource_size(const void* data) { return known_source_size(const_cast<void*>(data)); }
+void materialize_archive_resources(JKRArchive& archive) {
+    if (archive.mLoaderType != RARC_MAGIC || archive.mMountMode != JKRArchive::MOUNT_MODE_MEM || !archive.mIsMounted)
+        throw AssetError("cache preparation requires a mounted native memory archive");
+    auto& memory = static_cast<JKRMemArchive&>(archive);
+    auto* s = state(memory);
+    if (!s) throw AssetError("cache preparation requires native archive metadata");
+    Lock lock(&s->mutex);
+    for (u32 i = 0; i < s->info.mNrFiles; ++i)
+        if ((archive.mFiles[i].mFlag & JKRArchive::FILE_FLAG_FILE) && !memory.fetchResource(&archive.mFiles[i], nullptr))
+            throw AssetError("archive resource cache preparation failed");
+}
 ArchiveMemoryStats archive_memory_stats(const JKRMemArchive& archive) {
     auto* s = state(archive); if (!s) return {};
     Lock lock(&s->mutex);

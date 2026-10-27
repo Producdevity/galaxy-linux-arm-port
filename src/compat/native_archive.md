@@ -38,6 +38,14 @@ lookups share that cache. Original archive bytes remain unchanged. These bytes
 are still the original file encoding; this bridge does not make BRFNT/J3D/BCSV
 or other payload structures native. Their consumers need bounded native readers.
 
+`materialize_archive_resources` fills all non-directory cache entries on a
+mounted native MEM archive. It is idempotent and preserves raw member encoding,
+mutable ownership and immutable source bytes. Call it while the selected heap
+has space; it is not transactional on allocation failure. Audio initialization
+uses it for chord, music-effect and remix archives before JAU assigns the
+remaining parent audio storage to its section heap. Later lookups then need no
+parent allocation. Other archives retain lazy population.
+
 `removeResource` and `removeResourceAll` free the bridge's member copies;
 `detachResource` transfers a member copy to the caller, who must eventually free
 it. A later lookup creates a fresh copy. This is deliberate native ownership,
