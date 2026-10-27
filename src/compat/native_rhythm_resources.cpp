@@ -1,3 +1,4 @@
+#include <Game/AudioLib/AudRemixMgr.hpp>
 #include <Game/RhythmLib/AudChordInfo.hpp>
 #include <Game/RhythmLib/AudMePlayer.hpp>
 #include "assets/byte_view.hpp"
@@ -83,4 +84,39 @@ void AudMeMgr::setMeSeq(void* data) {
 }
 s32 AudMeMgr::getSeqStartPos(u32 id) {
     return mMeSeq && id < mNativeSequenceOffsets.size() ? mNativeSequenceOffsets[id] : -1;
+}
+
+void AudRemixMgr::setRemixSeqResource(void* data) {
+    const auto bytes = resource(data);
+    const auto count = bytes.be32(0);
+    if (count > (bytes.size() - 4) / 12)
+        throw galaxy::assets::AssetError("remix group count exceeds resource");
+    std::size_t at = 4 + std::size_t(count) * 4;
+    std::vector<RemixNoteGroupData> groups(count);
+    std::vector<std::vector<u32>> timings(count);
+    std::vector<std::vector<RemixNoteTrackData>> tracks(count);
+    std::vector<std::vector<RemixNoteData>> notes(count);
+    const auto word = [&]() { const auto value = bytes.be32(at); at += 4; return value; };
+    const auto signed_word = [&]() { const auto value = word(); s32 result; std::memcpy(&result, &value, sizeof(result)); return result; };
+    for (u32 i = 0; i < count; ++i) {
+        const auto track_count = word(), note_count = word();
+        bytes.check(at, galaxy::assets::checked_multiply(note_count, 4));
+        timings[i].resize(note_count);
+        for (auto& time : timings[i]) time = word();
+        const auto track_size = galaxy::assets::checked_add(4, galaxy::assets::checked_multiply(note_count, 16));
+        bytes.check(at, galaxy::assets::checked_multiply(track_count, track_size));
+        tracks[i].resize(track_count);
+        notes[i].resize(galaxy::assets::checked_multiply(track_count, note_count));
+        for (u32 j = 0; j < track_count; ++j) {
+            auto& track = tracks[i][j];
+            track._0 = signed_word();
+            track._4 = note_count ? notes[i].data() + std::size_t(j) * note_count : nullptr;
+            for (u32 k = 0; k < note_count; ++k)
+                track._4[k] = {signed_word(), signed_word(), signed_word(), signed_word()};
+        }
+        groups[i] = {static_cast<s32>(i), static_cast<s32>(track_count), static_cast<s32>(note_count), timings[i].data(), tracks[i].data()};
+    }
+    mNativeGroups = std::move(groups); mNativeTimings = std::move(timings);
+    mNativeTracks = std::move(tracks); mNativeNotes = std::move(notes);
+    mGroupCount = count; mGroups = mNativeGroups.data();
 }

@@ -1,3 +1,4 @@
+#include <Game/AudioLib/AudRemixMgr.hpp>
 #include <Game/RhythmLib/AudChordInfo.hpp>
 #include <Game/RhythmLib/AudMePlayer.hpp>
 #include <JSystem/JKernel/JKRMemArchive.hpp>
@@ -55,11 +56,52 @@ void fixtures(JKRHeap* heap){
     require(manager.getSeqStartPos(0)==16&&manager.getSeqStartPos(1)==-1&&manager.getSeqStartPos(2)==-1,"BE sequence positions and missing IDs");
     require(!std::memcmp(a.data,seq.data(),seq.size()),"sequence source remains canonical");manager.setMeSeq(nullptr);require(manager.getSeqStartPos(0)==-1,"sequence clear");
 }
+void remix_check(const AudRemixMgr& manager,const u8* raw,std::size_t size) {
+    require(manager.mGroupCount==s32(be32(raw)),"remix group count");
+    std::size_t at=4+4*manager.mGroupCount;
+    for(s32 i=0;i<manager.mGroupCount;++i){
+        const auto* group=manager.getRemixNoteGroupDataFromMelodyNo(i);
+        require(group==manager.mGroups+i&&group->mIndex==i,"actual remix group lookup");
+        require(at+8<=size,"reference group header");
+        const auto tracks=be32(raw+at),notes=be32(raw+at+4);at+=8;
+        require(group->mTrackCount==s32(tracks)&&group->mNoteCount==s32(notes),"remix note/track counts");
+        for(unsigned n=0;n<notes;++n){require(at+4<=size&&group->_C[n]==be32(raw+at),"remix timing words");at+=4;}
+        for(unsigned t=0;t<tracks;++t){
+            require(at+4<=size&&u32(group->mRemixTracks[t]._0)==be32(raw+at),"remix track identities");at+=4;
+            for(unsigned n=0;n<notes;++n){
+                const auto& note=group->mRemixTracks[t]._4[n];require(at+16<=size,"reference note extent");
+                require(u32(note._0)==be32(raw+at)&&u32(note._4)==be32(raw+at+4)&&u32(note._8)==be32(raw+at+8)&&u32(note._C)==be32(raw+at+12),"every native remix note field");at+=16;
+            }
+        }
+    }
+    require(!manager.getRemixNoteGroupDataFromMelodyNo(-1)&&!manager.getRemixNoteGroupDataFromMelodyNo(manager.mGroupCount),"invalid remix melody lookup");
+}
+void remix_fixtures(JKRHeap* heap) {
+    Buffer bytes(96);put32(bytes,0,1);put32(bytes,4,42);put32(bytes,8,2);put32(bytes,12,2);put32(bytes,16,11);put32(bytes,20,UINT32_MAX);
+    for(unsigned t=0;t<2;++t){const auto at=24+t*36;put32(bytes,at,t?123:0xfffffff9);for(unsigned n=0;n<8;++n)put32(bytes,at+4+n*4,n%2?UINT32_MAX-n:n+13*t);}
+    AudRemixMgr manager(heap);require(manager.mGroupCount==0&&!manager.mGroups,"native remix starts empty");
+    {
+        Allocation input(heap,bytes);galaxy::compat::HeapAllocationScope allocations(heap);
+        manager.setRemixSeqResource(input.data);remix_check(manager,bytes.data(),bytes.size());
+        require(JKRHeap::findFromRoot(manager.mGroups)==heap&&JKRHeap::findFromRoot(manager.mGroups[0].mRemixTracks[0]._4)==heap,"remix metadata uses actual game allocation scope");
+        require(!std::memcmp(input.data,bytes.data(),bytes.size()),"remix canonical source immutable");
+        const auto* old=manager.mGroups;const auto old_note=old[0].mRemixTracks[1]._4[1]._C;
+        for(const auto at:{0u,8u,12u}){
+            auto invalid=bytes;put32(invalid,at,UINT32_MAX);std::memcpy(input.data,invalid.data(),invalid.size());
+            bool rejected=false;try{manager.setRemixSeqResource(input.data);}catch(const galaxy::assets::AssetError&){rejected=true;}
+            require(rejected&&manager.mGroups==old&&old[0].mRemixTracks[1]._4[1]._C==old_note,"bounded remix failure preserves prior metadata");
+        }
+        bool rejected=false;try{manager.setRemixSeqResource(reinterpret_cast<void*>(1));}catch(const galaxy::assets::AssetError&){rejected=true;}require(rejected,"unknown remix pointer rejected");
+        std::memcpy(input.data,bytes.data(),bytes.size());manager.setRemixSeqResource(input.data);remix_check(manager,bytes.data(),bytes.size());
+    }
+    remix_check(manager,bytes.data(),bytes.size());
+    Buffer empty(32);Allocation input(heap,empty);manager.setRemixSeqResource(input.data);require(manager.mGroupCount==0&&!manager.getRemixNoteGroupDataFromMelodyNo(0),"empty remix replaces old metadata");
+}
 galaxy::assets::Bytes read(const char* path){
     std::ifstream in(path,std::ios::binary|std::ios::ate);require(bool(in),"archive open");auto n=in.tellg();require(n>0&&n<32*1024*1024,"archive size");Buffer b(static_cast<std::size_t>(n));in.seekg(0);require(bool(in.read(reinterpret_cast<char*>(b.data()),b.size())),"archive read");
     galaxy::assets::Bytes bytes(std::move(b));return galaxy::assets::is_yaz0(bytes)?galaxy::assets::decompress_yaz0(bytes,32*1024*1024):bytes;
 }
-void corpus(const char* chord_path,const char* me_path){
+void corpus(const char* chord_path,const char* me_path,const char* remix_path){
     unsigned chord_tables=0,params=0,sequences=0;
     {const auto bytes=read(chord_path);galaxy::assets::RarcView view{galaxy::assets::ByteView(bytes)};JKRMemArchive archive;require(archive.mountFixed(const_cast<u8*>(bytes.data()),bytes.size(),JKR_MEM_BREAK_FLAG_0),"actual chord archive mount");
         AudChordInfo info;info.init(&archive);
@@ -75,21 +117,28 @@ void corpus(const char* chord_path,const char* me_path){
         Buffer before_table(table,table+archive.getResSize(table)),before_seq(seq,seq+archive.getResSize(seq));AudMePlayingParamsHolder holder;holder.setResource(table);params_check(holder,before_table.data());params=holder.mNumEntries;
         AudMeMgr manager;manager.setMeSeq(seq);sequences=be32(seq);for(unsigned i=0;i<sequences;++i){const auto v=be32(seq+4+i*4);require(manager.getSeqStartPos(i)==(v==UINT32_MAX?-1:static_cast<s32>(v)),"all actual sequence entry points");}
         require(!std::memcmp(table,before_table.data(),before_table.size())&&!std::memcmp(seq,before_seq.data(),before_seq.size()),"original ME inputs immutable");}
+    if(remix_path){
+        const auto bytes=read(remix_path);JKRMemArchive archive;require(archive.mountFixed(const_cast<u8*>(bytes.data()),bytes.size(),JKR_MEM_BREAK_FLAG_0),"original remix archive mount");
+        auto* data=static_cast<u8*>(archive.getResource(u16(0)));require(data,"actual remix member");const auto size=archive.getResSize(data);Buffer original(data,data+size);
+        AudRemixMgr manager(archive.mHeap);{galaxy::compat::HeapAllocationScope allocations(archive.mHeap);manager.setRemixSeqResource(data);}
+        remix_check(manager,original.data(),original.size());require(!std::memcmp(data,original.data(),original.size()),"original remix remains canonical");
+        std::printf("original remix groups=%d all track/timing/note fields and lookup checked\n",manager.mGroupCount);
+    }
     std::printf("original rhythm tables=%u ME_params=%u sequence_positions=%u; native getter comparisons passed, no playback\n",chord_tables,params,sequences);
 }
 }
 int main(int argc,char** argv){
     alignas(64)static std::array<u8,8<<20> arena;require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"arena");auto* root=JKRExpHeap::createRoot(1,false);require(root,"root");JKRFileLoader::initializeVolumeList();
-    fixtures(root);
-    if(argc==4&&!std::strcmp(argv[1],"--corpus")) {
-        corpus(argv[2],argv[3]);
+    fixtures(root);remix_fixtures(root);
+    if((argc==4||argc==5)&&!std::strcmp(argv[1],"--corpus")) {
+        corpus(argv[2],argv[3],argc==5?argv[4]:nullptr);
         const auto before=root->getTotalFreeSize();
         auto* solid=JKRSolidHeap::create(2<<20,root,false);require(solid,"actual audio-style solid heap");
         auto* previous=solid->becomeCurrentHeap();
-        corpus(argv[2],argv[3]);
+        corpus(argv[2],argv[3],argc==5?argv[4]:nullptr);
         previous->becomeCurrentHeap();solid->destroy();
         require(root->getTotalFreeSize()==before,"solid audio archive group fully released");
         std::puts("original rhythm corpus passed in expandable and solid audio heaps");
-    } else require(argc==1,"usage: rhythm_test [--corpus JaiChord.arc JaiMe.arc]");
+    } else require(argc==1,"usage: rhythm_test [--corpus JaiChord.arc JaiMe.arc [JaiRemixSeq.arc]]");
     require(root->check()&&!JKRFileLoader::sVolumeList.getNumLinks(),"heap and volume lifetime");root->destroy();require(galaxy::compat::reset_heap_arena_configuration(),"arena release");std::puts("native rhythm resources passed");
 }
