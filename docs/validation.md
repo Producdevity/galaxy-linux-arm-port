@@ -22,8 +22,8 @@ exhausting a fixed game heap, through the installed allocation-failure handler.
 The original wrist-strap safety screen now renders visibly through VI at 640x480.
 Scene transition now passes story-event lookup and async task submission after
 parent-heap trimming. The latest run enters GameScene initialization and stops
-during screen-alpha texture construction on the loading worker, which has no
-GX binding. Archive parser temporaries and layout/animation metadata now stay
+during PlanetMapCreator BCSV metadata attachment to a trimmed resource heap.
+Screen-alpha texture construction now dispatches to the GX owner. Archive parser temporaries and layout/animation metadata now stay
 outside sealed worker/resource heaps. CPU light initializers need no GX binding;
 scene-light uploads use the existing main-thread dispatcher. Host/SP tests and
 the following game runs pass those earlier failure points.
