@@ -1,5 +1,6 @@
 add_library(petari_native_sound_names STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_sound_names.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_sound_table.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_sound_name_index.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JAUSoundTable.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/AudioLib/AudSoundNameConverter.cpp"
@@ -16,4 +17,15 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME petari_sound_names COMMAND petari_sound_names_test)
     set_tests_properties(petari_sound_names PROPERTIES TIMEOUT 15)
+endif()
+if(BUILD_TESTING)
+    add_executable(petari_sound_table_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/sound_table_tests.cpp")
+    target_link_libraries(petari_sound_table_test PRIVATE petari_native_sound_names petari_scoped_new)
+    if(APPLE)
+        target_link_options(petari_sound_table_test PRIVATE -Wl,-dead_strip)
+    else()
+        target_link_options(petari_sound_table_test PRIVATE -Wl,--gc-sections)
+    endif()
+    add_test(NAME petari_sound_table COMMAND petari_sound_table_test)
+    set_tests_properties(petari_sound_table PROPERTIES TIMEOUT 15)
 endif()
