@@ -57,9 +57,11 @@ then stops when main-thread Mii initialization allocates from the small system
 heap. The dispatcher now retains the submitting scene heap; the exact 295,680-byte
 allocation regression passes on host/SP. The actual-game run now passes this allocation and reaches FileInfo layout
 construction. Worker VI capability snapshots now pass
-host/SP and actual startup. The latest run loads title-logo and Mii-selection
-layouts, then stops when MiiSelectIcon issues GX texture setup on the loader
-thread. Mii icon storage and metadata preparation are the next integration step.
+host/SP and actual startup. The latest run loads title-logo and Mii-selection layouts, constructs the Mii
+icons with owned image storage, then reaches face-model generation. The confirmed
+next blockers are RFL GPU source registrations and the explicit GXCopyTex service.
+It exits after 41.92 seconds at 232,528 KiB peak RSS with zero swap. The post-load
+capture is black; no title/menu rendering or performance claim follows from this.
 RFL face rendering and generated texture copies remain unverified.
 Copied J3D headers retain bounded image and palette tokens in their original
 32-byte layout, removing cross-allocation address truncation. Actual copy/bind and expired-token tests pass on host/SP
