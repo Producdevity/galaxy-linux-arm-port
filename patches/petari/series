@@ -86,3 +86,6 @@
 0086-native-remix-resource-storage.patch
 0087-native-speaker-archive-views.patch
 0088-native-dsp-effect-history-spans.patch
+0089-native-sound-name-tables.patch
+0090-native-canonical-sound-identities.patch
+0091-native-sound-name-index.patch
