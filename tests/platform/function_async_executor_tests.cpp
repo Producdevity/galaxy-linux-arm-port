@@ -213,6 +213,46 @@ void main_dispatch_ownership() {
             "same-name main dispatch retains distinct lifetimes and exactly-once cleanup");
 }
 
+void main_dispatch_heap_context() {
+    FunctionAsyncExecutor executor;
+    auto* caller = JKRExpHeap::create(1024 * 1024, JKRHeap::sRootHeap, false);
+    auto* main_heap = JKRExpHeap::create(256 * 1024, JKRHeap::sRootHeap, false);
+    require(caller && main_heap, "separate scene and small system heaps");
+    const auto caller_free = caller->getFreeSize();
+    const auto main_free = main_heap->getFreeSize();
+    std::atomic<bool> submitted{false};
+    std::atomic<unsigned> destroys{0};
+    struct Allocation {
+        JKRHeap* owner;
+        void* result = nullptr;
+        static void call(void* pointer) {
+            auto& self = *static_cast<Allocation*>(pointer);
+            require(JKRHeap::getCurrentHeap() == self.owner && galaxy::compat::heap_allocation_enabled(), "main callback inherits submitting scene heap");
+            self.result = new (32) unsigned char[295680];
+            require(JKRHeap::findFromRoot(self.result) == self.owner, "real Mii-sized allocation belongs to scene");
+        }
+    } allocation{caller};
+    std::thread producer([&] {
+        galaxy::compat::HeapAllocationScope scope(caller);
+        TrackedFunctor callback(Allocation::call, &allocation, destroys);
+        require(executor.startOnMainThread(callback, "scene-allocation"), "scene main callback queued");
+        submitted = true;
+        executor.waitForEnd("scene-allocation");
+        require(JKRHeap::getCurrentHeap() == caller, "submitter heap unchanged");
+    });
+    until([&] { return submitted.load(); }, "scene callback publication");
+    {
+        galaxy::compat::HeapAllocationScope scope(main_heap);
+        executor.update();
+        require(JKRHeap::getCurrentHeap() == main_heap && main_heap->getFreeSize() == main_free, "main owner heap restored without consuming its budget");
+    }
+    producer.join();
+    require(allocation.result && destroys == 1 && holders(executor) == 0, "scene callback completed once");
+    delete[] static_cast<unsigned char*>(allocation.result);
+    require(caller->getFreeSize() == caller_free, "scene payload released without leakage");
+    main_heap->destroy(); caller->destroy();
+}
+
 struct MainBatchItem {
     unsigned index;
     unsigned* count;
@@ -437,6 +477,7 @@ int main() {
     sealed_parent();
     real_functors();
     main_dispatch_ownership();
+    main_dispatch_heap_context();
     full_main_queue();
     named_suspend();
     record_capacity();

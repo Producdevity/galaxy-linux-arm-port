@@ -19,7 +19,10 @@ Unknown polling returns false; missing/duplicate waits and saturation fail
 explicitly. There is no extra backlog or automatic main-thread pumping.
 
 Main-owner submissions execute inline; other callers use the existing 64-message
-queue. Each update executes one callback on its owning thread. Native OS priority
+queue. Each update executes one callback on its owning thread. A queued callback
+retains the submitter's current heap and restores the main thread's heap after
+execution; it must not allocate scene resources from the small system heap.
+The submitting heap remains live through completion. Native OS priority
 changes remain unsupported; correctness does not rely on priority preemption.
 
 The idle owner destroys the executor after external producers/waiters quiesce.
@@ -32,5 +35,6 @@ cooperative native cancellation checkpoints.
 Tests use the actual executor, functors, OS and heaps. They cover repeated reuse,
 worker reservation, same-name main dispatch with reversed wait order, all 64 main
 slots and 256 records, scene-style suspend/resume, shutdown races and exact heap
-restoration, including submission after parent-heap trimming. Host sanitizers and H700 execution establish these contracts; they
+restoration, including submission after parent-heap trimming and the exact Mii-sized allocation from a
+scene heap while the main thread owns a smaller system heap. Host sanitizers and H700 execution establish these contracts; they
 do not establish full-game concurrency or boot.
