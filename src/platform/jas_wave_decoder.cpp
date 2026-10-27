@@ -55,7 +55,7 @@ JasWaveBlock decode_jas_wave_block(std::uint8_t format, assets::ByteView source,
 }
 JasWaveCursor::JasWaveCursor(assets::ByteView source, JasWavePlayback playback,
                              assets::ByteView coefficients)
-    : source_(source), coefficients_(coefficients), playback_(playback),
+    : source_(source.data()), source_bytes_(source.size()), coefficients_(coefficients), playback_(playback),
       end_(playback.loop ? playback.loop_end : playback.samples) {
     if (playback.format != 0 && playback.format != 2 && playback.format != 3)
         throw assets::AssetError("unsupported native JAS playback format");
@@ -73,10 +73,24 @@ void JasWaveCursor::rewind() noexcept {
     history_ = {};
     cache_index_ = cache_end_ = 0;
 }
+void JasWaveCursor::set_pcm_window(bool loop, std::uint32_t start, std::uint32_t end, std::uint32_t remaining) {
+    if (playback_.format != 2 && playback_.format != 3)
+        throw assets::AssetError("dynamic playback windows require PCM");
+    const auto capacity = source_bytes_ / (playback_.format == 3 ? 2 : 1);
+    const std::uint64_t current_end = std::uint64_t(position_) + remaining;
+    if (current_end > capacity || current_end > UINT32_MAX || start > capacity || end > capacity || (loop && start >= end))
+        throw assets::AssetError("PCM playback window exceeds source capacity");
+    playback_.loop = loop;
+    playback_.loop_start = start;
+    playback_.loop_end = end;
+    end_ = current_end;
+    cache_index_ = cache_end_ = 0;
+}
 bool JasWaveCursor::read(std::int16_t& sample) {
     if (position_ == end_) {
         if (!playback_.loop) return false;
         position_ = playback_.loop_start;
+        end_ = playback_.loop_end;
         history_ = playback_.loop_history;
         cache_index_ = cache_end_ = 0;
         ++loops_;
@@ -86,7 +100,7 @@ bool JasWaveCursor::read(std::int16_t& sample) {
         const unsigned frame_bytes = playback_.format == 0 ? 9 : playback_.format == 3 ? 2 : 1;
         const auto frame = position_ / frame_samples;
         const auto block = decode_jas_wave_block(playback_.format,
-            source_.subview(std::size_t(frame) * frame_bytes, frame_bytes), history_, coefficients_);
+            assets::ByteView(source_ + std::size_t(frame) * frame_bytes, frame_bytes), history_, coefficients_);
         encoded_offset_ = std::size_t(frame) * frame_bytes + frame_bytes;
         cache_ = block.samples;
         history_ = block.history;

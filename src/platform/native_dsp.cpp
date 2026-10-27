@@ -21,7 +21,8 @@ struct EffectSpan { const s16* data=nullptr; std::size_t bytes=0; };
 struct Voice {
     std::optional<galaxy::platform::JasWaveCursor> cursor;
     galaxy::platform::JasWavePlayback playback;
-    std::uint32_t aram_offset = 0;
+    std::uint32_t aram_offset = 0, control_end = 0;
+    bool streaming = false;
     s32 remaining = 0, read_offset = 0;
     u16 cached = 0;
     unsigned fraction = 0, tail = 0;
@@ -64,6 +65,26 @@ std::int64_t floor_shift(std::int64_t value, unsigned shift) {
     const auto scale = std::int64_t(1) << shift;
     return value / scale - (value < 0 && value % scale != 0);
 }
+bool cursor_changed(const JASDsp::TChannel& channel, const Voice& voice) {
+    return !channel._8 && (channel._74 != voice.remaining || channel._70 != voice.read_offset ||
+        channel._64 != voice.cached || channel._114 != s32(voice.control_end) ||
+        ((voice.streaming || voice.playback.loop) && channel._110 != voice.playback.loop_start) ||
+        bool(channel._102) != voice.playback.loop);
+}
+void apply_stream_window(Voice& voice, const JASDsp::TChannel& channel) {
+    if (!voice.streaming || channel._74 < 0 || channel._114 < 0 ||
+        channel._70 != voice.read_offset || channel._64 != voice.cached)
+        fail("native DSP invalid stream progress edit");
+    try {
+        voice.cursor->set_pcm_window(channel._102 != 0, channel._110, channel._114,
+                                     u32(channel._74) + channel._64);
+    } catch (const galaxy::assets::AssetError&) {
+        fail("native DSP stream window exceeds its allocation");
+    }
+    voice.playback.loop = channel._102 != 0;
+    voice.playback.loop_start = channel._110;
+    voice.playback.loop_end = voice.control_end = channel._114;
+}
 void validate_voice(unsigned index) {
     const auto& channel = state.channels[index];
     if (!channel.mIsActive || channel.mIsFinished) return;
@@ -73,11 +94,10 @@ void validate_voice(unsigned index) {
         fail("native DSP voice filter, forced stop or invalid pitch is unsupported");
     if (channel._58 && ((channel._50 >> 8) > 127 || (channel._50 & 255) || channel._52 || channel._54 > 32767 || channel._56 > 32767))
         fail("native DSP automatic surround/effect routing or gain is unsupported");
-    if (!channel._8 && (channel._74 != voice.remaining || channel._70 != voice.read_offset ||
-                        channel._64 != voice.cached || channel._114 != s32(voice.playback.loop ? voice.playback.loop_end : voice.playback.samples) ||
-                        (voice.playback.loop && channel._110 != voice.playback.loop_start) ||
-                        bool(channel._102) != voice.playback.loop))
-        fail("native DSP dynamic stream cursor changes are not implemented");
+    if (cursor_changed(channel,voice)) {
+        auto validated = voice;
+        apply_stream_window(validated,channel);
+    }
     if (!channel._58) for (const auto& bus : channel._10) {
         if (bus[3]) fail("native DSP mixer control flags are unsupported");
         if ((bus[1] || bus[2]) && bus[0] && bus[0] != 0x0d00 && bus[0] != 0x0d60)
@@ -131,6 +151,7 @@ void render_voices(s16* left, s16* right) {
         auto& channel = state.channels[index];
         if (!channel.mIsActive || channel.mIsFinished) continue;
         auto& voice = voice_state[index];
+        if (cursor_changed(channel,voice)) apply_stream_window(voice,channel);
         const auto pan = channel._50 >> 8;
         const unsigned left_gain = channel._58 ? pan_gain(127 - pan) : 0;
         const unsigned right_gain = channel._58 ? pan_gain(pan) : 0;
@@ -156,10 +177,10 @@ void render_voices(s16* left, s16* right) {
         channel._60 = voice.fraction;
         channel._8 = 0;
         channel._64 = voice.cached = voice.cursor->decoded_remaining();
-        channel._74 = voice.remaining = (voice.playback.loop ? voice.playback.loop_end : voice.playback.samples) - voice.cursor->position() - voice.cached;
+        channel._74 = voice.remaining = voice.cursor->remaining_samples() - voice.cached;
         channel._70 = voice.read_offset = voice.aram_offset + voice.cursor->encoded_offset();
         channel._110 = voice.playback.loop_start;
-        channel._114 = voice.playback.loop ? voice.playback.loop_end : voice.playback.samples;
+        channel._114 = voice.control_end;
         if (voice.converted ? voice.exhausted : voice.cursor->finished()) channel.mIsFinished = 1;
     }
     const auto level = mixer_level.load();
@@ -187,14 +208,24 @@ void configure_native_dsp_wave(JASDsp::TChannel* channel, const JASWaveInfo& wav
         fail("native DSP invalid loop bounds");
     if (playback.format != 0 && playback.format != 2 && playback.format != 3)
         fail("native DSP unsupported wave format");
-    const std::uint64_t bytes = playback.format == 0 ? ((std::uint64_t(end) + 15) / 16) * 9 :
+    std::uint64_t bytes = playback.format == 0 ? ((std::uint64_t(end) + 15) / 16) * 9 :
                                 std::uint64_t(end) * (playback.format == 3 ? 2 : 1);
     if (bytes > UINT32_MAX) fail("native DSP wave extent overflows ARAM offsets");
+    if (wave.mNativeStreamBytes) {
+        const unsigned sample_bytes = playback.format == 3 ? 2 : 1;
+        if ((playback.format != 2 && playback.format != 3) || wave.mNativeStreamBytes % sample_bytes || bytes > wave.mNativeStreamBytes)
+            fail("native DSP invalid PCM stream allocation");
+        bytes = wave.mNativeStreamBytes;
+        playback.samples = bytes / sample_bytes;
+    }
     Voice prepared;
+    prepared.streaming = wave.mNativeStreamBytes != 0;
+    prepared.control_end = end;
     prepared.playback = playback;
     prepared.aram_offset = aram_offset;
     prepared.cursor.emplace(assets::ByteView(audio_aram_span(aram_offset,bytes),bytes),playback,
                             assets::ByteView(state.adpcm,64));
+    if (prepared.streaming && !playback.loop) prepared.cursor->set_pcm_window(false,0,end,end);
     if (playback.loop && skip == 1) skip = playback.loop_start;
     if (skip < end) for (std::uint32_t i = 0; i < skip; ++i) { s16 sample; prepared.cursor->read(sample); }
     prepared.exhausted = prepared.cursor->finished();

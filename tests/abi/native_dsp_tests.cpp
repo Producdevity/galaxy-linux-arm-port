@@ -75,9 +75,9 @@ int main(){
     std::array<u8,200> pcm;
     for (unsigned i=0;i<100;++i) { const unsigned value=(i+1)*101; pcm[i*2]=value>>8; pcm[i*2+1]=value; }
     ARStartDMA(0,reinterpret_cast<uintptr_t>(pcm.data()),pcm_offset,pcm.size());
-    auto prepare = [&](unsigned index,u32 offset,u8 format,u32 samples,bool looping=false,u32 loop_start=0,u32 loop_end=0) {
+    auto prepare = [&](unsigned index,u32 offset,u8 format,u32 samples,bool looping=false,u32 loop_start=0,u32 loop_end=0,u32 stream_bytes=0) {
         auto& channel=JASDsp::CH_BUF[index]; channel.init(); channel.setFilterMode(0);
-        JASWaveInfo info; info.mFormat=format; info.mSampleCount=samples; info.mLoopFlags=looping;
+        JASWaveInfo info; info.mNativeStreamBytes=stream_bytes; info.mFormat=format; info.mSampleCount=samples; info.mLoopFlags=looping;
         info.mSampleLoopStart=loop_start; info.mSampleLoopEnd=loop_end; info.mpLastSample=info.mpPenultSample=0;
         channel.setWaveInfo(info,offset,0); channel.setPitch(4096);
         for(unsigned bus=0;bus<6;++bus){channel.setBusConnect(bus,0);channel.setMixerInitVolume(bus,0);}
@@ -144,6 +144,24 @@ int main(){
     for(unsigned i=8;i<=80;++i)require(left[i]>=4090&&left[i]<=4100&&right[i]==0,"actual title ratio retains DC gain and stereo routing");
     require(automatic._60==3776,"actual title ratio keeps precise Q12 phase");
     automatic.init();
+    prepare(0,pcm_offset,3,80,false,0,0,200);subframe();
+    require(JASDsp::CH_BUF[0].isFinish()&&JASDsp::CH_BUF[0]._74==0&&JASDsp::CH_BUF[0]._114==80,"finite stream respects declared prefix inside larger allocation");
+    prepare(0,pcm_offset,3,100,true,0,100,200);subframe();
+    auto& stream=JASDsp::CH_BUF[0];stream._74=5;stream._110=90;stream._114=100;subframe();
+    for(unsigned i=0;i<80;++i){const int value=(i<5?i+81:91+(i-5)%10)*101;require(left[i+1]==value/2&&right[i+1]==-(value+1)/2,"native stream closes current prefix before future loop start");}
+    require(stream._74==5&&stream._114==100,"stream publishes real remaining length without replacing future loop limit");
+    stream._102=0;stream._74=3;subframe();
+    for(unsigned i=0;i<80;++i){const int value=i<3?(i+96)*101:0;require(left[i+1]==value/2&&right[i+1]==-(value+1)/2,"stream can stop at shortened finite current window");}
+    require(stream.isFinish()&&stream._74==0&&stream._114==100,"stream completion keeps control limit separate from current end");
+    prepare(0,pcm_offset,3,80,true,0,80,200);subframe();
+    stream._114=100;stream._74=20;subframe();
+    for(unsigned i=0;i<80;++i){const int value=(i<20?i+81:i-19)*101;require(left[i+1]==value/2&&right[i+1]==-(value+1)/2,"stream ring grows only within explicit allocation");}
+    require(stream._74==40&&stream._70==s32(pcm_offset+120),"stream growth preserves source position");
+    prepare(0,pcm_offset,3,100,true,0,100,200);stream.setPitch(4092);subframe();
+    require(stream._60==3776,"stream first converted phase");
+    stream._74=6;stream._110=90;stream._114=100;subframe();
+    require(stream._60==3456&&stream._74==6&&!stream.isFinish(),"dynamic stream controls retain FIR phase and actual source consumption");
+    stream.init();
     const auto baseline=completions;
     left.fill(1234);right.fill(-1234);JASDsp::CH_BUF[0].mIsActive=1;
     JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
@@ -166,9 +184,9 @@ int main(){
     galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
     JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
     rejected=false;try{JASDsp::releaseHalt(1);}catch(const std::runtime_error&){rejected=true;}require(rejected&&completions==baseline,"voice-group ordering enforced");
-    for(unsigned unsupported=0;unsupported<7;++unsupported){
+    for(unsigned unsupported=0;unsupported<11;++unsupported){
         galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
-        prepare(0,pcm_offset,3,100);
+        if(unsupported>=8)prepare(0,pcm_offset,3,100,true,0,100,200);else prepare(0,pcm_offset,3,100);
         if(unsupported==0)JASDsp::CH_BUF[1].mIsActive=1;
         if(unsupported==1)JASDsp::CH_BUF[0].mPitch=0x8000;
         if(unsupported==2)JASDsp::CH_BUF[0].setAutoMixer(16384,64,1,0,0);
@@ -176,10 +194,16 @@ int main(){
         if(unsupported==4)JASDsp::CH_BUF[0]._10[0][3]=0x100;
         if(unsupported==5)JASDsp::CH_BUF[0].setBusConnect(0,3);
         if(unsupported==6)JASDsp::CH_BUF[0].forceStop();
+        if(unsupported==7)JASDsp::CH_BUF[0]._8=0;
+        if(unsupported>=8){JASDsp::CH_BUF[0]._8=0;JASDsp::CH_BUF[0]._64=0;JASDsp::CH_BUF[0]._74=100;}
+        if(unsupported==8)JASDsp::CH_BUF[0]._74=101;
+        if(unsupported==9)JASDsp::CH_BUF[0]._70=1;
+        if(unsupported==10)JASDsp::CH_BUF[0]._64=1;
+        std::array<u8,sizeof(JASDsp::TChannel)> before_channel;std::memcpy(before_channel.data(),&JASDsp::CH_BUF[0],before_channel.size());
         left.fill(1234);right.fill(-1234);
         JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
         rejected=false;try{release();}catch(const std::runtime_error&){rejected=true;}
-        require(rejected&&completions==baseline&&left[1]==1234&&right[1]==-1234&&JASDsp::CH_BUF[0]._8==1&&JASDsp::CH_BUF[0]._70==0,"unsupported processing rejects whole subframe before source/output advancement");
+        require(rejected&&completions==baseline&&left[1]==1234&&right[1]==-1234&&std::memcmp(before_channel.data(),&JASDsp::CH_BUF[0],before_channel.size())==0,"unsupported processing rejects whole subframe before source/output advancement");
     }
     galaxy::platform::shutdown_native_dsp();JASDram=nullptr;root->destroy();require(galaxy::platform::release_game_arenas(),"teardown");
     std::puts("actual native JAS DSP idle and zero-history effects passed; prepared voices rendered; unprepared voices and nonzero histories rejected");

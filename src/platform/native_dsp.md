@@ -31,7 +31,7 @@ microcode equivalence has not been established.
 Enabled mode-1 effect lines are admitted only with registered live zero
 histories and no nonzero input routing. Their zero fixed point produces no tail.
 Nonzero effects, auxiliary routing, surround, filters, forced-stop processing,
-dynamic stream cursor edits, work-token commands
+work-token commands
 and four-channel output remain explicit failures. These limits are incomplete
 integration, not optional gameplay settings or successful silent fallbacks.
 No wave-ready flags are fabricated. Tests prove supported output and rejection
@@ -54,3 +54,12 @@ initialization and wave setup without changing the channel's console layout.
 Patch0142 makes the two-byte mixer descriptor independent of native byte order,
 skips unused direct routing in automatic mode, initializes temporary gains and
 bounds the six bus rows and twelve routing entries before access.
+
+Patch0143 carries the allocated per-channel stream byte extent in native wave
+metadata. PCM stream callbacks may shorten the current window, grow within that
+extent, change future loop bounds or stop looping. The current end can precede
+the next loop start. Source position, FIR history and fractional phase survive
+those edits. Pointer/cache tampering and limits outside the allocation fail
+before any voice advances; all voices validate before output. Producer/refill
+ordering remains in primary JAS queues. A ring refill does not allocate or copy
+the whole stream.

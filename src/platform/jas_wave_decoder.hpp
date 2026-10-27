@@ -23,17 +23,21 @@ struct JasWavePlayback {
 
 class JasWaveCursor {
 public:
-    // Source and coefficient spans remain live and immutable through playback.
+    // Storage stays live; PCM-ring refills must be synchronized with its reader.
     JasWaveCursor(assets::ByteView, JasWavePlayback, assets::ByteView afc_table = {});
     bool read(std::int16_t& sample);
     void rewind() noexcept;
+    void set_pcm_window(bool loop, std::uint32_t start, std::uint32_t end, std::uint32_t remaining);
+    std::uint32_t remaining_samples() const noexcept { return end_ - position_; }
     std::uint32_t position() const noexcept { return position_; }
     std::uint64_t loop_count() const noexcept { return loops_; }
     unsigned decoded_remaining() const noexcept { return cache_end_ - cache_index_; }
     std::size_t encoded_offset() const noexcept { return encoded_offset_; }
     bool finished() const noexcept { return !playback_.loop && position_ == end_; }
 private:
-    assets::ByteView source_, coefficients_;
+    const std::uint8_t* source_;
+    std::size_t source_bytes_;
+    assets::ByteView coefficients_;
     JasWavePlayback playback_;
     std::uint32_t position_ = 0, end_;
     std::uint64_t loops_ = 0;

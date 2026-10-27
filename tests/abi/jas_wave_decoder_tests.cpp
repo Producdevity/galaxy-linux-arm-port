@@ -96,7 +96,24 @@ void playback() {
     require(finite.finished() && finite.position() == 21, "finite AFC completion excludes encoded tail samples");
     sample = 777;
     require(!finite.read(sample) && sample == 777, "finished voice does not fabricate output");
-    JasWaveCursor empty({}, {3,0});
+    std::array<std::uint8_t,8> ring{1,2,3,4,5,6,7,8};
+    JasWaveCursor stream({ring.data(),ring.size()}, {2,8,true,0,8,{}});
+    for (int expected=1;expected<=3;++expected) require(stream.read(sample)&&sample==expected*256,"PCM ring initial prefix");
+    stream.set_pcm_window(true,5,8,1);
+    for(int expected:{4,6,7,8,6})require(stream.read(sample)&&sample==expected*256,"current end may precede next loop start");
+    require(stream.position()==6&&stream.remaining_samples()==2,"PCM window separates current remaining and future loop bounds");
+    auto before=stream;
+    rejects([&]{stream.set_pcm_window(true,0,8,UINT32_MAX);});
+    require(stream.position()==before.position()&&stream.loop_count()==before.loop_count(),"invalid window update is transactional");
+    stream.set_pcm_window(false,0,8,1);
+    require(stream.read(sample)&&sample==7*256&&stream.finished(),"PCM window can disable looping at a shortened current end");
+    sample=777;require(!stream.read(sample)&&sample==777,"shortened window leaves exhausted output untouched");
+    JasWaveCursor grow({ring.data(),ring.size()}, {2,8,true,0,4,{}});
+    for(int expected=1;expected<=3;++expected)require(grow.read(sample)&&sample==expected*256,"PCM growth prefix");
+    grow.set_pcm_window(true,0,8,5);ring[0]=9;
+    for(int expected:{4,5,6,7,8,9})require(grow.read(sample)&&sample==expected*256,"PCM window grows within allocation and observes synchronized retired-slot refill");
+    rejects([&]{finite.set_pcm_window(true,0,21,1);});
+    sample=777;JasWaveCursor empty({}, {3,0});
     require(empty.finished() && !empty.read(sample) && sample == 777, "empty PCM voice completes without a read");
     for (unsigned bytes = 0; bytes < 18; ++bytes)
         rejects([&]{JasWaveCursor invalid({encoded.data(),bytes}, {0,21}, table);});
