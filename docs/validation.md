@@ -13,15 +13,16 @@ loading-frame format changes, logo layout construction, J3D default textures,
 utility depth clear, the strap picture's first textured draw and 98 stationed
 models, including texture-matrix command expansion. Player-resource loading
 now completes after 98 models. DPDPointer group construction and all nine pointer animations now pass on host/SP,
-including original texture-pattern images. The latest run passes native banner metadata and stops at NANDGetHomeDir,
-with zero GX errors. The pointer-blur failure was a big-endian BTI header read
+including original texture-pattern images. The latest frontend-launched run passes native banner metadata and isolated
+NAND storage setup, displaying the original safety screen with zero GX errors. The pointer-blur failure was a big-endian BTI header read
 as native integers; bounded standalone BTI loading now converts its metadata. The original 256-byte `revival.btk` loads with all samples
 bounded by its physical extent.
 The earlier LLVM out-of-memory message was caused by native model payloads
 exhausting a fixed game heap, through the installed allocation-failure handler.
-No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
+The original wrist-strap safety screen now renders visibly through VI at 640x480.
+Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
-- All 88 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
+- All 89 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
   actual original sound-name/layout corpora and J3D texture tests pass on SP.
 - The owned BMD3/BDL3/BDL4/BMT3 normalizer accepts all 1,761 model files in
   1,844 original ObjectData archives under host sanitizers. This establishes
@@ -45,7 +46,9 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
   decode with the existing explicit CMPR candidate on host sanitizers and SP.
   Input bytes stay immutable; owned headers/pixels survive input disposal, and
   heap clearing releases GPU leases. NAND banner metadata uses bounded native
-  UTF-16 code units; filesystem services remain the next blocker.
+  UTF-16 code units; synchronous native NAND storage tests pass on host/SP, including persistent
+  binary I/O, worker handles, banner moves, path bounds and rollback.
+  Complete game-save serialization and power-loss behavior remain unverified.
 - All 3,487 original sound names round-trip through the real converter, including
   canonical numeric sound identities and full-name hash collision handling.
 - Normal frontend-owned SP graphics checks pass 9,047,040 clear/J2D comparisons,
@@ -60,7 +63,7 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
   and archive heaps reserve 18 and 40 MiB, with 10 MiB player child heaps.
   Native model/shape/animation payloads and parser bookkeeping use host storage,
   with game-heap disposer anchors for cleanup.
-  The latest startup peaked at 223,164 KiB process RSS; sampled device available
+  The latest startup peaked at 223,204 KiB process RSS; sampled device available
   memory stayed above 652 MiB, with no swap. This short trace does not establish
   sustained total physical/driver RAM use.
 - Layout TPL registration is synchronous and draw-scoped. Monotonic GX token

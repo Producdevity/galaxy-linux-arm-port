@@ -8,7 +8,7 @@ namespace galaxy::application {
 // destruction; the borrowed video backend must outlive this object.
 class NativeBoot {
 public:
-    NativeBoot(const char* extracted_disc, const char* embedded, platform::VideoBackend&);
+    NativeBoot(const char* extracted_disc, const char* embedded, platform::VideoBackend&, const char* save_directory = nullptr);
     ~NativeBoot();
     NativeBoot(const NativeBoot&) = delete;
     NativeBoot& operator=(const NativeBoot&) = delete;

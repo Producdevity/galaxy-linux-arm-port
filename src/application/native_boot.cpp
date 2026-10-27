@@ -3,6 +3,7 @@
 #include "platform/native_clock.hpp"
 #include "platform/native_alarm.hpp"
 #include "platform/native_dvd.hpp"
+#include "platform/native_nand.hpp"
 #include "platform/native_dsp.hpp"
 #include "platform/native_ai.hpp"
 #include "platform/native_home_menu.hpp"
@@ -72,9 +73,9 @@ struct NativeBoot::Impl {
     platform::DiscFilesystem disc;
     platform::EmbeddedAssets embedded;
     Arena primary{platform::native_primary_arena_bytes}, secondary{platform::native_secondary_arena_bytes};
-    bool arenas = false, assets = false, dvd = false, video = false, lifecycle = false, alarms = false;
+    bool arenas = false, assets = false, dvd = false, video = false, lifecycle = false, alarms = false, nand = false;
 
-    Impl(const char* root, const char* embedded_directory, platform::VideoBackend& backend)
+    Impl(const char* root, const char* embedded_directory, platform::VideoBackend& backend, const char* save_directory)
         : disc(read_fst(disc_path(root, "sys/fst.bin")), disc_path(root, "files").c_str()), embedded(embedded_directory) {
         try {
             std::call_once(runtime_once, [] {
@@ -87,6 +88,7 @@ struct NativeBoot::Impl {
             platform::start_native_lifecycle(); lifecycle = true;
             platform::start_embedded_assets(embedded); assets = true;
             platform::start_native_dvd(disc); dvd = true;
+            if (save_directory) { platform::start_native_nand(save_directory); nand = true; }
             platform::start_native_alarms(); alarms = true;
             platform::start_native_video(backend); video = true;
         } catch (...) { stop(); throw; }
@@ -99,6 +101,7 @@ struct NativeBoot::Impl {
         if (arenas && JKRHeap::sRootHeap) JKRHeap::sRootHeap->destroy();
         if (arenas) { platform::shutdown_native_home_menu(); platform::shutdown_native_dsp(); platform::stop_native_exception_reporting(); }
         if (video) { platform::stop_native_video(); video = false; }
+        if (nand) { platform::stop_native_nand(); nand = false; }
         if (dvd) { platform::stop_native_dvd(); dvd = false; }
         if (assets) { platform::stop_embedded_assets(); assets = false; }
         if (lifecycle) { platform::stop_native_lifecycle(); lifecycle = false; }
@@ -109,7 +112,7 @@ struct NativeBoot::Impl {
     }
     ~Impl() { stop(); }
 };
-NativeBoot::NativeBoot(const char* disc, const char* embedded, platform::VideoBackend& backend)
-    : impl_(std::make_unique<Impl>(disc, embedded, backend)) {}
+NativeBoot::NativeBoot(const char* disc, const char* embedded, platform::VideoBackend& backend, const char* save_directory)
+    : impl_(std::make_unique<Impl>(disc, embedded, backend, save_directory)) {}
 NativeBoot::~NativeBoot() = default;
 }
