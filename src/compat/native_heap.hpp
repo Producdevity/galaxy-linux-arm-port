@@ -7,6 +7,11 @@ class JKRHeap;
 
 namespace galaxy::compat {
 
+// Register before publishing a heap. Bounds only expand: a stale span may cost a
+// lookup, but must never cause a live game allocation to be passed to host free.
+void register_heap_bounds(const JKRHeap* heap, const void* data, std::size_t size) noexcept;
+bool may_belong_to_heap(const void* pointer) noexcept;
+
 // Bootstrap and heap-tree changes require quiesced users and one owner thread.
 bool configure_heap_arena(void* storage, std::size_t size) noexcept;
 bool take_heap_arena(char** storage, std::uint32_t* size) noexcept;

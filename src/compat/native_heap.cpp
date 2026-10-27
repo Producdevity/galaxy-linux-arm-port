@@ -1,6 +1,7 @@
 #include "compat/native_heap.hpp"
 #include "platform/native_threads.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
+#include <atomic>
 #include <climits>
 #include <cstdarg>
 #include <cstdio>
@@ -11,6 +12,18 @@
 namespace {
 char* arena_storage;
 std::uint32_t arena_size;
+std::atomic<std::uintptr_t> heap_begin{UINTPTR_MAX}, heap_end{0};
+
+void include_heap_span(const void* pointer, std::size_t bytes) noexcept {
+    const auto begin = reinterpret_cast<std::uintptr_t>(pointer);
+    const auto end = bytes > UINTPTR_MAX - begin ? UINTPTR_MAX : begin + bytes;
+    auto lower = heap_begin.load(std::memory_order_relaxed);
+    while (begin < lower && !heap_begin.compare_exchange_weak(lower, begin, std::memory_order_release,
+                                                            std::memory_order_relaxed)) {}
+    auto upper = heap_end.load(std::memory_order_relaxed);
+    while (end > upper && !heap_end.compare_exchange_weak(upper, end, std::memory_order_release,
+                                                        std::memory_order_relaxed)) {}
+}
 thread_local bool scoped_allocations;
 thread_local bool suppress_heap_errors;
 
@@ -25,6 +38,17 @@ private:
 }
 
 namespace galaxy::compat {
+void register_heap_bounds(const JKRHeap* heap, const void* data, std::size_t size) noexcept {
+    include_heap_span(heap, sizeof(JKRHeap));
+    include_heap_span(data, size);
+}
+
+bool may_belong_to_heap(const void* pointer) noexcept {
+    const auto address = reinterpret_cast<std::uintptr_t>(pointer);
+    return address >= heap_begin.load(std::memory_order_acquire) &&
+           address < heap_end.load(std::memory_order_acquire);
+}
+
 bool configure_heap_arena(void* storage, std::size_t size) noexcept {
     if (!storage || JKRHeap::sRootHeap || arena_storage || size > INT32_MAX) return false;
     const auto address = reinterpret_cast<std::uintptr_t>(storage);
@@ -96,8 +120,13 @@ bool heap_error_handler_enabled() noexcept { return !suppress_heap_errors; }
 void release_owned_allocation(void* pointer) noexcept {
     galaxy::platform::CancellationDeferral cancellation;
     if (!pointer) return;
-    if (auto* heap = JKRHeap::findFromRoot(pointer)) heap->free(pointer);
-    else std::free(pointer);
+    if (may_belong_to_heap(pointer)) {
+        if (auto* heap = JKRHeap::findFromRoot(pointer)) {
+            heap->free(pointer);
+            return;
+        }
+    }
+    std::free(pointer);
 }
 
 void heap_report(const char* format, ...) {

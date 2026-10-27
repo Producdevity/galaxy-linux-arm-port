@@ -58,6 +58,28 @@ void standard_heap_failures(JKRExpHeap* root) {
     JKRHeap::mErrorHandler = old_heap_handler;
     std::set_new_handler(old_new_handler);
 }
+void separate_heap_ownership(JKRExpHeap* root) {
+    void* storage = nullptr;
+    require(posix_memalign(&storage, 32, 8192) == 0, "separate heap storage");
+    auto* parent = JKRExpHeap::create(8192, root, false);
+    require(parent, "separate heap parent");
+    auto* heap = JKRExpHeap::create(storage, 8192, parent, false);
+    require(heap && galaxy::compat::may_belong_to_heap(storage), "heap object prefix included");
+    require(galaxy::compat::may_belong_to_heap(heap->mStart) &&
+            galaxy::compat::may_belong_to_heap(heap->mEnd - 1), "full external data extent included");
+    int* value;
+    {
+        galaxy::compat::HeapAllocationScope scope(heap);
+        value = new int(73);
+    }
+    require(JKRHeap::findFromRoot(value) == heap && *value == 73, "separate descendant allocation");
+    delete value;
+    require(heap->isEmpty() && heap->check(), "separate descendant freed through ordinary delete");
+    heap->destroy();
+    require(galaxy::compat::may_belong_to_heap(storage), "destroy keeps conservative lifetime bounds");
+    parent->destroy();
+    std::free(storage);
+}
 void external_heap_ownership(JKRExpHeap* root) {
     const auto initial = root->getTotalFreeSize();
     auto* parent = JKRExpHeap::create(16384, root, false);
@@ -80,11 +102,17 @@ void external_heap_ownership(JKRExpHeap* root) {
 }
 }
 int main() {
+    require(!galaxy::compat::may_belong_to_heap(nullptr) &&
+            !galaxy::compat::may_belong_to_heap(reinterpret_cast<void*>(UINTPTR_MAX)),
+            "empty bounds exclude host memory");
     int* before_root = new int(11);
     void* storage = nullptr;
     require(posix_memalign(&storage,64,65536)==0,"arena allocation");
     require(galaxy::compat::configure_heap_arena(storage,65536),"arena configuration");
     auto* root=JKRExpHeap::createRoot(1,false); require(root,"root creation");
+    require(galaxy::compat::may_belong_to_heap(root) &&
+            galaxy::compat::may_belong_to_heap(root->mStart) &&
+            galaxy::compat::may_belong_to_heap(root->mEnd - 1), "root object and full data extent included");
     const auto initial=root->getTotalFreeSize();
     int* host = new int(7);
     require(!JKRHeap::findFromRoot(host),"host allocation ignores current heap outside scope");
@@ -149,6 +177,7 @@ int main() {
     delete game; delete aligned;
     standard_heap_failures(root);
     external_heap_ownership(root);
+    separate_heap_ownership(root);
     require(root->getTotalFreeSize()==initial && root->check(),"game allocations deleted after scope route by ownership");
     root->destroy(); std::free(storage);
     int* after_root=new int(23); require(*after_root==23,"host allocation after root teardown"); delete after_root;

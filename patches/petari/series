@@ -141,3 +141,4 @@
 0141-native-dsp-wave-playback.patch
 0142-native-mixer-configuration.patch
 0143-native-stream-playback-windows.patch
+0144-native-heap-owner-exclusion.patch
