@@ -126,3 +126,4 @@
 0126-native-display-list-preparation.patch
 0127-native-footprint-texture-dispatch.patch
 0128-native-collision-resources.patch
+0129-native-sdk-expandable-heaps.patch

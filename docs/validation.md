@@ -47,12 +47,16 @@ All 1,016 ObjectData KCL meshes pass native bounds calculations and repeated
 resource disposal on host/SP; synthetic queries also cover generated meshes,
 subdivisions and overlapping empty leaves. Original files remain unchanged.
 The latest run stops at the unimplemented Mii service RFLGetWorkSize.
+Its SDK expandable-heap dependency now passes caller-workspace, alignment,
+head/tail allocation, nesting, reuse and concurrency tests on host/SP.
+RFL resource decoding, native structures and asynchronous storage still need
+integration; this heap verification does not establish Mii initialization.
 Copied J3D headers retain bounded image and palette tokens in their original
 32-byte layout, removing cross-allocation address truncation. Actual copy/bind and expired-token tests pass on host/SP
 for all 221 standalone BTIs, including allocations more than 4 GiB apart.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
-- All 94 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
+- All 95 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
   actual original sound-name/layout corpora and J3D texture tests pass on SP.
 - The owned BMD3/BDL3/BDL4/BMT3 normalizer accepts all 1,761 model files in
   1,844 original ObjectData archives under host sanitizers. This establishes
