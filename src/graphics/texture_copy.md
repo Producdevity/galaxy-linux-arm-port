@@ -7,13 +7,14 @@ remain bounded by the same lease; expired, unaligned and short spans fail
 before backend dispatch. Backend failure latches the GX context.
 
 The initial domain is RGB8/RGBA6 EFB color, non-AA, progressive, unity scale,
-identity filter, and complete4x4 tiles in RGB565, RGB5A3 or RGBA8. Other formats,
+identity filter, and complete tiles in RGB565, RGB5A3, RGBA8 or A8. Other formats,
 depth copies, filtering and half-scale copies fail explicitly. The copy uses
 its configured rectangle and tile-row stride, independently of raster scissor.
 Copy-clear honors separate RGB, alpha and depth masks and the configured24-bit Z.
 
 The GLES backend reads only the source rectangle, then encodes canonical tiled
-bytes: 32-byte RGB565/RGB5A3 tiles or64-byte RGBA8 tiles with AR and GB planes.
+bytes: 4x4 RGB565/RGB5A3 tiles (32 bytes), 4x4 RGBA8 tiles (64 bytes, AR/GB
+planes), or8x4 A8 tiles (32 bytes). A8 stores only the expanded EFB alpha.
 RGB8 copies use opaque alpha. RGB5A3 selects opaque RGB5 when the truncated
 three-bit alpha is7; otherwise it writes A3RGB4. Tile-row padding is untouched.
 This is a synchronous correctness path, not a performance claim: frequent

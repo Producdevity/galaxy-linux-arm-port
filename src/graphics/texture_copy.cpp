@@ -4,12 +4,15 @@
 namespace galaxy::gx {
 std::size_t texture_copy_bytes(const TextureCopy& p) {
     const auto tile_bytes = p.format == 6 ? 64u : 32u;
+    const auto tile_width = p.format == 7 ? 8u : 4u;
     if (p.x < 0 || p.y < 0 || p.width <= 0 || p.height <= 0 || p.x > efb_width || p.y > efb_height ||
-        p.width > efb_width-p.x || p.height > efb_height-p.y || (p.width & 3) || (p.height & 3) ||
-        (p.format != 4 && p.format != 5 && p.format != 6) || (p.stride & 31) ||
-        p.stride < std::size_t(p.width/4)*tile_bytes || p.stride > 1023*32)
-        throw std::invalid_argument("invalid native texture-copy format/geometry/stride");
-    return std::size_t(p.height/4-1)*p.stride+std::size_t(p.width/4)*tile_bytes;
+        p.width > efb_width-p.x || p.height > efb_height-p.y || (p.width % tile_width) || (p.height & 3) ||
+        (p.format != 4 && p.format != 5 && p.format != 6 && p.format != 7) || (p.stride & 31) ||
+        p.stride < std::size_t(p.width/tile_width)*tile_bytes || p.stride > 1023*32)
+        throw std::invalid_argument("invalid native texture-copy format="+std::to_string(p.format)+
+            " rect="+std::to_string(p.x)+","+std::to_string(p.y)+","+std::to_string(p.width)+","+std::to_string(p.height)+
+            " stride="+std::to_string(p.stride));
+    return std::size_t(p.height/4-1)*p.stride+std::size_t(p.width/tile_width)*tile_bytes;
 }
 TextureCopy plan_texture_copy(const State& state, TextureCopyRegisters r, bool clear) {
     constexpr std::uint32_t allowed = 3u | 0x78u | 0x800u | 0x18000u | 0xff000000u;
@@ -40,12 +43,14 @@ void encode_texture_copy(const TextureCopy& p, ByteView rgba, std::uint8_t* dest
         !rgba.data || rgba.size != std::size_t(p.width)*p.height*4)
         throw std::invalid_argument("invalid texture-copy storage");
     const auto tile_bytes = p.format == 6 ? 64u : 32u;
+    const auto tile_width = p.format == 7 ? 8u : 4u;
     for (int y = 0; y < p.height; ++y) for (int x = 0; x < p.width; ++x) {
         const auto* c = rgba.data+(std::size_t(p.height-1-y)*p.width+x)*4;
         const unsigned alpha = p.rgba6 ? c[3] : 255;
-        auto* tile = destination+std::size_t(y/4)*p.stride+std::size_t(x/4)*tile_bytes;
-        const auto pixel = (y&3)*4+(x&3);
-        if (p.format == 6) {
+        auto* tile = destination+std::size_t(y/4)*p.stride+std::size_t(x/tile_width)*tile_bytes;
+        const auto pixel = (y&3)*tile_width+(x%tile_width);
+        if (p.format == 7) tile[pixel] = alpha;
+        else if (p.format == 6) {
             tile[pixel*2] = alpha; tile[pixel*2+1] = c[0];
             tile[32+pixel*2] = c[1]; tile[33+pixel*2] = c[2];
         } else {

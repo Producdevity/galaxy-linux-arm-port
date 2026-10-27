@@ -55,6 +55,14 @@ void encoding() {
         }
         for (unsigned i=0;i<32;++i) require(output[i]==0xa7 && output[96+i]==0xa7,"copy canaries");
     }
+    p.format=7; p.width=8; p.height=4; p.stride=32;
+    std::array<std::uint8_t,128> alpha{};
+    for (unsigned i=0;i<32;++i) alpha[i*4+3]=colors[i%4][3];
+    output.fill(0xa7);encode_texture_copy(p,{alpha.data(),alpha.size()},output.data()+32,32);
+    for (unsigned i=0;i<32;++i) require(output[32+i]==colors[i%4][3] && output[i]==0xa7 && output[64+i]==0xa7,"A8 bytes, 8x4 tile and canaries");
+    p.rgba6=false;encode_texture_copy(p,{alpha.data(),alpha.size()},output.data()+32,32);
+    for (unsigned i=0;i<32;++i) require(output[32+i]==255,"RGB8 A8 copy is opaque");
+    p.width=4;p.height=4;
     p.format=5; p.stride=32; p.rgba6=false;
     encode_texture_copy(p,{rgba.data(),rgba.size()},output.data()+32,64);
     require(output[34]==0x83 && output[35]==0xe0 && output[36]==0x80 && output[37]==0x1f,"RGB8 copies have opaque alpha");
@@ -90,6 +98,8 @@ void sdk() {
     auto token=context.canonical_address(output.data()+64,128);require(context.copy(token,bytes.data(),2)&&bytes[0]==255&&bytes[1]==255,"copy result readable as canonical texture");
     rejects([&]{GXCopyTex(output.data()+65,GX_FALSE);},"unaligned destination rejected");
     rejects([&]{GXCopyTex(output.data()+192,GX_FALSE);},"copy beyond lease rejected");
+    GXSetTexCopyDst(8,8,GX_CTF_A8,GX_FALSE);GXCopyTex(output.data()+32,GX_FALSE);
+    require(backend.last.format==7 && backend.last.stride==32,"actual SDK A8 copy format and 8x4 tile stride");
     GXSetTexCopyDst(8,8,GX_TF_RGB5A3,GX_TRUE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"half-scale not silently ignored");
     GXSetTexCopyDst(8,8,GX_TF_Z16,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"depth copy unsupported");
     GXSetTexCopyDst(8,8,GX_TF_IA8,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"unsupported conversion rejected");
@@ -97,7 +107,7 @@ void sdk() {
     const u8 filter[7]{8,8,10,12,10,8,8};GXSetCopyFilter(GX_FALSE,nullptr,GX_TRUE,filter);
     rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"non-identity filter unsupported");
     GXSetCopyFilter(GX_FALSE,nullptr,GX_FALSE,nullptr);
-    require(backend.calls==1 && context.error()==NativeError::none,"validation has no copy side effects");
+    require(backend.calls==2 && context.error()==NativeError::none,"validation has no copy side effects");
     lease.reset();rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"expired destination rejected");
     lease=context.register_texture_storage(output.data()+32,256);require(bool(lease),"lease replacement");
     backend.fail=true;rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"backend error propagates");
