@@ -162,6 +162,8 @@ void heap_disposal() {
             HeapAllocationScope game(root);
             auto resource = native_model_resource({bytes.data(), bytes.size()});
             require(resource->mHeap == root, "native model storage must be a game-heap disposer");
+            require(!JKRHeap::findFromRoot(resource->data()),
+                    "native model payload must not consume the fixed Wii scene heap");
             bind_native_model_sources(*resource);
             (void)new std::shared_ptr<NativeModelResource>(resource);
             require(context.source_count() == 1, "arena-owned model image source");

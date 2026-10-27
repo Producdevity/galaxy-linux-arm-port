@@ -71,7 +71,7 @@ struct NativeBoot::Impl {
     const std::thread::id thread = std::this_thread::get_id();
     platform::DiscFilesystem disc;
     platform::EmbeddedAssets embedded;
-    Arena primary{32 * 1024 * 1024}, secondary{64 * 1024 * 1024};
+    Arena primary{platform::native_primary_arena_bytes}, secondary{platform::native_secondary_arena_bytes};
     bool arenas = false, assets = false, dvd = false, video = false, lifecycle = false, alarms = false;
 
     Impl(const char* root, const char* embedded_directory, platform::VideoBackend& backend)

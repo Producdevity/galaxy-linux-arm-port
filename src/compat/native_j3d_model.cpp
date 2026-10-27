@@ -1,4 +1,5 @@
 #include "compat/native_j3d_model.hpp"
+#include "compat/native_heap.hpp"
 #include <JSystem/J3DGraphLoader/J3DJointFactory.hpp>
 #include <JSystem/J3DGraphLoader/J3DMaterialFactory.hpp>
 #include <JSystem/J3DGraphLoader/J3DModelLoader.hpp>
@@ -679,6 +680,7 @@ static_assert(sizeof(J3DJointInitData) == 64 && sizeof(J3DShapeInitData) == 40 &
 std::shared_ptr<NativeModelResource> native_model_resource(assets::ByteView input) {
     require(input.size() >= 32 && input.size() <= 32u * 1024u * 1024u, "invalid native model extent");
     auto result = std::make_shared<NativeModelResource>();
+    HostAllocationScope payload;
     result->bytes = input.size();
     result->words.resize((input.size() + 7) / 8);
     std::memcpy(result->data(), input.data(), input.size());
@@ -686,6 +688,7 @@ std::shared_ptr<NativeModelResource> native_model_resource(assets::ByteView inpu
     return result;
 }
 void bind_native_model_sources(NativeModelResource &resource) {
+    HostAllocationScope payload;
     require(resource.sources.empty(), "native model sources already bound");
     std::vector<gx::NativeSource> sources;
     sources.reserve(resource.regions.size());

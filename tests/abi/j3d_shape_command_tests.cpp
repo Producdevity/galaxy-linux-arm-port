@@ -114,6 +114,8 @@ void heap_disposal() {
             const std::array<u8, 4> input{0x98, 0, 1, 3};
             auto *shape = new J3DShapeDraw(input.data(), input.size());
             shape->addTexMtxIndexInDL(1, 1, 30);
+            require(!JKRHeap::findFromRoot(shape->getDisplayList()),
+                    "expanded command payload must not consume the fixed Wii scene heap");
             require(context.source_count() == 1, "arena-owned expanded shape source");
         }
         root->freeAll();

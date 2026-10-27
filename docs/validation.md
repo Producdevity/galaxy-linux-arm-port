@@ -10,11 +10,11 @@ The actual Petari game sources compile for AArch64. The last strict-link audit
 reported 43 remaining SDK services; the private game diagnostic retains explicit
 failure traps. Native startup now passes sound-name conversion, worker input,
 loading-frame format changes, logo layout construction, J3D default textures,
-utility depth clear, the strap picture's first textured draw and 26 stationed
-models, including texture-matrix command expansion for `spintico.bdl`. The next
-failure is a Mali compiler out-of-memory abort after `vrorbit.bdl`; its cause is
-not established. The frontend has no inherited address-space or resident-memory
-limit, and approximately 786 MiB was available after the run.
+utility depth clear, the strap picture's first textured draw and 74 stationed
+models, including texture-matrix command expansion. The next failure is a bounds
+check in the original 256-byte `revival.btk` from AstroDomeEntranceMachine.
+The earlier LLVM out-of-memory message was caused by native model payloads
+exhausting a fixed game heap, through the installed allocation-failure handler.
 No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
 
 - All 88 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
@@ -41,9 +41,12 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
 - All six original remix groups and all 110,873 speaker PCM samples match native
   metadata on host/SP. Speaker decoding uses the original 256 KiB archive heap
   with zero member-cache bytes; it does not establish speaker output.
-- The 3 MiB audio reservation remains inside the existing 32+64 MiB game arenas.
-  The latest actual-game startup peaked at 163,732 KiB process RSS. This short trace
-  does not establish sustained total physical/driver RAM use.
+- Game arenas reserve 48+96 MiB, including 3 MiB for audio. Stationed primary
+  and archive heaps reserve 18 and 40 MiB. Native model/shape payloads and parser
+  bookkeeping use host storage, with game-heap disposer anchors for cleanup.
+  The latest startup peaked at 216,084 KiB process RSS; sampled device available
+  memory stayed above 652 MiB, with no swap. This short trace does not establish
+  sustained total physical/driver RAM use.
 - Layout TPL registration is synchronous and draw-scoped. Monotonic GX token
   reuse, font-sheet ownership and replaced render-target lifetimes remain open.
   Physical SDL controls are not connected to the private game diagnostic yet.

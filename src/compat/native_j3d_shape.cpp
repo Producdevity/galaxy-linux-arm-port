@@ -1,4 +1,5 @@
 #include "compat/native_j3d_shape.hpp"
+#include "compat/native_heap.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -49,6 +50,7 @@ std::shared_ptr<ShapeCommands> add_shape_texture_matrix(assets::ByteView input, 
     if (offset > stride || layout.end + layout.vertices > byte_limit - 31)
         throw assets::AssetError("invalid expanded shape command size/offset");
     auto result = std::make_shared<ShapeCommands>();
+    HostAllocationScope payload;
     result->bytes.resize(std::max(std::size_t{32}, (layout.end + layout.vertices + 31) & ~std::size_t{31}));
     auto *out = result->bytes.data();
     for (std::size_t at = 0; at < layout.end;) {
