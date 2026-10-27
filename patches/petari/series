@@ -76,3 +76,4 @@
 0077-native-clear-depth-texture-storage.patch
 0078-native-owned-texture-lifetime.patch
 0078-native-efb-clear-boundary.patch
+0079-native-packed-rgba-colors.patch

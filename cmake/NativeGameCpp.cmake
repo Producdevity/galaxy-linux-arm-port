@@ -34,3 +34,14 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME petari_native_star_pointer COMMAND petari_native_star_pointer_test)
 endif()
+
+add_library(petari_native_j2d_context STATIC
+    "${PETARI_SOURCE_DIR}/src/JSystem/J2DGraph/J2DGrafContext.cpp"
+    "${PETARI_SOURCE_DIR}/src/JSystem/J2DGraph/J2DOrthoGraph.cpp")
+target_link_libraries(petari_native_j2d_context PUBLIC petari_native_math galaxy_native_gx_sdk petari_native_aram_commands)
+if(BUILD_TESTING)
+    add_executable(petari_native_color_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/native_color_tests.cpp")
+    target_link_libraries(petari_native_color_test PRIVATE petari_native_j2d_context galaxy_gx_draw)
+    add_test(NAME petari_native_color COMMAND petari_native_color_test)
+    set_tests_properties(petari_native_color PROPERTIES TIMEOUT 15)
+endif()

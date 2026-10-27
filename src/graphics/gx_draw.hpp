@@ -1,6 +1,7 @@
 #pragma once
 
 #include "graphics/gx_raster.hpp"
+#include "graphics/gx_pixel.hpp"
 #include "graphics/gx_tev.hpp"
 #include "graphics/gx_texture.hpp"
 #include "graphics/gx_transform.hpp"
@@ -17,6 +18,7 @@ struct DrawPacket {
     std::shared_ptr<const TransformSnapshot> transform;
     std::shared_ptr<const TevMaterial> tev;
     std::shared_ptr<const RasterSnapshot> raster;
+    std::shared_ptr<const PixelSnapshot> pixel;
     std::array<std::shared_ptr<const TextureSnapshot>, 8> textures{};
     std::uint8_t texture_mask = 0;
     std::size_t retained_bytes = 0;
@@ -45,16 +47,20 @@ struct GlesDrawPipeline {
     std::array<std::array<float, 2>, 16> coordinate_scale{};
     std::vector<std::uint8_t> key;
     std::string vertex, fragment;
+    std::array<std::uint32_t,4> pixel_controls{};
+    bool rgba6_copy = false, full_replacement = false, alpha_write = false;
 };
 struct GlesDrawResult {
     DrawStatus status;
     GlesDrawPipeline pipeline;
     explicit operator bool() const { return static_cast<bool>(status); }
 };
-// Initial GPU integration domain: orthographic triangles, RGB8/no-depth raster,
+// GPU integration domain: orthographic triangles, RGB8 fixed-function blending
+// or explicit candidate RGBA6 copy arithmetic, with no depth test/write;
 // automatic power-of-two repeat bias only, no cylindrical modifiers,
 // LOD0 with equal min/mag filters,
 // and no anisotropy/bias. Edge-LOD cannot affect this admitted sampler domain.
+// A format switch additionally requires a full constant-color untextured quad.
 // Uses explicit candidate transform/TEV arithmetic; filtered texels and raster
 // colors are rounded to RGBA8. This is not original-hardware precision proof.
 GlesDrawResult plan_gles_draw(const DrawPacket&);

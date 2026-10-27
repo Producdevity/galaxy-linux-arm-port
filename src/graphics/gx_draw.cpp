@@ -1,5 +1,6 @@
 #include "graphics/gx_draw.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 
@@ -40,6 +41,12 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
     const auto raster = capture_raster(state);
     if (!raster) return failure(DrawError::raster, raster.status.message);
     packet->raster = raster.snapshot;
+    if ((state.bp(0x43)&7)==1) {
+        const auto pixel = capture_pixel(state,PixelPolicy::candidate_v1);
+        if (!pixel) return failure(DrawError::raster,pixel.status.message);
+        if (!add_bytes(sizeof(PixelSnapshot))) return failure(DrawError::storage_limit,"pixel state exceeds retained limit");
+        packet->pixel = pixel.snapshot;
+    }
     for (unsigned i = 0; i < tev.material->pipeline.stage_count; ++i) {
         const auto& stage = tev.material->pipeline.stages[i];
         const auto use = tev_input_use(stage);
@@ -70,7 +77,11 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
         return reject("mixed draw-state revisions");
     if (packet.vertices->topology() != Topology::triangles || !packet.transform->pipeline.orthographic)
         return reject("GLES checkpoint admits orthographic triangles only");
-    const auto raster = plan_gles_raster(*packet.raster);
+    const bool rgba6 = (packet.raster->pixel_control&7)==1;
+    if (rgba6 && (!packet.pixel || packet.pixel->state_revision()!=revision ||
+        packet.pixel->plan().operation!=PixelOperation::copy || packet.pixel->plan().format!=PixelFormat::rgba6))
+        return reject("RGBA6 renderer currently admits owned copy-mode pixel state only");
+    const auto raster = plan_gles_raster(*packet.raster,rgba6);
     if (!raster) return reject(raster.status.message);
     const auto vertex = generate_transform_glsl(packet.transform->pipeline, TransformArithmetic::float32_candidate_v1);
     if (!vertex) return reject(vertex.status.message);
@@ -79,7 +90,9 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
     GlesDrawPipeline p;
     p.raster = raster.plan;
     p.vertex = vertex.source;
-    p.key = {'G','D','R','W',1};
+    p.rgba6_copy = rgba6;
+    if (rgba6) { p.pixel_controls=packet.pixel->uniforms();p.alpha_write=packet.pixel->plan().alpha_write; }
+    p.key = {'G','D','R','W',2,static_cast<std::uint8_t>(rgba6)};
     key_part(p.key, vertex.key); key_part(p.key, tev.key);
     std::ostringstream fragment;
     fragment << "#version 310 es\nprecision highp float;\nprecision highp int;\n"
@@ -137,6 +150,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
         fragment << "uniform highp sampler2D uGxTexture" << map << ";\n";
     fragment << "uniform vec2 uGxCoordinateScale[16];\nlayout(location=0) out vec4 gxFragmentColor;\n"
              << "ivec4 gxQuantize(vec4 v) { return ivec4(floor(clamp(v,0.0,1.0)*255.0+0.5)); }\n"
+             << (rgba6 ? std::string(pixel_glsl()) + "\nuniform uvec4 uGxPixel;\n" : "")
              << tev.functions
              << "void main() {\n    ivec4 samples[16];\n    ivec4 raster[2];\n"
              << "    for (int i=0;i<16;++i) samples[i]=ivec4(0);\n"
@@ -150,8 +164,37 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
     }
     fragment << "    ivec4 color=gxTevEvaluate(samples,raster);\n"
              << "    if (!gxTevAlphaPass(color.a)) discard;\n"
-             << "    gxFragmentColor=vec4(color)/255.0;\n}\n";
+             << (rgba6 ?
+                 "    uvec4 q=gx_pixel(uvec4(clamp(color,0,255)),uvec4(0),ivec2(int(gl_FragCoord.x),455-int(gl_FragCoord.y)),true,uGxPixel);\n"
+                 "    gxFragmentColor=vec4((q<<2)|(q>>4))/255.0;\n}\n" :
+                 "    gxFragmentColor=vec4(color)/255.0;\n}\n");
     p.fragment = fragment.str();
+    // Replacing every color component avoids reinterpreting the prior EFB format.
+    if (rgba6 && p.raster.color_write && p.alpha_write && !packet.texture_mask &&
+        p.raster.viewport.x==0 && p.raster.viewport.y==0 && p.raster.viewport.width==640 && p.raster.viewport.height==456 &&
+        p.raster.scissor.x==0 && p.raster.scissor.y==0 && p.raster.scissor.width==640 && p.raster.scissor.height==456 &&
+        packet.vertices->vertices().size()==4 && packet.vertices->indices()==std::vector<std::uint16_t>{0,1,2,0,2,3}) {
+        constexpr float corners[4][2]={{-1,1},{1,1},{1,-1},{-1,-1}};
+        TevInputs inputs;inputs.raster_valid=packet.transform->pipeline.computed_colors;
+        bool full=true;
+        std::array<TransformVector,2> colors{};
+        for (unsigned i=0;i<4;++i) {
+            const auto v=evaluate_transform(packet.transform->pipeline,packet.transform->uniforms,
+                packet.vertices->vertices()[i],TransformArithmetic::float32_candidate_v1);
+            if (!v || packet.vertices->vertices()[i].disabled || v.output.gles_clip[3]!=1 ||
+                std::abs(v.output.gles_clip[0]-corners[i][0])>1e-6f ||
+                std::abs(v.output.gles_clip[1]-corners[i][1])>1e-6f ||
+                v.output.gles_clip[2]<-1 || v.output.gles_clip[2]>1) { full=false;break; }
+            if (!i) colors=v.output.colors;
+            else if (colors!=v.output.colors) { full=false;break; }
+        }
+        if (full) {
+            for(unsigned c=0;c<2;++c) for(unsigned k=0;k<4;++k)
+                inputs.raster[c][k]=static_cast<std::uint8_t>(std::floor(std::clamp(colors[c][k],0.0f,1.0f)*255+0.5f));
+            const auto output=evaluate_tev(packet.tev->pipeline,packet.tev->uniforms,inputs,TevArithmeticModel::fixed8_candidate_v1);
+            p.full_replacement=output && output.alpha_pass;
+        }
+    }
     return {{}, std::move(p)};
 }
 

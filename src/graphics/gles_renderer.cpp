@@ -86,7 +86,7 @@ struct GlesRenderer::Impl {
         std::vector<std::uint8_t> key;
         std::array<GLint, 4> registers{}, konst{};
         std::array<GLint, 16> scales{};
-        GLint alpha = -1;
+        GLint alpha = -1, pixel = -1;
         std::uint64_t used = 0;
     };
     std::thread::id owner = std::this_thread::get_id();
@@ -185,6 +185,7 @@ struct GlesRenderer::Impl {
             }
             for (unsigned i = 0; i < 16; ++i) p.scales[i] = location("uGxCoordinateScale[" + std::to_string(i) + "]");
             p.alpha = location("uGxTevAlphaRef");
+            p.pixel = location("uGxPixel");
             for (unsigned i = 0; i < 8; ++i) glUniform1i(location("uGxTexture" + std::to_string(i)), i);
             gl_check("GX program uniforms");
             p.used = ++sequence;
@@ -314,10 +315,11 @@ void GlesRenderer::clear_efb(const EfbClear& operation) {
 }
 void GlesRenderer::draw(const DrawPacket& packet) {
     auto& g = *impl_; g.require_ready();
-    if (g.rgba6) throw std::runtime_error("RGB8 draw requires an explicit EFB format replacement");
     const auto planned = plan_gles_draw(packet);
     if (!planned) throw std::runtime_error(planned.status.message);
     const auto& p = planned.pipeline;
+    if (g.rgba6 != p.rgba6_copy && !p.full_replacement)
+        throw std::runtime_error("draw cannot reinterpret the current EFB format");
     if (p.raster.viewport.width > g.max_viewport[0] || p.raster.viewport.height > g.max_viewport[1])
         throw std::runtime_error("GX viewport exceeds driver limit");
     if (packet.vertices->indices().empty()) return;
@@ -341,6 +343,7 @@ void GlesRenderer::draw(const DrawPacket& packet) {
             glUniform4i(program.registers[i], r[0], r[1], r[2], r[3]);
             glUniform4i(program.konst[i], k[0], k[1], k[2], k[3]);
         }
+        if (p.rgba6_copy) glUniform4ui(program.pixel,p.pixel_controls[0],p.pixel_controls[1],p.pixel_controls[2],p.pixel_controls[3]);
         glUniform2i(program.alpha, packet.tev->uniforms.alpha_reference[0], packet.tev->uniforms.alpha_reference[1]);
         for (unsigned i = 0; i < 16; ++i) glUniform2f(program.scales[i], p.coordinate_scale[i][0], p.coordinate_scale[i][1]);
         g.bind_textures(packet);
@@ -348,13 +351,13 @@ void GlesRenderer::draw(const DrawPacket& packet) {
         glViewport(vp.x, vp.y, vp.width, vp.height); glEnable(GL_SCISSOR_TEST); glScissor(sc.x, sc.y, sc.width, sc.height);
         glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glDisable(GL_CULL_FACE); glDisable(GL_DITHER);
         glDisable(GL_STENCIL_TEST); glDisable(GL_RASTERIZER_DISCARD); glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE); glDisable(GL_SAMPLE_COVERAGE);
-        glColorMask(p.raster.color_write, p.raster.color_write, p.raster.color_write, GL_FALSE);
+        glColorMask(p.raster.color_write, p.raster.color_write, p.raster.color_write, p.alpha_write);
         if (p.raster.blend) {
             glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD);
             glBlendFuncSeparate(factor(p.raster.source_factor, true), factor(p.raster.destination_factor, false), GL_ONE, GL_ZERO);
         } else glDisable(GL_BLEND);
         glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_SHORT, nullptr);
-        gl_check("GX draw"); ++g.stats.draws;
+        gl_check("GX draw"); g.rgba6=p.rgba6_copy; ++g.stats.draws;
     } catch (...) { g.failed = true; throw; }
 }
 void GlesRenderer::present(int width, int height) {

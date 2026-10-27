@@ -170,6 +170,7 @@ void glUniform1i(GLint location, GLint v0) {}
 void glUniform2f(GLint location, GLfloat v0, GLfloat v1) {}
 void glUniform2i(GLint location, GLint v0, GLint v1) {}
 void glUniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3) {}
+void glUniform4ui(GLint,GLuint,GLuint,GLuint,GLuint) {}
 void glUniformBlockBinding(GLuint program, GLuint uniformBlockIndex, GLuint uniformBlockBinding) {}
 void glUseProgram(GLuint program) {}
 void glVertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer) {}

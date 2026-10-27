@@ -1,25 +1,26 @@
-# Owned draw packets
+# GLES draw integration
 
-`capture_draw` joins vertex, transform, TEV, raster and texture captures at the
-synchronous GX draw boundary. It reads each consumed texture map once and owns
-its texels. Same-address source mutation cannot change an earlier packet. TEV
-stage, coordinate and map indices remain independent. Unused encoded inputs do
-not require resources, including alpha operands replaced by color comparison.
+The renderer admits the existing RGB8/no-depth path and RGBA6 copy-mode draws.
+RGBA6 captures an owned pixel snapshot at the same revision as the geometry,
+transform and TEV state. Its shader uses the existing candidate_v1 pixel helper,
+then expands six-bit codes into the RGBA8 attachment. RGB and alpha masks remain
+independent GL write masks. Dither uses EFB coordinates; forced alpha is applied
+after TEV alpha testing. Blending, logic, depth and unsupported texture domains
+remain explicit rejections in the RGBA6 path.
 
-The retained-byte limit covers packet payload. Component limits separately bound
-scratch; callers must bound aggregate packets. Capture and provider exceptions
-propagate. There is no source-address cache or assumption that a registered
-address is an immutable content generation.
+Changing the attachment's logical format requires a complete replacement. The
+planner can prove one restricted case: an untextured, constant-color four-vertex
+quad covering the entire EFB, with full viewport/scissor and both channel masks,
+no depth effects, and a passing constant alpha test. Partial, masked or scissored
+draws cannot reinterpret the old format. A full explicit clear is the other
+supported format boundary.
 
-`plan_gles_draw` initially admits orthographic triangles in the raster module's
-explicit domain, with unmodified coordinates and matching min/mag filtering at
-LOD0. It rejects unsupported effects and mixed snapshot revisions. It currently
-validates transformed vertex arithmetic on the CPU; this is a correctness check,
-not the intended final performance path. Consumed projective Q must stay positive
-and away from zero. SU size scales are divided by each stage's map dimensions;
-there is no texture flip or added half-texel offset.
+Native JUtility::TColor converts logical 0xRRGGBBAA words by component instead of
+reading a native-endian integer from RGBA bytes. This preserves both FIFO colors
+and J2D's alpha-dependent choice of copy/blend mode. The original J2D context and
+orthographic projection implementation remain primary Petari code; its TColor
+assignment comes from the existing JKRThread source owner.
 
-Shader keys encode structural transform/TEV choices and the draw schema.
-Dimensions, coordinate scales, color registers and alpha references are uniforms.
-Filtering and color quantization use documented candidate arithmetic; original
-GX interpolation/rounding and full 3D fidelity remain unverified.
+The models in [gx_pixel.md](gx_pixel.md) and the transform/TEV modules retain their
+stated numerical limits. CPU/GPU agreement verifies their implementation; it is
+not an original-Wii precision or full-game visual acceptance result.

@@ -60,7 +60,7 @@ RasterCapture capture_raster(const State& state) {
     return {{}, std::move(result)};
 }
 
-GlesRasterResult plan_gles_raster(const RasterSnapshot& r) {
+GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
     auto reject = [](const char* message) {
         return GlesRasterResult{{RasterError::unsupported_state, message}, {}};
     };
@@ -78,7 +78,7 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r) {
         return reject("GX guard-band clipping outside the viewport is not implemented");
     if (r.gen_mode & ((1u << 8) | (1u << 9) | (3u << 14) | (1u << 19)))
         return reject("flat shading, multisampling, culling or Z-freeze is not implemented");
-    if (r.pixel_control & 0x3f)
+    if ((r.pixel_control & 0x3f) != (rgba6_copy ? 1u : 0u))
         return reject("GLES checkpoint requires RGB8 with linear Z encoding");
     if (r.z_mode & 0x11)
         return reject("GX depth comparison and writes are not implemented");
@@ -86,9 +86,9 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r) {
         return reject("interlaced field state is not implemented");
     if ((r.fog[0] & (1u << 10)) || (r.fog[9] & (7u << 21)))
         return reject("GX fog or range adjustment is not implemented");
-    if (r.color_mode & ((1u << 1) | (1u << 2) | (1u << 4) | (1u << 11)))
+    if (r.color_mode & (rgba6_copy ? ((1u<<0)|(1u<<1)|(1u<<11)) : ((1u << 1) | (1u << 2) | (1u << 4) | (1u << 11))))
         return reject("logic, dither, alpha writes or subtract blend is not implemented");
-    if (r.destination_alpha & 0x700)
+    if (r.destination_alpha & (rgba6_copy ? 0x600 : 0x700))
         return reject("constant alpha or YUV state is not implemented");
     GlesRasterPlan p;
     p.viewport = {int(r.viewport.left), int(gl_y), int(r.viewport.width), int(r.viewport.height)};
