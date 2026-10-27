@@ -76,6 +76,9 @@ void NativeSource::reset() noexcept {
 
 struct NativeGx::Impl {
     NativeLimits limits;
+    GpuCompletionBackend* completion;
+    GXDrawSyncCallback draw_sync = nullptr;
+    GXDrawDoneCallback draw_done = nullptr;
     std::shared_ptr<SourceRegistry> registry = std::make_shared<SourceRegistry>();
     struct ForwardSink final : CommandSink {
         NativeGx& context;
@@ -108,20 +111,46 @@ struct NativeGx::Impl {
     bool texture_initialized = false;
     bool bound = false;
     std::thread::id thread = std::this_thread::get_id();
-    Impl(NativeGx& memory, CommandSink& sink, NativeLimits value)
-        : limits(value), forward(memory, sink), decoder(memory, forward, value.decoder) {
+    Impl(NativeGx& memory, CommandSink& sink, NativeLimits value, GpuCompletionBackend* gpu)
+        : limits(value), completion(gpu), forward(memory, sink), decoder(memory, forward, value.decoder) {
         cache.vNumNot = 1;
         cache.bpSentNot = 1;
         cache.dlSaveContext = 1;
     }
 };
 
-NativeGx::NativeGx(CommandSink& sink, NativeLimits limits)
-    : impl_(std::make_unique<Impl>(*this, sink, limits)) {
+NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion)
+    : impl_(std::make_unique<Impl>(*this, sink, limits, completion)) {
     if (!limits.max_sources || !limits.max_source_bytes || !limits.max_recording_bytes ||
         limits.token_end <= 32 || limits.token_end > 0x40000000 || (limits.token_end & 31)) {
         fail(NativeError::invalid_source);
     }
+}
+GXDrawSyncCallback NativeGx::set_draw_sync_callback(GXDrawSyncCallback callback) {
+    if (!enter_sdk() || recording()) throw std::logic_error("invalid draw-sync callback registration");
+    const auto previous = impl_->draw_sync; impl_->draw_sync = callback; return previous;
+}
+GXDrawDoneCallback NativeGx::set_draw_done_callback(GXDrawDoneCallback callback) {
+    if (!enter_sdk() || recording()) throw std::logic_error("invalid draw-done callback registration");
+    const auto previous = impl_->draw_done; impl_->draw_done = callback; return previous;
+}
+void NativeGx::wait_until_gpu_idle() {
+    if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid native GPU completion boundary");
+    if (!impl_->completion) throw std::logic_error("native GPU completion backend required");
+    GXFlush();
+    if (!finish()) throw std::runtime_error("native GX command stream failed before completion");
+    impl_->dispatching = true;
+    try { impl_->completion->wait_until_idle(); }
+    catch (...) { impl_->dispatching = false; fail(NativeError::processing_exception); throw; }
+    impl_->dispatching = false;
+}
+void NativeGx::signal_draw_sync(std::uint16_t token) {
+    wait_until_gpu_idle();
+    if (impl_->draw_sync) impl_->draw_sync(token);
+}
+void NativeGx::signal_draw_done() {
+    wait_until_gpu_idle();
+    if (impl_->draw_done) impl_->draw_done();
 }
 NativeGx::~NativeGx() {
     if (impl_->bound) std::abort();
@@ -527,6 +556,17 @@ void GXSetMisc(GXMiscToken token, u32 value) {
     default: current().fail(galaxy::gx::NativeError::unsupported_state); break;
     }
 }
+GXDrawSyncCallback GXSetDrawSyncCallback(GXDrawSyncCallback callback) { return current().set_draw_sync_callback(callback); }
+GXDrawDoneCallback GXSetDrawDoneCallback(GXDrawDoneCallback callback) { return current().set_draw_done_callback(callback); }
+void GXSetDrawSync(u16 token) { sdk_data.bpSentNot = GX_FALSE; current().signal_draw_sync(token); }
+void GXSetDrawDone() { current().signal_draw_done(); }
+void GXDrawDone() { current().signal_draw_done(); }
+void GXPixModeSync() { sdk_data.bpSentNot = GX_FALSE; current().wait_until_gpu_idle(); }
+void GXTexModeSync() { sdk_data.bpSentNot = GX_FALSE; current().wait_until_gpu_idle(); }
+GXBool GXGetCPUFifo(GXFifoObj*) { return GX_FALSE; }
+void GXGetFifoPtrs(const GXFifoObj*, void**, void**) { throw std::logic_error("native renderer has no memory-mapped GPU FIFO"); }
+void GXEnableBreakPt(void*) { throw std::logic_error("native renderer has no hardware FIFO breakpoints"); }
+void GXDisableBreakPt() {}
 void GXFlush(void) {
     if (!galaxy_gx_sdk_guard()) return;
     __GXSetDirtyState();

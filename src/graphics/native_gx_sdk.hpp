@@ -1,6 +1,8 @@
 #pragma once
 
 #include "graphics/gx_decoder.hpp"
+#include "graphics/gpu_completion.hpp"
+#include <revolution/gx/GXManage.h>
 #include <revolution/gx/GXFifo.h>
 
 #include <memory>
@@ -43,7 +45,8 @@ private:
 
 class NativeGx final : public MemoryReader {
 public:
-    explicit NativeGx(CommandSink& sink, NativeLimits limits = {});
+    // Borrowed sink and optional GPU completion backend outlive this context.
+    explicit NativeGx(CommandSink& sink, NativeLimits limits = {}, GpuCompletionBackend* completion = nullptr);
     ~NativeGx();
     NativeGx(const NativeGx&) = delete;
     NativeGx& operator=(const NativeGx&) = delete;
@@ -56,6 +59,11 @@ public:
     const Status& decoder_status() const;
     const State& state() const;
     bool finish();
+    GXDrawSyncCallback set_draw_sync_callback(GXDrawSyncCallback);
+    GXDrawDoneCallback set_draw_done_callback(GXDrawDoneCallback);
+    void wait_until_gpu_idle();
+    void signal_draw_sync(std::uint16_t token);
+    void signal_draw_done();
     std::size_t source_count() const;
     std::size_t source_bytes() const;
 

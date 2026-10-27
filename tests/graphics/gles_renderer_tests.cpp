@@ -108,7 +108,18 @@ void validation_precedes_mutation() {
     renderer.present(640, 480);
 }
 } // namespace
+void explicit_completion() {
+    GlesRenderer renderer;
+    renderer.wait_until_idle();
+    fake::wait_result = GL_CONDITION_SATISFIED;
+    renderer.wait_until_idle();
+    fake::wait_result = GL_TIMEOUT_EXPIRED;
+    rejects([&] { renderer.wait_until_idle(); }, "timed out GPU completion rejects");
+    rejects([&] { renderer.clear({{0,0,0}}); }, "failed completion latches renderer failure");
+    fake::wait_result = GL_ALREADY_SIGNALED;
+}
 int main() {
+    explicit_completion();
     try {
         resident_texture_cache();
         failed_upload_poison();

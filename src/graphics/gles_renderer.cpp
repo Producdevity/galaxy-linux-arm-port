@@ -322,6 +322,22 @@ void GlesRenderer::present(int width, int height) {
         g.bound_frames(); gl_check("EFB presentation");
     } catch (...) { g.failed = true; throw; }
 }
+void GlesRenderer::wait_until_idle() {
+    auto& g = *impl_; g.require_ready();
+    GLsync fence = nullptr;
+    try {
+        fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        if (!fence) throw std::runtime_error("GLES completion fence allocation failed");
+        const auto result = glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000);
+        glDeleteSync(fence); fence = nullptr;
+        if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED)
+            throw std::runtime_error("GLES GPU work did not retire within one second");
+        gl_check("GX GPU completion");
+    } catch (...) {
+        if (fence) glDeleteSync(fence);
+        g.failed = true; throw;
+    }
+}
 std::vector<std::uint8_t> GlesRenderer::readback() {
     auto& g = *impl_; g.require_ready();
     std::vector<std::uint8_t> pixels(std::size_t(efb_width) * efb_height * 4);

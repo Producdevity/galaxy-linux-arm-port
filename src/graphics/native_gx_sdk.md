@@ -122,3 +122,12 @@ Primary inputs are pinned Petari `470e9cea4476` GX headers and SDK emitters,
 The [GX manual](https://www.davidgf.net/downloads/gcwii/gx.pdf), section 4.6.3,
 also specifies flushing lazy state at display-list boundaries. These inputs join
 the independent GX core. No predecessor port implementation was used.
+
+Draw-sync and draw-done callbacks run on the GX owner thread only after the
+borrowed GPU completion backend retires preceding work. The GLES renderer uses a
+real GL fence and bounded client wait. This first implementation blocks at every
+requested boundary; asynchronous retirement is future performance work. An
+absent backend or failed wait never reports completion. Display-list recording
+cannot invoke these direct synchronization services. Native GL submission has no
+memory-mapped console FIFO: GXGetCPUFifo returns false, and FIFO pointer/breakpoint
+queries reject. Breakpoints cannot be enabled; disabling one is idempotent.

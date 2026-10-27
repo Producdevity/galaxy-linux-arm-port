@@ -1,6 +1,7 @@
 #pragma once
 
 #include "graphics/gx_draw.hpp"
+#include "graphics/gpu_completion.hpp"
 
 namespace galaxy::gx {
 
@@ -21,7 +22,7 @@ struct GlesStats {
 // sampler bindings are set explicitly. A failure after GL mutation latches:
 // only stats and destruction remain available, since driver state cannot be
 // rolled back reliably. Unsupported packet validation precedes GL mutation.
-class GlesRenderer {
+class GlesRenderer : public GpuCompletionBackend {
 public:
     explicit GlesRenderer(GlesLimits = {});
     ~GlesRenderer();
@@ -30,6 +31,7 @@ public:
     void clear(std::array<std::uint8_t, 3> color);
     void draw(const DrawPacket&);
     void present(int drawable_width, int drawable_height);
+    void wait_until_idle() override;
     // RGBA8 rows from the lower-left, for bounded development validation.
     std::vector<std::uint8_t> readback();
     GlesStats stats() const;
