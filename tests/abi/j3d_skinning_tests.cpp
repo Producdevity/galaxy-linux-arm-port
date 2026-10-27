@@ -1,6 +1,9 @@
 #include <JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp>
 #include <JSystem/J3DGraphAnimator/J3DJointTree.hpp>
 
+#undef gx
+#include "graphics/native_gx_sdk.hpp"
+#include "graphics/gx_texture.hpp"
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -80,6 +83,26 @@ struct Fixture {
                 std::memcmp(before_inverse.data(), inverse.data(), sizeof(inverse)) == 0, "envelope altered input matrices");
     }
 };
+void default_texture() {
+    using namespace galaxy::gx;
+    struct Sink : CommandSink {
+        bool draw(const State&,const Draw&,MemoryReader&) override { return false; }
+        bool bp_write(const State&,std::uint8_t,std::uint32_t) override { return true; }
+        bool invalidate_vertices() override { return true; }
+    } sink;
+    for(unsigned lifetime=0;lifetime<2;++lifetime) {
+        NativeGx context(sink);NativeGxBinding binding(context);
+        for(unsigned repeat=0;repeat<2;++repeat) {
+            j3dSys.reinitTexture();GXFlush();require(context.finish(),"J3D default texture stream");
+            require(context.source_count()==1 && context.source_bytes()==32,"one complete retained J3D IA8 tile");
+            for(unsigned map=0;map<8;++map) {
+                auto image=capture_texture(context.state(),map,context);require(bool(image),"bounded J3D texture slot");
+                require(image.snapshot->descriptor().width==4 && image.snapshot->descriptor().height==4,"J3D texture geometry");
+                for(auto value:image.snapshot->levels()[0].rgba)require(value==0,"original transparent black J3D default tile");
+            }
+        }
+    }
+}
 void weighted_envelopes() {
     Fixture fixture; fixture.check();
     fixture.scale_flags = {3, 2, 0xff}; fixture.check();
@@ -133,6 +156,6 @@ void array_concat() {
 }
 }
 int main() {
-    weighted_envelopes(); envelope_alias(); array_concat();
+    default_texture(); weighted_envelopes(); envelope_alias(); array_concat();
     std::puts("J3D actual-buffer weighted envelopes, scale flags and matrix-array concatenation passed");
 }
