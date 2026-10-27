@@ -193,6 +193,24 @@ void ownership(JKRExpHeap* heap) {
         nested->unmount(); parent->unmount();
         require(heap->getTotalFreeSize()==before, "nested borrowed lifetime restores heap");
     }
+    {
+        auto* closed = JKRExpHeap::create(8192, heap, false); require(closed, "sealed loader heap");
+        while (closed->getMaxAllocatableSize(16) >= 16)
+            require(closed->alloc(closed->getMaxAllocatableSize(16), 16), "exhaust loader heap");
+        const auto remaining = closed->getFreeSize();
+        auto* selected = new(heap, 0) JKRMemArchive;
+        {
+            galaxy::compat::HeapAllocationScope allocations(closed);
+            require(selected->mountFixed(const_cast<u8*>(raw.data()), raw.size(), JKR_MEM_BREAK_FLAG_0),
+                    "archive parser does not allocate in sealed loader heap");
+            require(JKRHeap::findFromRoot(selected->mFiles) == heap && selected->getResource("hello.bin"),
+                    "persistent archive metadata and cache keep their selected owner");
+            selected->unmount();
+        }
+        require(closed->getFreeSize() == remaining, "transient parsing consumes no loader heap space");
+        closed->destroy();
+        require(heap->check() && heap->getTotalFreeSize() == before, "sealed-loader mount teardown restores archive heap");
+    }
     for(u32 length:{0u,31u,63u,static_cast<u32>(raw.size()-1)}){
         auto* invalid=new(heap,0)JKRMemArchive;require(!invalid->mountFixed(const_cast<u8*>(raw.data()),length,JKR_MEM_BREAK_FLAG_0),"truncated input fails");delete invalid;
     }

@@ -27,7 +27,9 @@ and resource removal against resource use.
 
 RARC's 20-byte wire file record contains a four-byte cache placeholder. It never
 becomes a native object. Header, info, directories and file entries are decoded
-into separate metadata on the archive's selected game heap; the placeholder is
+into separate metadata on the archive's selected game heap; temporary parser
+containers and decompression buffers use bounded host storage, independently of
+the loader's current heap. The placeholder is
 ignored. Native file entries have a real pointer field and ordinary native
 integer fields. A `ByteView` is explicitly nonowning. `RarcView` uses that view;
 existing `Bytes` and `RarcArchive(Bytes)` retain their original ownership contract.

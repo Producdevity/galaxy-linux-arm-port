@@ -150,6 +150,7 @@ bool JKRMemArchive::mountFixed(void* data, u32 size, JKRMemBreakFlag ownership) 
     return true;
 }
 bool JKRMemArchive::open(void* data, u32 size, JKRMemBreakFlag ownership) {
+    galaxy::compat::HostAllocationScope parser_storage;
     if (mNativeState || !mHeap || !data || size < 64 || size > native_archive_byte_limit ||
         (ownership != JKR_MEM_BREAK_FLAG_0 && ownership != JKR_MEM_BREAK_FLAG_1)) return false;
     JKRHeap* source_heap = nullptr;
@@ -204,6 +205,7 @@ bool JKRMemArchive::open(void* data, u32 size, JKRMemBreakFlag ownership) {
     }
 }
 bool JKRMemArchive::open(s32 entry, EMountDirection direction) {
+    galaxy::compat::HostAllocationScope parser_storage;
     mMountDir = direction;
     if (mNativeState || !mHeap || entry < 0) return false;
     DVDFileInfo file{};
@@ -219,7 +221,6 @@ bool JKRMemArchive::open(s32 entry, EMountDirection direction) {
         if (bytes.be32(0) == 0x59617930) throw AssetError("Yay0 archives are unsupported");
         u32 output_size = size;
         if (galaxy::assets::is_yaz0(bytes)) {
-            galaxy::compat::HeapAllocationScope allocations(mHeap);
             const auto decoded = galaxy::assets::decompress_yaz0(bytes, native_archive_byte_limit);
             void* expanded = allocate(*this, decoded.size(), direction == MOUNT_DIRECTION_1 ? 32 : -32);
             if (decoded.size()) std::memcpy(expanded, decoded.data(), decoded.size());
@@ -251,13 +252,13 @@ void* JKRMemArchive::fetchResource(void* destination, u32 capacity, SDIFileEntry
     auto* s = state(*this); Lock lock(&s->mutex);
     const auto source = original_file(*this, file);
     const int compression = !(file->mFlag & FILE_FLAG_COMPRESSED) ? 0 : (file->mFlag & FILE_FLAG_IS_YAZ0) ? 2 : 1;
-    galaxy::compat::HeapAllocationScope allocations(mHeap);
     const s32 copied = fetchResource_subroutine(const_cast<u8*>(source.data()), source.size(), static_cast<u8*>(destination), capacity, compression);
     if (copied < 0) return nullptr;
     if (size) *size = copied;
     return destination;
 }
 s32 JKRMemArchive::fetchResource_subroutine(u8* source, u32 source_size, u8* destination, u32 capacity, int compression) {
+    galaxy::compat::HostAllocationScope parser_storage;
     if ((!source && source_size) || (!destination && capacity) || source_size > native_archive_byte_limit) return -1;
     try {
         ByteView bytes(source, source_size);
