@@ -33,8 +33,10 @@ animation data matches the source, and three heap-clear cycles release their
 resources on host and SP. Callback arrays use native pointer widths. This
 proves construction and startup scanning, not particle simulation or drawing.
 The particle screen-texture replacement now uses the main-thread dispatcher.
-The latest device failure is standalone MarineSnow texture metadata allocated
-in its already sealed source-archive heap during player construction.
+MarineSnow texture creation now runs on the rendering thread, with copied BTI
+resources owned by the consuming heap rather than its sealed source archive.
+The latest device failure is J3DModelX construction recording texture references
+from the scene-loading worker; model construction must use the GX owner.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
 - All 92 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
