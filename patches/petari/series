@@ -121,3 +121,4 @@
 0121-native-shadow-texture-dispatch.patch
 0122-native-flying-mario-texture.patch
 0123-native-resource-holder-textures.patch
+0124-native-direct-animation-dispatch.patch

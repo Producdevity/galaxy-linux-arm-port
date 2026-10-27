@@ -41,7 +41,9 @@ Collision-shadow capture-texture creation now completes on the GX owner.
 Resource holders now normalize standalone BTIs once at registration; texture
 lookups share native headers with unchanged image/palette bytes. Flying-Mario
 texture initialization completes on the GX owner. The latest failure is a
-parts actor building material display lists through calcAnimDirect on the loader.
+copied J3D texture header truncating a cross-allocation image reference to
+32 bits during the parts actor material-list update. Immediate animation now
+runs on the GX owner.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
 - All 92 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
