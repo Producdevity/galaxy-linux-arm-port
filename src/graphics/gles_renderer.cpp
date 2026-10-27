@@ -124,6 +124,8 @@ struct GlesRenderer::Impl {
     GLuint framebuffer = 0, color = 0, depth = 0, vao = 0, vbo = 0, ibo = 0, ubo = 0;
     GLuint clear_program = 0, format_program = 0;
     GLint format_source = -1;
+    GLuint depth_read_program = 0;
+    GLint depth_read_position = -1;
     GLuint copy_program = 0, present_program = 0, copy_framebuffer = 0, copy_texture = 0;
     GLint copy_geometry = -1, copy_filter = -1, present_source = -1, present_destination = -1;
     std::array<GLint,16> clear_colors{};
@@ -154,7 +156,8 @@ struct GlesRenderer::Impl {
         if (ibo) glDeleteBuffers(1, &ibo);
         if (ubo) glDeleteBuffers(1, &ubo);
         if (vao) glDeleteVertexArrays(1, &vao);
-        if (depth) glDeleteRenderbuffers(1, &depth);
+        if (depth) glDeleteTextures(1, &depth);
+        if (depth_read_program) glDeleteProgram(depth_read_program);
         if (color) glDeleteTextures(1, &color);
         if (framebuffer) glDeleteFramebuffers(1, &framebuffer);
     }
@@ -188,9 +191,14 @@ struct GlesRenderer::Impl {
         glGenTextures(1, &color); glBindTexture(GL_TEXTURE_2D, color);
         glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width, efb_height);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
-        glGenRenderbuffers(1, &depth); glBindRenderbuffer(GL_RENDERBUFFER, depth);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, efb_width, efb_height);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depth);
+        glGenTextures(1, &depth); glBindTexture(GL_TEXTURE_2D, depth);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, efb_width, efb_height);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_BASE_LEVEL,0);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAX_LEVEL,0);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_COMPARE_MODE,GL_NONE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth, 0);
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             throw std::runtime_error("GX RGBA8/D24 EFB allocation failed");
         glGenVertexArrays(1, &vao); glBindVertexArray(vao);
@@ -703,6 +711,37 @@ void GlesRenderer::wait_until_idle() {
         if (fence) glDeleteSync(fence);
         g.failed = true; throw;
     }
+}
+std::uint32_t GlesRenderer::peek_depth(int x, int y) {
+    auto& g=*impl_;g.check_owner();
+    if (x<0 || x>=efb_width || y<0 || y>=efb_height)
+        throw std::invalid_argument("depth query outside native EFB");
+    g.require_ready();
+    try {
+        g.copy_surface();
+        if (!g.depth_read_program) {
+            GlesDrawPipeline p;
+            p.vertex="#version 310 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
+            p.fragment="#version 310 es\nprecision highp float;precision highp int;uniform highp sampler2D uDepth;uniform ivec2 uPosition;layout(location=0)out vec4 color;\n"
+                "void main(){uint z=uint(roundEven(texelFetch(uDepth,uPosition,0).r*16777215.0));"
+                "color=vec4(uvec4((z>>16u)&255u,(z>>8u)&255u,z&255u,255u))/255.0;}";
+            g.depth_read_program=link_program(p);++g.stats.shader_compiles;
+            glUseProgram(g.depth_read_program);
+            glUniform1i(glGetUniformLocation(g.depth_read_program,"uDepth"),0);
+            g.depth_read_position=glGetUniformLocation(g.depth_read_program,"uPosition");
+        }
+        g.fullscreen_state();glBindFramebuffer(GL_FRAMEBUFFER,g.copy_framebuffer);
+        glViewport(0,0,1,1);glBindVertexArray(g.vao);glUseProgram(g.depth_read_program);
+        glUniform2i(g.depth_read_position,x,efb_height-1-y);
+        glActiveTexture(GL_TEXTURE0);glBindSampler(0,0);glBindTexture(GL_TEXTURE_2D,g.depth);
+        glDrawArrays(GL_TRIANGLES,0,3);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,1);
+        glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+        std::array<std::uint8_t,4> pixel{};
+        glReadPixels(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel.data());
+        gl_check("native D24 pixel query");
+        return (std::uint32_t(pixel[0])<<16)|(std::uint32_t(pixel[1])<<8)|pixel[2];
+    } catch (...) {g.failed=true;throw;}
 }
 std::vector<std::uint8_t> GlesRenderer::readback() {
     auto& g = *impl_; g.require_ready();

@@ -78,3 +78,10 @@ expanded RGB565 endpoints with eighth-weight opaque interpolation. Transparent
 selectors retain the average endpoint RGB with alpha zero, so filtered cutout
 edges carry color. The earlier PC S3TC candidate remains separate. Default
 capture still rejects CMPR until its caller selects a model.
+
+GXPeekZ flushes the native command stream and synchronously reads the requested
+D24 EFB pixel. The GLES depth attachment is a texture; a one-pixel shader packs
+the sampled code into a color readback, avoiding GLES depth-read format limits.
+Coordinates convert from native top-left to GLES bottom-left. Driver work runs
+in host allocation scope, including calls from the game's draw-sync callback.
+Invalid destinations and missing backends fail without publishing a result.

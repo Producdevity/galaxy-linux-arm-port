@@ -92,6 +92,7 @@ struct NativeGx::Impl {
     GXDrawDoneCallback draw_done = nullptr;
     std::shared_ptr<SourceRegistry> registry = std::make_shared<SourceRegistry>();
     EfbClearBackend* clear = nullptr;
+    EfbDepthBackend* depth = nullptr;
     DisplayCopyBackend* display_copy = nullptr;
     TextureCopyBackend* texture_copy = nullptr;
     struct Framebuffer { std::uint8_t* data; std::size_t capacity; unsigned width=0,height=0; std::size_t stride=0; };
@@ -135,11 +136,12 @@ struct NativeGx::Impl {
     }
 };
 
-NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear, DisplayCopyBackend* copy, TextureCopyBackend* texture_copy)
+NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear, DisplayCopyBackend* copy, TextureCopyBackend* texture_copy, EfbDepthBackend* depth)
     : impl_(std::make_unique<Impl>(*this, sink, limits, completion)) {
     impl_->clear = clear;
     impl_->display_copy = copy;
     impl_->texture_copy = texture_copy;
+    impl_->depth = depth;
     if (!limits.max_sources || !limits.max_source_bytes || !limits.max_recording_bytes ||
         limits.token_end <= 32 || limits.token_end > 0x40000000 || (limits.token_end & 31)) {
         fail(NativeError::invalid_source);
@@ -183,6 +185,27 @@ FramebufferView NativeGx::framebuffer(const void *data) const {
         if (f.data == data && f.width)
             return {{f.data, f.capacity}, f.width, f.height, f.stride};
     throw std::runtime_error("VI framebuffer has no completed native display copy");
+}
+void NativeGx::peek_depth(std::uint16_t x, std::uint16_t y, std::uint32_t* output) {
+    if (!impl_->bound || !enter_sdk() || recording())
+        throw std::logic_error("invalid native depth-read boundary");
+    if (!output || x >= 640 || y >= 456) throw std::invalid_argument("invalid native depth-read destination");
+    if (!impl_->depth) throw std::logic_error("native depth-read backend required");
+    galaxy::compat::HostAllocationScope host;
+    __GXSetDirtyState();
+    if (!finish()) throw std::runtime_error("native GX stream failed before depth read");
+    impl_->dispatching = true;
+    try {
+        const auto value = impl_->depth->peek_depth(x,y);
+        if (value > 0xffffff || error() != NativeError::none)
+            throw std::runtime_error("depth backend violated native D24 boundary");
+        *output = value;
+    } catch (...) {
+        impl_->dispatching = false;
+        fail(NativeError::processing_exception);
+        throw;
+    }
+    impl_->dispatching = false;
 }
 void NativeGx::copy_display(void *destination, bool clear) {
     if (!impl_->bound || !enter_sdk() || recording())
@@ -631,6 +654,7 @@ NativeGxBinding::~NativeGxBinding() {
 
 extern "C" {
 void galaxy_gx_register_framebuffer(void* data, size_t capacity) { current().register_framebuffer(data,capacity); }
+void GXPeekZ(u16 x, u16 y, u32* output) { current().peek_depth(x,y,output); }
 void GXCopyTex(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid texture-copy clear flag");current().copy_texture(data,clear!=GX_FALSE); }
 void GXCopyDisp(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid display-copy clear flag");current().copy_display(data,clear!=GX_FALSE); }
 void galaxy_gx_check_cpu_pointer(const void* pointer) {

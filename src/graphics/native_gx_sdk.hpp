@@ -3,6 +3,7 @@
 #include "graphics/gx_decoder.hpp"
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
+#include "graphics/efb_depth.hpp"
 #include "graphics/display_copy.hpp"
 #include "graphics/texture_copy.hpp"
 #include <revolution/gx/GXManage.h>
@@ -54,9 +55,10 @@ FramebufferView bound_framebuffer(const void*);
 
 class NativeGx final : public MemoryReader {
 public:
-    // Borrowed sink and optional completion/clear backends outlive this context.
+    // Borrowed sink and optional GPU backends outlive this context.
     explicit NativeGx(CommandSink& sink, NativeLimits limits = {}, GpuCompletionBackend* completion = nullptr,
-                      EfbClearBackend* clear = nullptr, DisplayCopyBackend* copy = nullptr, TextureCopyBackend* texture_copy = nullptr);
+                      EfbClearBackend* clear = nullptr, DisplayCopyBackend* copy = nullptr, TextureCopyBackend* texture_copy = nullptr,
+                      EfbDepthBackend* depth = nullptr);
     ~NativeGx();
     NativeGx(const NativeGx&) = delete;
     NativeGx& operator=(const NativeGx&) = delete;
@@ -77,6 +79,7 @@ public:
     FramebufferView framebuffer(const void*) const;
     void copy_display(void*, bool clear);
     void copy_texture(void*, bool clear);
+    void peek_depth(std::uint16_t, std::uint16_t, std::uint32_t*);
     GXDrawSyncCallback set_draw_sync_callback(GXDrawSyncCallback);
     GXDrawDoneCallback set_draw_done_callback(GXDrawDoneCallback);
     void wait_until_gpu_idle();

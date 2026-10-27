@@ -180,6 +180,19 @@ void display_copy_boundary() {
     fake::error=GL_INVALID_OPERATION;rejects([&]{renderer.copy_display(copy,bytes.data(),bytes.size());},"copy driver error propagates");
     rejects([&]{renderer.present_framebuffer(frame,640,480);},"failed copy cannot present");
 }
+void depth_query_transfer_bounds() {
+    GlesRenderer renderer;
+    auto calls=fake::draws;
+    rejects([&]{renderer.peek_depth(-1,0);},"negative depth query rejected");
+    rejects([&]{renderer.peek_depth(640,455);},"wide depth query rejected");
+    rejects([&]{renderer.peek_depth(639,456);},"tall depth query rejected");
+    check(fake::draws==calls,"invalid depth query performs no GL draw");
+    glPixelStorei(GL_PACK_SKIP_ROWS,5);glPixelStorei(GL_PACK_SKIP_PIXELS,9);glBindBuffer(GL_PIXEL_PACK_BUFFER,123);
+    renderer.peek_depth(639,455);
+    check(fake::pack_seen==0&&fake::pack_pbo_seen==0&&fake::pack_required==4,"depth read resets pack state for exactly one RGBA pixel");
+    fake::error=GL_INVALID_OPERATION;rejects([&]{renderer.peek_depth(0,0);},"driver depth failure reported");
+    rejects([&]{renderer.peek_depth(0,0);},"failed depth renderer remains poisoned");
+}
 void validation_precedes_mutation() {
     GlesRenderer renderer;
     DrawPacket incomplete;
@@ -205,7 +218,7 @@ void explicit_completion() {
 int main() {
     explicit_completion();
     try {
-        captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
+        depth_query_transfer_bounds(); captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
         failed_upload_poison();
         inherited_transfer_state();
         fence_failure_and_thread_owner();

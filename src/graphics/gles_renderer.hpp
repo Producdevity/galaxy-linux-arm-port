@@ -3,6 +3,7 @@
 #include "graphics/gx_draw.hpp"
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
+#include "graphics/efb_depth.hpp"
 #include "graphics/display_copy.hpp"
 #include "graphics/texture_copy.hpp"
 
@@ -29,7 +30,7 @@ struct GlesStats {
 // sampler bindings are set explicitly. A failure after GL mutation latches:
 // only stats and destruction remain available, since driver state cannot be
 // rolled back reliably. Unsupported packet validation precedes GL mutation.
-class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend, public DisplayCopyBackend, public TextureCopyBackend {
+class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend, public DisplayCopyBackend, public TextureCopyBackend, public EfbDepthBackend {
 public:
     explicit GlesRenderer(GlesLimits = {});
     ~GlesRenderer();
@@ -39,6 +40,7 @@ public:
     void draw(const DrawPacket&);
     void draw(const State&, const Draw&, MemoryReader&, TextureCmprModel = TextureCmprModel::reject_unverified);
     void clear_efb(const EfbClear&) override;
+    std::uint32_t peek_depth(int x, int y) override;
     void present(int drawable_width, int drawable_height);
     void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override;
     void copy_texture(const TextureCopy&, std::uint8_t*, std::size_t) override;
