@@ -1,4 +1,7 @@
 #include "graphics/native_gx_sdk.hpp"
+#include "compat/native_heap.hpp"
+#include <JSystem/JKernel/JKRExpHeap.hpp>
+#include <new>
 #include <revolution/gx.h>
 #undef gx
 #include <cstdio>
@@ -9,8 +12,10 @@ using namespace galaxy::gx;
 namespace {
 void require(bool ok,const char* why) { if(!ok) { std::fprintf(stderr,"completion: %s\n",why);std::abort(); } }
 std::vector<unsigned> events;
-void sync(u16 token) { events.push_back(0x10000+token); }
-void done() { events.push_back(0x20000); }
+JKRHeap* callback_heap = nullptr;
+void check_callback_heap() { if (callback_heap) require(galaxy::compat::heap_allocation_enabled() && JKRHeap::getCurrentHeap()==callback_heap,"game callback allocation scope restored"); }
+void sync(u16 token) { check_callback_heap(); events.push_back(0x10000+token); }
+void done() { check_callback_heap(); events.push_back(0x20000); }
 struct Sink : CommandSink {
     bool draw(const State&,const Draw&,MemoryReader&) override { events.push_back(1);return true; }
     bool bp_write(const State&,std::uint8_t,std::uint32_t) override { return true; }
@@ -20,6 +25,32 @@ struct Backend : GpuCompletionBackend {
     bool fail=false, abort=false;
     void wait_until_idle() override { events.push_back(2);if(abort)request_gpu_abort();if(fail)throw std::runtime_error("driver wait failed"); }
 };
+void driver_allocations() {
+    void* arena = nullptr;
+    require(!posix_memalign(&arena,64,2*1024*1024),"heap arena");
+    require(galaxy::compat::configure_heap_arena(arena,2*1024*1024),"configure heap arena");
+    auto* root=JKRExpHeap::createRoot(1,false);require(root,"root heap");
+    auto* game=JKRExpHeap::create(16384,root,false);require(game,"small game heap");
+    events.reserve(32);
+    struct AllocatingBackend : GpuCompletionBackend {
+        void wait_until_idle() override {
+            require(!galaxy::compat::heap_allocation_enabled(),"GPU driver wait must use host allocations");
+            auto* allocation=::operator new(16576);
+            require(!JKRHeap::findFromRoot(allocation),"driver allocation cannot enter game arena");
+            ::operator delete(allocation);
+        }
+    } backend;
+    Sink sink;
+    {
+        NativeGx context(sink,{},&backend);NativeGxBinding binding(context);
+        galaxy::compat::HeapAllocationScope allocation(game);
+        const auto before=game->getFreeSize();callback_heap=game;
+        GXSetDrawDoneCallback(done);GXSetDrawSyncCallback(sync);GXDrawDone();GXSetDrawSync(7);GXPixModeSync();
+        check_callback_heap();callback_heap=nullptr;
+        require(game->getFreeSize()==before,"driver waits preserve game heap capacity");
+    }
+    game->destroy();root->destroy();std::free(arena);
+}
 }
 int main() {
     Sink sink; Backend backend;
@@ -52,5 +83,6 @@ int main() {
         bool rejected=false;try{GXDrawDone();}catch(const std::logic_error&){rejected=true;}
         require(rejected&&events.empty(),"missing backend cannot report successful GPU completion");
     }
+    driver_allocations();
     std::puts("actual GX SDK completion ordering, callback ownership and backend failure passed");
 }

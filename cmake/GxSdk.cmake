@@ -49,7 +49,7 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(galaxy_native_gx_completion_tests "${CMAKE_CURRENT_LIST_DIR}/../tests/graphics/native_gx_completion_tests.cpp")
-    target_link_libraries(galaxy_native_gx_completion_tests PRIVATE galaxy_native_gx_sdk)
+    target_link_libraries(galaxy_native_gx_completion_tests PRIVATE galaxy_native_gx_sdk petari_scoped_new)
     add_test(NAME galaxy_native_gx_completion COMMAND galaxy_native_gx_completion_tests)
     set_tests_properties(galaxy_native_gx_completion PROPERTIES TIMEOUT 15)
 endif()

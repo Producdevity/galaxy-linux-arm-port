@@ -261,6 +261,7 @@ GXDrawDoneCallback NativeGx::set_draw_done_callback(GXDrawDoneCallback callback)
 void NativeGx::wait_until_gpu_idle() {
     if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid native GPU completion boundary");
     if (!impl_->completion) throw std::logic_error("native GPU completion backend required");
+    galaxy::compat::HostAllocationScope platform_allocations;
     GXFlush();
     if (!finish()) throw std::runtime_error("native GX command stream failed before completion");
     impl_->dispatching = true;
