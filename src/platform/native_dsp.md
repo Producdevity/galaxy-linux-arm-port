@@ -18,9 +18,10 @@ Active voices, effects, work-token commands and four-channel frames remain
 unsupported and fail explicitly. There is no successful silent fallback for
 these operations, and no wave-load-ready flags are fabricated. This domain
 proves startup/lifetime/address/control integration; it does not prove music,
-effects, audible playback or game boot. AI device/DMA pacing still needs a
-native implementation. General voice synthesis, sample decode, pitch/filter/
-effect processing and audio-resource native views remain required.
+effects, audible playback or game boot. AI device/DMA pacing is provided by the
+separate [native AI transport](native_ai.md). Original WSYS and IBNK v1 resources
+have native bounded readers. General voice synthesis, sample decode and
+pitch/filter/effect processing remain required.
 
 Calls belong to one audio worker, except atomic mixer-level configuration and
 owner-controlled shutdown after workers/callbacks are quiescent. Table/frame
@@ -28,3 +29,8 @@ storage remains borrowed and live through processing. Audio-only SDK cache
 calls become host coherence fences; these do not implement graphics cache or
 GPU completion semantics. Shutdown clears borrowed pointers before arena
 release. Tests use actual JASDsp startup and memory on both host and H700.
+
+Patch0081 gives JASAudioThread::create an explicit message-queue handoff after
+real DSP tables, channel pools and DMA startup. Native threads cannot rely on
+console priority scheduling to initialize those objects before their creator
+continues. This is a completed initialization signal, not a wave-ready flag.
