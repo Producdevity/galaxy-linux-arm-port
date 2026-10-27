@@ -1,0 +1,8 @@
+option(GALAXY_SDL_AUDIO "Build the firmware SDL audio output backend" OFF)
+if(GALAXY_SDL_AUDIO)
+    find_path(SDL_AUDIO_INCLUDE_DIR SDL.h PATH_SUFFIXES SDL2 REQUIRED)
+    find_library(SDL_AUDIO_LIBRARY SDL2 REQUIRED)
+    add_library(galaxy_sdl_audio STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/sdl_audio_output.cpp")
+    target_include_directories(galaxy_sdl_audio PRIVATE "${SDL_AUDIO_INCLUDE_DIR}")
+    target_link_libraries(galaxy_sdl_audio PUBLIC petari_native_ai "${SDL_AUDIO_LIBRARY}")
+endif()

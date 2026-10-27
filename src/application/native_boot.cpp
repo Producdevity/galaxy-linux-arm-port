@@ -4,6 +4,7 @@
 #include "platform/native_alarm.hpp"
 #include "platform/native_dvd.hpp"
 #include "platform/native_dsp.hpp"
+#include "platform/native_ai.hpp"
 #include "platform/native_home_menu.hpp"
 #include "platform/native_fatal.hpp"
 #include "platform/native_input.hpp"
@@ -92,6 +93,7 @@ struct NativeBoot::Impl {
     }
     void stop() noexcept {
         if (thread != std::this_thread::get_id()) std::abort();
+        platform::stop_native_ai();
         if (alarms) { platform::stop_native_alarms(); alarms = false; }
         if (arenas) platform::stop_native_input();
         if (arenas && JKRHeap::sRootHeap) JKRHeap::sRootHeap->destroy();
