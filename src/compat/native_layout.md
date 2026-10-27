@@ -2,10 +2,15 @@
 
 BRLYT/BRLAN/TPL readers produce bounded native metadata while preserving the
 original resource bytes. Layouts retain borrowed TPL spans; their archive must
-outlive the layout. `Layout::Draw` registers those spans through synchronous GX
-capture and flush, then releases the leases. Captured packets own decoded pixels.
+outlive the layout. Initial and attached animation texture spans share canonical
+GX registrations across draws and across layouts using the same resource.
 
-This connects ordinary layout drawing to GX without persistent dangling archive
-pointers. Draw-scoped registrations consume the GX registry's monotonic token
-space; resource-owner reuse remains necessary for sustained gameplay. Font-sheet
-and dynamically replaced render-target ownership remain separate integration work.
+A game-heap disposer owns the layout's lease set; bookkeeping uses host storage.
+Each draw retains the current set before releasing superseded leases. Last-owner
+release removes the registry/cache entry, and later allocations receive fresh
+tokens. Captured packets continue to own decoded pixels independently. No stale
+address is recycled into a live display list.
+
+The original strap layout passes repeated draws with a token budget that fits
+only its initial source set, plus repeated scene-heap disposal on host/SP. Font
+sheets and dynamically replaced render targets remain separate integration work.

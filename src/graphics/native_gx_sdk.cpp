@@ -38,6 +38,7 @@ extern "C" { GXData* const __GXData = &sdk_data; }
 
 namespace galaxy::gx {
 NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().register_source(data, bytes, encoding); }
+std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().share_source(data, bytes, encoding); }
 FramebufferView bound_framebuffer(const void* data) { return current().framebuffer(data); }
 void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_order_release); }
 struct SourceRegistry {
@@ -47,6 +48,7 @@ struct SourceRegistry {
         SourceEncoding encoding;
     };
     std::map<std::uint32_t, Region> regions;
+    std::map<std::uintptr_t, std::weak_ptr<const NativeSource>> shared;
     std::size_t bytes = 0;
     std::uint64_t next = 32;
     NativeError mutation_error = NativeError::none;
@@ -72,6 +74,7 @@ void NativeSource::reset() noexcept {
         if (registry->reading) registry->mutation_error = NativeError::reentrant_call;
         const auto found = registry->regions.find(token_);
         if (found != registry->regions.end()) {
+            registry->shared.erase(reinterpret_cast<std::uintptr_t>(found->second.data));
             registry->bytes -= found->second.size;
             registry->regions.erase(found);
         }
@@ -297,6 +300,24 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
     return NativeSource(impl_->registry, token);
 }
 
+std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std::size_t bytes, SourceEncoding encoding) {
+    galaxy::compat::HostAllocationScope allocations;
+    if (error() != NativeError::none) return {};
+    if (impl_->dispatching || impl_->registry->reading) { fail(NativeError::reentrant_call); return {}; }
+    const auto key = reinterpret_cast<std::uintptr_t>(data);
+    const auto found = impl_->registry->shared.find(key);
+    if (found != impl_->registry->shared.end()) if (auto lease = found->second.lock()) {
+        const auto region = impl_->registry->regions.find(lease->token());
+        if (region != impl_->registry->regions.end() && region->second.size == bytes && region->second.encoding == encoding)
+            return lease;
+        fail(NativeError::overlapping_source); return {};
+    }
+    auto lease = register_source(data, bytes, encoding);
+    if (!lease) return {};
+    auto result = std::make_shared<NativeSource>(std::move(lease));
+    impl_->registry->shared.emplace(key, result);
+    return result;
+}
 bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
     if (error() != NativeError::none || (bytes && !output)) return false;
     auto& registry = *impl_->registry;

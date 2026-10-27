@@ -36,7 +36,11 @@ the saved SDK context and clears recording state.
 
 Before `GXSetArray`, the allocation owner must retain a `NativeSource` from
 `register_source(pointer, byte_length, encoding)`. Registrations borrow memory;
-they never free it. Releasing the handle removes the range. No allocation header
+they never free it. Releasing the handle removes the range.
+`share_source`/`share_bound_source` share a read-only lease only for an exact
+base/extent/encoding match. The registry retains weak cache entries; the last
+owner removes both the range and cache entry. Ordinary overlapping registrations
+remain rejected. No allocation header
 or arbitrary pointer is probed to infer a length. Keep the memory alive until the
 handle is released, and release on the owning thread outside callbacks.
 

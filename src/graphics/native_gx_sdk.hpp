@@ -47,6 +47,7 @@ private:
 
 // Register on the bound GX owner; the returned lease must expire before its bytes.
 NativeSource register_bound_source(const void*, std::size_t, SourceEncoding);
+std::shared_ptr<const NativeSource> share_bound_source(const void*, std::size_t, SourceEncoding);
 FramebufferView bound_framebuffer(const void*);
 
 class NativeGx final : public MemoryReader {
@@ -61,6 +62,7 @@ public:
     // Borrowed, stable allocation-scoped registrations. Owner retains the memory.
     // Overlapping ranges are rejected, including differing views of one struct.
     NativeSource register_source(const void* source, std::size_t bytes, SourceEncoding encoding);
+    std::shared_ptr<const NativeSource> share_source(const void*, std::size_t, SourceEncoding);
     bool copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) override;
     NativeError error() const;
     const Status& decoder_status() const;

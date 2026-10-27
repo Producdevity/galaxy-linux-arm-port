@@ -58,6 +58,25 @@ void append32(std::vector<std::uint8_t>& list, std::uint32_t word) {
 std::vector<std::uint8_t> bp_list(std::uint32_t value) {
     std::vector<std::uint8_t> bytes{0x61}; append32(bytes, value); return bytes;
 }
+void shared_sources() {
+    Sink sink; NativeLimits limits; limits.token_end = 128;
+    NativeGx context(sink, limits); NativeGxBinding binding(context);
+    std::array<u8,32> bytes{};
+    auto first = context.share_source(bytes.data(), bytes.size(), SourceEncoding::canonical_big_endian);
+    require(bool(first), "initial shared registration"); const auto token = first->token();
+    for (unsigned repeat=0;repeat<2000;++repeat) {
+        auto next = share_bound_source(bytes.data(), bytes.size(), SourceEncoding::canonical_big_endian);
+        require(next == first && next->token() == token && context.source_count() == 1, "live shared resource consumes one token");
+    }
+    auto second = first; first.reset();
+    require(context.source_count() == 1, "shared resource survives one owner");
+    second.reset(); require(context.source_count() == 0, "last shared owner releases registry and weak cache");
+    auto replacement = context.share_source(bytes.data(), bytes.size(), SourceEncoding::canonical_big_endian);
+    require(replacement && replacement->token() != token, "retired token never aliases reused allocation");
+    std::array<u8,1> output{}; require(!context.copy(token,output.data(),1), "retired shared token unreadable");
+    replacement.reset();
+    require(context.source_count() == 0 && context.error() == NativeError::none, "shared teardown preserves context");
+}
 void actual_sdk_and_inline_writers() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
     direct();
@@ -355,7 +374,7 @@ void callbacks_latch_errors() {
 }
 int main() {
     try {
-        actual_sdk_and_inline_writers(); typed_arrays_and_lifetimes(); canonical_and_native_short_views();
+        shared_sources(); actual_sdk_and_inline_writers(); typed_arrays_and_lifetimes(); canonical_and_native_short_views();
         display_recording_and_context(); recording_without_save_and_signed_writers(); end_flush_and_recording_policy();
         nested_lists_and_borrow_snapshot();
         immediate_list_snapshot(); errors_and_bounds(); list_budgets_and_empty_calls();

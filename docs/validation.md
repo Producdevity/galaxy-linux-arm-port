@@ -66,8 +66,12 @@ Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
   The latest startup peaked at 226,292 KiB process RSS; sampled device available
   memory stayed above 652 MiB, with no swap. This short trace does not establish
   sustained total physical/driver RAM use.
-- Layout TPL registration is synchronous and draw-scoped. Monotonic GX token
-  reuse, font-sheet ownership and replaced render-target lifetimes remain open.
+- Layout TPL registrations now remain stable across draws and are shared by
+  exact resource identity. Host/SP tests prove repeat draws with a token budget
+  that fits one source set, and scene disposal releases all leases. This fixes
+  the 51-second safety-screen token exhaustion reproduced in the prior game run;
+  the corrected full-game run is pending a responsive frontend. General token
+  recycling, font-sheet ownership and replaced render-target lifetimes remain open.
   The firmware-mapped physical SP controller is connected to the diagnostic;
   a measured A press reaches native WPAD_BUTTON_A. Host SDL fixtures cover A+B,
   D-pad/analog movement, pointer bounds and disconnect; the SP SDL build has no

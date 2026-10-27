@@ -16,8 +16,40 @@
 #include <cstdio>
 #include <new>
 #include <type_traits>
+#undef gx
+#include "graphics/native_gx_sdk.hpp"
 
 namespace galaxy::compat {
+struct NativeLayoutSources::Impl {
+    std::vector<std::shared_ptr<const gx::NativeSource>> leases;
+};
+NativeLayoutSources::NativeLayoutSources() {
+    HostAllocationScope payload;
+    impl_ = std::make_unique<Impl>();
+}
+NativeLayoutSources::~NativeLayoutSources() = default;
+void NativeLayoutSources::retain(const std::vector<assets::ByteView>& spans) {
+    HostAllocationScope payload;
+    std::vector<std::shared_ptr<const gx::NativeSource>> next;
+    next.reserve(spans.size());
+    for (const auto span : spans) {
+        auto lease = gx::share_bound_source(span.data(), span.size(), gx::SourceEncoding::canonical_big_endian);
+        if (!lease) throw std::runtime_error("invalid native layout texture registration");
+        next.push_back(std::move(lease));
+    }
+    impl_->leases = std::move(next);
+}
+void retain_native_layout_sources(std::unique_ptr<NativeLayoutSources>& sources, const void* owner,
+                                 const std::vector<assets::ByteView>& spans) {
+    if (!sources) {
+        auto* heap = JKRHeap::findFromRoot(const_cast<void*>(owner));
+        if (!heap) heap = JKRHeap::getCurrentHeap();
+        if (!heap) throw std::logic_error("native layout source owner requires a live game heap");
+        HeapAllocationScope anchor(heap);
+        sources = std::make_unique<NativeLayoutSources>();
+    }
+    sources->retain(spans);
+}
 NativeLayoutData::NativeLayoutData(const void* data, std::size_t size, nw4r::lyt::ResourceAccessor& accessor)
     : definition(assets::ByteView(data, size)) {
     textures.reserve(definition.textures.size());

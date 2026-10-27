@@ -362,7 +362,8 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
                         }}require(checked>0,"original pattern curve checks cover materials");
                 }
                 Sink sink;galaxy::gx::NativeGx context(sink);galaxy::gx::NativeGxBinding binding(context);charwriter_fixture::inherited_state();DrawInfo draw;draw.mViewRect=nw4r::ut::Rect(0,0,608,456);layout.CalculateMtx(draw);layout.Draw(draw);finish(context,sink);
-                require(context.source_count()==0,"initial and animated TPL registrations merge and release");layout.UnbindAnimation(a);
+                require(context.source_count()>0,"initial and animated TPL registrations remain resource-scoped");layout.UnbindAnimation(a);
+                layout.mNativeSources.reset(); require(context.source_count()==0,"layout owner releases merged sources");
             }
         }
         require(allocator.live==0&&heap->getTotalFreeSize()==free_before&&heap->check(),"original layout/animation heap restored");
@@ -375,13 +376,19 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
         {
             u32 size=0;auto* bytes=holder.GetResource('blyt',"WiiRemoteStrapReplace.brlyt",&size);
             Layout layout;require(bytes&&size&&layout.Build(bytes,size,&holder),"original strap layout build");
-            Sink sink;galaxy::gx::NativeGx context(sink);galaxy::gx::NativeGxBinding binding(context);
+            Sink sink; galaxy::gx::NativeLimits limits; limits.token_end=32;
+            for (const auto span : layout.GetTextureSources()) limits.token_end += (span.size()+31)&~std::size_t(31);
+            galaxy::gx::NativeGx context(sink,limits);galaxy::gx::NativeGxBinding binding(context);
             charwriter_fixture::inherited_state();DrawInfo draw;draw.mViewRect=nw4r::ut::Rect(0,0,608,456);layout.CalculateMtx(draw);
-            for(unsigned repeat=0;repeat<3;++repeat) {
+            std::size_t source_count=0, source_bytes=0;
+            for(unsigned repeat=0;repeat<20;++repeat) {
                 const auto before=sink.packets.size();layout.Draw(draw);finish(context,sink);
                 require(sink.packets.size()>before,"original strap actual Layout::Draw emits owned packets");
-                require(context.source_count()==0&&context.source_bytes()==0,"draw-scoped layout texture sources released");
+                if (!repeat) { source_count=context.source_count(); source_bytes=context.source_bytes(); }
+                require(source_count&&context.source_count()==source_count&&context.source_bytes()==source_bytes,"repeated strap draws retain a stable source set");
+                sink.packets.clear();
             }
+            layout.mNativeSources.reset(); require(context.source_count()==0,"strap owner releases persistent sources");
         }
         require(allocator.live==0,"strap allocator restored");Layout::mspAllocator=nullptr;
         std::cout<<"original strap automatic bounded TPL draw sources passed\n";
@@ -422,9 +429,24 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
     }
 }
 }
+void source_heap_disposal(JKRExpHeap* heap) {
+    Sink sink; galaxy::gx::NativeGx context(sink); galaxy::gx::NativeGxBinding binding(context);
+    std::array<u8,64> pixels{};
+    auto* child=JKRExpHeap::create(65536,heap,false);require(child,"layout source child heap");
+    const auto before=child->getTotalFreeSize();
+    for (unsigned repeat=0;repeat<3;++repeat) {
+        void* owner=child->alloc(32,32);require(owner,"layout owner anchor");
+        std::unique_ptr<galaxy::compat::NativeLayoutSources> sources;
+        galaxy::compat::retain_native_layout_sources(sources,owner,{{pixels.data(),pixels.size()}});
+        require(context.source_count()==1,"live heap-owned source pool");
+        sources.release();child->freeAll();
+        require(context.source_count()==0&&child->getTotalFreeSize()==before,"scene disposal releases texture leases and host bookkeeping");
+    }
+    child->destroy();
+}
 int main(int argc,char** argv){try{
     alignas(64) static std::array<u8,128*1024*1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"heap arena");auto* heap=JKRExpHeap::createRoot(arena.size(),false);require(heap,"root heap");
-    JKRFileLoader::initializeVolumeList();synthetic(heap);groups(heap);patterns(heap);windows(heap);text_span(heap);if(argc==2||argc==3)corpus(heap,argv[1],argc==3?argv[2]:nullptr);else require(argc==1,"usage: layout test [original extracted files root [embedded root]]");
+    JKRFileLoader::initializeVolumeList();source_heap_disposal(heap);synthetic(heap);groups(heap);patterns(heap);windows(heap);text_span(heap);if(argc==2||argc==3)corpus(heap,argv[1],argc==3?argv[2]:nullptr);else require(argc==1,"usage: layout test [original extracted files root [embedded root]]");
     heap->destroy();std::cout<<"native layout tests passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
