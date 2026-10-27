@@ -12,6 +12,7 @@ list(REMOVE_ITEM petari_native_game_sources
     "${PETARI_SOURCE_DIR}/src/JSystem/JKernel/JKRAramArchive.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JKernel/JKRDvdArchive.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JKernel/JKRCompArchive.cpp"
+    "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JASWSParser.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/dspproc.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/osdsp_task.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/osdsp.cpp")
