@@ -1,5 +1,7 @@
 #include "compat/native_heap.hpp"
 #include "compat/native_j3d_shape.hpp"
+#include "graphics/gx_vertex.hpp"
+#include <revolution/gx.h>
 #include <JSystem/J3DGraphBase/J3DShapeDraw.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <array>
@@ -20,6 +22,35 @@ struct Sink : gx::CommandSink {
     bool bp_write(const gx::State &, std::uint8_t, std::uint32_t) override { return true; }
     bool invalidate_vertices() override { return true; }
 };
+void array_rebinding() {
+    struct PointSink : gx::CommandSink {
+        gx::VertexResult last;
+        bool draw(const gx::State& state,const gx::Draw& draw,gx::MemoryReader& memory) override {
+            last=gx::capture_vertices(state,draw,memory);return bool(last);
+        }
+        bool bp_write(const gx::State&,std::uint8_t,std::uint32_t) override { return true; }
+        bool invalidate_vertices() override { return true; }
+    } sink;
+    gx::NativeGx context(sink);gx::NativeGxBinding binding(context);
+    const std::array<float,6> first{1,2,3,4,5,6},second{7,8,9,10,11,12};
+    require(reinterpret_cast<std::uintptr_t>(second.data())>UINT32_MAX,"native array pointer retains host width");
+    auto a=context.register_source(first.data(),sizeof(first),gx::SourceEncoding::native_f32);
+    auto b=context.register_source(second.data(),sizeof(second),gx::SourceEncoding::native_f32);
+    require(bool(a)&&bool(b),"registered actual array spans");
+    GXSetArray(GX_VA_POS,first.data(),12);GXSetArray(GX_VA_NRM,first.data(),12);
+    compat::load_j3d_array_base(GX_VA_POS,second.data());
+    compat::load_j3d_array_base(GX_VA_NBT,second.data());
+    GXFlush();require(context.finish(),"J3D base-only commands");
+    require(context.state().cp(0xa0)==b.token() && context.state().cp(0xa1)==b.token() &&
+        context.state().cp(0xb0)==12 && context.state().cp(0xb1)==12,"base tokens preserve strides and NBT aliases normals");
+    compat::load_j3d_array_base(GX_VA_NRM,nullptr);
+    GXClearVtxDesc();GXSetVtxDesc(GX_VA_POS,GX_INDEX16);GXSetVtxAttrFmt(GX_VTXFMT0,GX_VA_POS,GX_POS_XYZ,GX_F32,0);
+    auto point=[&]{GXBegin(GX_POINTS,GX_VTXFMT0,1);GXCmd1u16(1);GXEnd();GXFlush();return context.finish();};
+    require(point() && sink.last.snapshot && sink.last.snapshot->vertices()[0].position==std::array<float,3>{10,11,12},"actual indexed draw consumes rebound array and permits inactive null normal");
+    require(context.state().cp(0xa1)==0 && context.error()==gx::NativeError::none,"unused null array has no invented registration");
+    compat::load_j3d_array_base(GX_VA_POS,nullptr);
+    require(!point() && sink.last.error==gx::VertexError::memory_read,"active null array remains an explicit read failure");
+}
 void rewrite() {
     constexpr unsigned stride = 5;
     unsigned vertices = 0;
@@ -145,6 +176,7 @@ void failed_registration() {
 } // namespace
 int main() {
     try {
+        array_rebinding();
         rewrite();
         failed_registration();
         heap_disposal();

@@ -1,9 +1,18 @@
 #include "compat/native_j3d_shape.hpp"
 #include "compat/native_heap.hpp"
+#include "graphics/native_gx_writer.h"
 #include <algorithm>
 #include <cstring>
+#include <stdexcept>
 
 namespace galaxy::compat {
+void load_j3d_array_base(unsigned attribute, const void* data) {
+    if (!galaxy_gx_sdk_guard()) return;
+    const unsigned array = attribute==GX_VA_NBT ? 1 : attribute-GX_VA_POS;
+    if (array>15) throw std::invalid_argument("invalid J3D array attribute");
+    const auto token = data ? galaxy_gx_array_address(array,data) : 0;
+    galaxy_gx_write_u8(8); galaxy_gx_write_u8(0xa0+array); galaxy_gx_write_u32(token);
+}
 namespace {
 constexpr std::size_t byte_limit = 32 * 1024 * 1024;
 struct ShapeLayout {

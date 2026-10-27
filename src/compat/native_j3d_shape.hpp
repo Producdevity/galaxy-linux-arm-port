@@ -7,6 +7,7 @@
 #include <vector>
 
 namespace galaxy::compat {
+void load_j3d_array_base(unsigned attribute, const void*);
 struct ShapeCommands : JKRDisposer {
     std::vector<std::uint8_t> bytes;
     gx::NativeSource source;
