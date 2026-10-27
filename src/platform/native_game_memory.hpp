@@ -14,6 +14,7 @@ constexpr std::size_t native_primary_arena_bytes = 48u * 1024u * 1024u;
 constexpr std::size_t native_secondary_arena_bytes = 96u * 1024u * 1024u;
 constexpr std::uint32_t native_stationed_primary_bytes = 18u * 1024u * 1024u;
 constexpr std::uint32_t native_stationed_secondary_bytes = 40u * 1024u * 1024u;
+constexpr std::uint32_t native_player_heap_bytes = 10u * 1024u * 1024u;
 
 // Native audio objects and resource metadata share a finite primary-arena budget.
 constexpr std::uint32_t native_audio_heap_bytes = 3u * 1024u * 1024u;

@@ -19,3 +19,8 @@ Original final blocks can claim a few padding bytes beyond the physical file.
 The native reader bounds final padding to 31 bytes and rewrites the runtime
 block extent; sample/table checks still use only bytes present in the file.
 The ObjectData corpus contains 4,752 accepted animations across 1,844 archives.
+
+The disposer anchor follows the scene heap. Payloads and parser allocations use
+host storage so native copies do not consume the fixed game-resource budget.
+Consumers must not outlive the scene heap. Repeated heap disposal and all 531
+MarioAnime loader calls pass on host and SP; animation sample precision is unchanged.

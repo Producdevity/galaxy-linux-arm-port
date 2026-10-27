@@ -1,10 +1,11 @@
 #pragma once
 #include "assets/byte_view.hpp"
+#include <JSystem/JKernel/JKRDisposer.hpp>
 #include <memory>
 #include <vector>
 struct J3DAnmVtxColor;
 namespace galaxy::compat {
-struct NativeAnimationResource {
+struct NativeAnimationResource : JKRDisposer {
     std::vector<std::uint64_t> words;
     std::size_t size;
     void* data(){return words.data();}

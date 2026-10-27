@@ -1,4 +1,5 @@
 #include "compat/native_j3d_animation.hpp"
+#include "compat/native_heap.hpp"
 #include <JSystem/J3DGraphAnimator/J3DAnimation.hpp>
 #include <algorithm>
 #include <cstring>
@@ -87,7 +88,7 @@ std::shared_ptr<NativeAnimationResource> native_animation_resource(ByteView sour
     source.check(0,32);if(source.be32(0)!=tag('J','3','D','1'))throw AssetError("invalid J3D animation magic");
     const auto size=source.be32(8),count=source.be32(12);source=source.subview(0,size);source.check(0,32);
     if(!count||count>(size-32)/8)throw AssetError("invalid J3D animation block count");
-    auto result=std::make_shared<NativeAnimationResource>();result->size=size;result->words.resize((std::size_t(size)+7)/8);
+    auto result=std::make_shared<NativeAnimationResource>();HostAllocationScope payload;result->size=size;result->words.resize((std::size_t(size)+7)/8);
     auto* out=reinterpret_cast<u8*>(result->data());std::memcpy(out,source.data(),size);
     for(unsigned at:{0u,4u,8u,12u,28u})native32(out,source,at);
     std::size_t at=32;

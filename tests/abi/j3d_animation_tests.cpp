@@ -45,6 +45,21 @@ void fixture(JKRHeap* heap){
     require(transform.mRotation.x==10&&transform.mRotation.y==20&&transform.mRotation.z==30,"all original rotation axes");
     require(transform.mTranslate.x==4&&transform.mTranslate.y==5&&transform.mTranslate.z==6,"all original translation axes");
     animation->setFrame(5);static_cast<J3DAnmTransformKey*>(animation)->getTransform(0,&transform);require(transform.mRotation.x==20&&transform.mRotation.y==30&&transform.mRotation.z==40,"signed integer Hermite midpoint");delete animation;
+    const auto before=heap->getTotalFreeSize();
+    for(unsigned pass=0;pass<3;++pass){
+        {
+            galaxy::compat::HeapAllocationScope game(heap);
+            auto* input=heap->alloc(b.size(),32);require(input,"arena animation input");std::memcpy(input,b.data(),b.size());
+            auto* a=J3DAnmLoaderDataBase::load(input);heap->free(input);
+            auto* owner=static_cast<galaxy::compat::NativeAnimationResource*>(a->mNativeStorage.get());
+            require(owner->mHeap==heap&&!JKRHeap::findFromRoot(owner->words.data()),
+                    "animation has a scene disposer with payload outside the fixed game heap");
+            J3DTransformInfo value{};a->setFrame(5);static_cast<J3DAnmTransformKey*>(a)->getTransform(0,&value);
+            require(value.mScale.x==1&&value.mRotation.x==20&&value.mTranslate.z==6,
+                    "host animation payload preserves original sample values after input release");
+        }
+        heap->freeAll();require(heap->getTotalFreeSize()==before,"animation scene disposal restores game arena");
+    }
 }
 void vertex_fixture(JKRHeap* heap){
     Buffer b(160);put32(b,0,0x4a334431);put32(b,4,0x62786131);put32(b,8,b.size());put32(b,12,1);const unsigned block=32;

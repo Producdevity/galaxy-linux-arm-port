@@ -10,11 +10,11 @@ The actual Petari game sources compile for AArch64. The last strict-link audit
 reported 43 remaining SDK services; the private game diagnostic retains explicit
 failure traps. Native startup now passes sound-name conversion, worker input,
 loading-frame format changes, logo layout construction, J3D default textures,
-utility depth clear, the strap picture's first textured draw and 93 stationed
-models, including texture-matrix command expansion. Directory traversal now
-passes into player archives; the next failure is native animation payloads
-exhausting their fixed game heap. The original 256-byte `revival.btk` loads with
-all samples bounded by its physical extent.
+utility depth clear, the strap picture's first textured draw and 98 stationed
+models, including texture-matrix command expansion. Player-resource loading
+now completes after 98 models. The next failure is unsupported layout group
+sections in DPDPointer. The original 256-byte `revival.btk` loads with all samples
+bounded by its physical extent.
 The earlier LLVM out-of-memory message was caused by native model payloads
 exhausting a fixed game heap, through the installed allocation-failure handler.
 No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
@@ -36,7 +36,9 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
 - All 4,752 animation files in 1,844 original ObjectData archives normalize
   under host sanitizers. Final blocks may omit up to 31 bytes of unused padding;
   every table/sample remains bounded by physical input. The exact failing BTK
-  and its three companion animations load through Petari on host/SP.
+  and its three companion animations load through Petari on host/SP. All 531
+  MarioAnime animations also load on host/SP; exact sample values and repeated
+  scene disposal pass with host-owned payloads.
 - All 3,487 original sound names round-trip through the real converter, including
   canonical numeric sound identities and full-name hash collision handling.
 - Normal frontend-owned SP graphics checks pass 9,047,040 clear/J2D comparisons,
@@ -48,8 +50,9 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
   metadata on host/SP. Speaker decoding uses the original 256 KiB archive heap
   with zero member-cache bytes; it does not establish speaker output.
 - Game arenas reserve 48+96 MiB, including 3 MiB for audio. Stationed primary
-  and archive heaps reserve 18 and 40 MiB. Native model/shape payloads and parser
-  bookkeeping use host storage, with game-heap disposer anchors for cleanup.
+  and archive heaps reserve 18 and 40 MiB, with 10 MiB player child heaps.
+  Native model/shape/animation payloads and parser bookkeeping use host storage,
+  with game-heap disposer anchors for cleanup.
   The latest startup peaked at 216,084 KiB process RSS; sampled device available
   memory stayed above 652 MiB, with no swap. This short trace does not establish
   sustained total physical/driver RAM use.
