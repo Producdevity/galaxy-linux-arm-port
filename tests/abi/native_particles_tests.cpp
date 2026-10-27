@@ -130,8 +130,20 @@ void exercise(const Buffer &bytes, JKRExpHeap *root, gx::NativeGx &context) {
                 require(emitter && emitter->mpRes == resource &&
                             emitter->mMaxFrame == resource->getDyn()->getMaxFrame(),
                         "real emitter creation/startup scan no longer returns null");
+                int owner = 7;
+                const auto user = reinterpret_cast<uintptr_t>(&owner);
+                emitter->setUserWork(user);
+                require(emitter->getUserWork() == user, "emitter user data truncates a native pointer");
+                require(*reinterpret_cast<int*>(emitter->getUserWork()) == 7, "emitter user pointer remains dereferenceable");
+                const auto tag = static_cast<uintptr_t>(0x1234567887654321ULL);
+                emitter->setUserWork(tag);
+                require(emitter->getUserWork() == tag, "emitter user data loses high or sign bits");
                 emitters->forceDeleteEmitter(emitter);
                 require(emitters->getEmitterNumber() == 0, "emitter returns to actual pool");
+                emitter = emitters->createSimpleEmitterID(JGeometry::TVec3<f32>(0, 0, 0), definition.id,
+                                                          0, 0, nullptr, nullptr);
+                require(emitter && emitter->getUserWork() == 0, "recycled emitter clears its prior owner");
+                emitters->forceDeleteEmitter(emitter);
             }
             for (unsigned i = 0; i < manager->mTexNum; ++i) {
                 auto *texture = manager->mpTexArr[i];
