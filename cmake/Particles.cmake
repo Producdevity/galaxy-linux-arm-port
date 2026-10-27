@@ -1,9 +1,8 @@
 file(GLOB particle_sources CONFIGURE_DEPENDS "${PETARI_SOURCE_DIR}/src/JSystem/JParticle/*.cpp")
 add_library(petari_native_particles STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_particles.cpp" ${particle_sources}
-    "${PETARI_SOURCE_DIR}/src/Game/System/Overwrite.cpp"
-    "${PETARI_SOURCE_DIR}/src/Game/Util/MathUtil.cpp")
-target_link_libraries(petari_native_particles PUBLIC galaxy_assets petari_native_runtime_textures petari_native_math petari_native_audio_pools)
+    "${PETARI_SOURCE_DIR}/src/Game/System/Overwrite.cpp")
+target_link_libraries(petari_native_particles PUBLIC galaxy_assets petari_native_runtime_textures petari_native_math petari_native_audio_pools petari_native_game_math)
 target_compile_options(petari_native_particles PRIVATE -ffunction-sections -fdata-sections -ffp-contract=off)
 if(BUILD_TESTING)
     add_executable(petari_native_particles_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/native_particles_tests.cpp")

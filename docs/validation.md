@@ -41,15 +41,18 @@ Collision-shadow capture-texture creation now completes on the GX owner.
 Resource holders now normalize standalone BTIs once at registration; texture
 lookups share native headers with unchanged image/palette bytes. Flying-Mario
 texture and footprint initialization complete on the GX owner. Immediate
-animation and material display-list preparation also run there. Startup now
-reaches placement of stage objects; the first collision mesh fails because
-KCL headers, vectors, prisms and octree data still need native adaptation. Copied J3D headers now retain bounded image and
-palette tokens in their original 32-byte layout, removing cross-allocation
-address truncation. Actual copy/bind and expired-token tests pass on host/SP
+animation and material display-list preparation also run there. Native collision
+now passes the first stage mesh and startup continues loading stage models.
+All 1,016 ObjectData KCL meshes pass native bounds calculations and repeated
+resource disposal on host/SP; synthetic queries also cover generated meshes,
+subdivisions and overlapping empty leaves. Original files remain unchanged.
+The latest run stops at the unimplemented Mii service RFLGetWorkSize.
+Copied J3D headers retain bounded image and palette tokens in their original
+32-byte layout, removing cross-allocation address truncation. Actual copy/bind and expired-token tests pass on host/SP
 for all 221 standalone BTIs, including allocations more than 4 GiB apart.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
-- All 92 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
+- All 94 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
   actual original sound-name/layout corpora and J3D texture tests pass on SP.
 - The owned BMD3/BDL3/BDL4/BMT3 normalizer accepts all 1,761 model files in
   1,844 original ObjectData archives under host sanitizers. This establishes
