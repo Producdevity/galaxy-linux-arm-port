@@ -129,6 +129,31 @@ struct MemberTarget {
         ++calls;
     }
 };
+void sealed_parent() {
+    auto* parent = JKRExpHeap::create(256 * 1024, JKRHeap::getCurrentHeap(), false);
+    require(parent, "executor owner heap");
+    {
+        galaxy::compat::HeapAllocationScope allocation(parent);
+        auto* executor = new FunctionAsyncExecutor;
+        require(executor->mHeap != parent && executor->mHeap->getParent() == parent,
+                "functors have an independently reserved child heap");
+        require(parent->adjustSize() > 0, "executor owner trimmed");
+        while (parent->getMaxAllocatableSize(16) >= 32) {
+            require(parent->alloc(parent->getMaxAllocatableSize(16), 16), "exhaust owner holes");
+        }
+        const auto remaining = parent->getFreeSize();
+        std::atomic<unsigned> calls{0}, destroys{0};
+        TrackedFunctor task(increment, &calls, destroys);
+        for (unsigned i = 0; i < 200; ++i) {
+            executor->start(task, 14, "sealed-owner");
+            executor->waitForEnd("sealed-owner");
+        }
+        require(calls == 200 && destroys == 200 && parent->getFreeSize() == remaining,
+                "late task cloning never consumes trimmed owner heap space");
+        delete executor;
+    }
+    parent->destroy();
+}
 void real_functors() {
     FunctionAsyncExecutor executor;
     MemberTarget target;
@@ -409,6 +434,7 @@ int main() {
     const auto root_free = root->getTotalFreeSize();
     const auto stationed_free = stationed_heap->getTotalFreeSize();
     reservation_and_completion();
+    sealed_parent();
     real_functors();
     main_dispatch_ownership();
     full_main_queue();

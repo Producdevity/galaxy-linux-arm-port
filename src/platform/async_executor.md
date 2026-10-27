@@ -6,7 +6,8 @@ before its message is published; the waiter then consumes and destroys the task
 exactly once. Polling, worker identity and ownership share the native OS gate.
 
 The existing 256-holder capacity defines a typed pool of native-sized records.
-Cloned functors use the executor's captured parent heap. Worker stack/queue storage
+Cloned functors use a reserved 32 KiB child heap, created before the parent is
+trimmed. Late task submissions never allocate directly in the sealed parent. Worker stack/queue storage
 and callback allocations use the stationed heap through OSThreadWrapper.
 FunctorBase has a virtual destructor; there is no original vtable or serialized
 functor compatibility requirement in this native build.
@@ -23,7 +24,7 @@ changes remain unsupported; correctness does not rely on priority preemption.
 
 The idle owner destroys the executor after external producers/waiters quiesce.
 Destruction stops submissions, cancels owned workers, reclaims task functors, then
-releases descriptors. A worker reaching submission during shutdown self-cancels
+releases descriptors and the child heap. A worker reaching submission during shutdown self-cancels
 before acquiring a new record. Callback targets, arguments, names and both heaps
 must outlive the task or quiescent executor teardown. Long callbacks still require
 cooperative native cancellation checkpoints.
@@ -31,5 +32,5 @@ cooperative native cancellation checkpoints.
 Tests use the actual executor, functors, OS and heaps. They cover repeated reuse,
 worker reservation, same-name main dispatch with reversed wait order, all 64 main
 slots and 256 records, scene-style suspend/resume, shutdown races and exact heap
-restoration. Host sanitizers and H700 execution establish these contracts; they
+restoration, including submission after parent-heap trimming. Host sanitizers and H700 execution establish these contracts; they
 do not establish full-game concurrency or boot.
