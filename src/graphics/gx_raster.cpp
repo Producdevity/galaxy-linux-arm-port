@@ -86,14 +86,14 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
         return reject("interlaced field state is not implemented");
     if ((r.fog[0] & (1u << 10)) || (r.fog[9] & (7u << 21)))
         return reject("GX fog or range adjustment is not implemented");
-    if (r.color_mode & (rgba6_copy ? ((1u<<0)|(1u<<1)|(1u<<11)) : ((1u << 1) | (1u << 11))))
+    if (r.color_mode & (rgba6_copy ? (1u<<1) : ((1u << 1) | (1u << 11))))
         return reject("logic or subtract blend is not implemented");
     if (r.destination_alpha & (rgba6_copy ? 0x600 : 0x700))
         return reject("constant alpha or YUV state is not implemented");
     GlesRasterPlan p;
     p.viewport = {int(r.viewport.left), int(gl_y), int(r.viewport.width), int(r.viewport.height)};
     p.scissor = r.scissor;
-    p.blend = (r.color_mode & 1) != 0;
+    p.blend = !rgba6_copy && (r.color_mode & 1) != 0;
     p.color_write = (r.color_mode & 8) != 0;
     p.source_factor = (r.color_mode >> 8) & 7;
     p.destination_factor = (r.color_mode >> 5) & 7;

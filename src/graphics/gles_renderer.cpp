@@ -4,6 +4,7 @@
 #include <GLES3/gl31.h>
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <thread>
@@ -96,6 +97,7 @@ struct GlesRenderer::Impl {
     TextureCache capture_cache;
     bool context_valid = false;
     bool failed = false, rgba6 = false;
+    FramebufferFetch fetch = FramebufferFetch::none;
     GLuint framebuffer = 0, color = 0, depth = 0, vao = 0, vbo = 0, ibo = 0, ubo = 0;
     GLuint clear_program = 0, format_program = 0;
     GLint format_source = -1;
@@ -150,6 +152,14 @@ struct GlesRenderer::Impl {
         glGetIntegerv(GL_MAX_VERTEX_ATTRIBS, &attributes); glGetIntegerv(GL_MAX_UNIFORM_BLOCK_SIZE, &block_bytes);
         if (major < 3 || (major == 3 && minor < 1) || attributes < 15 || block_bytes < sizeof(TransformUniforms))
             throw std::runtime_error("GLES context cannot support the GX draw layout");
+        GLint extensions = 0;
+        glGetIntegerv(GL_NUM_EXTENSIONS,&extensions);
+        for (GLint i=0;i<extensions;++i) {
+            const auto* name = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS,i));
+            if (name && !std::strcmp(name,"GL_EXT_shader_framebuffer_fetch")) fetch = FramebufferFetch::ext;
+            if (name && !std::strcmp(name,"GL_ARM_shader_framebuffer_fetch") && fetch==FramebufferFetch::none)
+                fetch = FramebufferFetch::arm;
+        }
         glGetIntegerv(GL_MAX_VIEWPORT_DIMS, max_viewport.data());
         glGenFramebuffers(1, &framebuffer); glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         glGenTextures(1, &color); glBindTexture(GL_TEXTURE_2D, color);
@@ -459,7 +469,7 @@ void GlesRenderer::draw(const State& state, const Draw& command, MemoryReader& m
 }
 void GlesRenderer::draw(const DrawPacket& packet) {
     auto& g = *impl_; g.require_ready();
-    const auto planned = plan_gles_draw(packet);
+    const auto planned = plan_gles_draw(packet,g.fetch);
     if (!planned) throw std::runtime_error(planned.status.message);
     const auto& p = planned.pipeline;
     if (p.raster.viewport.width > g.max_viewport[0] || p.raster.viewport.height > g.max_viewport[1])

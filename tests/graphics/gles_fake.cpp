@@ -133,6 +133,7 @@ void glGetProgramInfoLog(GLuint program, GLsizei bufSize, GLsizei *length, GLcha
 void glGetProgramiv(GLuint program, GLenum pname, GLint *params) { *params = GL_TRUE; }
 void glGetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {}
 void glGetShaderiv(GLuint shader, GLenum pname, GLint *params) { *params = GL_TRUE; }
+const GLubyte *glGetStringi(GLenum,GLuint) { return nullptr; }
 const GLubyte *glGetString(GLenum name) {
     return reinterpret_cast<const GLubyte *>("OpenGL ES 3.1 private dispatch fixture");
 }

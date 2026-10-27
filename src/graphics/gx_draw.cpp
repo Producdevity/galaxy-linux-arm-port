@@ -67,7 +67,7 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
     return {{}, std::move(packet)};
 }
 
-GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
+GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) {
     auto reject = [](const std::string& reason) { return GlesDrawResult{{DrawError::unsupported_state, reason}, {}}; };
     if (!packet.vertices || !packet.transform || !packet.tev || !packet.raster)
         return reject("incomplete draw packet");
@@ -79,8 +79,11 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
         return reject("GLES checkpoint admits orthographic triangles only");
     const bool rgba6 = (packet.raster->pixel_control&7)==1;
     if (rgba6 && (!packet.pixel || packet.pixel->state_revision()!=revision ||
-        packet.pixel->plan().operation!=PixelOperation::copy || packet.pixel->plan().format!=PixelFormat::rgba6))
-        return reject("RGBA6 renderer currently admits owned copy-mode pixel state only");
+        packet.pixel->plan().format!=PixelFormat::rgba6 || packet.pixel->plan().operation==PixelOperation::logic))
+        return reject("RGBA6 renderer requires owned copy/blend/subtract pixel state");
+    const bool needs_fetch = rgba6 && packet.pixel->plan().operation!=PixelOperation::copy;
+    if (needs_fetch && fetch!=FramebufferFetch::arm && fetch!=FramebufferFetch::ext)
+        return reject("RGBA6 blending requires coherent framebuffer fetch");
     const auto raster = plan_gles_raster(*packet.raster,rgba6);
     if (!raster) return reject(raster.status.message);
     const auto vertex = generate_transform_glsl(packet.transform->pipeline, TransformArithmetic::float32_candidate_v1);
@@ -92,10 +95,15 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
     p.vertex = vertex.source;
     p.rgba6_copy = rgba6;
     if (rgba6) { p.pixel_controls=packet.pixel->uniforms();p.alpha_write=packet.pixel->plan().alpha_write; }
-    p.key = {'G','D','R','W',2,static_cast<std::uint8_t>(rgba6)};
+    p.key = {'G','D','R','W',3,static_cast<std::uint8_t>(rgba6),
+        static_cast<std::uint8_t>(needs_fetch ? fetch : FramebufferFetch::none)};
     key_part(p.key, vertex.key); key_part(p.key, tev.key);
     std::ostringstream fragment;
-    fragment << "#version 310 es\nprecision highp float;\nprecision highp int;\n"
+    fragment << "#version 310 es\n";
+    if (needs_fetch) fragment << (fetch==FramebufferFetch::arm ?
+        "#extension GL_ARM_shader_framebuffer_fetch : require\n" :
+        "#extension GL_EXT_shader_framebuffer_fetch : require\n");
+    fragment << "precision highp float;\nprecision highp int;\n"
              << "in vec4 gx_color0;\nin vec4 gx_color1;\n";
     for (unsigned i = 0; i < 8; ++i) fragment << "in vec3 gx_tex" << i << ";\n";
     std::uint8_t maps = 0;
@@ -148,7 +156,12 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
     if (maps != packet.texture_mask) return reject("packet texture mask does not match consumed maps");
     for (unsigned map = 0; map < 8; ++map) if (maps & (1u << map))
         fragment << "uniform highp sampler2D uGxTexture" << map << ";\n";
-    fragment << "uniform vec2 uGxCoordinateScale[16];\nlayout(location=0) out vec4 gxFragmentColor;\n"
+    fragment << "uniform vec2 uGxCoordinateScale[16];\n";
+    fragment << (needs_fetch && fetch==FramebufferFetch::ext ?
+        "layout(location=0) inout highp vec4 gxFragmentColor;\n" :
+        "layout(location=0) out vec4 gxFragmentColor;\n");
+    if (needs_fetch && fetch==FramebufferFetch::arm) fragment << "highp vec4 gl_LastFragColorARM;\n";
+    fragment
              << "ivec4 gxQuantize(vec4 v) { return ivec4(floor(clamp(v,0.0,1.0)*255.0+0.5)); }\n"
              << (rgba6 ? std::string(pixel_glsl()) + "\nuniform uvec4 uGxPixel;\n" : "")
              << tev.functions
@@ -163,14 +176,17 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
                  << ".z)*uGxCoordinateScale[" << i << "]));\n";
     }
     fragment << "    ivec4 color=gxTevEvaluate(samples,raster);\n"
-             << "    if (!gxTevAlphaPass(color.a)) discard;\n"
-             << (rgba6 ?
-                 "    uvec4 q=gx_pixel(uvec4(clamp(color,0,255)),uvec4(0),ivec2(int(gl_FragCoord.x),455-int(gl_FragCoord.y)),true,uGxPixel);\n"
-                 "    gxFragmentColor=vec4((q<<2)|(q>>4))/255.0;\n}\n" :
-                 "    gxFragmentColor=vec4(color)/255.0;\n}\n");
+             << "    if (!gxTevAlphaPass(color.a)) discard;\n";
+    if (rgba6) {
+        fragment << "    uvec4 destination=";
+        if (needs_fetch) fragment << "uvec4(floor(" << (fetch==FramebufferFetch::arm ? "gl_LastFragColorARM" : "gxFragmentColor") << "*255.0+0.5))>>2u;\n";
+        else fragment << "uvec4(0);\n";
+        fragment << "    uvec4 q=gx_pixel(uvec4(clamp(color,0,255)),destination,ivec2(int(gl_FragCoord.x),455-int(gl_FragCoord.y)),true,uGxPixel);\n"
+                 << "    gxFragmentColor=vec4((q<<2)|(q>>4))/255.0;\n}\n";
+    } else fragment << "    gxFragmentColor=vec4(color)/255.0;\n}\n";
     p.fragment = fragment.str();
     // Replacing every color component avoids reinterpreting the prior EFB format.
-    if (p.raster.color_write && (rgba6 ? p.alpha_write : !p.raster.blend) && !packet.texture_mask &&
+    if (!needs_fetch && p.raster.color_write && (rgba6 ? p.alpha_write : !p.raster.blend) && !packet.texture_mask &&
         p.raster.viewport.x==0 && p.raster.viewport.y==0 && p.raster.viewport.width==640 && p.raster.viewport.height==456 &&
         p.raster.scissor.x==0 && p.raster.scissor.y==0 && p.raster.scissor.width==640 && p.raster.scissor.height==456 &&
         packet.vertices->vertices().size()==4 && packet.vertices->indices()==std::vector<std::uint16_t>{0,1,2,0,2,3}) {

@@ -21,6 +21,18 @@ void rgb8_full_replacement() {
     f.full_opaque_quad();f.bp(0x21, (980u<<12)|797u);
     check(!pipeline(plan_gles_draw(packet(f.capture()))).full_replacement, "partial scissor cannot replace EFB format");
 }
+void rgba6_fetch_boundary() {
+    Fixture f; f.full_opaque_quad(); f.bp(0x43,1); f.bp(0x41,0xf7d9);
+    auto captured = f.capture();const auto& draw = packet(captured);
+    check(!plan_gles_draw(draw),"destination-alpha blend requires coherent fetch");
+    const auto arm = plan_gles_draw(draw,FramebufferFetch::arm);
+    const auto ext = plan_gles_draw(draw,FramebufferFetch::ext);
+    check(bool(arm) && bool(ext),"coherent ARM and EXT paths admitted");
+    check(!arm.pipeline.raster.blend && !arm.pipeline.full_replacement,"shader blend never enables GL blend or discards previous EFB");
+    check(arm.pipeline.key!=ext.pipeline.key,"fetch dialect is part of shader identity");
+    check(arm.pipeline.fragment.find("gl_LastFragColorARM")!=std::string::npos &&
+        ext.pipeline.fragment.find("inout highp vec4 gxFragmentColor")!=std::string::npos,"destination is read coherently");
+}
 void rgb8_alpha_update() {
     Fixture f;
     const auto base = plan_gles_draw(packet(f.capture()));
@@ -111,7 +123,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        rgb8_full_replacement(); rgb8_alpha_update(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

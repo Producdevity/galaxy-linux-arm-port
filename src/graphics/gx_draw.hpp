@@ -42,6 +42,7 @@ struct DrawCapture {
 DrawCapture capture_draw(const State&, const Draw&, MemoryReader&, DrawLimits = {},
                          TextureCmprModel = TextureCmprModel::reject_unverified, TextureCache* = nullptr);
 
+enum class FramebufferFetch { none, arm, ext };
 struct GlesDrawPipeline {
     GlesRasterPlan raster;
     std::array<std::array<float, 2>, 16> coordinate_scale{};
@@ -56,13 +57,13 @@ struct GlesDrawResult {
     explicit operator bool() const { return static_cast<bool>(status); }
 };
 // GPU integration domain: orthographic triangles, RGB8 fixed-function blending
-// or explicit candidate RGBA6 copy arithmetic, with no depth test/write;
+// or explicit candidate RGBA6 arithmetic with coherent framebuffer fetch for
+// blending/subtraction, with no depth test/write;
 // automatic power-of-two repeat bias only, no cylindrical modifiers,
 // LOD0 with equal min/mag filters,
 // and no anisotropy/bias. Edge-LOD cannot affect this admitted sampler domain.
-// A format switch additionally requires a full constant-color untextured quad.
 // Uses explicit candidate transform/TEV arithmetic; filtered texels and raster
 // colors are rounded to RGBA8. This is not original-hardware precision proof.
-GlesDrawResult plan_gles_draw(const DrawPacket&);
+GlesDrawResult plan_gles_draw(const DrawPacket&, FramebufferFetch = FramebufferFetch::none);
 
 } // namespace galaxy::gx

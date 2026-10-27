@@ -58,8 +58,8 @@ struct GlesRasterResult {
 // Explicit initial GLES domain: default quad offset, integral viewport, RGB8, smooth unculled
 // triangles, no depth/field/fog/logic/dither/constant-alpha effects. RGB8 EFB
 // alpha is kept opaque and cannot be used as a blend factor in this domain.
-// rgba6_copy selects a separate no-blend domain whose masks, forced alpha and
-// dither are implemented by the pixel shader. Alpha compare belongs to TEV;
+// rgba6_copy selects shader pixel arithmetic: blending, masks, forced alpha and
+// dither are implemented by that shader, with GL blending disabled. Alpha compare belongs to TEV;
 // texture coordinate modifiers are checked by
 // the sampling pipeline. Unsupported state is rejected, never dropped.
 GlesRasterResult plan_gles_raster(const RasterSnapshot&, bool rgba6_copy = false);
