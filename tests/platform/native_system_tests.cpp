@@ -1,4 +1,5 @@
 #include <revolution/sc.h>
+#include <Game/NWC24/NWC24System.hpp>
 #include <revolution/os/OSCache.h>
 #include <revolution/base/PPCArch.h>
 #include <array>
@@ -17,5 +18,12 @@ int main() {
         bool rejected=false;try{function(nullptr,1);}catch(const std::invalid_argument&){rejected=true;}require(rejected);
         rejected=false;try{function(reinterpret_cast<void*>(UINTPTR_MAX-3),8);}catch(const std::invalid_argument&){rejected=true;}require(rejected);
     }
+    NWC24System messaging(nullptr, 0);
+    NWC24Err error = NWC24_OK; s32 detail = 0; u32 size = 99;
+    require(!messaging.open(&error, &detail) && error == NWC24_ERR_DISABLED && detail == NWC24_ERR_DISABLED);
+    require(!messaging.send(nullptr,nullptr,nullptr,0,nullptr,0));
+    require(messaging.isSent(&error,&size) && error == NWC24_ERR_DISABLED && size == 0);
+    require(!messaging.close(&error) && error == NWC24_ERR_LIB_NOT_OPENED);
+    require(!messaging.open(nullptr,nullptr) && messaging.isSent(nullptr,nullptr));
     PPCSync();std::puts("native 4:3 system settings and coherent CPU cache spans passed");
 }

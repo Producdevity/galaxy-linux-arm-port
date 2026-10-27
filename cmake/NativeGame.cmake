@@ -1,6 +1,8 @@
 set(petari_native_game_sources ${PETARI_GAME_SOURCES} ${PETARI_ENGINE_SOURCES} ${PETARI_NW4R_SOURCES})
 list(REMOVE_ITEM petari_native_game_sources
     "${PETARI_SOURCE_DIR}/src/Game/System/FileRipper.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/NWC24/NWC24System.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/NWC24/NWC24SendThread.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/System/HomeButtonMenuWrapper.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/System/GameSystemException.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JUtility/JUTException.cpp"
