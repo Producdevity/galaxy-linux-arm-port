@@ -69,6 +69,7 @@ JasWaveCursor::JasWaveCursor(assets::ByteView source, JasWavePlayback playback,
 void JasWaveCursor::rewind() noexcept {
     position_ = 0;
     loops_ = 0;
+    encoded_offset_ = 0;
     history_ = {};
     cache_index_ = cache_end_ = 0;
 }
@@ -86,6 +87,7 @@ bool JasWaveCursor::read(std::int16_t& sample) {
         const auto frame = position_ / frame_samples;
         const auto block = decode_jas_wave_block(playback_.format,
             source_.subview(std::size_t(frame) * frame_bytes, frame_bytes), history_, coefficients_);
+        encoded_offset_ = std::size_t(frame) * frame_bytes + frame_bytes;
         cache_ = block.samples;
         history_ = block.history;
         cache_index_ = position_ % frame_samples;

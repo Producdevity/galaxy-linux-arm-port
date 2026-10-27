@@ -1,6 +1,7 @@
 #include "platform/native_dsp.hpp"
 #include "platform/native_game_memory.hpp"
 #include <JSystem/JAudio2/JASDSPInterface.hpp>
+#include <JSystem/JAudio2/JASWaveInfo.hpp>
 #include <JSystem/JAudio2/JASHeapCtrl.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <JSystem/JKernel/JKRSolidHeap.hpp>
@@ -55,6 +56,49 @@ int main(){
     require(left.front()==1234&&left.back()==1234&&right.front()==-1234&&right.back()==-1234,"effect output frame canaries");
     bool invalid=false;try{JASDsp::setFXLine(4,histories[0].data()+1,&config);}catch(const std::invalid_argument&){invalid=true;}require(invalid,"invalid effect line rejected before SDK access");
     invalid=false;auto oversized=config;oversized._C=UINT32_MAX;try{JASDsp::setFXLine(0,histories[0].data()+1,&oversized);}catch(const std::invalid_argument&){invalid=true;}require(invalid&&histories[0].front()==1234,"oversized history rejected before primary clear");
+    const auto pcm_offset = ARAlloc(224);
+    std::array<u8,200> pcm;
+    for (unsigned i=0;i<100;++i) { const unsigned value=(i+1)*101; pcm[i*2]=value>>8; pcm[i*2+1]=value; }
+    ARStartDMA(0,reinterpret_cast<uintptr_t>(pcm.data()),pcm_offset,pcm.size());
+    auto prepare = [&](unsigned index,u32 offset,u8 format,u32 samples,bool looping=false,u32 loop_start=0,u32 loop_end=0) {
+        auto& channel=JASDsp::CH_BUF[index]; channel.init(); channel.setFilterMode(0);
+        JASWaveInfo info; info.mFormat=format; info.mSampleCount=samples; info.mLoopFlags=looping;
+        info.mSampleLoopStart=loop_start; info.mSampleLoopEnd=loop_end; info.mpLastSample=info.mpPenultSample=0;
+        channel.setWaveInfo(info,offset,0); channel.setPitch(4096);
+        for(unsigned bus=0;bus<6;++bus){channel.setBusConnect(bus,0);channel.setMixerInitVolume(bus,0);}
+        channel.setBusConnect(0,1); channel.setBusConnect(1,2);
+        channel.setMixerInitVolume(0,16384); channel.setMixerInitVolume(1,-16384); channel.playStart();
+    };
+    auto subframe = [&] {
+        left.fill(1234); right.fill(-1234);
+        const auto before=completions;
+        JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1)); release();
+        require(completions==before+1,"active subframe publishes real completion mail");
+        require(left[0]==1234&&left[81]==1234&&right[0]==-1234&&right[81]==-1234,"active subframe output canaries");
+    };
+    JASDsp::setDSPMixerLevel(1.0f);
+    prepare(0,pcm_offset,3,100);
+    JASDsp::CH_BUF[0].setPauseFlag(1); subframe();
+    for(unsigned i=1;i<=80;++i)require(left[i]==0&&right[i]==0,"paused active voice emits no signal");
+    require(JASDsp::CH_BUF[0]._70==s32(pcm_offset)&&JASDsp::CH_BUF[0]._74==100&&!JASDsp::CH_BUF[0].isFinish(),"pause preserves unread source/progress");
+    JASDsp::CH_BUF[0].setPauseFlag(0); subframe();
+    for(unsigned i=0;i<80;++i){const int value=(i+1)*101;require(left[i+1]==value/2&&right[i+1]==-(value+1)/2,"nonzero native PCM stereo phase and gain");}
+    require(JASDsp::CH_BUF[0]._70==s32(pcm_offset+160)&&JASDsp::CH_BUF[0]._74==20&&JASDsp::CH_BUF[0]._64==0&&!JASDsp::CH_BUF[0]._8,"actual JAS unread/cache/ARAM progress");
+    subframe();
+    for(unsigned i=0;i<80;++i){const int value=i<20?(i+81)*101:0;require(left[i+1]==value/2&&right[i+1]==-(value+1)/2,"finite PCM finishes with bounded zero tail");}
+    require(JASDsp::CH_BUF[0].isFinish()&&JASDsp::CH_BUF[0]._74==0&&JASDsp::CH_BUF[0]._70==s32(pcm_offset+200),"finite voice exposes real completion");
+    JASDsp::CH_BUF[0].replyFinishRequest(); require(!JASDsp::CH_BUF[0].isActive()&&!JASDsp::CH_BUF[0].isFinish(),"primary completion acknowledgement");
+    const auto afc_offset=ARAlloc(32); std::array<u8,18> afc; afc.fill(0x11);afc[0]=afc[9]=1;
+    ARStartDMA(0,reinterpret_cast<uintptr_t>(afc.data()),afc_offset,afc.size());
+    prepare(0,afc_offset,0,100,true,5,21); subframe();
+    for(unsigned i=0;i<80;++i){const int value=i<21?i+1:6+(i-21)%16;require(left[i+1]==value/2&&right[i+1]==-(value+1)/2,"native AFC voice spans repeated nonaligned loops");}
+    require(JASDsp::CH_BUF[0]._74+JASDsp::CH_BUF[0]._64==5&&!JASDsp::CH_BUF[0].isFinish(),"AFC cached and unread samples form actual remaining length");
+    const auto loud_offset=ARAlloc(32);const u8 loud=127;
+    ARStartDMA(0,reinterpret_cast<uintptr_t>(&loud),loud_offset,1);
+    for(unsigned i=0;i<64;++i)prepare(i,loud_offset,2,1,true,0,1);
+    subframe();
+    for(unsigned i=1;i<=80;++i)require(left[i]==32767&&right[i]==-32768,"64 active voices mix in wide accumulators and saturate final output");
+    for(unsigned i=0;i<64;++i)JASDsp::CH_BUF[i].init();
     const auto baseline=completions;
     left.fill(1234);right.fill(-1234);JASDsp::CH_BUF[0].mIsActive=1;
     JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
@@ -77,6 +121,21 @@ int main(){
     galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
     JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
     rejected=false;try{JASDsp::releaseHalt(1);}catch(const std::runtime_error&){rejected=true;}require(rejected&&completions==baseline,"voice-group ordering enforced");
+    for(unsigned unsupported=0;unsupported<7;++unsupported){
+        galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
+        prepare(0,pcm_offset,3,100);
+        if(unsupported==0)JASDsp::CH_BUF[1].mIsActive=1;
+        if(unsupported==1)JASDsp::CH_BUF[0].setPitch(4095);
+        if(unsupported==2)JASDsp::CH_BUF[0].setAutoMixer(16384,64,0,0,0);
+        if(unsupported==3)JASDsp::CH_BUF[0].setFilterMode(1);
+        if(unsupported==4)JASDsp::CH_BUF[0].setMixerVolume(0,8192);
+        if(unsupported==5)JASDsp::CH_BUF[0].setBusConnect(0,3);
+        if(unsupported==6)JASDsp::CH_BUF[0].forceStop();
+        left.fill(1234);right.fill(-1234);
+        JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
+        rejected=false;try{release();}catch(const std::runtime_error&){rejected=true;}
+        require(rejected&&completions==baseline&&left[1]==1234&&right[1]==-1234&&JASDsp::CH_BUF[0]._8==1&&JASDsp::CH_BUF[0]._70==0,"unsupported processing rejects whole subframe before source/output advancement");
+    }
     galaxy::platform::shutdown_native_dsp();JASDram=nullptr;root->destroy();require(galaxy::platform::release_game_arenas(),"teardown");
-    std::puts("actual native JAS DSP idle and zero-history effects passed; active voices and nonzero histories rejected");
+    std::puts("actual native JAS DSP idle and zero-history effects passed; prepared voices rendered; unprepared voices and nonzero histories rejected");
 }

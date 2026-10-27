@@ -1,0 +1,18 @@
+--- a/src/JSystem/JAudio2/JASDSPInterface.cpp
++++ b/src/JSystem/JAudio2/JASDSPInterface.cpp
+@@ -162,6 +162,7 @@
+ }
+ 
+ void JASDsp::TChannel::init() {
++    galaxy::platform::reset_native_dsp_voice(this);
+     mPauseFlag = 0;
+     mIsFinished = 0;
+     mForcedStop = 0;
+@@ -209,6 +210,7 @@
+ }
+ 
+ void JASDsp::TChannel::setWaveInfo(JASWaveInfo const& waveInfo, u32 param_1, u32 param_2) {
++    galaxy::platform::configure_native_dsp_wave(this, waveInfo, param_1, param_2);
+     int i;
+     _118 = param_1;
+     static const u8 COMP_BLOCKSAMPLES[8] = {0x10, 0x10, 0x01, 0x01, 0x01, 0x10, 0x10, 0x01};

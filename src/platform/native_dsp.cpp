@@ -1,5 +1,8 @@
 #include "platform/native_dsp.hpp"
 #include "platform/native_aralt.hpp"
+#include "platform/jas_wave_decoder.hpp"
+#include <JSystem/JAudio2/JASWaveInfo.hpp>
+#include <optional>
 #include <JSystem/JAudio2/JASDSPInterface.hpp>
 #include <JSystem/JAudio2/JASCriticalSection.hpp>
 #include <algorithm>
@@ -15,6 +18,13 @@
 
 namespace {
 struct EffectSpan { const s16* data=nullptr; std::size_t bytes=0; };
+struct Voice {
+    std::optional<galaxy::platform::JasWaveCursor> cursor;
+    galaxy::platform::JasWavePlayback playback;
+    std::uint32_t aram_offset = 0;
+    s32 remaining = 0, read_offset = 0;
+    u16 cached = 0;
+};
 struct State {
     bool booted=false, tables=false, failed=false, frame=false, mail=false;
     std::thread::id owner;
@@ -29,6 +39,7 @@ struct State {
     s16* left=nullptr; s16* right=nullptr;
     std::uint64_t total=0;
 } state;
+std::array<Voice,64> voice_state;
 std::atomic<u16> mixer_level{0x4000};
 [[noreturn]] void fail(const char* reason) { state.failed=true; throw std::runtime_error(reason); }
 void owner() {
@@ -36,8 +47,100 @@ void owner() {
         fail("native DSP is unbooted, failed, or used from another thread");
 }
 bool aligned(std::uintptr_t value) { return value && !(value&31); }
+unsigned voice_index(const JASDsp::TChannel* channel) {
+    owner();
+    const auto base = reinterpret_cast<std::uintptr_t>(state.channels);
+    const auto address = reinterpret_cast<std::uintptr_t>(channel);
+    if (!state.tables || address < base || (address - base) % sizeof(*channel) ||
+        (address - base) / sizeof(*channel) >= state.voices)
+        fail("native DSP voice does not belong to the registered table");
+    return (address - base) / sizeof(*channel);
+}
+int signed16(unsigned value) { return value < 32768 ? int(value) : int(value) - 65536; }
+std::int64_t floor_shift(std::int64_t value, unsigned shift) {
+    const auto scale = std::int64_t(1) << shift;
+    return value / scale - (value < 0 && value % scale != 0);
+}
+void validate_voice(unsigned index) {
+    const auto& channel = state.channels[index];
+    if (!channel.mIsActive || channel.mIsFinished) return;
+    const auto& voice = voice_state[index];
+    if (!voice.cursor) fail("native DSP active voice has no prepared sample source");
+    if (channel.mPitch != 4096 || channel.mFilterMode || channel._58 || channel.mForcedStop)
+        fail("native DSP resampling, voice filters, auto-mixing and forced stops are not implemented");
+    if (!channel._8 && (channel._74 != voice.remaining || channel._70 != voice.read_offset ||
+                        channel._64 != voice.cached || channel._114 != s32(voice.playback.loop ? voice.playback.loop_end : voice.playback.samples) ||
+                        (voice.playback.loop && channel._110 != voice.playback.loop_start) ||
+                        bool(channel._102) != voice.playback.loop))
+        fail("native DSP dynamic stream cursor changes are not implemented");
+    for (const auto& bus : channel._10) {
+        if (bus[1] != bus[2] || bus[3]) fail("native DSP mixer-volume ramps are not implemented");
+        if (bus[1] && bus[0] != 0x0d00 && bus[0] != 0x0d60)
+            fail("native DSP nonzero effect or auxiliary bus routing is not implemented");
+    }
+}
+void render_voices(s16* left, s16* right) {
+    std::array<std::array<std::int64_t,80>,2> mixed{};
+    for (unsigned index = 0; index < state.voices; ++index) {
+        auto& channel = state.channels[index];
+        if (!channel.mIsActive || channel.mIsFinished) continue;
+        auto& voice = voice_state[index];
+        if (!channel.mPauseFlag) {
+            for (unsigned sample_index = 0; sample_index < 80; ++sample_index) {
+                s16 sample;
+                if (!voice.cursor->read(sample)) break;
+                for (const auto& bus : channel._10) {
+                    if (!bus[1]) continue;
+                    const auto output = bus[0] == 0x0d00 ? 0 : 1;
+                    mixed[output][sample_index] += std::int64_t(sample) * signed16(bus[1]);
+                }
+            }
+        }
+        channel._8 = 0;
+        channel._64 = voice.cached = voice.cursor->decoded_remaining();
+        channel._74 = voice.remaining = (voice.playback.loop ? voice.playback.loop_end : voice.playback.samples) - voice.cursor->position() - voice.cached;
+        channel._70 = voice.read_offset = voice.aram_offset + voice.cursor->encoded_offset();
+        channel._110 = voice.playback.loop_start;
+        channel._114 = voice.playback.loop ? voice.playback.loop_end : voice.playback.samples;
+        if (voice.cursor->finished()) channel.mIsFinished = 1;
+    }
+    const auto level = mixer_level.load();
+    for (unsigned i = 0; i < 80; ++i) {
+        left[i] = std::clamp<std::int64_t>(floor_shift(floor_shift(mixed[0][i],15) * level,14), -32768, 32767);
+        right[i] = std::clamp<std::int64_t>(floor_shift(floor_shift(mixed[1][i],15) * level,14), -32768, 32767);
+    }
+}
 }
 namespace galaxy::platform {
+void reset_native_dsp_voice(JASDsp::TChannel* channel) {
+    voice_state[voice_index(channel)] = {};
+}
+void configure_native_dsp_wave(JASDsp::TChannel* channel, const JASWaveInfo& wave,
+                               std::uint32_t aram_offset, std::uint32_t skip) {
+    const auto index = voice_index(channel);
+    if (wave.mSampleCount < 0 || (wave.mLoopFlags && (wave.mSampleLoopStart < 0 || wave.mSampleLoopEnd <= 0)))
+        fail("native DSP invalid signed wave bounds");
+    JasWavePlayback playback{wave.mFormat,std::uint32_t(wave.mSampleCount),wave.mLoopFlags != 0,
+        wave.mLoopFlags ? std::uint32_t(wave.mSampleLoopStart) : 0,
+        wave.mLoopFlags ? std::uint32_t(wave.mSampleLoopEnd) : 0,
+        wave.mLoopFlags && wave.mFormat == 0 ? AfcHistory{wave.mpLastSample,wave.mpPenultSample} : AfcHistory{}};
+    const auto end = playback.loop ? playback.loop_end : playback.samples;
+    if (playback.loop && (playback.loop_start >= end || end > playback.samples))
+        fail("native DSP invalid loop bounds");
+    if (playback.format != 0 && playback.format != 2 && playback.format != 3)
+        fail("native DSP unsupported wave format");
+    const std::uint64_t bytes = playback.format == 0 ? ((std::uint64_t(end) + 15) / 16) * 9 :
+                                std::uint64_t(end) * (playback.format == 3 ? 2 : 1);
+    if (bytes > UINT32_MAX) fail("native DSP wave extent overflows ARAM offsets");
+    Voice prepared;
+    prepared.playback = playback;
+    prepared.aram_offset = aram_offset;
+    prepared.cursor.emplace(assets::ByteView(audio_aram_span(aram_offset,bytes),bytes),playback,
+                            assets::ByteView(state.adpcm,64));
+    if (playback.loop && skip == 1) skip = playback.loop_start;
+    if (skip < end) for (std::uint32_t i = 0; i < skip; ++i) { s16 sample; prepared.cursor->read(sample); }
+    voice_state[index] = prepared;
+}
 void dsp_memory_fence(const void* data,std::size_t bytes) {
     if ((!data&&bytes) || bytes>UINTPTR_MAX-reinterpret_cast<std::uintptr_t>(data))
         fail("invalid native DSP memory span");
@@ -52,7 +155,7 @@ void register_dsp_effect_buffer(unsigned index, std::int16_t* data, std::size_t 
     state.effect_spans[index] = {data,bytes};
 }
 void shutdown_native_dsp() noexcept {
-    state=State{}; mixer_level.store(0x4000);
+    state=State{}; for (auto& voice : voice_state) voice = {}; mixer_level.store(0x4000);
     JASDsp::CH_BUF=nullptr; JASDsp::FX_BUF=nullptr;
 }
 DspStartupStats native_dsp_stats() { return {state.booted,state.tables,state.total}; }
@@ -60,7 +163,7 @@ DspStartupStats native_dsp_stats() { return {state.booted,state.tables,state.tot
 void DspBoot(void (*callback)(void*)) {
     if (state.booted) { owner(); if(state.callback!=callback)fail("DSP callback changed while active"); return; }
     if (!callback) fail("native DSP requires a completion callback");
-    state=State{}; state.booted=true;state.owner=std::this_thread::get_id();state.callback=callback;
+    state=State{}; for (auto& voice : voice_state) voice = {}; state.booted=true;state.owner=std::this_thread::get_id();state.callback=callback;
 }
 void JASDsp::boot(void (*callback)(void*)) {
     DspBoot(callback);
@@ -100,7 +203,7 @@ void DSPReleaseHalt2(u32 group) {
     if(!state.frame || state.mail || group!=state.group)fail("out-of-order DSP voice-group release");
     if(group!=3){++state.group;return;}
     // Zero input and zero delay/filter histories remain zero under linear effects.
-    for(unsigned i=0;i<state.voices;++i)if(state.channels[i].mIsActive)fail("native DSP active-voice rendering is not implemented");
+    for (unsigned i=0;i<state.voices;++i) validate_voice(i);
     for (unsigned i=0;i<4;++i) {
         const auto& effect=state.effects[i];
         if (!effect._0) continue;
@@ -111,8 +214,7 @@ void DSPReleaseHalt2(u32 group) {
         if (std::any_of(span.data,span.data+samples,[](s16 value){return value!=0;}))
             fail("native DSP nonzero effect-history rendering is not implemented");
     }
-    std::memset(state.left+state.completed*80,0,80*sizeof(s16));
-    std::memset(state.right+state.completed*80,0,80*sizeof(s16));
+    render_voices(state.left+state.completed*80,state.right+state.completed*80);
     ++state.completed;++state.total;state.group=0;if(state.completed==state.subframes)state.frame=false;
     state.mail=true;state.callback(nullptr);
     if(state.mail)fail("DSP callback did not consume its completion mail");

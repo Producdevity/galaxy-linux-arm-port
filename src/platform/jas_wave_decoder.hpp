@@ -29,12 +29,15 @@ public:
     void rewind() noexcept;
     std::uint32_t position() const noexcept { return position_; }
     std::uint64_t loop_count() const noexcept { return loops_; }
+    unsigned decoded_remaining() const noexcept { return cache_end_ - cache_index_; }
+    std::size_t encoded_offset() const noexcept { return encoded_offset_; }
     bool finished() const noexcept { return !playback_.loop && position_ == end_; }
 private:
     assets::ByteView source_, coefficients_;
     JasWavePlayback playback_;
     std::uint32_t position_ = 0, end_;
     std::uint64_t loops_ = 0;
+    std::size_t encoded_offset_ = 0;
     AfcHistory history_;
     std::array<std::int16_t,16> cache_{};
     unsigned cache_index_ = 0, cache_end_ = 0;

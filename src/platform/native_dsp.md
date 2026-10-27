@@ -1,50 +1,45 @@
-# Native DSP startup/control domain
+# Native DSP processing
 
-This is an independently authored CPU implementation of the startup/control
-calls used by pinned Petari's JASDsp and JASDriver. It uses the primary Petari
-callers and protocol constants, with ordinary full-width host buffer addresses.
-It does not execute the embedded Nintendo DSP microcode or depend on another
-Galaxy port's implementation.
+This independent CPU implementation serves pinned Petari's JASDsp/JASDriver
+calls using full-width host buffers and ARAM offsets. It uses Petari's callers,
+control protocol and AFC coefficients; it does not execute DSP microcode or
+include another Galaxy port's implementation.
 
-DspBoot establishes the audio-worker owner and its request callback. Setup
-registers the native 64-channel/effect/coefficient tables and the actual ARAM
-backing. A stereo frame contains up to ten 80-sample subframes. Voice groups
-must be released in order 0,1,2,3; only the final group completes a subframe.
-The supported processing domain has no active voices. Enabled mode-1 effect
-lines are admitted only with registered live histories whose complete configured
-span is zero. Since every accepted signal and filter history is zero, linear
-routing, delay and filtering retain their exact zero fixed point. This does not
-render nonzero input or effect tails. Each completed subframe publishes F355FF00 and invokes
-the actual JAS request callback. The callback must consume the mailbox entry.
+DspBoot establishes the audio-worker owner and request callback. Setup registers
+64-channel, effect and coefficient tables. A stereo frame contains up to ten
+80-sample subframes. Groups must be released in order 0,1,2,3. The final group
+validates processing before advancing voices or writing output, then publishes
+F355FF00 and invokes the actual JAS callback, which must consume the mailbox.
 
-Active voices, nonzero effect histories, work-token commands and four-channel frames remain
-unsupported and fail explicitly. There is no successful silent fallback for
-these operations, and no wave-load-ready flags are fabricated. This domain
-proves startup/lifetime/address/control integration; it does not prove music,
-effects, audible playback or game boot. AI device/DMA pacing is provided by the
-separate [native AI transport](native_ai.md). Original WSYS and IBNK v1 resources
-have native bounded readers. General voice synthesis, sample decode and
-pitch/filter/effect processing remain required.
+TChannel initialization clears its borrowed native source. Wave setup validates
+canonical PCM8, PCM16 or AFC data in the registered ARAM backing and constructs a
+fixed-cache [playback cursor](jas_wave_decoder.md). Direct-mixed voices currently
+require unit pitch, bypassed filters and constant bus gains. Signed Q15 bus
+products accumulate in wide stereo sums; the master gain preserves unity for
+`setDSPMixerLevel(1)`, and final samples saturate to s16. Pause retains source
+position. Finite completion sets the actual JAS finish flag; acknowledgement
+remains in primary code. Unread/cache counts and next encoded ARAM offset are
+published back to the CPU-visible channel fields.
 
-Calls belong to one audio worker, except atomic mixer-level configuration,
-borrowed effect-history registration and quiescent owner-controlled shutdown.
-The primary effect setter and subframe processing share the actual JAS critical
-section. Registration bounds each borrowed history before the primary clear;
-processing validates the current descriptor against that span before reading.
-The fixed 20 KiB per-line bound covers the pinned game's allocated buffers;
-other configurations remain unsupported. Table/frame
-storage remains borrowed and live through processing. Audio-only SDK cache
-calls become host coherence fences; these do not implement graphics cache or
-GPU completion semantics. Shutdown clears borrowed pointers before arena
-release. Tests use actual JASDsp startup and memory on both host and H700.
+Enabled mode-1 effect lines are admitted only with registered live zero
+histories and no nonzero input routing. Their zero fixed point produces no tail.
+Nonzero effects, auxiliary routing, rate conversion, mixer ramps, automatic
+panning, forced-stop processing, dynamic stream cursor edits, work-token commands
+and four-channel output remain explicit failures. These limits are incomplete
+integration, not optional gameplay settings or successful silent fallbacks.
+No wave-ready flags are fabricated. Tests prove supported output and rejection
+boundaries; they do not prove game boot, streaming playback or audible device
+output. [AI transport](native_ai.md) provides separate DMA/output pacing.
 
-Patch0081 gives JASAudioThread::create an explicit message-queue handoff after
-real DSP tables, channel pools and DMA startup. Native threads cannot rely on
-console priority scheduling to initialize those objects before their creator
-continues. This is a completed initialization signal, not a wave-ready flag.
+Calls belong to one audio worker, except atomic master gain, effect-history
+registration and quiescent shutdown. Effects and processing share the actual JAS
+critical section. Registration bounds histories before primary code clears them.
+Voice storage is fixed global state so resets do not place all 64 contexts on an
+audio-thread stack. Borrowed pointers are cleared before arena release. Cache
+operations provide host coherence, not graphics completion.
 
-The queue is initialized in `create()` before resume, not in the inline library
-constructor: the game supplies a strong alternate constructor in
-`Game/System/Overwrite.cpp`. Host and SP tests cover the initialization handoff, zero-history processing and
-rejection of active voices, nonzero history, forged pointers and oversized spans.
-These checks do not establish general voice synthesis or audible playback.
+Patch0081 adds an explicit initialization handoff after tables, channel pools and
+DMA startup. The queue is initialized in `create()` because the game supplies an
+alternate constructor in Game/System/Overwrite.cpp. This is initialization
+completion, not a fabricated wave-load signal. Patch0141 connects primary voice
+initialization and wave setup without changing the channel's console layout.
