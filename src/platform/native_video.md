@@ -1,8 +1,10 @@
 # Native VI scheduling
 
 The frontend starts one borrowed VideoBackend before Petari calls VIInit, and
-stops it before releasing the backend or framebuffer storage. VI calls, retrace
-callbacks and presentation stay on that thread. The backend supplies monotonic
+stops it before releasing the backend or framebuffer storage. VI mutations, retrace
+callbacks and presentation stay on that thread. TV-format, DTV, dimming-count and
+scan-mode queries read an atomic snapshot from any thread. Scan mode changes only
+when flushed configuration latches at retrace. Consumers quiesce before shutdown. The backend supplies monotonic
 time, absolute waits and the display operation; the default clock uses steady_clock.
 
 NTSC retraces use the exact 60000/1001 rate. The public u32 counter follows elapsed

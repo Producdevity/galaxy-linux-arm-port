@@ -1,6 +1,7 @@
 #include "platform/native_video.hpp"
 #include <revolution/os.h>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -74,6 +75,39 @@ void deterministic() {
     require(VIGetRetraceCount()==1,"public retrace counter wraps at 32 bits");
     stop_native_video();
 }
+void worker_queries() {
+    Fake backend;
+    start_native_video(backend);
+    auto worker_expect = [](u32 expected) {
+        std::thread worker([=] {
+            require(VIGetScanMode() == expected && VIGetTvFormat() == VI_NTSC && VIGetDTVStatus() == 1,
+                "worker reads latched video metadata");
+            require(VIGetDimmingCount() == UINT32_MAX, "worker dimming query");
+        });
+        worker.join();
+    };
+    worker_expect(VI_PROGRESSIVE);
+    auto config = mode(); config.viTVmode = VI_TVMODE_NTSC_INT;
+    VIConfigure(&config); VIFlush(); worker_expect(VI_PROGRESSIVE);
+    VIWaitForRetrace(); worker_expect(VI_INTERLACE);
+    std::atomic<bool> started{false};
+    std::thread worker([&] {
+        started = true;
+        for (unsigned i = 0; i < 100000; ++i) {
+            const auto scan = VIGetScanMode();
+            require(scan == VI_INTERLACE || scan == VI_PROGRESSIVE, "concurrent query sees a complete snapshot");
+            require(VIGetTvFormat() == VI_NTSC && VIGetDTVStatus() == 1, "fixed capabilities do not touch backend");
+        }
+    });
+    while (!started) std::this_thread::yield();
+    for (unsigned i = 0; i < 500; ++i) {
+        config.viTVmode = i & 1 ? VI_TVMODE_NTSC_PROG : VI_TVMODE_NTSC_INT;
+        VIConfigure(&config); VIFlush(); VIWaitForRetrace();
+    }
+    worker.join();
+    stop_native_video();
+    start_native_video(backend); worker_expect(VI_PROGRESSIVE); stop_native_video();
+}
 struct Real : VideoBackend {
     std::uint64_t fields=0;
     void retrace(const VideoOutput& output) override {fields=output.retrace;}
@@ -88,4 +122,4 @@ void paced() {
     stop_native_video();
 }
 }
-int main(){deterministic();paced();std::puts("native VI clock, callbacks, flush and owner-thread pacing passed");}
+int main(){deterministic();worker_queries();paced();std::puts("native VI clock, callbacks, flush and owner-thread pacing passed");}

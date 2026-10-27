@@ -1,5 +1,6 @@
 #include "platform/native_video.hpp"
 #include <chrono>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -19,12 +20,19 @@ struct VideoState {
 };
 std::mutex lifecycle_mutex;
 std::unique_ptr<VideoState> video;
+constexpr u32 query_bound = 0x100;
+std::atomic<u32> query_snapshot{0};
 [[noreturn]] void fail(const char* message) {
     std::fprintf(stderr,"Native VI failure: %s\n",message); std::abort();
 }
 VideoState& state() {
     if (!video || video->owner!=std::this_thread::get_id()) fail("unbound or non-owner call");
     return *video;
+}
+u32 query_state() {
+    const auto value = query_snapshot.load(std::memory_order_acquire);
+    if (!(value & query_bound)) fail("query while video is unbound");
+    return value;
 }
 std::uint64_t elapsed(VideoState& v) {
     const auto now=v.backend.monotonic_ns();
@@ -45,6 +53,7 @@ void dispatch(VideoState& v) {
         if(v.pre) v.pre(static_cast<u32>(count));
         if(v.flush) {v.active=v.flushed;v.flush=false;}
         v.active.retrace=count;
+        query_snapshot.store(query_bound | (v.active.configured ? (v.active.mode.viTVmode & 3) : VI_PROGRESSIVE), std::memory_order_release);
         v.backend.retrace(v.active);
         if(v.post) v.post(static_cast<u32>(count));
     } catch(...) {v.dispatching=false;throw;}
@@ -62,10 +71,12 @@ void start_native_video(VideoBackend& backend) {
     std::lock_guard<std::mutex> lock(lifecycle_mutex);
     if(video) fail("video already started");
     video=std::make_unique<VideoState>(backend);
+    query_snapshot.store(query_bound | VI_PROGRESSIVE, std::memory_order_release);
 }
 void stop_native_video() {
     std::lock_guard<std::mutex> lock(lifecycle_mutex);
     auto& v=state(); if(v.dispatching) fail("stop during retrace callback");
+    query_snapshot.store(0, std::memory_order_release);
     video.reset();
 }
 void pump_native_video() {dispatch(state());}
@@ -74,7 +85,7 @@ extern "C" {
 void VIInit() {state();}
 void VISetTrapFilter(VIBool enabled) { state().pending.trap_filter = enabled != VI_FALSE; }
 BOOL VIEnableDimming(BOOL) { state(); return FALSE; }
-u32 VIGetDimmingCount() { state(); return UINT32_MAX; }
+u32 VIGetDimmingCount() { query_state(); return UINT32_MAX; }
 void VIConfigure(const GXRenderModeObj* mode) {
     auto& v=state();
     if(!mode || mode->viTVmode>>2!=VI_NTSC || (mode->viTVmode&3)>VI_PROGRESSIVE ||
@@ -100,9 +111,9 @@ void VIWaitForRetrace() {
     while(elapsed(v)<=v.dispatched) v.backend.wait_until_ns(deadline(v,v.dispatched+1));
     dispatch(v);
 }
-u32 VIGetTvFormat() {state();return VI_NTSC;}
+u32 VIGetTvFormat() {query_state();return VI_NTSC;}
 u32 VIGetScanMode() {
-    const auto& v=state();return v.active.configured?(v.active.mode.viTVmode&3):VI_PROGRESSIVE;
+    return query_state() & 3;
 }
-u32 VIGetDTVStatus() {state();return 1;}
+u32 VIGetDTVStatus() {query_state();return 1;}
 }
