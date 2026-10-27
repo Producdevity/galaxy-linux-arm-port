@@ -7,6 +7,7 @@ GLenum wait_result = GL_ALREADY_SIGNALED;
 GLuint next = 0, active = 0, bound[16]{}, samplers[16]{}, pack_buffer = 0, unpack_buffer = 0;
 std::map<GLuint, unsigned char> first;
 std::map<GLenum, GLint> pixel;
+unsigned clears = 0;
 unsigned uploads = 0, draws = 0, draw_first = 0, sampler_seen = 0, pack_seen = 0, unpack_seen = 0, pack_pbo_seen = 0,
          unpack_pbo_seen = 0;
 std::size_t pack_required = 0, unpack_required = 0;
@@ -44,7 +45,7 @@ void glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint
                        GLint dstY1, GLbitfield mask, GLenum filter) {}
 void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage) {}
 GLenum glCheckFramebufferStatus(GLenum target) { return GL_FRAMEBUFFER_COMPLETE; }
-void glClear(GLbitfield mask) {}
+void glClear(GLbitfield mask) { ++fake::clears; }
 void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha) {}
 void glClearDepthf(GLfloat d) {}
 GLenum glClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout) { return fake::wait_result; }
@@ -67,6 +68,7 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices
     fake::draw_first = fake::first[fake::bound[3]];
     fake::sampler_seen = fake::samplers[3];
 }
+void glDrawArrays(GLenum, GLint, GLsizei) { ++fake::draws; }
 void glEnable(GLenum cap) {}
 void glEnableVertexAttribArray(GLuint index) {}
 GLsync glFenceSync(GLenum condition, GLbitfield flags) { return reinterpret_cast<GLsync>(++fake::next); }

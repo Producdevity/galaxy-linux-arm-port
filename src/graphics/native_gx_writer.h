@@ -8,6 +8,7 @@ extern "C" {
 
 int galaxy_gx_sdk_guard(void);
 void galaxy_gx_request_abort(void);
+void galaxy_gx_clear_efb(int x, int y, int width, int height, uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 void galaxy_gx_write_u8(uint8_t value);
 void galaxy_gx_write_u16(uint16_t value);
 void galaxy_gx_write_u32(uint32_t value);

@@ -75,3 +75,4 @@
 0076-native-gpu-watchdog-owner-thread.patch
 0077-native-clear-depth-texture-storage.patch
 0078-native-owned-texture-lifetime.patch
+0078-native-efb-clear-boundary.patch

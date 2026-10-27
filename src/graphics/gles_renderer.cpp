@@ -93,8 +93,10 @@ struct GlesRenderer::Impl {
     GlesLimits limits;
     GlesStats stats;
     bool context_valid = false;
-    bool failed = false;
+    bool failed = false, rgba6 = false;
     GLuint framebuffer = 0, color = 0, depth = 0, vao = 0, vbo = 0, ibo = 0, ubo = 0;
+    GLuint clear_program = 0;
+    std::array<GLint,16> clear_colors{};
     struct Texture {
         GLuint name;
         std::shared_ptr<const TextureSnapshot> image;
@@ -109,6 +111,7 @@ struct GlesRenderer::Impl {
     ~Impl() {
         if (owner != std::this_thread::get_id()) std::terminate();
         if (!context_valid) return;
+        if (clear_program) glDeleteProgram(clear_program);
         for (auto frame : frames) glDeleteSync(frame);
         for (const auto& p : programs) glDeleteProgram(p.name);
         for (const auto& texture : textures) if (texture.name) glDeleteTextures(1, &texture.name);
@@ -265,11 +268,53 @@ void GlesRenderer::clear(std::array<std::uint8_t, 3> color) {
         glBindFramebuffer(GL_FRAMEBUFFER, g.framebuffer);
         glDisable(GL_SCISSOR_TEST); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glDepthMask(GL_TRUE);
         glClearColor(color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, 1); glClearDepthf(1);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); gl_check("EFB clear");
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); gl_check("EFB clear"); g.rgba6 = false;
+    } catch (...) { g.failed = true; throw; }
+}
+void GlesRenderer::clear_efb(const EfbClear& operation) {
+    auto& g = *impl_; g.require_ready();
+    const auto& r = operation.rectangle;
+    if (r.x<0 || r.y<0 || r.width<0 || r.height<0 || r.x>efb_width || r.y>efb_height ||
+        r.width>efb_width-r.x || r.height>efb_height-r.y)
+        throw std::invalid_argument("invalid native GLES EFB clear rectangle");
+    if (!r.width || !r.height) return;
+    const bool format_change = operation.rgba6 != g.rgba6;
+    if (format_change && (r.x || r.y || r.width!=efb_width || r.height!=efb_height ||
+        !operation.color_write || (operation.rgba6 && !operation.alpha_write)))
+        throw std::runtime_error("EFB format change requires a full replacement clear");
+    try {
+        glBindFramebuffer(GL_FRAMEBUFFER,g.framebuffer);
+        glViewport(0,0,efb_width,efb_height); glEnable(GL_SCISSOR_TEST); glScissor(r.x,r.y,r.width,r.height);
+        glDisable(GL_DITHER); glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDepthMask(GL_TRUE);
+        glDisable(GL_STENCIL_TEST); glDisable(GL_CULL_FACE); glDisable(GL_RASTERIZER_DISCARD);
+        glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE); glDisable(GL_SAMPLE_COVERAGE);
+        glClearDepthf(1.0f);
+        glColorMask(operation.color_write,operation.color_write,operation.color_write,operation.alpha_write || (format_change && !operation.rgba6));
+        const bool constant = std::all_of(operation.tile.begin(),operation.tile.end(),
+            [&](const auto& c){return c==operation.tile[0];});
+        if (constant) {
+            const auto& c=operation.tile[0];glClearColor(c[0]/255.0f,c[1]/255.0f,c[2]/255.0f,c[3]/255.0f);
+            glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);gl_check("MainLoop constant EFB clear");g.rgba6=operation.rgba6;return;
+        }
+        if (!g.clear_program) {
+            GlesDrawPipeline p;
+            p.vertex = "#version 310 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
+            p.fragment = "#version 310 es\nprecision highp float;precision highp int;\nuniform ivec4 uClear[16];layout(location=0) out vec4 color;\nvoid main(){ivec2 p=ivec2(gl_FragCoord.xy);int i=((455-p.y)&3)*4+(p.x&3);color=vec4(uClear[i])/255.0;}";
+            g.clear_program = link_program(p);
+            for (unsigned i=0;i<16;++i)
+                g.clear_colors[i] = glGetUniformLocation(g.clear_program,("uClear["+std::to_string(i)+"]").c_str());
+        }
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glBindVertexArray(g.vao); glUseProgram(g.clear_program);
+        for (unsigned i=0;i<16;++i) {
+            const auto& c = operation.tile[i]; glUniform4i(g.clear_colors[i],c[0],c[1],c[2],c[3]);
+        }
+        glDrawArrays(GL_TRIANGLES,0,3); gl_check("MainLoop EFB clear"); g.rgba6=operation.rgba6;
     } catch (...) { g.failed = true; throw; }
 }
 void GlesRenderer::draw(const DrawPacket& packet) {
     auto& g = *impl_; g.require_ready();
+    if (g.rgba6) throw std::runtime_error("RGB8 draw requires an explicit EFB format replacement");
     const auto planned = plan_gles_draw(packet);
     if (!planned) throw std::runtime_error(planned.status.message);
     const auto& p = planned.pipeline;

@@ -2,6 +2,7 @@
 
 #include "graphics/gx_decoder.hpp"
 #include "graphics/gpu_completion.hpp"
+#include "graphics/efb_clear.hpp"
 #include <revolution/gx/GXManage.h>
 #include <revolution/gx/GXFifo.h>
 
@@ -48,8 +49,9 @@ NativeSource register_bound_source(const void*, std::size_t, SourceEncoding);
 
 class NativeGx final : public MemoryReader {
 public:
-    // Borrowed sink and optional GPU completion backend outlive this context.
-    explicit NativeGx(CommandSink& sink, NativeLimits limits = {}, GpuCompletionBackend* completion = nullptr);
+    // Borrowed sink and optional completion/clear backends outlive this context.
+    explicit NativeGx(CommandSink& sink, NativeLimits limits = {}, GpuCompletionBackend* completion = nullptr,
+                      EfbClearBackend* clear = nullptr);
     ~NativeGx();
     NativeGx(const NativeGx&) = delete;
     NativeGx& operator=(const NativeGx&) = delete;
@@ -62,6 +64,7 @@ public:
     const Status& decoder_status() const;
     const State& state() const;
     bool finish();
+    void clear_efb(int, int, int, int, std::array<std::uint8_t,4>);
     GXDrawSyncCallback set_draw_sync_callback(GXDrawSyncCallback);
     GXDrawDoneCallback set_draw_done_callback(GXDrawDoneCallback);
     void wait_until_gpu_idle();

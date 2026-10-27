@@ -6,7 +6,7 @@
 
 namespace fake {
 extern GLenum error, wait_result;
-extern unsigned uploads, draws, draw_first, sampler_seen, pack_seen, unpack_seen, pack_pbo_seen, unpack_pbo_seen;
+extern unsigned clears, uploads, draws, draw_first, sampler_seen, pack_seen, unpack_seen, pack_pbo_seen, unpack_pbo_seen;
 extern std::size_t pack_required, unpack_required;
 } // namespace fake
 using namespace galaxy::gx;
@@ -96,6 +96,20 @@ void resident_texture_cache() {
     GlesRenderer bounded(limits);bounded.draw(packet(first));bounded.draw(packet(second));bounded.draw(packet(first));
     check(bounded.stats().texture_uploads==3 && bounded.stats().texture_bytes==128,"resident eviction obeys entry and byte budgets");
 }
+void clear_boundary() {
+    GlesRenderer renderer; EfbClear clear; clear.rectangle={0,0,640,456};
+    const auto count=fake::clears;renderer.clear_efb(clear);
+    check(fake::clears==count+1,"native clear reaches GPU even when only depth is written");
+    clear.rectangle={639,455,2,1};rejects([&]{renderer.clear_efb(clear);},"invalid clear extent rejected");
+    clear.rectangle={0,0,640,456};renderer.clear_efb(clear);
+    clear.rgba6=true;clear.alpha_write=true;clear.color_write=true;renderer.clear_efb(clear);
+    clear.rectangle={1,1,2,2};clear.rgba6=false;
+    rejects([&]{renderer.clear_efb(clear);},"partial clear cannot reinterpret EFB storage");
+    clear.rectangle={0,0,640,456};renderer.clear_efb(clear);
+    fake::error=GL_INVALID_OPERATION;
+    rejects([&]{renderer.clear_efb(clear);},"clear propagates driver failure");
+    rejects([&]{renderer.present(640,480);},"failed clear poisons renderer");
+}
 void validation_precedes_mutation() {
     GlesRenderer renderer;
     DrawPacket incomplete;
@@ -126,6 +140,7 @@ int main() {
         inherited_transfer_state();
         fence_failure_and_thread_owner();
         validation_precedes_mutation();
+        clear_boundary();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

@@ -85,6 +85,7 @@ struct NativeGx::Impl {
     GXDrawSyncCallback draw_sync = nullptr;
     GXDrawDoneCallback draw_done = nullptr;
     std::shared_ptr<SourceRegistry> registry = std::make_shared<SourceRegistry>();
+    EfbClearBackend* clear = nullptr;
     struct ForwardSink final : CommandSink {
         NativeGx& context;
         CommandSink& destination;
@@ -124,12 +125,25 @@ struct NativeGx::Impl {
     }
 };
 
-NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion)
+NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear)
     : impl_(std::make_unique<Impl>(*this, sink, limits, completion)) {
+    impl_->clear = clear;
     if (!limits.max_sources || !limits.max_source_bytes || !limits.max_recording_bytes ||
         limits.token_end <= 32 || limits.token_end > 0x40000000 || (limits.token_end & 31)) {
         fail(NativeError::invalid_source);
     }
+}
+void NativeGx::clear_efb(int x, int y, int width, int height, std::array<std::uint8_t,4> color) {
+    if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid EFB clear boundary");
+    if (!impl_->clear) throw std::logic_error("native EFB clear backend required");
+    galaxy::compat::HostAllocationScope host;
+    __GXSetDirtyState();
+    if (!finish()) throw std::runtime_error("native GX command stream failed before EFB clear");
+    const auto plan = plan_efb_clear(state(), x, y, width, height, color);
+    impl_->dispatching = true;
+    try { impl_->clear->clear_efb(plan); }
+    catch (...) { impl_->dispatching = false; fail(NativeError::processing_exception); throw; }
+    impl_->dispatching = false;
 }
 GXDrawSyncCallback NativeGx::set_draw_sync_callback(GXDrawSyncCallback callback) {
     if (!enter_sdk() || recording()) throw std::logic_error("invalid draw-sync callback registration");
@@ -492,6 +506,9 @@ int galaxy_gx_dirty_allowed(u32 state) {
     return current().error() == galaxy::gx::NativeError::none;
 }
 int galaxy_gx_sdk_guard(void) { return current().enter_sdk(); }
+void galaxy_gx_clear_efb(int x, int y, int width, int height, u8 r, u8 g, u8 b, u8 a) {
+    current().clear_efb(x,y,width,height,{{r,g,b,a}});
+}
 void galaxy_gx_request_abort(void) { galaxy::gx::request_gpu_abort(); }
 int galaxy_gx_begin_resource_callback(void) { return current().begin_resource_callback(); }
 int galaxy_gx_end_resource_callback(void) { return current().end_resource_callback(); }

@@ -2,6 +2,7 @@
 
 #include "graphics/gx_draw.hpp"
 #include "graphics/gpu_completion.hpp"
+#include "graphics/efb_clear.hpp"
 
 namespace galaxy::gx {
 
@@ -17,12 +18,13 @@ struct GlesStats {
 // Requires a current GLES3.1 context owned by the constructing thread, kept
 // alive through destruction. SDL window/events/swap belong to the frontend.
 // Owns a640x456 EFB; present copies it to the requested drawable. This initial
-// sink admits plan_gles_draw's explicit domain and does not process GX side
-// effects or establish original-GX numerical precision. Transfer state and
+// draw sink admits plan_gles_draw's explicit domain. Native MainLoop clears
+// use a separate validated operation; copy/VI effects remain unimplemented.
+// This does not establish original-GX numerical precision. Transfer state and
 // sampler bindings are set explicitly. A failure after GL mutation latches:
 // only stats and destruction remain available, since driver state cannot be
 // rolled back reliably. Unsupported packet validation precedes GL mutation.
-class GlesRenderer : public GpuCompletionBackend {
+class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend {
 public:
     explicit GlesRenderer(GlesLimits = {});
     ~GlesRenderer();
@@ -30,6 +32,7 @@ public:
     GlesRenderer& operator=(const GlesRenderer&) = delete;
     void clear(std::array<std::uint8_t, 3> color);
     void draw(const DrawPacket&);
+    void clear_efb(const EfbClear&) override;
     void present(int drawable_width, int drawable_height);
     void wait_until_idle() override;
     // RGBA8 rows from the lower-left, for bounded development validation.

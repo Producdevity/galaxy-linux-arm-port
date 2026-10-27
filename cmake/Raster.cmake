@@ -1,5 +1,8 @@
 add_library(galaxy_gx_raster STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/gx_raster.cpp")
 target_link_libraries(galaxy_gx_raster PUBLIC galaxy_gx_core)
+add_library(galaxy_efb_clear STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/efb_clear.cpp")
+target_link_libraries(galaxy_efb_clear PUBLIC galaxy_gx_raster)
+
 if(BUILD_TESTING)
     add_executable(galaxy_gx_raster_tests "${CMAKE_CURRENT_LIST_DIR}/../tests/graphics/gx_raster_tests.cpp")
     target_link_libraries(galaxy_gx_raster_tests PRIVATE galaxy_gx_raster)
