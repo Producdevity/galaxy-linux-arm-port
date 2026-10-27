@@ -51,7 +51,10 @@ mutable ownership and immutable source bytes. Call it while the selected heap
 has space; it is not transactional on allocation failure. Audio initialization
 uses it for chord, music-effect and remix archives before JAU assigns the
 remaining parent audio storage to its section heap. Later lookups then need no
-parent allocation. Other archives retain lazy population.
+parent allocation. `materialize_heap_archive_resources` prepares only archives
+owned directly by the selected heap; stationed heaps use it before trimming.
+The SP startup added 6,728 and 77,336 bytes to those two caches, fixing the later
+ObjNameTable read without increasing arena limits. Other archives stay lazy.
 
 `removeResource` and `removeResourceAll` free the bridge's member copies;
 `detachResource` transfers a member copy to the caller, who must eventually free

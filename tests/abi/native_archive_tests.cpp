@@ -137,7 +137,12 @@ void prepared_cache(JKRExpHeap* heap) {
     auto* parent=JKRExpHeap::create(64*1024,heap,false);require(parent,"cache parent");
     auto* archive=new(parent,0)JKRMemArchive;
     require(archive->mountFixed(raw.data(),raw.size(),JKR_MEM_BREAK_FLAG_0),"cache fixture mount");
-    galaxy::compat::materialize_archive_resources(*archive);
+    auto other_bytes=raw;
+    auto* other_heap=JKRExpHeap::create(65536,heap,false);require(other_heap,"unrelated cache owner");
+    auto* other=new(other_heap,0)JKRMemArchive;
+    require(other->mountFixed(other_bytes.data(),other_bytes.size(),JKR_MEM_BREAK_FLAG_0),"unrelated archive mounted");
+    galaxy::compat::materialize_heap_archive_resources(parent);
+    require(galaxy::compat::archive_memory_stats(*other).cached_bytes==0,"heap preparation skips other archive owners");
     const auto ready=parent->getTotalFreeSize();
     galaxy::compat::materialize_archive_resources(*archive);
     require(parent->getTotalFreeSize()==ready,"cache preparation is idempotent");
@@ -151,7 +156,7 @@ void prepared_cache(JKRExpHeap* heap) {
         require(actual&&archive->getResSize(actual)==s32(source.size())&&!std::memcmp(actual,source.data(),source.size()),"all prepared members available after parent split");++count;
     }
     require(count==7&&raw==original,"nested, sparse and empty files cached without source mutation");
-    child->destroy();archive->unmount();parent->destroy();
+    child->destroy();archive->unmount();parent->destroy();other->unmount();other_heap->destroy();
     require(heap->getTotalFreeSize()==before&&heap->check(),"prepared cache restores parent heap");
 }
 void ownership(JKRExpHeap* heap) {

@@ -20,15 +20,18 @@ bounded by its physical extent.
 The earlier LLVM out-of-memory message was caused by native model payloads
 exhausting a fixed game heap, through the installed allocation-failure handler.
 The original wrist-strap safety screen now renders visibly through VI at 640x480.
-Scene transition now passes story-event lookup and async task submission after
-parent-heap trimming. The latest run enters GameScene initialization and stops
-when StageDataHolder requests an uncached 77,120-byte ObjNameTable member from
-an already-trimmed stationed archive heap. PlanetMapCreator BCSV attachment now
-passes; host metadata is released through game-heap disposal, including copied
-and assigned wrappers. Screen-alpha texture construction dispatches to the GX owner. Archive parser temporaries and layout/animation metadata now stay
-outside sealed worker/resource heaps. CPU light initializers need no GX binding;
-scene-light uploads use the existing main-thread dispatcher. Host/SP tests and
-the following game runs pass those earlier failure points.
+Scene transition now passes story-event lookup, async task submission, archive
+and table loading, dialogue/HUD layout construction and screen-alpha texture
+creation. Parser bookkeeping stays outside sealed resource/worker heaps; table
+wrappers release host metadata through game-heap disposal. Light uploads and
+screen-alpha resource creation use Petari's existing main-thread dispatcher.
+Stationed archive caches prepare before trimming, adding 84,064 bytes in the
+SP run and preventing the late ObjNameTable allocation failure.
+The latest failure is first particle-effect setup: the unadapted JPA loader reads
+`JPAC2-10` version bytes as a native integer, skips resource loading, and emitter
+creation returns null. A bounded walk of the original file validates 3,327
+resources, 225 textures and eight particle block types; native construction,
+simulation and drawing still need implementation.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
 - All 90 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;

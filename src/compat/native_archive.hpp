@@ -5,6 +5,7 @@
 
 class JKRMemArchive;
 class JKRArchive;
+class JKRHeap;
 namespace galaxy::assets { class ByteView; }
 
 namespace galaxy::compat {
@@ -20,5 +21,6 @@ struct ArchiveMemoryStats {
 std::uint32_t resolve_native_resource_size(const void* data);
 assets::ByteView original_archive_resource(const JKRArchive& archive, std::uint16_t id);
 void materialize_archive_resources(JKRArchive& archive);
+void materialize_heap_archive_resources(JKRHeap* heap);
 ArchiveMemoryStats archive_memory_stats(const JKRMemArchive& archive);
 } // namespace galaxy::compat

@@ -333,6 +333,15 @@ void materialize_archive_resources(JKRArchive& archive) {
         if ((archive.mFiles[i].mFlag & JKRArchive::FILE_FLAG_FILE) && !memory.fetchResource(&archive.mFiles[i], nullptr))
             throw AssetError("archive resource cache preparation failed");
 }
+void materialize_heap_archive_resources(JKRHeap* heap) {
+    if (!heap) throw std::invalid_argument("archive cache preparation requires a heap");
+    Lock lock(&JKRFileLoader::sVolumeListMutex);
+    for (auto* link = JKRFileLoader::sVolumeList.mHead; link; link = link->mNext) {
+        auto* archive = static_cast<JKRArchive*>(link->mData);
+        if (archive->mLoaderType == RARC_MAGIC && archive->mMountMode == JKRArchive::MOUNT_MODE_MEM && archive->mHeap == heap)
+            materialize_archive_resources(*archive);
+    }
+}
 ArchiveMemoryStats archive_memory_stats(const JKRMemArchive& archive) {
     auto* s = state(archive); if (!s) return {};
     Lock lock(&s->mutex);
