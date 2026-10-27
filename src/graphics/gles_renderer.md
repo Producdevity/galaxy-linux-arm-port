@@ -31,3 +31,8 @@ Actual H700 GPU validation separately compared nine textured gradient cases,
 including same-address mutation, prior snapshots, filtering, scaling, scissor
 and alpha rejection. This establishes candidate CPU/GPU consistency, not original
 GX precision, complete game rendering or performance.
+
+A full constant untextured replacement may switch EFB formats in either direction.
+The RGB8 direction additionally requires blending disabled and proven opaque TEV
+output; that draw restores the backing alpha plane to 255. Partial or blended
+draws cannot reinterpret an existing format.

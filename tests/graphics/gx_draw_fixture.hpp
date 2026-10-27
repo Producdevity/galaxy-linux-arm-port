@@ -79,6 +79,19 @@ struct Fixture {
             append_float(vertices, i == 1 || i == 2 ? 1 : 0); append_float(vertices, i >= 2 ? 1 : 0);
         }
     }
+    void full_opaque_quad() {
+        bp(0x41, 0xf118); bp(0x28, 0);
+        bp(0xc0, 0x80000 | (15u << 12) | (15u << 8) | (15u << 4) | 10u);
+        bp(0xc1, 0x80000 | (7u << 13) | (7u << 10) | (7u << 7) | (5u << 4));
+        const float corners[4][2] = {{0,0},{640,0},{640,456},{0,456}};
+        for (unsigned i=0;i<4;++i) {
+            for(unsigned c=0;c<2;++c) {
+                std::uint32_t bits;std::memcpy(&bits,&corners[i][c],4);
+                for(unsigned b=0;b<4;++b)vertices[i*32+c*4+b]=bits>>(24-b*8);
+            }
+            std::fill_n(vertices.data()+i*32+12, 4, 255);
+        }
+    }
     DrawCapture capture(DrawLimits limits = {}) {
         Draw draw; draw.primitive = 0x80; draw.vertex_count = 4;
         std::string error; check(decoder.state().vertex_layout(0, draw.layout, error), error.c_str());

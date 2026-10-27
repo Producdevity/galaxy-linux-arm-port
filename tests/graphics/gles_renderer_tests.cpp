@@ -96,6 +96,15 @@ void resident_texture_cache() {
     GlesRenderer bounded(limits);bounded.draw(packet(first));bounded.draw(packet(second));bounded.draw(packet(first));
     check(bounded.stats().texture_uploads==3 && bounded.stats().texture_bytes==128,"resident eviction obeys entry and byte budgets");
 }
+void rgb8_replacement_boundary() {
+    GlesRenderer renderer; EfbClear clear;clear.rectangle={0,0,640,456};clear.rgba6=true;
+    clear.color_write=true;clear.alpha_write=true;renderer.clear_efb(clear);
+    Fixture f;auto partial=f.capture();
+    rejects([&]{renderer.draw(packet(partial));}, "partial RGB8 draw cannot reinterpret RGBA6");
+    f.full_opaque_quad();auto full=f.capture();renderer.draw(packet(full));
+    renderer.draw(packet(partial));
+    check(renderer.stats().draws==2, "full opaque replacement switches format for subsequent RGB8 draws");
+}
 void clear_boundary() {
     GlesRenderer renderer; EfbClear clear; clear.rectangle={0,0,640,456};
     const auto count=fake::clears;renderer.clear_efb(clear);
@@ -158,7 +167,7 @@ int main() {
         inherited_transfer_state();
         fence_failure_and_thread_owner();
         validation_precedes_mutation();
-        clear_boundary();
+        rgb8_replacement_boundary(); clear_boundary();
         display_copy_boundary();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {

@@ -170,7 +170,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
                  "    gxFragmentColor=vec4(color)/255.0;\n}\n");
     p.fragment = fragment.str();
     // Replacing every color component avoids reinterpreting the prior EFB format.
-    if (rgba6 && p.raster.color_write && p.alpha_write && !packet.texture_mask &&
+    if (p.raster.color_write && (rgba6 ? p.alpha_write : !p.raster.blend) && !packet.texture_mask &&
         p.raster.viewport.x==0 && p.raster.viewport.y==0 && p.raster.viewport.width==640 && p.raster.viewport.height==456 &&
         p.raster.scissor.x==0 && p.raster.scissor.y==0 && p.raster.scissor.width==640 && p.raster.scissor.height==456 &&
         packet.vertices->vertices().size()==4 && packet.vertices->indices()==std::vector<std::uint16_t>{0,1,2,0,2,3}) {
@@ -192,7 +192,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet) {
             for(unsigned c=0;c<2;++c) for(unsigned k=0;k<4;++k)
                 inputs.raster[c][k]=static_cast<std::uint8_t>(std::floor(std::clamp(colors[c][k],0.0f,1.0f)*255+0.5f));
             const auto output=evaluate_tev(packet.tev->pipeline,packet.tev->uniforms,inputs,TevArithmeticModel::fixed8_candidate_v1);
-            p.full_replacement=output && output.alpha_pass;
+            p.full_replacement=output && output.alpha_pass && (rgba6 || output.color[3]==255);
         }
     }
     return {{}, std::move(p)};

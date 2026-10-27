@@ -9,6 +9,18 @@
 using namespace galaxy::gx;
 using namespace galaxy::gx::test;
 namespace {
+void rgb8_full_replacement() {
+    Fixture f; f.full_opaque_quad();
+    check(pipeline(plan_gles_draw(packet(f.capture()))).full_replacement, "opaque RGB8 full overwrite");
+    f.vertices[15]=7;
+    check(!pipeline(plan_gles_draw(packet(f.capture()))).full_replacement, "varying colors cannot overwrite format");
+    for(unsigned i=0;i<4;++i)f.vertices[i*32+15]=7;
+    check(!pipeline(plan_gles_draw(packet(f.capture()))).full_replacement, "nonopaque output cannot restore RGB8 backing alpha");
+    f.full_opaque_quad();f.bp(0x41,0xf4b9);
+    check(!pipeline(plan_gles_draw(packet(f.capture()))).full_replacement, "blend depends on previous framebuffer");
+    f.full_opaque_quad();f.bp(0x21, (980u<<12)|797u);
+    check(!pipeline(plan_gles_draw(packet(f.capture()))).full_replacement, "partial scissor cannot replace EFB format");
+}
 void rgb8_alpha_update() {
     Fixture f;
     const auto base = plan_gles_draw(packet(f.capture()));
@@ -99,7 +111,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        rgb8_alpha_update(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        rgb8_full_replacement(); rgb8_alpha_update(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

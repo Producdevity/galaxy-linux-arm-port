@@ -179,7 +179,7 @@ uvec4 gx_pixel(uvec4 s, uvec4 destination, ivec2 efb, bool accepted, uvec4 contr
         color.a>>=2u;
     }
     if ((cm&8u)==0u) color.rgb=destination.rgb;
-    if ((cm&16u)==0u) color.a=destination.a;
+    if (!rgba6 || (cm&16u)==0u) color.a=destination.a;
     return color;
 }
 )GLSL";
