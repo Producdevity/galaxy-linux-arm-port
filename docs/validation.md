@@ -40,9 +40,10 @@ heap. Mario drawing-resource initialization now completes on the GX owner.
 Collision-shadow capture-texture creation now completes on the GX owner.
 Resource holders now normalize standalone BTIs once at registration; texture
 lookups share native headers with unchanged image/palette bytes. Flying-Mario
-texture initialization completes on the GX owner. The latest failure is a
-footprint texture creation still running on the scene loader. Immediate
-animation and material display-list preparation run on the GX owner. Copied J3D headers now retain bounded image and
+texture and footprint initialization complete on the GX owner. Immediate
+animation and material display-list preparation also run there. Startup now
+reaches placement of stage objects; the first collision mesh fails because
+KCL headers, vectors, prisms and octree data still need native adaptation. Copied J3D headers now retain bounded image and
 palette tokens in their original 32-byte layout, removing cross-allocation
 address truncation. Actual copy/bind and expired-token tests pass on host/SP
 for all 221 standalone BTIs, including allocations more than 4 GiB apart.

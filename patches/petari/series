@@ -124,3 +124,4 @@
 0124-native-direct-animation-dispatch.patch
 0125-native-texture-header-references.patch
 0126-native-display-list-preparation.patch
+0127-native-footprint-texture-dispatch.patch
