@@ -72,3 +72,9 @@ spatial filter. Anisotropy, bias clamp and differing min/mag spatial filters
 remain rejected. Planar images retain their single-level sampling behavior.
 This preserves mip content and the requested filtering controls; exact original
 GX derivative and LOD quantization remain unverified.
+
+CMPR decoding requires an explicit arithmetic model. The GX candidate uses
+expanded RGB565 endpoints with eighth-weight opaque interpolation. Transparent
+selectors retain the average endpoint RGB with alpha zero, so filtered cutout
+edges carry color. The earlier PC S3TC candidate remains separate. Default
+capture still rejects CMPR until its caller selects a model.

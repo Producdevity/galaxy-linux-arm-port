@@ -44,23 +44,27 @@ Color palette_color(TexturePaletteFormat format, const std::uint8_t* p) {
     if (format == TexturePaletteFormat::rgb565) return rgb565(be16(p));
     return rgb5a3(be16(p));
 }
-Color cmpr(const std::uint8_t* tile, unsigned x, unsigned y) {
+Color cmpr(const std::uint8_t* tile, unsigned x, unsigned y, TextureCmprModel model) {
     const auto* block = tile + ((y / 4) * 2 + x / 4) * 8;
     const auto a = be16(block), b = be16(block + 2);
     const Color c0 = rgb565(a), c1 = rgb565(b);
     const unsigned selector = (block[4 + y % 4] >> (6 - 2 * (x % 4))) & 3;
     if (selector == 0) return c0;
     if (selector == 1) return c1;
-    if (a <= b && selector == 3) return {0,0,0,0};
-    Color out{0,0,0,255};
+    if (a <= b && selector == 3 && model == TextureCmprModel::s3tc_candidate_v1) return {0,0,0,0};
+    Color out{0,0,0,std::uint8_t(a <= b && selector == 3 ? 0 : 255)};
     for (unsigned c = 0; c < 3; ++c) {
         if (a <= b) out[c] = static_cast<std::uint8_t>((unsigned{c0[c]} + c1[c]) / 2);
+        else if (model == TextureCmprModel::gx_candidate_v1) {
+            const unsigned weight = selector == 2 ? 5 : 3;
+            out[c] = static_cast<std::uint8_t>((unsigned{c0[c]}*weight + unsigned{c1[c]}*(8-weight))/8);
+        }
         else if (selector == 2) out[c] = static_cast<std::uint8_t>((2u * c0[c] + c1[c]) / 3);
         else out[c] = static_cast<std::uint8_t>((c0[c] + 2u * c1[c]) / 3);
     }
     return out;
 }
-Color direct_color(TextureFormat format, const std::uint8_t* tile, unsigned n, unsigned x, unsigned y) {
+Color direct_color(TextureFormat format, const std::uint8_t* tile, unsigned n, unsigned x, unsigned y, TextureCmprModel model) {
     switch (format) {
     case TextureFormat::i4: {
         const auto i = e4((tile[n / 2] >> ((n & 1) ? 0 : 4)) & 15);
@@ -75,7 +79,7 @@ Color direct_color(TextureFormat format, const std::uint8_t* tile, unsigned n, u
     case TextureFormat::rgb565: return rgb565(be16(tile + n * 2));
     case TextureFormat::rgb5a3: return rgb5a3(be16(tile + n * 2));
     case TextureFormat::rgba8: return {tile[n*2+1],tile[32+n*2],tile[33+n*2],tile[n*2]};
-    case TextureFormat::cmpr: return cmpr(tile, x, y);
+    case TextureFormat::cmpr: return cmpr(tile, x, y, model);
     default: return {}; // Indexed formats are handled before this dispatch.
     }
 }
@@ -155,7 +159,8 @@ TextureCacheStats TextureCache::stats() const { return impl_->stats; }
 TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader& memory,
                               TextureCmprModel model, TextureLimits limits, TextureCache* cache) {
     if (map >= 8) return failure(TextureError::invalid_map, "GX texture map exceeds seven");
-    if (model != TextureCmprModel::reject_unverified && model != TextureCmprModel::s3tc_candidate_v1)
+    if (model != TextureCmprModel::reject_unverified && model != TextureCmprModel::s3tc_candidate_v1 &&
+        model != TextureCmprModel::gx_candidate_v1)
         return failure(TextureError::unsupported_cmpr_model, "unknown CMPR arithmetic model");
     TextureDescriptor d;
     d.map = map;
@@ -280,7 +285,7 @@ TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader
                 const unsigned index = palette_index(d.format, p, n);
                 const auto& chunk = out->palette_[chunk_slots[index / 16]];
                 color = palette_color(d.palette_format, chunk.bytes.data() + (index % 16) * 2);
-            } else color = direct_color(d.format, p, n, x, y);
+            } else color = direct_color(d.format, p, n, x, y, model);
             std::copy(color.begin(), color.end(), level.rgba.begin() + static_cast<std::ptrdiff_t>(dest));
         });
     }

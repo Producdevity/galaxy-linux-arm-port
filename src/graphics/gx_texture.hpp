@@ -29,9 +29,10 @@ struct TextureSampler {
 };
 
 // The GX manuals specify CMPR storage, but not exact interpolation rounding or
-// transparent RGB. This opt-in candidate uses expanded RGB565, integer floor of
-// S3TC thirds/halves, and transparent black. It is NOT proven GX precision.
-enum class TextureCmprModel : std::uint8_t { reject_unverified, s3tc_candidate_v1 };
+// transparent RGB. Explicit candidates use expanded RGB565 with integer floor:
+// S3TC uses thirds/transparent black; GX uses eighths/transparent average RGB.
+// Neither is proof of original-hardware precision.
+enum class TextureCmprModel : std::uint8_t { reject_unverified, s3tc_candidate_v1, gx_candidate_v1 };
 
 struct TextureDescriptor {
     TextureFormat format = TextureFormat::i4;

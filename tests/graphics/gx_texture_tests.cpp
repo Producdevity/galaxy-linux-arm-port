@@ -228,6 +228,12 @@ void compression() {
     pixel(*r.snapshot,6,0,{127,127,127,255});pixel(*r.snapshot,7,0,{0,0,0,0});
     pixel(*r.snapshot,0,4,{0,255,0,255});pixel(*r.snapshot,4,4,{0,0,255,255});
     check(r.snapshot->cmpr_model()==TextureCmprModel::s3tc_candidate_v1,"candidate model provenance");
+    auto native=t.capture(0,{},TextureCmprModel::gx_candidate_v1);ok(native);
+    pixel(*native.snapshot,2,0,{159,0,95,255});pixel(*native.snapshot,3,0,{95,0,159,255});
+    pixel(*native.snapshot,6,0,{127,127,127,255});pixel(*native.snapshot,7,0,{127,127,127,0});
+    check(native.snapshot->cmpr_model()==TextureCmprModel::gx_candidate_v1,"GX arithmetic model is explicit");
+    pixel(*r.snapshot,7,0,{0,0,0,0});
+
     t.setup(14,1,1);r=t.capture(0,{},TextureCmprModel::s3tc_candidate_v1);ok(r);
     check(r.snapshot->levels()[0].rgba.size()==4&&r.snapshot->source_bytes_read()==32,"CMPR minimum tile");
 }
