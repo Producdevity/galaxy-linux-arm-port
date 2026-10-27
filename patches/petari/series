@@ -94,3 +94,7 @@
 0094-native-j3d-default-texture.patch
 0095-native-utility-depth-clear.patch
 0096-native-layout-draw-sources.patch
+0097-native-model-wire-offsets.patch
+0098-native-model-owned-loading.patch
+0099-native-texture-srt-assignment.patch
+0100-native-texture-command-index.patch

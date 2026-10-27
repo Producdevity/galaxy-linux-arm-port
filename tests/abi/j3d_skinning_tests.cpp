@@ -1,5 +1,6 @@
 #include <JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp>
 #include <JSystem/J3DGraphAnimator/J3DJointTree.hpp>
+#include <JSystem/J3DGraphBase/J3DTevs.hpp>
 
 #undef gx
 #include "graphics/native_gx_sdk.hpp"
@@ -116,6 +117,16 @@ void weighted_envelopes() {
     empty.mJointTree = &empty_tree; empty.calcWeightEnvelopeMtx();
     require(!empty.mpWeightEvlpMtx && !empty.mpEvlpScaleFlagArr, "zero envelopes must not access absent arrays");
 }
+void texture_command_indices() {
+    for (u8 reg : {0x94, 0x95, 0x96, 0x97, 0xb4, 0xb5, 0xb6, 0xb7})
+        for (u16 index : {0, 1, 255, 256, 65535}) {
+            std::array<u8, 7> command{0xa5, 0x61, reg, 0, u8(index >> 8), u8(index), 0x5a};
+            const auto original = command;
+            require(isTexNoReg(command.data() + 1), "canonical texture image register detection");
+            require(getTexNoReg(command.data() + 1) == index, "big-endian unaligned texture command index");
+            require(command == original, "reading a texture command must not modify it");
+        }
+}
 void envelope_alias() {
     Fixture fixture; fixture.tree.mWEvlpMtxNum = 1; fixture.counts[0] = 2;
     fixture.indices = {0, 0, 0, 0, 0, 0}; fixture.weights = {.5f, .5f, 0, 0, 0, 0};
@@ -156,6 +167,6 @@ void array_concat() {
 }
 }
 int main() {
-    default_texture(); weighted_envelopes(); envelope_alias(); array_concat();
+    texture_command_indices(); default_texture(); weighted_envelopes(); envelope_alias(); array_concat();
     std::puts("J3D actual-buffer weighted envelopes, scale flags and matrix-array concatenation passed");
 }
