@@ -58,8 +58,56 @@ void afc() {
     for (unsigned bytes = 0; bytes < 64; ++bytes)
         rejects([&]{decode_jas_wave_block(0, {encoded.data(),encoded.size()}, {}, {table.data(),bytes});});
 }
+void playback() {
+    static_assert(sizeof(JasWaveCursor) <= 160);
+    const std::uint8_t pcm[]{2,9,252};
+    JasWaveCursor loop({pcm,3}, {2,10,true,1,3,{}});
+    for (unsigned i = 0; i < 80; ++i) {
+        std::int16_t sample = 777;
+        require(loop.read(sample), "PCM loop remains active");
+        const int expected = i == 0 ? 512 : i % 2 ? 2304 : -1024;
+        require(sample == expected && !loop.finished(), "PCM loop boundaries ignore unreachable nominal tail");
+    }
+    require(loop.loop_count() == 39, "PCM loop count tracks actual wraps");
+    loop.rewind();
+    require(loop.position() == 0 && loop.loop_count() == 0, "rewind clears playback progress");
+    const ByteView table(JASDsp::DSPADPCM_FILTER,sizeof(JASDsp::DSPADPCM_FILTER));
+    std::array<std::uint8_t,18> encoded;
+    encoded.fill(0x11); encoded[0] = encoded[9] = 1;
+    JasWaveCursor afc_loop({encoded.data(),encoded.size()}, {0,100,true,5,21,{}}, table);
+    for (unsigned i = 0; i < 80; ++i) {
+        std::int16_t sample = 777;
+        require(afc_loop.read(sample), "AFC loop remains active");
+        const int expected = i < 21 ? i + 1 : 6 + (i - 21) % 16;
+        require(sample == expected, "AFC nonaligned loop restores frame history and skips prefix");
+    }
+    require(afc_loop.loop_count() == 4, "AFC loop count tracks wraps inside cache frames");
+    JasWaveCursor later_loop({encoded.data(),encoded.size()}, {0,100,true,17,29,{16,15}}, table);
+    for (unsigned i = 0; i < 80; ++i) {
+        std::int16_t value = 777;
+        const int expected = i < 29 ? i + 1 : 18 + (i - 29) % 12;
+        require(later_loop.read(value) && value == expected, "AFC loop restores nonzero frame histories");
+    }
+    afc_loop.rewind(); std::int16_t sample = 777;
+    require(afc_loop.read(sample) && sample == 1, "AFC rewind clears decoder history/cache");
+    JasWaveCursor finite({encoded.data(),encoded.size()}, {0,21}, table);
+    for (int expected = 1; expected <= 21; ++expected)
+        require(finite.read(sample) && sample == expected, "finite AFC sample sequence");
+    require(finite.finished() && finite.position() == 21, "finite AFC completion excludes encoded tail samples");
+    sample = 777;
+    require(!finite.read(sample) && sample == 777, "finished voice does not fabricate output");
+    JasWaveCursor empty({}, {3,0});
+    require(empty.finished() && !empty.read(sample) && sample == 777, "empty PCM voice completes without a read");
+    for (unsigned bytes = 0; bytes < 18; ++bytes)
+        rejects([&]{JasWaveCursor invalid({encoded.data(),bytes}, {0,21}, table);});
+    rejects([&]{JasWaveCursor invalid({pcm,3}, {3,2});});
+    rejects([&]{JasWaveCursor invalid({pcm,3}, {1,1});});
+    rejects([&]{JasWaveCursor invalid({pcm,3}, {2,3,true,3,3,{}});});
+    rejects([&]{JasWaveCursor invalid({pcm,3}, {2,3,true,0,4,{}});});
+    rejects([&]{JasWaveCursor invalid({pcm,3}, {3,UINT32_MAX});});
+}
 }
 int main() {
-    try { pcm(); afc(); std::puts("native JAS PCM and AFC block decoding passed"); }
+    try { pcm(); afc(); playback(); std::puts("native JAS PCM and AFC block decoding passed"); }
     catch (const std::exception& e) { std::fprintf(stderr, "JAS wave decode: %s\n", e.what()); return 1; }
 }

@@ -53,4 +53,46 @@ JasWaveBlock decode_jas_wave_block(std::uint8_t format, assets::ByteView source,
         throw assets::AssetError("unsupported native JAS sample format");
     }
 }
+JasWaveCursor::JasWaveCursor(assets::ByteView source, JasWavePlayback playback,
+                             assets::ByteView coefficients)
+    : source_(source), coefficients_(coefficients), playback_(playback),
+      end_(playback.loop ? playback.loop_end : playback.samples) {
+    if (playback.format != 0 && playback.format != 2 && playback.format != 3)
+        throw assets::AssetError("unsupported native JAS playback format");
+    if (playback.loop && (playback.loop_start >= end_ || end_ > playback.samples))
+        throw assets::AssetError("invalid native JAS playback loop");
+    const std::uint64_t bytes = playback.format == 0 ? ((std::uint64_t(end_) + 15) / 16) * 9 :
+                                std::uint64_t(end_) * (playback.format == 3 ? 2 : 1);
+    if (bytes > source.size()) throw assets::AssetError("native JAS playback exceeds sample data");
+    if (playback.format == 0 && end_) coefficients.check(0, 64);
+}
+void JasWaveCursor::rewind() noexcept {
+    position_ = 0;
+    loops_ = 0;
+    history_ = {};
+    cache_index_ = cache_end_ = 0;
+}
+bool JasWaveCursor::read(std::int16_t& sample) {
+    if (position_ == end_) {
+        if (!playback_.loop) return false;
+        position_ = playback_.loop_start;
+        history_ = playback_.loop_history;
+        cache_index_ = cache_end_ = 0;
+        ++loops_;
+    }
+    if (cache_index_ == cache_end_) {
+        const unsigned frame_samples = playback_.format == 0 ? 16 : 1;
+        const unsigned frame_bytes = playback_.format == 0 ? 9 : playback_.format == 3 ? 2 : 1;
+        const auto frame = position_ / frame_samples;
+        const auto block = decode_jas_wave_block(playback_.format,
+            source_.subview(std::size_t(frame) * frame_bytes, frame_bytes), history_, coefficients_);
+        cache_ = block.samples;
+        history_ = block.history;
+        cache_index_ = position_ % frame_samples;
+        cache_end_ = std::min<std::uint32_t>(frame_samples, end_ - frame * frame_samples);
+    }
+    sample = cache_[cache_index_++];
+    ++position_;
+    return true;
+}
 } // namespace galaxy::platform
