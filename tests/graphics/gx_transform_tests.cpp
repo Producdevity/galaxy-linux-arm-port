@@ -12,6 +12,7 @@
 using namespace galaxy::gx;
 namespace {
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
+void ok(const TransformStatus& r) { require(static_cast<bool>(r),r.message.c_str()); }
 template<class T> void ok(const T& r) { require(static_cast<bool>(r), r.status.message.c_str()); }
 void close(float actual, float expected, const char* message) {
     if (std::abs(actual-expected) > 2e-6f*std::max(1.0f,std::abs(expected))) {
@@ -214,7 +215,7 @@ void failures_and_keys() {
     f.xf(0x1009,1); f.channel(0,true,false,false,1,2,0);
     require(f.capture(v).status.error==TransformError::invalid_matrix,"consumed normal row crossing rejected");
     f.xf(0x1009,0);
-    v.matrix_indices[0]=0; f.xf(0x1005,1); require(f.capture(v).status.error==TransformError::unsupported_state,"clip disable is explicit unsupported state"); f.xf(0x1005,0);
+    v.matrix_indices[0]=0; f.xf(0x1005,1); ok(f.capture(v)); f.xf(0x1005,2); require(f.capture(v).status.error==TransformError::unsupported_state,"reserved clip mode is unsupported"); f.xf(0x1005,0);
     v.position[0]=std::numeric_limits<float>::infinity(); require(f.capture(v).status.error==TransformError::invalid_input,"non-finite position rejected"); v=vertex();
     v.normal[2]=0;
     const auto unlit=f.capture(v); ok(unlit);
@@ -367,6 +368,25 @@ void fixtures(const std::string& directory) {
     }
 }
 } // namespace
+void clip_disabled_domain() {
+    TransformPipeline pipeline; pipeline.clipping_disabled = true;
+    TransformOutput output; output.gles_clip = {0,0,0,1};
+    ok(validate_transform_clipping(pipeline,output));
+    for (unsigned axis = 0; axis < 3; ++axis) for (float sign : {-1.0f,1.0f}) {
+        output.gles_clip = {0,0,0,1}; output.gles_clip[axis] = sign;
+        ok(validate_transform_clipping(pipeline,output));
+        output.gles_clip[axis] = sign * 1.001f;
+        require(!validate_transform_clipping(pipeline,output), "clip-disabled crossing remains unsupported");
+    }
+    for (float w : {0.0f,-1.0f,std::numeric_limits<float>::infinity()}) {
+        output.gles_clip = {0,0,0,w};
+        require(!validate_transform_clipping(pipeline,output), "clip-disabled invalid W rejected");
+    }
+    output.gles_clip = {std::numeric_limits<float>::quiet_NaN(),0,0,1};
+    require(!validate_transform_clipping(pipeline,output), "clip-disabled nonfinite component rejected");
+    pipeline.clipping_disabled = false;
+    ok(validate_transform_clipping(pipeline,output));
+}
 void unused_raster_colors() {
     Fixture f(false, 0, 0);auto v=vertex();
     f.xf(0x1009,1);f.channel(0,false,true,false,0,0,0);f.channel(2,false,true,false,0,0,0);
@@ -380,7 +400,7 @@ void unused_raster_colors() {
 }
 int main(int argc,char** argv) {
     try {
-        unused_raster_colors(); projection_and_aliases(); texture_coordinates(); lighting(); failures_and_keys();
+        clip_disabled_domain(); unused_raster_colors(); projection_and_aliases(); texture_coordinates(); lighting(); failures_and_keys();
         if(argc==3 && std::string(argv[1])=="--fixtures") fixtures(argv[2]);
         else require(argc==1,"usage: galaxy_gx_transform_tests [--fixtures EXISTING_DIRECTORY]");
         std::cout << "GX transform tests passed\n";

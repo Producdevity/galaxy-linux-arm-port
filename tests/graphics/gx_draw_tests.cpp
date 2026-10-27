@@ -10,6 +10,24 @@
 using namespace galaxy::gx;
 using namespace galaxy::gx::test;
 namespace {
+void clip_disabled_draws() {
+    Fixture f;
+    const auto before = f.capture(); const auto original = plan_gles_draw(packet(before));
+    f.xf(0x1005,1);
+    const auto captured = f.capture(); const auto& draw = packet(captured);
+    check(draw.transform->pipeline.clipping_disabled, "clip-disable register retained");
+    const auto inside = plan_gles_draw(draw); const auto deferred = plan_gles_draw(draw,FramebufferFetch::none,false);
+    check(pipeline(inside).key == pipeline(original).key && pipeline(deferred).key == pipeline(inside).key &&
+          inside.pipeline.vertex == original.pipeline.vertex && inside.pipeline.fragment == original.pipeline.fragment,
+          "unclipped clip-disabled draw uses identical shader and program identity");
+    auto uniforms = draw.transform->uniforms; uniforms.position[0][3] = 1280;
+    auto outside = draw;
+    outside.transform = std::make_shared<TransformSnapshot>(TransformSnapshot{draw.transform->pipeline,uniforms,draw.transform->state_revision});
+    check(!plan_gles_draw(outside) && !plan_gles_draw(outside,FramebufferFetch::none,false),
+          "full and warm plans reject clip-disabled vertices outside the supported domain");
+    check(!validate_transform_vertices(*outside.transform,*outside.vertices,TransformArithmetic::float32_candidate_v1),
+          "diagnostic validator retains same clip-disabled boundary");
+}
 void deferred_shader_source() {
     for (unsigned variant = 0; variant < 6; ++variant) {
         Fixture f;
@@ -238,7 +256,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        clip_disabled_draws(); deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

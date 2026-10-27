@@ -225,7 +225,7 @@ TransformCapture capture_transform(const State& s, const VertexSnapshot& vertice
     if (vertices.state_revision() != s.revision()) {
         r.status = fail(TransformError::state_mismatch, "vertex and transform state revisions differ"); return r;
     }
-    if (s.xf(0x1005) != 0 || s.xf(0x1009) > 2 || s.xf(0x103f) > 8 || s.xf(0x1026) > 1 || s.xf(0x1012) > 1) {
+    if (s.xf(0x1005) > 1 || s.xf(0x1009) > 2 || s.xf(0x103f) > 8 || s.xf(0x1026) > 1 || s.xf(0x1012) > 1) {
         r.status = fail(TransformError::unsupported_state, "unsupported clipping/projection/channel/texgen state"); return r;
     }
     TransformPipeline p;
@@ -236,6 +236,7 @@ TransformCapture capture_transform(const State& s, const VertexSnapshot& vertice
     p.computed_colors = static_cast<std::uint8_t>(((1u << p.color_count)-1u) & raster_colors);
     p.orthographic = s.xf(0x1026) != 0;
     p.dual_texture = s.xf(0x1012) != 0;
+    p.clipping_disabled = s.xf(0x1005) != 0;
     const auto& layout = vertices.layout();
     p.normal_components = present(layout.normal) ? layout.normal.components : 0;
     for (unsigned i = 0; i < 2; ++i) if (present(layout.colors[i])) p.vertex_colors |= 1u << i;
@@ -341,6 +342,17 @@ TransformCapture capture_transform(const State& s, const VertexSnapshot& vertice
     return r;
 }
 
+TransformStatus validate_transform_clipping(const TransformPipeline& pipeline, const TransformOutput& output) {
+    if (!pipeline.clipping_disabled) return {};
+    const auto& c = output.gles_clip;
+    if (!std::isfinite(c[3]) || c[3] <= 0)
+        return fail(TransformError::unsupported_state, "clip-disabled vertex requires positive finite W");
+    for (unsigned i = 0; i < 3; ++i)
+        if (!std::isfinite(c[i]) || std::abs(c[i]) > c[3])
+            return fail(TransformError::unsupported_state, "clip-disabled vertex crosses the GLES clip volume");
+    return {};
+}
+
 TransformStatus validate_transform_vertices(const TransformSnapshot& snapshot, const VertexSnapshot& vertices,
                                             TransformArithmetic model) {
     if (snapshot.state_revision != vertices.state_revision())
@@ -353,6 +365,8 @@ TransformStatus validate_transform_vertices(const TransformSnapshot& snapshot, c
         if (vertex.disabled) continue;
         const auto result = evaluate_transform(snapshot.pipeline, snapshot.uniforms, vertex, model);
         if (!result) return result.status;
+        const auto clipping = validate_transform_clipping(snapshot.pipeline, result.output);
+        if (!clipping) return clipping;
     }
     return {};
 }

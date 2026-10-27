@@ -36,6 +36,7 @@ struct TransformPipeline {
     std::uint8_t vertex_texcoords = 0;
     bool orthographic = false;
     bool dual_texture = false;
+    bool clipping_disabled = false;
 };
 struct TransformLight {
     TransformVector color{}; // RGBA in 0..255.
@@ -80,9 +81,10 @@ struct TransformCapture {
 // matrix bounds and finite live inputs without doing vertex math. Disabled
 // vertices are ignored. No GX state is borrowed. Caller bounds aggregate
 // retained snapshots. Allocation may throw.
-// Emboss texgens, clip-disable mode, matrix rows crossing memory end and
+// Emboss texgens, reserved clip modes, matrix rows crossing memory end and
 // non-finite live inputs are explicit errors. Value-dependent arithmetic
-// validity requires the diagnostic validator or the renderer's input contract.
+// validity and clip-disable equivalence require the diagnostic validator or
+// the renderer's input contract.
 // No last-vertex latch emulation: required absent attributes are rejected.
 // raster_colors selects TEV consumers; color texgens retain their own dependencies.
 TransformCapture capture_transform(const State&, const VertexSnapshot&, std::uint8_t raster_colors = 3);
@@ -108,6 +110,8 @@ struct TransformEvaluation {
 };
 TransformEvaluation evaluate_transform(const TransformPipeline&, const TransformUniforms&,
                                        const ExpandedVertex&, TransformArithmetic);
+// Clip-disabled draws are equivalent to GLES only while no vertex needs clipping.
+TransformStatus validate_transform_clipping(const TransformPipeline&, const TransformOutput&);
 // Optional diagnostic pass over the same vertices used for capture. Executes
 // the complete oracle and rejects degenerate/overflowing arithmetic. Not part
 // of production capture. Does not retain inputs; allocation failures propagate.

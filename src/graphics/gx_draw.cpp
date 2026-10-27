@@ -185,6 +185,8 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
         const auto evaluated = evaluate_transform(packet.transform->pipeline, packet.transform->uniforms,
                                                    v, TransformArithmetic::float32_candidate_v1);
         if (!evaluated) return reject(evaluated.status.message);
+        const auto clipping = validate_transform_clipping(packet.transform->pipeline, evaluated.output);
+        if (!clipping) return reject(clipping.message);
         for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
             const auto& stage = packet.tev->pipeline.stages[i];
             if (!tev_input_use(stage).texture) continue;
