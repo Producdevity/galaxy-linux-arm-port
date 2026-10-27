@@ -3,6 +3,8 @@
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <revolution/kpad.h>
 #include <array>
+#include <atomic>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -12,19 +14,22 @@ void require(bool ok, const char* why) { if (!ok) { std::fprintf(stderr,"input: 
 JKRExpHeap* work_heap;
 void* allocate(u32 bytes) { return work_heap->alloc(bytes,32); }
 u8 release(void* storage) { work_heap->free(storage); return 1; }
-unsigned connects=0, extensions=0, infos=0;
-void extension(s32 channel,s32 type) { require(channel==0&&type==WPAD_DEV_FREESTYLE,"extension callback payload"); ++extensions; }
-void connect(s32 channel,s32 result) { require(channel==0,"connection channel"); if(result==WPAD_ERR_NONE) WPADSetExtensionCallback(channel,extension); ++connects; }
-void info(s32 channel,s32 result) { require(channel==0&&result==WPAD_ERR_NONE,"deferred info result"); ++infos; }
+unsigned connects=0, extensions=0, infos=0, dpds=0;
+const auto callback_owner=std::this_thread::get_id();
+void extension(s32 channel,s32 type) { require(std::this_thread::get_id()==callback_owner,"extension callback owner"); require(channel==0&&type==WPAD_DEV_FREESTYLE,"extension callback payload"); ++extensions; }
+void connect(s32 channel,s32 result) { require(std::this_thread::get_id()==callback_owner,"connection callback owner"); require(channel==0,"connection channel"); if(result==WPAD_ERR_NONE) WPADSetExtensionCallback(channel,extension); ++connects; }
+void info(s32 channel,s32 result) { require(std::this_thread::get_id()==callback_owner,"info callback owner"); require(channel==0&&result==WPAD_ERR_NONE,"deferred info result"); ++infos; }
+void dpd(s32 channel,s32 result){require(std::this_thread::get_id()==callback_owner&&channel==0&&result==WPAD_ERR_NONE,"deferred DPD callback owner and result");++dpds;}
 struct Backend : galaxy::platform::InputBackend {
     std::uint64_t now=0;
     std::array<WPADFSStatus,4> raw{};
-    unsigned calls=0, motors=0;
+    const std::thread::id thread=std::this_thread::get_id();
+    unsigned calls=0, motors=0, clocks=0;
     Backend() { for(auto& value:raw) { value.dev=WPAD_DEV_NOT_FOUND;value.err=WPAD_ERR_NO_CONTROLLER; } }
-    std::uint64_t monotonic_ns() override { return now; }
-    WPADFSStatus sample(unsigned channel,std::uint64_t when) override { require(when<=now,"no future sample"); ++calls; return raw.at(channel); }
-    void rumble(unsigned channel,bool on) override { if(channel==0&&on) ++motors; }
-    u8 battery(unsigned) override { return WPAD_BATTERY_LEVEL_MEDIUM; }
+    std::uint64_t monotonic_ns() override { require(std::this_thread::get_id()==thread,"clock queried only by device owner");++clocks;return now; }
+    WPADFSStatus sample(unsigned channel,std::uint64_t when) override { require(std::this_thread::get_id()==thread,"samples queried only by device owner");require(when<=now,"no future sample"); ++calls; return raw.at(channel); }
+    void rumble(unsigned channel,bool on) override { require(std::this_thread::get_id()==thread,"motor called only by device owner"); if(channel==0&&on) ++motors; }
+    u8 battery(unsigned) override { require(std::this_thread::get_id()==thread,"battery queried only by device owner");return WPAD_BATTERY_LEVEL_MEDIUM; }
 };
 }
 int main() {
@@ -38,7 +43,8 @@ int main() {
     Backend backend;
     {
         galaxy::platform::NativeInputBinding binding(backend);
-        WPADRegisterAllocator(allocate,release); KPADInit();
+        std::thread initializer([]{WPADRegisterAllocator(allocate,release);KPADInit();WPADSetAutoSleepTime(10);});initializer.join();
+        require(backend.clocks==0&&backend.calls==0,"worker initialization does not access backend clock or samples");
         require(work_heap->getTotalFreeSize()<before,"registered heap owns native state");
         WPADSetConnectCallback(0,connect);
         std::array<KPADStatus,121> output{};
@@ -80,6 +86,30 @@ int main() {
         backend.now+=5000000;KPADRead(0,output.data(),1);require(connects==2,"no synthetic reconnect");
         backend.raw[0].err=WPAD_ERR_NO_CONTROLLER;backend.now+=5000000;KPADRead(0,output.data(),1);
         backend.raw[0].err=WPAD_ERR_NONE;backend.now+=5000000;KPADRead(0,output.data(),1);require(connects==3,"physical reconnect");
+        const auto prior_motors=backend.motors,prior_calls=backend.calls,prior_clocks=backend.clocks;
+        WPADInfo worker_information{};bool poll_rejected=false;
+        std::thread worker([&]{
+            u32 device;require(WPADGetStatus()==WPAD_STATE_SETUP&&WPADProbe(0,&device)==WPAD_ERR_NONE&&device==WPAD_DEV_FREESTYLE,"worker cached controller query");
+            WPADFSStatus raw{};WPADRead(0,&raw);require(raw.err==WPAD_ERR_NONE,"worker cached raw sample");
+            WPADControlMotor(0,WPAD_MOTOR_RUMBLE);
+            require(WPADControlDpd(0,1,dpd)==WPAD_ERR_NONE&&WPADControlDpd(0,1,dpd)==WPAD_ERR_BUSY,"worker DPD callback is bounded and deferred");
+            require(WPADGetInfoAsync(0,&worker_information,info)==WPAD_ERR_NONE,"worker info request");
+            std::array<KPADStatus,1> cached;KPADRead(0,cached.data(),1);
+            try{galaxy::platform::pump_native_input();}catch(const std::logic_error&){poll_rejected=true;}
+        });worker.join();
+        require(poll_rejected&&backend.motors==prior_motors&&backend.calls==prior_calls&&backend.clocks==prior_clocks&&dpds==0,"worker SDK access never invokes owner backend or callbacks");
+        backend.now+=5000000;KPADRead(0,output.data(),1);
+        require(dpds==1&&infos==2&&worker_information.attach&&backend.motors==prior_motors+1,"owner pump delivers worker requests");
+        std::atomic<bool> ready{false};
+        std::thread reader([&]{ready=true;for(unsigned i=0;i<400;++i){
+            u32 device;require(WPADProbe(0,&device)==WPAD_ERR_NONE,"concurrent cached probe");
+            WPADFSStatus raw{};WPADRead(0,&raw);require(raw.err==WPAD_ERR_NONE,"concurrent cached raw read");
+            KPADSetPosParam(0,0,1);KPADSetAccParam(0,0,1);WPADSetAutoSleepTime(10);
+            std::array<KPADStatus,2> cached{};cached[1].hold=0xdeadbeef;
+            const auto count=KPADRead(0,cached.data(),1);require(count>=0&&count<=1&&cached[1].hold==0xdeadbeef,"concurrent processed read bounds");
+        }});
+        while(!ready.load())std::this_thread::yield();
+        for(unsigned i=0;i<400;++i){backend.now+=5000000;KPADRead(0,output.data(),1);}reader.join();
         bool rejected=false;try{KPADRead(-1,output.data(),1);}catch(const std::invalid_argument&){rejected=true;}require(rejected,"invalid channel rejects before SDK indexing");
         galaxy::platform::stop_native_input();require(work_heap->getTotalFreeSize()==before,"work storage released before heaps");
         WPADRegisterAllocator(allocate,release);KPADInit();galaxy::platform::stop_native_input();require(work_heap->getTotalFreeSize()==before,"second input lifetime");

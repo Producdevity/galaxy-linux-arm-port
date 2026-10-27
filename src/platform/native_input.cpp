@@ -1,6 +1,7 @@
 #include "platform/native_input.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <revolution/kpad.h>
+#include <revolution/os/OSInterrupt.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -11,6 +12,7 @@
 #include <thread>
 
 namespace {
+using galaxy::platform::InputAccess;
 struct Channel {
     WPADFSStatus raw{};
     WPADSamplingCallback sampling = nullptr;
@@ -18,15 +20,16 @@ struct Channel {
     WPADExtensionCallback extension = nullptr;
     WPADInfo* pending_info = nullptr;
     WPADCallback info_callback = nullptr;
+    WPADCallback dpd_callback = nullptr;
+    bool motor = false, motor_dirty = false;
     u32 format = WPAD_FMT_CORE_ACC;
     bool dpd = false, blocked = false;
     Channel() { raw.dev = WPAD_DEV_NOT_FOUND; raw.err = WPAD_ERR_NO_CONTROLLER; }
 };
 struct State {
     std::array<Channel, WPAD_MAX_CONTROLLERS> channels;
-    std::uint64_t next_sample, last_poll;
-    bool pumping = false;
-    explicit State(std::uint64_t now) : next_sample(now), last_poll(now) {}
+    std::uint64_t next_sample = 0, last_poll = 0;
+    bool pumping = false, clock_started = false;
 };
 struct Owner {
     galaxy::platform::InputBackend& backend;
@@ -38,8 +41,7 @@ struct Owner {
 };
 Owner* active = nullptr;
 Owner& owner() {
-    if (!active || active->thread != std::this_thread::get_id())
-        throw std::logic_error("native input is unbound or used from another thread");
+    if (!active) throw std::logic_error("native input is unbound");
     return *active;
 }
 Channel& channel(s32 index) {
@@ -62,6 +64,12 @@ void sample(Owner& value, unsigned index, std::uint64_t when) {
     const bool was_connected = connected(c);
     const auto previous_type = c.raw.dev;
     c.raw = next;
+    if (!connected(c) && c.motor) { c.motor = false; c.motor_dirty = true; }
+    if (c.motor_dirty) { value.backend.rumble(index,c.motor); c.motor_dirty = false; }
+    if (c.dpd_callback) {
+        const auto callback=c.dpd_callback;c.dpd_callback=nullptr;
+        callback(index,connected(c)?WPAD_ERR_NONE:WPAD_ERR_NO_CONTROLLER);
+    }
     if (was_connected != connected(c) && c.connect)
         c.connect(index, connected(c) ? WPAD_ERR_NONE : WPAD_ERR_NO_CONTROLLER);
     if (connected(c) && (!was_connected || previous_type != c.raw.dev) && c.extension)
@@ -81,19 +89,24 @@ void sample(Owner& value, unsigned index, std::uint64_t when) {
 }
 }
 namespace galaxy::platform {
+InputAccess::InputAccess() : previous_(OSDisableInterrupts()) {}
+InputAccess::~InputAccess() { OSRestoreInterrupts(previous_); }
 struct NativeInputBinding::Impl : Owner { explicit Impl(InputBackend& backend) : Owner(backend) {} };
 std::uint64_t InputBackend::monotonic_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 NativeInputBinding::NativeInputBinding(InputBackend& backend) : impl_(std::make_unique<Impl>(backend)) {
+    InputAccess access;
     if (active) throw std::logic_error("native input already bound");
     active = impl_.get();
 }
 NativeInputBinding::~NativeInputBinding() {
+    InputAccess access;
     if (active != impl_.get() || active->thread != std::this_thread::get_id()) std::abort();
     stop_native_input(); active = nullptr;
 }
 void stop_native_input() noexcept {
+    InputAccess access;
     if (!active) return;
     if (active->thread != std::this_thread::get_id() || (active->state && active->state->pumping)) std::abort();
     if (!active->state) return;
@@ -102,14 +115,17 @@ void stop_native_input() noexcept {
     active->allocate = nullptr; active->release = nullptr;
 }
 void pump_native_input() {
+    InputAccess access;
     auto& value = owner();
+    if (value.thread != std::this_thread::get_id()) throw std::logic_error("native input polling requires the application owner thread");
     if (!value.state) throw std::logic_error("native controller service not initialized");
     auto& state = *value.state;
     if (state.pumping) throw std::logic_error("recursive native input pump");
     const auto now = value.backend.monotonic_ns();
     constexpr std::uint64_t interval = 5000000, history = 120;
-    if (now < state.last_poll || now > UINT64_MAX - interval)
+    if ((state.clock_started && now < state.last_poll) || now > UINT64_MAX - interval)
         throw std::runtime_error("invalid native input clock");
+    if (!state.clock_started) { state.next_sample = now; state.clock_started = true; }
     state.last_poll = now;
     if (now >= state.next_sample && (now - state.next_sample) / interval >= history)
         state.next_sample = now - (history - 1) * interval;
@@ -128,38 +144,45 @@ u32 WPADGetWorkMemorySize() {
     return sizeof(State) + alignof(State) + sizeof(JKRExpHeap) + sizeof(JKRExpHeap::CMemBlock);
 }
 void WPADRegisterAllocator(WPADAlloc allocate, WPADFree release) {
+    InputAccess access;
     auto& value = owner();
     if (value.state || !allocate || !release) throw std::logic_error("invalid active input allocator replacement");
     value.allocate = allocate; value.release = release;
 }
 void WPADInit() {
+    InputAccess access;
     auto& value = owner();
     if (value.state || !value.allocate || !value.release) throw std::logic_error("native input requires an inactive registered allocator");
     auto* storage = value.allocate(sizeof(State));
     if (!storage) throw std::bad_alloc();
     if (reinterpret_cast<std::uintptr_t>(storage) % alignof(State)) { value.release(storage); throw std::runtime_error("unaligned native input storage"); }
-    try { value.state = new (storage) State(value.backend.monotonic_ns()); }
+    try { value.state = new (storage) State(); }
     catch (...) { value.release(storage); throw; }
 }
-s32 WPADGetStatus() { return active && owner().state ? WPAD_STATE_SETUP : WPAD_STATE_DISABLED; }
-s32 WPADProbe(s32 index, u32* type) { auto& c = channel(index); if (type) *type = c.raw.dev; return c.raw.err; }
-void WPADDisconnect(s32 index) { auto& c = channel(index); c.blocked = true; }
+s32 WPADGetStatus() { InputAccess access; return active && active->state ? WPAD_STATE_SETUP : WPAD_STATE_DISABLED; }
+s32 WPADProbe(s32 index, u32* type) { InputAccess access; auto& c = channel(index); if (type) *type = c.raw.dev; return c.raw.err; }
+void WPADDisconnect(s32 index) { InputAccess access; auto& c = channel(index); c.blocked = true; }
 WPADConnectCallback WPADSetConnectCallback(s32 index, WPADConnectCallback callback) {
+    InputAccess access;
     auto& c = channel(index); const auto old = c.connect; c.connect = callback; return old;
 }
 WPADExtensionCallback WPADSetExtensionCallback(s32 index, WPADExtensionCallback callback) {
+    InputAccess access;
     auto& c = channel(index); const auto old = c.extension; c.extension = callback; return old;
 }
 WPADSamplingCallback WPADSetSamplingCallback(s32 index, WPADSamplingCallback callback) {
+    InputAccess access;
     auto& c = channel(index); const auto old = c.sampling; c.sampling = callback; return old;
 }
-u32 WPADGetDataFormat(s32 index) { return channel(index).format; }
+u32 WPADGetDataFormat(s32 index) { InputAccess access; return channel(index).format; }
 s32 WPADSetDataFormat(s32 index, u32 format) {
+    InputAccess access;
     auto& c = channel(index);
     if (format > WPAD_FMT_FREESTYLE_ACC_DPD) return WPAD_ERR_INVALID;
     c.format = format; return WPAD_ERR_NONE;
 }
 void WPADRead(s32 index, void* output) {
+    InputAccess access;
     if (!output) throw std::invalid_argument("null raw input destination");
     auto& c = channel(index);
     const auto bytes = c.format <= WPAD_FMT_CORE_ACC_DPD ? sizeof(WPADStatus) : sizeof(WPADFSStatus);
@@ -168,43 +191,55 @@ void WPADRead(s32 index, void* output) {
     std::memcpy(output, &raw, bytes);
 }
 void WPADGetAccGravityUnit(s32 index, u32 type, WPADAcc* output) {
+    InputAccess access;
     channel(index);
     if (!output || (type != WPAD_DEV_CORE && type != WPAD_DEV_FREESTYLE)) throw std::invalid_argument("invalid virtual controller calibration");
     *output = WPADAcc{100,100,100};
 }
 u8 WPADGetSensorBarPosition() { return WPAD_SENSOR_BAR_POS_TOP; }
 u8 WPADGetDpdSensitivity() { return 2; }
-BOOL WPADIsDpdEnabled(s32 index) { return channel(index).dpd; }
+BOOL WPADIsDpdEnabled(s32 index) { InputAccess access; return channel(index).dpd; }
 s32 WPADControlDpd(s32 index, u32 command, WPADCallback callback) {
+    InputAccess access;
     auto& c = channel(index);
     if (!connected(c)) return WPAD_ERR_NO_CONTROLLER;
     if (command > 3) return WPAD_ERR_INVALID;
+    if (c.dpd_callback) return WPAD_ERR_BUSY;
     c.dpd = command != 0;
-    if (callback) callback(index, WPAD_ERR_NONE);
+    if (callback) {
+        if (owner().thread == std::this_thread::get_id()) callback(index, WPAD_ERR_NONE);
+        else c.dpd_callback = callback;
+    }
     return WPAD_ERR_NONE;
 }
 s32 WPADGetInfoAsync(s32 index, WPADInfo* output, WPADCallback callback) {
+    InputAccess access;
     auto& c = channel(index);
     if (!output) return WPAD_ERR_INVALID;
     if (c.pending_info) return WPAD_ERR_BUSY;
     c.pending_info = output; c.info_callback = callback; return WPAD_ERR_NONE;
 }
 void WPADControlMotor(s32 index, u32 command) {
+    InputAccess access;
     auto& c = channel(index);
     if (command > WPAD_MOTOR_RUMBLE) throw std::invalid_argument("invalid virtual rumble command");
-    owner().backend.rumble(index, connected(c) && command == WPAD_MOTOR_RUMBLE);
+    c.motor = connected(c) && command == WPAD_MOTOR_RUMBLE;
+    c.motor_dirty = true;
+    auto& value=owner();
+    if (value.thread == std::this_thread::get_id()) { value.backend.rumble(index,c.motor); c.motor_dirty=false; }
 }
-void WPADSetAutoSleepTime(u8) { owner(); }
-BOOL WPADIsSpeakerEnabled(s32 index) { channel(index); return FALSE; }
+void WPADSetAutoSleepTime(u8) { InputAccess access; owner(); }
+BOOL WPADIsSpeakerEnabled(s32 index) { InputAccess access; channel(index); return FALSE; }
 u8 WPADGetSpeakerVolume() { return 0; }
-s32 WPADControlSpeaker(s32 index, u32, WPADCallback) { return connected(channel(index)) ? WPAD_ERR_NOPERM : WPAD_ERR_NO_CONTROLLER; }
-BOOL WPADCanSendStreamData(s32 index) { channel(index); return FALSE; }
-s32 WPADSendStreamData(s32 index, void*, u16) { return connected(channel(index)) ? WPAD_ERR_NOPERM : WPAD_ERR_NO_CONTROLLER; }
+s32 WPADControlSpeaker(s32 index, u32, WPADCallback) { InputAccess access; return connected(channel(index)) ? WPAD_ERR_NOPERM : WPAD_ERR_NO_CONTROLLER; }
+BOOL WPADCanSendStreamData(s32 index) { InputAccess access; channel(index); return FALSE; }
+s32 WPADSendStreamData(s32 index, void*, u16) { InputAccess access; return connected(channel(index)) ? WPAD_ERR_NOPERM : WPAD_ERR_NO_CONTROLLER; }
 s32 PetariKPADRead(s32, KPADStatus[], u32);
 s32 KPADRead(s32 index, KPADStatus output[], u32 capacity) {
+    InputAccess access;
     channel(index);
     if (!output || !capacity) return 0;
-    galaxy::platform::pump_native_input();
+    if (owner().thread == std::this_thread::get_id()) galaxy::platform::pump_native_input();
     return PetariKPADRead(index, output, std::min<u32>(capacity, 120));
 }
 }

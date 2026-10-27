@@ -4,6 +4,15 @@
 #include <memory>
 
 namespace galaxy::platform {
+class InputAccess {
+public:
+    InputAccess();
+    ~InputAccess();
+    InputAccess(const InputAccess&) = delete;
+    InputAccess& operator=(const InputAccess&) = delete;
+private:
+    bool previous_;
+};
 // Raw virtual Remote/Nunchuk samples, processed by Petari's original KPAD code.
 // Gravity is 100 raw units per g; stick range is -71..71. Absent DPD objects
 // have size zero. The backend remains borrowed on the application owner thread.
