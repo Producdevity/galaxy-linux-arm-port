@@ -10,7 +10,8 @@ void load_j3d_array_base(unsigned attribute, const void* data) {
     if (!galaxy_gx_sdk_guard()) return;
     const unsigned array = attribute==GX_VA_NBT ? 1 : attribute-GX_VA_POS;
     if (array>15) throw std::invalid_argument("invalid J3D array attribute");
-    const auto token = data ? galaxy_gx_array_address(array,data) : 0;
+    // Zero plus an index could alias a live token; the high sentinel cannot.
+    const auto token = data ? galaxy_gx_array_address(array,data) : UINT32_MAX;
     galaxy_gx_write_u8(8); galaxy_gx_write_u8(0xa0+array); galaxy_gx_write_u32(token);
 }
 namespace {

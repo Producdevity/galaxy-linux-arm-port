@@ -45,11 +45,11 @@ void array_rebinding() {
         context.state().cp(0xb0)==12 && context.state().cp(0xb1)==12,"base tokens preserve strides and NBT aliases normals");
     compat::load_j3d_array_base(GX_VA_NRM,nullptr);
     GXClearVtxDesc();GXSetVtxDesc(GX_VA_POS,GX_INDEX16);GXSetVtxAttrFmt(GX_VTXFMT0,GX_VA_POS,GX_POS_XYZ,GX_F32,0);
-    auto point=[&]{GXBegin(GX_POINTS,GX_VTXFMT0,1);GXCmd1u16(1);GXEnd();GXFlush();return context.finish();};
+    auto point=[&](u16 index=1){GXBegin(GX_POINTS,GX_VTXFMT0,1);GXCmd1u16(index);GXEnd();GXFlush();return context.finish();};
     require(point() && sink.last.snapshot && sink.last.snapshot->vertices()[0].position==std::array<float,3>{10,11,12},"actual indexed draw consumes rebound array and permits inactive null normal");
-    require(context.state().cp(0xa1)==0 && context.error()==gx::NativeError::none,"unused null array has no invented registration");
+    require(context.state().cp(0xa1)==UINT32_MAX && context.error()==gx::NativeError::none,"unused null array has no invented registration");
     compat::load_j3d_array_base(GX_VA_POS,nullptr);
-    require(!point() && sink.last.error==gx::VertexError::memory_read,"active null array remains an explicit read failure");
+    require(!point(3) && sink.last.error==gx::VertexError::memory_read,"active null array remains an explicit read failure");
 }
 void rewrite() {
     constexpr unsigned stride = 5;
