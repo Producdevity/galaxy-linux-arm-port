@@ -65,3 +65,5 @@
 0066-native-unit-heap.patch
 0067-native-sequence-report.patch
 0068-native-resident-sequence-archive.patch
+0069-native-j3d-animation-storage.patch
+0070-native-j3d-integer-hermite.patch
