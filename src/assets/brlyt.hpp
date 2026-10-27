@@ -20,6 +20,7 @@ struct LayoutMaterial {
     std::vector<std::array<std::uint8_t, 16>> tev_stages;
     std::optional<LayoutBytes4> channel, material_color, swaps, alpha, blend;
 };
+struct LayoutWindowFrame { std::uint16_t material; std::uint8_t texture_flip; };
 struct LayoutPane {
     std::uint32_t kind = 0;
     std::optional<std::size_t> parent;
@@ -34,6 +35,8 @@ struct LayoutPane {
     std::vector<PetariChar16> text;
     std::array<float, 2> font_size{};
     float char_space = 0, line_space = 0;
+    std::array<float, 4> inflation{};
+    std::vector<LayoutWindowFrame> frames;
 };
 class Brlyt {
 public:

@@ -23,6 +23,7 @@
 #include <nw4r/lyt/layout.h>
 #include <nw4r/lyt/pane.h>
 #include <nw4r/lyt/textBox.h>
+#include <nw4r/lyt/window.h>
 #include <nw4r/lyt/drawInfo.h>
 #include <nw4r/ut/TextWriterBase.h>
 #include <array>
@@ -110,6 +111,45 @@ Buffer minimal() {
     block(b,36,"pan1",76);b[44]=1;b[45]=4;b[46]=255;std::memcpy(b.data()+48,"RootPane",8);
     real(b,96,1);real(b,100,1);real(b,104,608);real(b,108,456);
     block(b,112,"grp1",28);std::memcpy(b.data()+120,"RootGroup",9);return b;
+}
+Buffer window_fixture(u8 frames) {
+    const std::size_t window_size=124+std::size_t(frames)*8;
+    Buffer b(16+20+80+window_size+28);
+    block(b,0,"RLYT",0xfeff000a);put32(b,8,b.size());put16(b,12,16);put16(b,14,4);
+    block(b,16,"lyt1",20);b[24]=1;real(b,28,608);real(b,32,456);
+    block(b,36,"mat1",80);put16(b,44,1);put32(b,48,16);std::memcpy(b.data()+52,"WindowMaterial",14);
+    const std::size_t at=116;
+    block(b,at,"wnd1",window_size);b[at+8]=1;b[at+9]=4;b[at+10]=255;std::memcpy(b.data()+at+12,"RootWindow",10);
+    real(b,at+60,1);real(b,at+64,1);real(b,at+68,608);real(b,at+72,456);
+    for(unsigned i=0;i<4;++i){real(b,at+76+4*i,float(i+1));put32(b,at+104+4*i,0x203040ffu+i*0x10100000u);}
+    b[at+92]=frames;put32(b,at+96,104);
+    if(frames){put32(b,at+100,124);for(unsigned i=0;i<frames;++i){put32(b,at+124+4*i,124+4*frames+4*i);b[at+124+4*frames+4*i+2]=i%6;}}
+    block(b,at+window_size,"grp1",28);std::memcpy(b.data()+at+window_size+8,"RootGroup",9);return b;
+}
+void windows(JKRExpHeap* heap) {
+    Allocator allocator(heap);Accessor accessor;Layout::mspAllocator=&allocator.api;const auto before=heap->getTotalFreeSize();
+    for(u8 frames:{0,1,4,8}){
+        auto bytes=window_fixture(frames);auto original=bytes;bool success=false;
+        for(std::size_t fail=0;fail<24;++fail){
+            allocator.calls=0;allocator.fail_at=fail;
+            {Layout layout;const auto ok=layout.Build(bytes.data(),bytes.size(),&accessor);
+             if(ok){auto* window=dynamic_cast<Window*>(layout.mpRootPane);require(window&&window->mFrameNum==frames,"actual Window construction");
+                near(window->mContentInflation.l,1,"window inflation l");near(window->mContentInflation.b,4,"window inflation b");
+                require(window->mContent.vtxColors[0]==0x203040ffu&&window->mpMaterial,"content colors and material");
+                for(unsigned i=0;i<frames;++i)require(window->mFrames[i].textureFlip==i%6&&window->mFrames[i].pMaterial,"all frame materials and flips");success=true;
+             }else require(!layout.mpRootPane&&!layout.mpGroupContainer,"window allocation rollback publishes nothing");}
+            require(allocator.live==0&&heap->getTotalFreeSize()==before,"window material/frame allocation rollback");if(success)break;
+        }
+        require(success&&bytes==original,"window completes and canonical bytes remain immutable");
+        allocator.fail_at=SIZE_MAX;
+        for(auto field:{std::size_t(92),std::size_t(96),std::size_t(120)}){
+            auto bad=bytes;if(field==92)bad[116+field]=3;else if(field==96)put32(bad,116+field,0);else put16(bad,116+field,99);
+            Layout layout;require(!layout.Build(bad.data(),bad.size(),&accessor),"malformed window frame/content metadata rejects");
+        }
+        if(frames){auto bad=bytes;bad[116+124+4*frames+2]=6;Layout layout;require(!layout.Build(bad.data(),bad.size(),&accessor),"unsupported texture flip rejects");}
+        require(allocator.live==0&&heap->getTotalFreeSize()==before,"malformed window rollback");
+    }
+    Layout::mspAllocator=nullptr;
 }
 struct Sink : galaxy::gx::CommandSink {
     std::vector<std::shared_ptr<const galaxy::gx::DrawPacket>> packets;
@@ -239,7 +279,7 @@ void localized(Layout& layout,MessageData& messages,Fonts& font_data) {
         box->SetTagProcessor(nullptr);
     }
 }
-void corpus(JKRExpHeap* heap,const std::string& root) {
+void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = nullptr) {
     Fonts font_data(root+"/LayoutData/Font.arc");Mounted message_archive(root+"/UsEnglish/MessageData/Message.arc");
     auto* bmg=message_archive.archive.getResource("Message.bmg");auto* ids=message_archive.archive.getResource("MessageId.tbl");
     require(bmg&&ids,"original message members");MessageData messages(bmg,message_archive.archive.getResSize(bmg),ids,message_archive.archive.getResSize(ids));
@@ -266,11 +306,45 @@ void corpus(JKRExpHeap* heap,const std::string& root) {
         require(std::equal(original.begin(),original.end(),static_cast<u8*>(bytes)),"original layout bytes mutated");
         Layout::mspAllocator=nullptr;std::cout<<"original "<<name<<" build/animation/teardown passed\n";
     }
+    if(embedded){
+        Mounted outer(std::string(embedded)+"/ErrorMessageArchive.arc");
+        auto* packed=outer.archive.getResource("/LayoutData/ErrorMessageWindow.arc");auto packed_size=outer.archive.getResSize(packed);
+        require(packed&&packed_size>0,"original embedded error-window archive");
+        galaxy::assets::Bytes packed_view(Buffer(static_cast<u8*>(packed),static_cast<u8*>(packed)+packed_size));
+        auto decoded=galaxy::assets::is_yaz0(packed_view)?galaxy::assets::decompress_yaz0(packed_view,8*1024*1024):packed_view;
+        JKRMemArchive archive;require(archive.mountFixed(const_cast<u8*>(decoded.data()),decoded.size(),JKR_MEM_BREAK_FLAG_0),"embedded window mount");
+        LayoutHolder holder(archive);Allocator allocator(heap);Layout::mspAllocator=&allocator.api;
+        for(unsigned file=0;file<holder.mLayoutRes.mCount;++file){
+            const auto* name=holder.mLayoutRes.getFileInfo(file)->mName;u32 size=0;auto* source=holder.GetResource('blyt',name,&size);
+            require(source&&size,"original embedded layout");const auto definition=galaxy::assets::Brlyt({source,size});
+            const auto before=heap->getTotalFreeSize();unsigned count=0;
+            { Layout layout;require(layout.Build(source,size,&holder),"actual error-window layout build");
+              for(const auto& pane_def:definition.panes)if(pane_def.kind==0x776e6431){auto* window=dynamic_cast<Window*>(pane(layout,pane_def.name.c_str()));
+                  require(window&&window->mFrameNum==pane_def.frames.size(),"original window frame metadata");++count;}
+              require(count>0,"original error layout includes actual windows");
+              {
+                  Sink sink;galaxy::gx::NativeGx context(sink);galaxy::gx::NativeGxBinding binding(context);
+                  std::vector<galaxy::gx::NativeSource> sources;
+                  for(const auto span:layout.GetTextureSources()){
+                      sources.push_back(context.register_source(span.data(),span.size(),galaxy::gx::SourceEncoding::canonical_big_endian));
+                      require(bool(sources.back()),"original window texture registration");
+                  }
+                  charwriter_fixture::inherited_state();DrawInfo draw;draw.mViewRect=nw4r::ut::Rect(0,0,608,456);layout.CalculateMtx(draw);
+                  for(const auto& pane_def:definition.panes)if(pane_def.kind==0x776e6431)dynamic_cast<Window*>(pane(layout,pane_def.name.c_str()))->DrawSelf(draw);
+                  finish(context,sink);require(sink.packets.size()>=count,"original Window drawing produces admitted GX packets");
+              }
+              for(u32 i=0;i<holder.mAnimRes.mCount;++i){auto* info=holder.mAnimRes.getFileInfo(i);auto* animation=animate(layout,holder,info->mName,0);layout.UnbindAnimation(animation);}
+            }
+            require(allocator.live==0&&heap->getTotalFreeSize()==before,"original embedded window/animation heap restored");
+            std::cout<<"original embedded "<<name<<" windows="<<count<<" build/animation/teardown passed\n";
+        }
+        Layout::mspAllocator=nullptr;
+    }
 }
 }
 int main(int argc,char** argv){try{
     alignas(64) static std::array<u8,128*1024*1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"heap arena");auto* heap=JKRExpHeap::createRoot(arena.size(),false);require(heap,"root heap");
-    JKRFileLoader::initializeVolumeList();synthetic(heap);text_span(heap);if(argc==2)corpus(heap,argv[1]);else require(argc==1,"usage: layout test [original extracted files root]");
+    JKRFileLoader::initializeVolumeList();synthetic(heap);windows(heap);text_span(heap);if(argc==2||argc==3)corpus(heap,argv[1],argc==3?argv[2]:nullptr);else require(argc==1,"usage: layout test [original extracted files root [embedded root]]");
     heap->destroy();std::cout<<"native layout tests passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

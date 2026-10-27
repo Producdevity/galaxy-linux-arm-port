@@ -8,6 +8,7 @@ add_library(petari_native_layout STATIC
     "${PETARI_SOURCE_DIR}/src/nw4r/lyt/lyt_common.cpp"
     "${PETARI_SOURCE_DIR}/src/nw4r/lyt/lyt_pane.cpp"
     "${PETARI_SOURCE_DIR}/src/nw4r/lyt/lyt_picture.cpp"
+    "${PETARI_SOURCE_DIR}/src/nw4r/lyt/lyt_window.cpp"
     "${PETARI_SOURCE_DIR}/src/nw4r/lyt/lyt_textBox.cpp"
     "${PETARI_SOURCE_DIR}/src/nw4r/lyt/lyt_material.cpp"
     "${PETARI_SOURCE_DIR}/src/nw4r/lyt/lyt_group.cpp"

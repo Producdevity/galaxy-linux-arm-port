@@ -78,7 +78,7 @@ Brlyt::Brlyt(ByteView source) {
             require(!font_list && panes.empty(), "duplicate/late layout font list"); font_list = true; fonts = names(b); break;
         case 0x6d617431:
             require(!material_list && panes.empty(), "duplicate/late layout material list"); material_list = true; materials = ::galaxy::assets::materials(b); break;
-        case 0x70616e31: case 0x70696331: case 0x74787431: case 0x626e6431: {
+        case 0x70616e31: case 0x70696331: case 0x74787431: case 0x626e6431: case 0x776e6431: {
             require(layout && !root_group, "pane outside layout tree"); b.check(0, 76);
             require(panes.empty() || !parents.empty(), "multiple layout roots");
             LayoutPane p; p.kind = section.kind; if (!parents.empty()) p.parent = parents.back();
@@ -112,8 +112,33 @@ Brlyt::Brlyt(ByteView source) {
                 p.colors[0] = b.be32(92); p.colors[1] = b.be32(96);
                 p.font_size = {real(b, 100), real(b, 104)}; p.char_space = real(b, 108); p.line_space = real(b, 112);
                 require(p.font < fonts.size(), "textbox font index outside list");
+            } else if (p.kind == 0x776e6431) {
+                b.check(0, 104);
+                for (std::size_t i = 0; i < 4; ++i) p.inflation[i] = real(b, 76 + 4*i);
+                const auto frames = b.u8(92);
+                require(frames == 0 || frames == 1 || frames == 4 || frames == 8, "invalid window frame count");
+                const auto content = relative(b, 0, 96, 104); b.check(content, 20);
+                for (std::size_t i = 0; i < 4; ++i) p.colors[i] = b.be32(content + 4*i);
+                p.material = b.be16(content + 16);
+                const auto count = b.u8(content + 18);
+                require(count <= 8, "invalid window texture-coordinate count");
+                b.check(content + 20, std::size_t(count) * 32);
+                for (std::size_t i = 0; i < count; ++i) {
+                    std::array<float,8> coords{};
+                    for (std::size_t j = 0; j < 8; ++j) coords[j] = real(b, content + 20 + 32*i + 4*j);
+                    p.coordinates.push_back(coords);
+                }
+                if (frames) {
+                    const auto table = relative(b, 0, 100, 104); b.check(table, std::size_t(frames) * 4);
+                    for (std::size_t i = 0; i < frames; ++i) {
+                        const auto frame = relative(b, 0, table + 4*i, 104); b.check(frame, 4);
+                        const auto material = b.be16(frame); const auto flip = b.u8(frame + 2);
+                        require(material < materials.size() && flip < 6, "invalid window frame material/texture flip");
+                        p.frames.push_back({material, flip});
+                    }
+                }
             } else require(b.size() == 76, "pane record length mismatch");
-            if (p.kind == 0x70696331 || p.kind == 0x74787431)
+            if (p.kind == 0x70696331 || p.kind == 0x74787431 || p.kind == 0x776e6431)
                 require(p.material < materials.size(), "pane material index outside list");
             last = panes.size(); panes.push_back(std::move(p)); break;
         }
@@ -127,7 +152,10 @@ Brlyt::Brlyt(ByteView source) {
             require(!root_group && !panes.empty() && parents.empty(), "unsupported child group or misplaced root group");
             b.check(0, 28); require(b.size() == 28 + std::size_t(b.be16(24)) * 16, "root group length mismatch");
             root_group = true; break;
-        default: throw AssetError("unsupported layout section (window/child group/user data included)");
+        default: {
+            const char kind[]{char(section.kind >> 24), char(section.kind >> 16), char(section.kind >> 8), char(section.kind), 0};
+            throw AssetError(std::string("unsupported layout section ") + kind);
+        }
         }
     }
     require(layout && !panes.empty() && parents.empty() && root_group, "incomplete layout tree");

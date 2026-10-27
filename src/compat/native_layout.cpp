@@ -8,9 +8,11 @@
 #include <nw4r/lyt/picture.h>
 #include <nw4r/lyt/resourceAccessor.h>
 #include <nw4r/lyt/textBox.h>
+#include <nw4r/lyt/window.h>
 #include <nw4r/ut/ResFont.h>
 #include <algorithm>
 #include <cstring>
+#include <cstdio>
 #include <new>
 #include <type_traits>
 
@@ -109,6 +111,34 @@ TextBox::TextBox(const galaxy::assets::LayoutPane& p, const galaxy::compat::Nati
         mpMaterial = create<Material>(data.definition.materials.at(p.material), data, accessor);
     } catch (...) { SetFont(nullptr); FreeStringBuffer(); throw; }
 }
+Window::Window(const galaxy::assets::LayoutPane& p, const galaxy::compat::NativeLayoutData& data, ResourceAccessor& accessor)
+    : Pane(p), mFrames(nullptr), mFrameNum(0) {
+    mContentInflation = {p.inflation[0],p.inflation[1],p.inflation[2],p.inflation[3]};
+    try {
+        for (std::size_t i = 0; i < 4; ++i) mContent.vtxColors[i] = p.colors[i];
+        coordinates(mContent.texCoordAry, p);
+        mpMaterial = create<Material>(data.definition.materials.at(p.material), data, accessor);
+        if (!p.frames.empty()) {
+            mFrames = static_cast<Frame*>(Layout::AllocMemory(p.frames.size() * sizeof(Frame)));
+            if (!mFrames) throw std::bad_alloc();
+            mFrameNum = p.frames.size();
+            for (unsigned i = 0; i < mFrameNum; ++i) new (mFrames + i) Frame;
+            for (unsigned i = 0; i < mFrameNum; ++i) {
+                mFrames[i].textureFlip = p.frames[i].texture_flip;
+                mFrames[i].pMaterial = create<Material>(data.definition.materials.at(p.frames[i].material), data, accessor);
+            }
+        }
+    } catch (...) {
+        for (unsigned i = 0; i < mFrameNum; ++i) {
+            if (mFrames[i].pMaterial) Layout::DeleteObj(mFrames[i].pMaterial);
+            mFrames[i].~Frame();
+        }
+        if (mFrames) Layout::FreeMemory(mFrames);
+        mFrames = nullptr; mFrameNum = 0;
+        mContent.texCoordAry.Free();
+        throw;
+    }
+}
 Material::Material(const galaxy::assets::LayoutMaterial& m, const galaxy::compat::NativeLayoutData& data, ResourceAccessor&) : Material() {
     SetName(m.name.c_str());
     for (std::size_t i=0; i<3; ++i) mTevCols[i] = {m.tev_colors[i][0],m.tev_colors[i][1],m.tev_colors[i][2],m.tev_colors[i][3]};
@@ -158,6 +188,7 @@ bool Layout::Build(const void* source, std::size_t size, ResourceAccessor* acces
             case 0x70616e31: pane=create<Pane>(def); break;
             case 0x70696331: pane=create<Picture>(def,*data,*accessor); break;
             case 0x74787431: pane=create<TextBox>(def,*data,*accessor); break;
+            case 0x776e6431: pane=create<Window>(def,*data,*accessor); break;
             case 0x626e6431: pane=create<Bounding>(def); break;
             default: throw galaxy::assets::AssetError("unsupported native pane");
             }
@@ -171,6 +202,6 @@ bool Layout::Build(const void* source, std::size_t size, ResourceAccessor* acces
         mpRootPane=candidate.mpRootPane; candidate.mpRootPane=nullptr;
         mpGroupContainer=candidate.mpGroupContainer; candidate.mpGroupContainer=nullptr;
         return true;
-    } catch (const std::exception&) { return false; }
+    } catch (const std::exception& error) { std::fprintf(stderr,"native layout rejected: %s\n",error.what()); return false; }
 }
 } // namespace nw4r::lyt
