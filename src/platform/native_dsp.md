@@ -13,18 +13,25 @@ F355FF00 and invokes the actual JAS callback, which must consume the mailbox.
 
 TChannel initialization clears its borrowed native source. Wave setup validates
 canonical PCM8, PCM16 or AFC data in the registered ARAM backing and constructs a
-fixed-cache [playback cursor](jas_wave_decoder.md). Direct-mixed voices currently
-require unit pitch, bypassed filters and constant bus gains. Signed Q15 bus
-products accumulate in wide stereo sums; the master gain preserves unity for
-`setDSPMixerLevel(1)`, and final samples saturate to s16. Pause retains source
-position. Finite completion sets the actual JAS finish flag; acknowledgement
-remains in primary code. Unread/cache counts and next encoded ARAM offset are
-published back to the CPU-visible channel fields.
+fixed-cache [playback cursor](jas_wave_decoder.md). Fractional Q12 pitch uses
+Petari's four-tap, 64-phase resampling coefficients with persistent history and
+bounded zero input while draining a finite tail. Exact unit-rate voices need no
+rate conversion. Signed Q15 bus products accumulate in wide stereo sums; the
+master gain preserves unity for `setDSPMixerLevel(1)`, and final samples saturate
+to s16. Direct gain changes ramp over eighty samples. Automatic stereo panning
+uses the primary quarter-sine table and a separate volume ramp; direct-mode
+fields are ignored in that mode. Surround and effect sends remain unsupported.
+
+Pause retains source position. Finite completion sets the actual JAS finish
+flag; acknowledgement remains in primary code. Unread/cache counts and the next
+encoded ARAM offset are published to the CPU-visible fields. Tests cover impulse
+response, phase/progress, pan endpoints, ramps and saturation. Bit-exact DSP
+microcode equivalence has not been established.
 
 Enabled mode-1 effect lines are admitted only with registered live zero
 histories and no nonzero input routing. Their zero fixed point produces no tail.
-Nonzero effects, auxiliary routing, rate conversion, mixer ramps, automatic
-panning, forced-stop processing, dynamic stream cursor edits, work-token commands
+Nonzero effects, auxiliary routing, surround, filters, forced-stop processing,
+dynamic stream cursor edits, work-token commands
 and four-channel output remain explicit failures. These limits are incomplete
 integration, not optional gameplay settings or successful silent fallbacks.
 No wave-ready flags are fabricated. Tests prove supported output and rejection
@@ -43,3 +50,7 @@ DMA startup. The queue is initialized in `create()` because the game supplies an
 alternate constructor in Game/System/Overwrite.cpp. This is initialization
 completion, not a fabricated wave-load signal. Patch0141 connects primary voice
 initialization and wave setup without changing the channel's console layout.
+
+Patch0142 makes the two-byte mixer descriptor independent of native byte order,
+skips unused direct routing in automatic mode, initializes temporary gains and
+bounds the six bus rows and twelve routing entries before access.

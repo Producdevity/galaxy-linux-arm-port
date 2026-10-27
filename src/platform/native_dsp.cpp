@@ -24,6 +24,9 @@ struct Voice {
     std::uint32_t aram_offset = 0;
     s32 remaining = 0, read_offset = 0;
     u16 cached = 0;
+    unsigned fraction = 0, tail = 0;
+    std::array<s16,4> resample_history{};
+    bool converted = false, exhausted = false;
 };
 struct State {
     bool booted=false, tables=false, failed=false, frame=false, mail=false;
@@ -66,18 +69,61 @@ void validate_voice(unsigned index) {
     if (!channel.mIsActive || channel.mIsFinished) return;
     const auto& voice = voice_state[index];
     if (!voice.cursor) fail("native DSP active voice has no prepared sample source");
-    if (channel.mPitch != 4096 || channel.mFilterMode || channel._58 || channel.mForcedStop)
-        fail("native DSP resampling, voice filters, auto-mixing and forced stops are not implemented");
+    if (channel.mPitch > 0x7fff || channel.mFilterMode || channel.mForcedStop)
+        fail("native DSP voice filter, forced stop or invalid pitch is unsupported");
+    if (channel._58 && ((channel._50 >> 8) > 127 || (channel._50 & 255) || channel._52 || channel._54 > 32767 || channel._56 > 32767))
+        fail("native DSP automatic surround/effect routing or gain is unsupported");
     if (!channel._8 && (channel._74 != voice.remaining || channel._70 != voice.read_offset ||
                         channel._64 != voice.cached || channel._114 != s32(voice.playback.loop ? voice.playback.loop_end : voice.playback.samples) ||
                         (voice.playback.loop && channel._110 != voice.playback.loop_start) ||
                         bool(channel._102) != voice.playback.loop))
         fail("native DSP dynamic stream cursor changes are not implemented");
-    for (const auto& bus : channel._10) {
-        if (bus[1] != bus[2] || bus[3]) fail("native DSP mixer-volume ramps are not implemented");
-        if (bus[1] && bus[0] != 0x0d00 && bus[0] != 0x0d60)
+    if (!channel._58) for (const auto& bus : channel._10) {
+        if (bus[3]) fail("native DSP mixer control flags are unsupported");
+        if ((bus[1] || bus[2]) && bus[0] && bus[0] != 0x0d00 && bus[0] != 0x0d60)
             fail("native DSP nonzero effect or auxiliary bus routing is not implemented");
     }
+}
+unsigned pan_gain(unsigned pan) {
+    const auto* table = static_cast<const u32*>(state.resample);
+    const unsigned position = pan * 128, index = position / 127, fraction = position % 127;
+    const auto quarter = [&](unsigned i) -> unsigned {
+        if (i >= 128) return 32768;
+        const auto word = table[256 + i / 2];
+        return (word >> (i % 2 ? 0 : 16)) & 65535;
+    };
+    return (quarter(index) * (127 - fraction) + quarter(index + 1) * fraction + 63) / 127;
+}
+s16 next_voice_sample(Voice& voice, u16 pitch) {
+    if (!voice.converted && pitch == 4096) {
+        s16 sample = 0;
+        if (voice.cursor->read(sample)) voice.tail = 4;
+        else if (voice.tail) --voice.tail;
+        for (unsigned j = 0; j < 3; ++j) voice.resample_history[j] = voice.resample_history[j + 1];
+        voice.resample_history[3] = sample;
+        return sample;
+    }
+    voice.converted = true;
+    voice.fraction += pitch;
+    const unsigned steps = voice.fraction >> 12;
+    voice.fraction &= 4095;
+    for (unsigned i = 0; i < steps; ++i) {
+        s16 sample = 0;
+        if (voice.cursor->read(sample)) voice.tail = 4;
+        else if (voice.tail) --voice.tail;
+        if (!voice.tail && voice.cursor->finished()) voice.exhausted = true;
+        for (unsigned j = 0; j < 3; ++j) voice.resample_history[j] = voice.resample_history[j + 1];
+        voice.resample_history[3] = sample;
+    }
+    const auto* table = static_cast<const u32*>(state.resample);
+    const unsigned phase = voice.fraction >> 6;
+    std::int64_t sum = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        const auto word = table[phase * 2 + i / 2];
+        const auto coefficient = signed16((word >> (i % 2 ? 0 : 16)) & 65535);
+        sum += std::int64_t(voice.resample_history[i]) * coefficient;
+    }
+    return std::clamp<std::int64_t>(floor_shift(sum,15),-32768,32767);
 }
 void render_voices(s16* left, s16* right) {
     std::array<std::array<std::int64_t,80>,2> mixed{};
@@ -85,24 +131,36 @@ void render_voices(s16* left, s16* right) {
         auto& channel = state.channels[index];
         if (!channel.mIsActive || channel.mIsFinished) continue;
         auto& voice = voice_state[index];
+        const auto pan = channel._50 >> 8;
+        const unsigned left_gain = channel._58 ? pan_gain(127 - pan) : 0;
+        const unsigned right_gain = channel._58 ? pan_gain(pan) : 0;
         if (!channel.mPauseFlag) {
             for (unsigned sample_index = 0; sample_index < 80; ++sample_index) {
-                s16 sample;
-                if (!voice.cursor->read(sample)) break;
-                for (const auto& bus : channel._10) {
-                    if (!bus[1]) continue;
+                const auto sample = next_voice_sample(voice,channel.mPitch);
+                if (channel._58) {
+                    const auto volume = s32(channel._54) + (s32(channel._56) - channel._54) * s32(sample_index + 1) / 80;
+                    const auto scaled = std::int64_t(sample) * volume;
+                    mixed[0][sample_index] += floor_shift(scaled * left_gain,15);
+                    mixed[1][sample_index] += floor_shift(scaled * right_gain,15);
+                } else for (const auto& bus : channel._10) {
+                    if (!bus[0] || (!bus[1] && !bus[2])) continue;
                     const auto output = bus[0] == 0x0d00 ? 0 : 1;
-                    mixed[output][sample_index] += std::int64_t(sample) * signed16(bus[1]);
+                    const auto initial = signed16(bus[2]), target = signed16(bus[1]);
+                    const auto volume = initial + (target - initial) * s32(sample_index + 1) / 80;
+                    mixed[output][sample_index] += std::int64_t(sample) * volume;
                 }
             }
         }
+        if (channel._58) channel._54 = channel._56;
+        else for (auto& bus : channel._10) bus[2] = bus[1];
+        channel._60 = voice.fraction;
         channel._8 = 0;
         channel._64 = voice.cached = voice.cursor->decoded_remaining();
         channel._74 = voice.remaining = (voice.playback.loop ? voice.playback.loop_end : voice.playback.samples) - voice.cursor->position() - voice.cached;
         channel._70 = voice.read_offset = voice.aram_offset + voice.cursor->encoded_offset();
         channel._110 = voice.playback.loop_start;
         channel._114 = voice.playback.loop ? voice.playback.loop_end : voice.playback.samples;
-        if (voice.cursor->finished()) channel.mIsFinished = 1;
+        if (voice.converted ? voice.exhausted : voice.cursor->finished()) channel.mIsFinished = 1;
     }
     const auto level = mixer_level.load();
     for (unsigned i = 0; i < 80; ++i) {
@@ -139,6 +197,7 @@ void configure_native_dsp_wave(JASDsp::TChannel* channel, const JASWaveInfo& wav
                             assets::ByteView(state.adpcm,64));
     if (playback.loop && skip == 1) skip = playback.loop_start;
     if (skip < end) for (std::uint32_t i = 0; i < skip; ++i) { s16 sample; prepared.cursor->read(sample); }
+    prepared.exhausted = prepared.cursor->finished();
     voice_state[index] = prepared;
 }
 void dsp_memory_fence(const void* data,std::size_t bytes) {

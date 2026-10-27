@@ -139,3 +139,4 @@
 0139-native-particle-emitter-user-pointer.patch
 0140-native-ast-stream-metadata.patch
 0141-native-dsp-wave-playback.patch
+0142-native-mixer-configuration.patch

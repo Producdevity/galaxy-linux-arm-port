@@ -2,6 +2,8 @@
 #include "platform/native_game_memory.hpp"
 #include <JSystem/JAudio2/JASDSPInterface.hpp>
 #include <JSystem/JAudio2/JASWaveInfo.hpp>
+#include <JSystem/JAudio2/JASChannel.hpp>
+#include <cstring>
 #include <JSystem/JAudio2/JASHeapCtrl.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <JSystem/JKernel/JKRSolidHeap.hpp>
@@ -28,6 +30,19 @@ int main(){
     static_assert(offsetof(JASDsp::TChannel,_50)==0x50);
     for(unsigned bus=0;bus<6;++bus){JASDsp::CH_BUF[0].setBusConnect(bus,0);JASDsp::CH_BUF[0].setMixerInitVolume(bus,0x100+bus);}
     for(unsigned bus=0;bus<6;++bus)require(JASDsp::CH_BUF[0]._10[bus][1]==0x100+bus&&JASDsp::CH_BUF[0]._10[bus][2]==0x100+bus,"all six actual JAS mixer rows retain independent storage");
+    static_assert(sizeof(JASChannel::MixConfig)==2);
+    for(auto value:std::array<std::array<u16,4>,4>{{{{0x150,1,5,0}},{{0x210,2,1,0}},{{0x352,3,5,2}},{{0x412,4,1,2}}}}){
+        JASChannel::MixConfig config;config.whole=value[0];require(config.upper()==value[1]&&config.lower0()==value[2]&&config.lower1()==value[3],"primary mixer routes/pan/effect nibbles are native-endian independent");
+    }
+    const auto mixer_before=JASDsp::CH_BUF[0];
+    for(unsigned method=0;method<4;++method){bool invalid=false;try{
+        if(method==0)JASDsp::CH_BUF[0].setMixerInitVolume(6,0x1234);
+        if(method==1)JASDsp::CH_BUF[0].setMixerVolume(6,0x1234);
+        if(method==2)JASDsp::CH_BUF[0].setBusConnect(6,1);
+        if(method==3)JASDsp::CH_BUF[0].setBusConnect(0,12);
+    }catch(const std::invalid_argument&){invalid=true;}
+        require(invalid&&std::memcmp(&mixer_before,&JASDsp::CH_BUF[0],sizeof(mixer_before))==0,"invalid mixer indices reject before touching channel or routing table");
+    }
     require(galaxy::platform::native_dsp_stats().tables_ready,"real SDK startup table registration");
     require(reinterpret_cast<uintptr_t>(JASDsp::CH_BUF)>UINT32_MAX,"full-width channel table");
     std::array<s16,7*80+2> left,right;left.fill(1234);right.fill(-1234);
@@ -99,6 +114,36 @@ int main(){
     subframe();
     for(unsigned i=1;i<=80;++i)require(left[i]==32767&&right[i]==-32768,"64 active voices mix in wide accumulators and saturate final output");
     for(unsigned i=0;i<64;++i)JASDsp::CH_BUF[i].init();
+    const auto impulse_offset=ARAlloc(224);std::array<u8,200> impulse{};impulse[0]=0x20;
+    ARStartDMA(0,reinterpret_cast<uintptr_t>(impulse.data()),impulse_offset,impulse.size());
+    prepare(0,impulse_offset,3,100);JASDsp::CH_BUF[0].setPitch(2048);subframe();
+    constexpr s16 impulse_left[]{0,-5,-42,424,2121,3285,2060,391,-43,0};
+    constexpr s16 impulse_right[]{0,4,41,-425,-2121,-3286,-2060,-391,42,0};
+    for(unsigned i=0;i<80;++i)require(left[i+1]==(i<10?impulse_left[i]:0)&&right[i+1]==(i<10?impulse_right[i]:0),"primary-table half-rate FIR impulse/negative rounding");
+    require(JASDsp::CH_BUF[0]._74==60&&JASDsp::CH_BUF[0]._70==s32(impulse_offset+80)&&JASDsp::CH_BUF[0]._60==0,"fractional conversion publishes actual consumed source count");
+    JASDsp::CH_BUF[0].init();
+    const auto constant_offset=ARAlloc(32);const u8 constant[]{0x20,0};
+    ARStartDMA(0,reinterpret_cast<uintptr_t>(constant),constant_offset,2);
+    prepare(0,constant_offset,3,1,true,0,1);
+    JASDsp::CH_BUF[0].setMixerVolume(0,8192);JASDsp::CH_BUF[0].setMixerVolume(1,-8192);subframe();
+    require(left[1]==4070&&right[1]==-4071&&left[80]==2048&&right[80]==-2048,"direct volume ramp has exact signed endpoints");
+    for(unsigned i=2;i<=80;++i)require(left[i]<=left[i-1]&&right[i]>=right[i-1],"direct gain ramp is monotonic");
+    require(JASDsp::CH_BUF[0]._10[0][2]==8192&&JASDsp::CH_BUF[0]._10[1][2]==u16(-8192),"direct mixer commits current gains");
+    subframe();for(unsigned i=1;i<=80;++i)require(left[i]==2048&&right[i]==-2048,"direct volume ramp continues without another ramp");
+    prepare(0,constant_offset,3,1,true,0,1);
+    auto& automatic=JASDsp::CH_BUF[0];automatic.initAutoMixer();automatic.setAutoMixer(16384,0,0,0,0);
+    for(auto& bus:automatic._10)for(auto& word:bus)word=0xffff;
+    subframe();
+    for(unsigned i=0;i<80;++i)require(left[i+1]==s16(256*(i+1)/5)&&right[i+1]==0,"automatic left pan and 80-sample gain ramp ignore direct-mode fields");
+    require(automatic._54==16384,"automatic mixer commits target gain for next subframe");
+    automatic.setAutoMixer(16384,127,0,0,0);subframe();
+    for(unsigned i=1;i<=80;++i)require(left[i]==0&&right[i]==4096,"automatic right-pan endpoint");
+    automatic.setAutoMixer(16384,64,0,0,0);subframe();
+    for(unsigned i=1;i<=80;++i)require(left[i]>2800&&left[i]<3000&&right[i]>2800&&right[i]<3000,"automatic equal-power central pan");
+    automatic.setAutoMixer(16384,0,0,0,0);automatic.setPitch(4092);subframe();
+    for(unsigned i=8;i<=80;++i)require(left[i]>=4090&&left[i]<=4100&&right[i]==0,"actual title ratio retains DC gain and stereo routing");
+    require(automatic._60==3776,"actual title ratio keeps precise Q12 phase");
+    automatic.init();
     const auto baseline=completions;
     left.fill(1234);right.fill(-1234);JASDsp::CH_BUF[0].mIsActive=1;
     JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
@@ -125,10 +170,10 @@ int main(){
         galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
         prepare(0,pcm_offset,3,100);
         if(unsupported==0)JASDsp::CH_BUF[1].mIsActive=1;
-        if(unsupported==1)JASDsp::CH_BUF[0].setPitch(4095);
-        if(unsupported==2)JASDsp::CH_BUF[0].setAutoMixer(16384,64,0,0,0);
+        if(unsupported==1)JASDsp::CH_BUF[0].mPitch=0x8000;
+        if(unsupported==2)JASDsp::CH_BUF[0].setAutoMixer(16384,64,1,0,0);
         if(unsupported==3)JASDsp::CH_BUF[0].setFilterMode(1);
-        if(unsupported==4)JASDsp::CH_BUF[0].setMixerVolume(0,8192);
+        if(unsupported==4)JASDsp::CH_BUF[0]._10[0][3]=0x100;
         if(unsupported==5)JASDsp::CH_BUF[0].setBusConnect(0,3);
         if(unsupported==6)JASDsp::CH_BUF[0].forceStop();
         left.fill(1234);right.fill(-1234);
