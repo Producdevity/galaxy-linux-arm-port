@@ -4,6 +4,7 @@
 #include "assets/rarc.hpp"
 #include "assets/yaz0.hpp"
 #include <Game/System/ArchiveHolder.hpp>
+#include <Game/System/ResourceHolder.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <JSystem/JKernel/JKRMemArchive.hpp>
 #include <JSystem/JKernel/JKRFileFinder.hpp>
@@ -98,6 +99,14 @@ void contract(JKRExpHeap* heap) {
     auto* finder=archive->getFirstFile("/sub");require(finder&&finder->mFileIsFolder&&finder->mFileID==0xffff,"actual finder first entry");
     unsigned found=0;while(finder->mHasMoreFiles){++found;finder->findNextFile();}require(found==4,"actual finder exhausts exact directory");delete finder;
     require(archive->becomeCurrent("/"),"restore current directory");
+    require(ResourceHolder::count(archive,nullptr,nullptr)==7,"actual resource-holder recursive file count from null root");
+    require(ResourceHolder::count(archive,".bin",nullptr)==4&&ResourceHolder::count(archive,".bcsv",nullptr)==1,
+            "actual resource-holder nested extension counts");
+    require(ResourceHolder::count(archive,".bcsv","/sub")==1,"actual resource-holder explicit directory");
+    require(ResourceHolder::count(archive,nullptr,"/")==7,"actual resource-holder slash root joins once");
+    const auto before_missing=heap->getTotalFreeSize();bool missing=false;
+    try{(void)ResourceHolder::count(archive,nullptr,"/absent");}catch(const std::runtime_error&){missing=true;}
+    require(missing&&heap->getTotalFreeSize()==before_missing,"missing resource directory fails without retaining a finder");
     auto* compressed=archive->getResource("comp.bin");require(compressed&&archive->getResSize(compressed)==20&&archive->getExpandedResSize(compressed)==3,"compressed raw vs expanded extents");
     std::array<u8,8> destination;destination.fill(0xa5);
     require(archive->readResource(destination.data()+1,2,"comp.bin")==2&&!std::memcmp(destination.data()+1,"ab",2)&&destination[0]==0xa5&&destination[3]==0xa5,"bounded Yaz0 read after getResource");

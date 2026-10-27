@@ -100,3 +100,4 @@
 0100-native-texture-command-index.patch
 0101-native-shape-command-storage.patch
 0102-native-stationed-heap-budgets.patch
+0103-native-resource-directory-paths.patch

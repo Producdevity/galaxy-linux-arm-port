@@ -11,9 +11,10 @@ reported 43 remaining SDK services; the private game diagnostic retains explicit
 failure traps. Native startup now passes sound-name conversion, worker input,
 loading-frame format changes, logo layout construction, J3D default textures,
 utility depth clear, the strap picture's first textured draw and 93 stationed
-models, including texture-matrix command expansion. The next failure is
-ResourceHolder directory traversal after 93 models. The original 256-byte
-`revival.btk` now loads with all samples bounded by its physical extent.
+models, including texture-matrix command expansion. Directory traversal now
+passes into player archives; the next failure is native animation payloads
+exhausting their fixed game heap. The original 256-byte `revival.btk` loads with
+all samples bounded by its physical extent.
 The earlier LLVM out-of-memory message was caused by native model payloads
 exhausting a fixed game heap, through the installed allocation-failure handler.
 No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
