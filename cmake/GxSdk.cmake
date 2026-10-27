@@ -2,6 +2,7 @@ find_package(Threads REQUIRED)
 add_library(galaxy_native_gx_sdk STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/native_gx_sdk.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/native_gx_texture.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/native_timg.cpp"
     "${PETARI_SOURCE_DIR}/src/RVL_SDK/gx/GXAttr.c"
     "${PETARI_SOURCE_DIR}/src/RVL_SDK/gx/GXTexture.c"
     "${PETARI_SOURCE_DIR}/src/RVL_SDK/gx/GXGeometry.c"

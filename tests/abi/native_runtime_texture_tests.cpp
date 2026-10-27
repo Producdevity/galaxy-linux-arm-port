@@ -1,4 +1,5 @@
 #include "graphics/native_gx_sdk.hpp"
+#include "graphics/native_timg.hpp"
 #include "graphics/gx_texture.hpp"
 #include "compat/native_heap.hpp"
 #include "compat/native_bti.hpp"
@@ -7,6 +8,7 @@
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <JSystem/JKernel/JKRFileLoader.hpp>
 #include <JSystem/JUtility/JUTTexture.hpp>
+#include <JSystem/J3DGraphBase/J3DTexture.hpp>
 #undef gx
 #include <array>
 #include <cstdio>
@@ -73,6 +75,26 @@ void sealed_bti_source(JKRExpHeap* root, NativeGx& context) {
     consumer->destroy(); source->destroy();
     require(root->getTotalFreeSize() == before, "sealed BTI test restores both heaps");
 }
+bool distant_timg_copy = false;
+void expired_timg_reference() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    struct alignas(32) Image { ResTIMG header{}; std::array<u8, 32> pixels{}; } image;
+    image.header.mImageDataOffset = sizeof(ResTIMG);
+    auto lease = context.register_source(image.pixels.data(), image.pixels.size(), SourceEncoding::canonical_big_endian);
+    require(bool(lease), "relocation source lease");
+    ResTIMG relocated{};
+    J3DTexture table(1, &relocated);
+    table.setResTIMG(0, image.header);
+    require(galaxy::compat::timg_image(&relocated) == image.pixels.data(), "live relocated source");
+    const auto unchanged = relocated;
+    lease.reset();
+    require(!galaxy::compat::timg_image(&relocated) && context.error() == NativeError::missing_source,
+            "retired relocation token rejects instead of exposing stale pixels");
+    bool rejected = false;
+    try { table.setResTIMG(0, relocated); } catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected && !std::memcmp(&unchanged, &relocated, sizeof(ResTIMG)),
+            "invalid relocation leaves destination unchanged");
+}
 void check_bti(Buffer bytes, JKRExpHeap* root, NativeGx& context) {
     const auto original = bytes;
     const auto before = root->getTotalFreeSize();
@@ -90,7 +112,19 @@ void check_bti(Buffer bytes, JKRExpHeap* root, NativeGx& context) {
     bytes.clear(); bytes.shrink_to_fit();
     {
         galaxy::compat::HeapAllocationScope game(root);
-        JUTTexture texture(header, 0); texture.load(GX_TEXMAP0);
+        ResTIMG relocated[2]{};
+        J3DTexture table(2, relocated);
+        table.setResTIMG(0, *header);
+        table.setResTIMG(1, relocated[0]);
+        table.setResTIMG(0, relocated[0]);
+        const ResTIMG moved = relocated[1];
+        const auto a = reinterpret_cast<std::uintptr_t>(base), b = reinterpret_cast<std::uintptr_t>(&moved);
+        distant_timg_copy |= (a > b ? a - b : b - a) > UINT32_MAX;
+        require(galaxy::compat::timg_image(&moved) == base + header->mImageDataOffset &&
+                (!header->mPaletteNum || galaxy::compat::timg_palette(&moved) == base + header->mPaletteDataOffset),
+                "copied and moved TIMG headers retain exact full-width image/palette references");
+        JUTTexture texture(&moved, 0); texture.load(GX_TEXMAP0);
+        require(texture.mImage == base + header->mImageDataOffset, "actual SDK resolves relocated image");
         if (!context.finish()) { std::fprintf(stderr, "BTI bind failure format=%u error=%u decoder=%u\n", unsigned(header->mFormat), unsigned(context.error()), unsigned(context.decoder_status().error)); std::abort(); }
         galaxy::compat::HostAllocationScope host;
         const auto capture = capture_texture(context.state(), 0, context, TextureCmprModel::s3tc_candidate_v1);
@@ -131,6 +165,7 @@ int main(int argc, char** argv){
     alignas(64) static std::array<u8,8*1024*1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"arena");
     auto* root=JKRExpHeap::createRoot(1,false);require(root,"root");
+    expired_timg_reference();
     Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
     const auto before=root->getTotalFreeSize();std::uint32_t previous=0;
     std::shared_ptr<const TextureSnapshot> snapshot;
@@ -184,5 +219,6 @@ int main(int argc, char** argv){
     if (argc == 2) original_bti(argv[1], root, context); else require(argc == 1, "usage: runtime_texture_test [ObjectData]");
     root->destroy();require(galaxy::compat::reset_heap_arena_configuration(),"arena shutdown");
     require(snapshot->levels()[0].rgba[0]==255,"platform snapshot remains valid after entire game arena lifetime");
+    std::printf("TIMG copy across more than 4 GiB: %u; expired tokens rejected\n", unsigned(distant_timg_copy));
     std::puts("actual runtime textures: exact leases, canonical pixels, reuse, snapshots and heap disposal passed");
 }
