@@ -41,8 +41,8 @@ Collision-shadow capture-texture creation now completes on the GX owner.
 Resource holders now normalize standalone BTIs once at registration; texture
 lookups share native headers with unchanged image/palette bytes. Flying-Mario
 texture initialization completes on the GX owner. The latest failure is a
-display-list buffer preparation still running on the scene loader. Immediate
-animation runs on the GX owner. Copied J3D headers now retain bounded image and
+footprint texture creation still running on the scene loader. Immediate
+animation and material display-list preparation run on the GX owner. Copied J3D headers now retain bounded image and
 palette tokens in their original 32-byte layout, removing cross-allocation
 address truncation. Actual copy/bind and expired-token tests pass on host/SP
 for all 221 standalone BTIs, including allocations more than 4 GiB apart.
