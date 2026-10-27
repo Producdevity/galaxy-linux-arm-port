@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -9,6 +10,27 @@
 using namespace galaxy::gx;
 using namespace galaxy::gx::test;
 namespace {
+void mipmap_lod_controls() {
+    TextureSampler sampler; sampler.max_lod_sixteenths=160;
+    check(std::abs(evaluate_texture_lod({2,0},{0,2},sampler)-1)<1e-6f,"edge distance LOD");
+    sampler.edge_lod=false;
+    check(std::abs(evaluate_texture_lod({2,0},{0,2},sampler)-1.5f)<1e-6f,"diagonal distance LOD");
+    sampler.lod_bias_thirtyseconds=-16;
+    check(std::abs(evaluate_texture_lod({2,0},{0,2},sampler)-1)<1e-6f,"actual game compensating half-level bias");
+    sampler.min_lod_sixteenths=24; sampler.max_lod_sixteenths=32;
+    check(evaluate_texture_lod({0,0},{0,0},sampler)==1.5f &&
+          evaluate_texture_lod({1024,0},{0,1024},sampler)==2,"min/max LOD clamps");
+    Fixture f; f.memory.bytes.resize(96); f.bp(0x83,0x1e1d5); f.bp(0x87,0x2000);
+    const auto captured=f.capture(); const auto& draw=packet(captured);
+    check(draw.textures[3]->levels().size()==3,"complete requested mip chain captured");
+    const auto plan=plan_gles_draw(draw);const auto& gpu=pipeline(plan);
+    check(gpu.fragment.find("gxSampleMip(uGxTexture3")!=std::string::npos &&
+          gpu.sampler_lod[3]==std::array<float,4>{{-.5f,0,2,0}},"real diagonal/bias/LOD controls reach shader");
+    f.bp(0x83,0x2d5); const auto changed=f.capture();
+    check(pipeline(plan_gles_draw(packet(changed))).key==gpu.key,"LOD bias and metric are uniforms");
+    Fixture planar; planar.bp(0x87,0x3000); planar.bp(0x83,1u<<9);
+    pipeline(plan_gles_draw(packet(planar.capture())));
+}
 void perspective_integration() {
     Fixture f;
     const auto ortho=f.capture(); const auto ortho_plan=plan_gles_draw(packet(ortho));
@@ -176,8 +198,8 @@ void rejection_and_limits() {
     check(!bad && bad.status.error == DrawError::missing_input, "missing raster channel rejected");
     f.xf(0x1009, 1);
     const std::pair<unsigned,unsigned> unsupported[] = {
-        {0x83,4u<<5},{0x83,1u<<19},{0x83,1u<<21},{0x83,1u<<9},
-        {0x87,1},{0x87,1u<<8},{0x32,0x10007},{0x33,0x20003}
+        {0x83,4u<<5},{0x83,1u<<19},{0x83,1u<<21},
+        {0x87,1},{0x32,0x10007},{0x33,0x20003}
     };
     for (auto [reg,value] : unsupported) {
         Fixture t; t.bp(reg,value); const auto c = t.capture();
@@ -190,7 +212,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

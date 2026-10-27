@@ -113,6 +113,20 @@ void captured_texture_cache() {
     bounded.draw(f.decoder.state(),command,f.memory);bounded.draw(f.decoder.state(),command,f.memory);
     check(bounded.stats().capture_cache.bytes<=128&&bounded.stats().capture_cache.entries<=1,"decoded cache obeys renderer budget even when a cache entry cannot fit");
 }
+void complete_mip_cache_budget() {
+    Fixture f; f.memory.bytes.resize(96,0xa5); f.bp(0x83,0x1e1d5); f.bp(0x87,0x2000);
+    const auto first=f.capture();
+    GlesRenderer renderer;renderer.draw(packet(first));
+    check(renderer.stats().texture_bytes==168,"all decoded mip levels count toward GPU budget");
+    f.memory.bytes[32]=42;const auto second=f.capture();renderer.draw(packet(second));
+    check(renderer.stats().texture_uploads==2 && renderer.stats().texture_bytes==336,
+          "identical base level cannot alias different lower mip content");
+    renderer.draw(packet(first));check(renderer.stats().texture_uploads==2,"original complete chain stays resident");
+    GlesLimits limits;limits.texture_bytes=167;GlesRenderer bounded(limits);
+    const auto uploads=fake::uploads;
+    rejects([&]{bounded.draw(packet(first));},"entire active chain must fit before uploading");
+    check(fake::uploads==uploads,"budget failure uploads no partial mip chain");
+}
 void resident_texture_cache() {
     GlesRenderer renderer;Fixture f;auto first=f.capture();renderer.draw(packet(first));
     std::fill(f.memory.bytes.begin(),f.memory.bytes.end(),0x42);auto second=f.capture();renderer.draw(packet(second));
@@ -191,7 +205,7 @@ void explicit_completion() {
 int main() {
     explicit_completion();
     try {
-        captured_texture_cache(); resident_texture_cache();
+        captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
         failed_upload_poison();
         inherited_transfer_state();
         fence_failure_and_thread_owner();

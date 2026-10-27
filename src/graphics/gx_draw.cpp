@@ -125,7 +125,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
     fragment << "precision highp float;\nprecision highp int;\n"
              << "in vec4 gx_color0;\nin vec4 gx_color1;\n";
     for (unsigned i = 0; i < 8; ++i) fragment << "in vec3 gx_tex" << i << ";\n";
-    std::uint8_t maps = 0, direct_maps = 0;
+    std::uint8_t maps = 0, direct_maps = 0, mip_maps = 0;
     auto sampling = [&](unsigned map, unsigned coordinate) -> std::string {
         if (map >= 8 || coordinate >= packet.transform->pipeline.texgen_count || !packet.textures[map])
             return "texture sampling input is absent from packet";
@@ -133,11 +133,12 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
         if (texture.state_revision() != revision) return "mixed texture-state revisions";
         const auto& desc = texture.descriptor();
         const auto& sampler = desc.sampler;
-        const bool linear = sampler.min_filter == TextureMinFilter::linear;
-        if ((!linear && sampler.min_filter != TextureMinFilter::nearest) ||
-            sampler.linear_magnification != linear || sampler.min_lod_sixteenths || sampler.max_lod_sixteenths ||
-            sampler.lod_bias_thirtyseconds || sampler.bias_clamp || sampler.anisotropy != 1 || texture.levels().size() != 1)
-            return "GLES sampler LOD metric is verified only for matching min/mag at LOD0";
+        const auto filter = static_cast<unsigned>(sampler.min_filter);
+        if (sampler.linear_magnification != ((filter & 4) != 0) || sampler.bias_clamp || sampler.anisotropy != 1)
+            return "GLES isotropic sampler requires matching min/mag filters without bias clamp";
+        if (filter != 0 && filter != 4) mip_maps |= 1u << map;
+        p.sampler_lod[map] = {{sampler.lod_bias_thirtyseconds/32.0f, sampler.min_lod_sixteenths/16.0f,
+                               sampler.max_lod_sixteenths/16.0f, sampler.edge_lod ? 1.0f : 0.0f}};
         const auto& scale = packet.raster->coordinates[coordinate];
         if ((scale.words[0] | scale.words[1]) & 0x20000)
             return "GX cylindrical coordinate wrapping is not implemented";
@@ -213,6 +214,8 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
         }
     }
     if (maps != packet.texture_mask) return reject("packet texture mask does not match consumed maps");
+    p.key.push_back(mip_maps);
+    if (mip_maps) fragment << texture_sampling_glsl();
     for (unsigned map = 0; map < 8; ++map) if (maps & (1u << map))
         fragment << "uniform highp sampler2D uGxTexture" << map << ";\n";
     fragment << "uniform vec2 uGxCoordinateScale[16];\n";
@@ -230,13 +233,18 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
              << "void main() {\n    ivec4 samples[16];\n    ivec4 raster[2];\n"
              << "    for (int i=0;i<16;++i) samples[i]=ivec4(0);\n"
              << "    raster[0]=gxQuantize(gx_color0); raster[1]=gxQuantize(gx_color1);\n";
+    auto sample_expression = [&](unsigned map, const std::string& uv) {
+        if (mip_maps & (1u << map)) return "gxSampleMip(uGxTexture" + std::to_string(map) + "," + uv +
+            ",uGxSamplerLod[" + std::to_string(map) + "])";
+        return "texture(uGxTexture" + std::to_string(map) + "," + uv + ")";
+    };
     for (unsigned i = 0; i < 4; ++i) if (packet.indirect->lookup_mask & (1u << i)) {
         const auto& lookup = packet.indirect->lookups[i];
         fragment << "    ivec2 indirectUV" << i << "=ivec2((gx_tex" << unsigned(lookup.coordinate)
             << ".xy/gx_tex" << unsigned(lookup.coordinate) << ".z)*uGxIndirectScale[" << i << "].xy)>>ivec2("
             << unsigned(lookup.shift_s) << "," << unsigned(lookup.shift_t) << ");\n"
-            << "    ivec4 indirectSample" << i << "=gxQuantize(texture(uGxTexture" << unsigned(lookup.map)
-            << ",vec2(indirectUV" << i << ")*uGxIndirectScale[" << i << "].zw));\n";
+            << "    ivec4 indirectSample" << i << "=gxQuantize(" << sample_expression(lookup.map,
+                "vec2(indirectUV" + std::to_string(i) + ")*uGxIndirectScale[" + std::to_string(i) + "].zw") << ");\n";
     }
     for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
         const auto& stage = packet.tev->pipeline.stages[i];
@@ -252,12 +260,12 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
                 << ((indirect.bias&2)?128:0) << "," << ((indirect.bias&4)?128:0) << "));\n"
                 << "    ivec2 fixed" << i << "=(base" << i << "+offset" << i << ")&ivec2(0xffffff);\n"
                 << "    fixed" << i << "=(fixed" << i << "&ivec2(0x7fffff))-(fixed" << i << "&ivec2(0x800000));\n"
-                << "    samples[" << i << "]=gxQuantize(texture(uGxTexture" << unsigned(stage.texture_map)
-                << ",vec2(fixed" << i << ")/(128.0*uGxImageSize[" << i << "])));\n";
+                << "    samples[" << i << "]=gxQuantize(" << sample_expression(stage.texture_map,
+                    "vec2(fixed" + std::to_string(i) + ")/(128.0*uGxImageSize[" + std::to_string(i) + "])") << ");\n";
         } else {
-            fragment << "    samples[" << i << "]=gxQuantize(texture(uGxTexture" << unsigned(stage.texture_map)
-                     << ",(gx_tex" << unsigned(stage.texture_coord) << ".xy/gx_tex" << unsigned(stage.texture_coord)
-                     << ".z)*uGxCoordinateScale[" << i << "]));\n";
+            fragment << "    samples[" << i << "]=gxQuantize(" << sample_expression(stage.texture_map,
+                "(gx_tex" + std::to_string(stage.texture_coord) + ".xy/gx_tex" + std::to_string(stage.texture_coord) +
+                ".z)*uGxCoordinateScale[" + std::to_string(i) + "]") << ");\n";
         }
     }
     fragment << "    ivec4 color=gxTevEvaluate(samples,raster);\n"

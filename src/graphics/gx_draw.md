@@ -62,3 +62,13 @@ divide and interpolates texture varyings with reciprocal W. Mali validation
 checks varying-W quads against screen-space barycentric sample predictions,
 near/far clipping and depth occlusion. The same candidate transform precision
 limits apply; this is not full game-image validation.
+
+Mipmapped images upload every captured level. Cache identity and byte limits
+cover the full chain, including lower-level mutations. The shader computes an
+explicit floating candidate LOD from texel-space derivatives: the longer edge,
+or the longer diagonal when requested, followed by signed bias and min/max
+clamps. GLES supplies nearest-level or trilinear filtering with the matching
+spatial filter. Anisotropy, bias clamp and differing min/mag spatial filters
+remain rejected. Planar images retain their single-level sampling behavior.
+This preserves mip content and the requested filtering controls; exact original
+GX derivative and LOD quantization remain unverified.

@@ -4,6 +4,7 @@
 #include "graphics/gx_pixel.hpp"
 #include "graphics/gx_tev.hpp"
 #include "graphics/gx_indirect.hpp"
+#include "graphics/gx_sampling.hpp"
 #include "graphics/gx_texture.hpp"
 #include "graphics/gx_transform.hpp"
 
@@ -49,6 +50,7 @@ struct GlesDrawPipeline {
     GlesRasterPlan raster;
     std::array<std::array<float, 2>, 16> coordinate_scale{}, image_size{};
     std::array<std::array<float, 4>, 4> indirect_scale{};
+    std::array<std::array<float, 4>, 8> sampler_lod{};
     std::vector<std::uint8_t> key;
     std::string vertex, fragment;
     std::array<std::uint32_t,4> pixel_controls{};
@@ -63,8 +65,8 @@ struct GlesDrawResult {
 // or explicit candidate RGBA6 arithmetic with coherent framebuffer fetch for
 // blending/subtraction, linear depth comparisons/writes and GX early/late Z;
 // automatic power-of-two repeat bias only, no cylindrical modifiers,
-// LOD0 with equal min/mag filters,
-// and no anisotropy/bias. Edge-LOD cannot affect this admitted sampler domain.
+// matching min/mag spatial filters, isotropic edge/diagonal LOD, mip nearest
+// or trilinear filtering, and no anisotropy or bias clamp.
 // Uses explicit candidate transform/TEV arithmetic; filtered texels and raster
 // colors are rounded to RGBA8. This is not original-hardware precision proof.
 GlesDrawResult plan_gles_draw(const DrawPacket&, FramebufferFetch = FramebufferFetch::none);
