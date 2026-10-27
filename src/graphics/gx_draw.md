@@ -3,8 +3,13 @@
 The current domain is orthographic triangles, RGB8 fixed-function blending,
 and RGBA6 copy/blend/subtract arithmetic. Capture validates owned vertex,
 transform, TEV, texture, raster and pixel snapshots at the same state revision.
-Unsupported projection, depth, culling, fog, sampling and logic cases fail
+Unsupported projection, depth, fog, sampling and logic cases fail
 explicitly; this is not complete game rendering support.
+
+GX front faces are clockwise on screen. The SDK swaps its public cull-mode
+bits into BP hardware encoding; the renderer maps that encoding to GLES face
+rejection with clockwise front faces. Culling disables the full-replacement
+shortcut, since a rejected primitive cannot replace existing EFB storage.
 
 RGBA6 blending uses coherent ARM or EXT framebuffer fetch, discovered from the
 current context. A missing extension rejects destination-dependent draws before

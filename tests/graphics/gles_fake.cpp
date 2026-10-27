@@ -40,6 +40,8 @@ void glBindSampler(GLuint unit, GLuint sampler) { fake::samplers[unit] = sampler
 void glBindTexture(GLenum target, GLuint texture) { fake::bound[fake::active] = texture; }
 void glBindVertexArray(GLuint array) {}
 void glBlendEquation(GLenum mode) {}
+void glFrontFace(GLenum) {}
+void glCullFace(GLenum) {}
 void glBlendFuncSeparate(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha) {}
 void glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1,
                        GLint dstY1, GLbitfield mask, GLenum filter) {}

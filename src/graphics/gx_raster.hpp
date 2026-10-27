@@ -49,14 +49,15 @@ struct GlesRasterPlan {
     RasterRect viewport, scissor;
     bool blend = false, color_write = false;
     std::uint8_t source_factor = 0, destination_factor = 0;
+    std::uint8_t cull = 0; // BP encoding: back=1, front=2, both=3.
 };
 struct GlesRasterResult {
     RasterStatus status;
     GlesRasterPlan plan;
     explicit operator bool() const { return static_cast<bool>(status); }
 };
-// Explicit initial GLES domain: default quad offset, integral viewport, RGB8, smooth unculled
-// triangles, no depth/field/fog/logic/dither/constant-alpha effects. RGB8 EFB
+// Explicit initial GLES domain: default quad offset, integral viewport, RGB8, smooth
+// triangles, GX face culling, no depth/field/fog/logic/dither/constant-alpha effects. RGB8 EFB
 // alpha is kept opaque and cannot be used as a blend factor in this domain.
 // rgba6_copy selects shader pixel arithmetic: blending, masks, forced alpha and
 // dither are implemented by that shader, with GL blending disabled. Alpha compare belongs to TEV;

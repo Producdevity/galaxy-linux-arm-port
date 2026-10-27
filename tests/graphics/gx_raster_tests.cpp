@@ -66,6 +66,13 @@ void baseline() {
     rect(p.plan.viewport, 0, 0, 640, 456); rect(c.snapshot->scissor, 0, 0, 640, 456);
     check(c.snapshot->state_revision != shifted.snapshot->state_revision, "owned revision");
 }
+void culling() {
+    for (unsigned mode=0;mode<4;++mode) {
+        Fixture f; f.bp(0x00,(mode<<14)|0x11);const auto captured=f.capture();
+        const auto plan=plan_gles_raster(*captured.snapshot);
+        check(bool(plan) && plan.plan.cull==mode,"all hardware face-rejection modes retained");
+    }
+}
 void viewport_and_scissor() {
     Fixture f;
     // Upper-left 100,50; 200x100 in original top-left EFB coordinates.
@@ -117,7 +124,7 @@ void coverage_oracle() {
 }
 void preserved_state_and_gates() {
     const std::pair<unsigned, unsigned> unsupported[] = {
-        {0x00,0x111},{0x00,0x211},{0x00,0x4011},{0x00,0x80011},
+        {0x00,0x111},{0x00,0x211},{0x00,0x80011},
         {0x40,0x07},{0x40,0x16},{0x41,0xf4ab},{0x41,0xfca9},
         {0x41,0xf6a9},{0x41,0xf4c9},{0x42,0x100},{0x42,0x200},
         {0x43,1},{0x43,2},{0x43,8},{0x44,1},{0x44,2},{0x68,1},
@@ -145,7 +152,7 @@ void preserved_state_and_gates() {
 }
 int main() {
     try {
-        baseline(); viewport_and_scissor(); coverage_oracle(); preserved_state_and_gates();
+        baseline(); culling(); viewport_and_scissor(); coverage_oracle(); preserved_state_and_gates();
         std::cout << "GX raster tests passed: 128000 original-coordinate pixel membership checks\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

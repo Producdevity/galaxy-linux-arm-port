@@ -186,7 +186,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
     } else fragment << "    gxFragmentColor=vec4(color)/255.0;\n}\n";
     p.fragment = fragment.str();
     // Replacing every color component avoids reinterpreting the prior EFB format.
-    if (!needs_fetch && p.raster.color_write && (rgba6 ? p.alpha_write : !p.raster.blend) && !packet.texture_mask &&
+    if (!needs_fetch && !p.raster.cull && p.raster.color_write && (rgba6 ? p.alpha_write : !p.raster.blend) && !packet.texture_mask &&
         p.raster.viewport.x==0 && p.raster.viewport.y==0 && p.raster.viewport.width==640 && p.raster.viewport.height==456 &&
         p.raster.scissor.x==0 && p.raster.scissor.y==0 && p.raster.scissor.width==640 && p.raster.scissor.height==456 &&
         packet.vertices->vertices().size()==4 && packet.vertices->indices()==std::vector<std::uint16_t>{0,1,2,0,2,3}) {

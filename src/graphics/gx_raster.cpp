@@ -76,8 +76,8 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
          double(r.scissor.x) + r.scissor.width > r.viewport.left + r.viewport.width ||
          double(r.scissor.y) + r.scissor.height > gl_y + r.viewport.height))
         return reject("GX guard-band clipping outside the viewport is not implemented");
-    if (r.gen_mode & ((1u << 8) | (1u << 9) | (3u << 14) | (1u << 19)))
-        return reject("flat shading, multisampling, culling or Z-freeze is not implemented");
+    if (r.gen_mode & ((1u << 8) | (1u << 9) | (1u << 19)))
+        return reject("flat shading, multisampling or Z-freeze is not implemented");
     if ((r.pixel_control & 0x3f) != (rgba6_copy ? 1u : 0u))
         return reject("GLES checkpoint requires RGB8 with linear Z encoding");
     if (r.z_mode & 0x11)
@@ -95,6 +95,7 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
     p.scissor = r.scissor;
     p.blend = !rgba6_copy && (r.color_mode & 1) != 0;
     p.color_write = (r.color_mode & 8) != 0;
+    p.cull = (r.gen_mode >> 14) & 3;
     p.source_factor = (r.color_mode >> 8) & 7;
     p.destination_factor = (r.color_mode >> 5) & 7;
     if (p.blend && (p.source_factor >= 6 || p.destination_factor >= 6))
