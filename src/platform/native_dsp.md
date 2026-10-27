@@ -34,3 +34,9 @@ Patch0081 gives JASAudioThread::create an explicit message-queue handoff after
 real DSP tables, channel pools and DMA startup. Native threads cannot rely on
 console priority scheduling to initialize those objects before their creator
 continues. This is a completed initialization signal, not a wave-ready flag.
+
+The queue is initialized in `create()` before resume, not in the inline library
+constructor: the game supplies a strong alternate constructor in
+`Game/System/Overwrite.cpp`. The actual SP executable now passes this handoff
+and reaches a later audio-initialization allocation failure. The 85 host
+sanitizer tests pass; this does not establish complete audio initialization.

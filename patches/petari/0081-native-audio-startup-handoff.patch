@@ -11,15 +11,12 @@
  };
 --- a/src/JSystem/JAudio2/JASAudioThread.cpp
 +++ b/src/JSystem/JAudio2/JASAudioThread.cpp
-@@ -15,6 +15,7 @@
-     : JKRThread(JASDram, threadPriority, msgCount, stackSize), JASGlobalInstance< JASAudioThread >(true) {
-     sbPauseFlag = false;
-     OSInitThreadQueue(&sThreadQueue);
-+    OSInitMessageQueue(&mNativeStartupQueue, &mNativeStartupStorage, 1);
- }
- 
+@@ -20,9 +20,13 @@
  void JASAudioThread::create(s32 threadPriority) {
-@@ -23,6 +24,8 @@
+     const int size = 0x2000;
+     JASAudioThread* pAudioThread = new (JASDram, 0) JASAudioThread(threadPriority, 0x10, size);
++    // Overwrite.cpp supplies the game's alternate constructor.
++    OSInitMessageQueue(&pAudioThread->mNativeStartupQueue, &pAudioThread->mNativeStartupStorage, 1);
      JKRHeap* pCurrentHeap = JKRGetSystemHeap();
      pAudioThread->setCurrentHeap(pCurrentHeap);
      pAudioThread->resume();
@@ -28,7 +25,7 @@
  }
  
  void JASAudioThread::stop() {
-@@ -40,6 +43,7 @@
+@@ -40,6 +44,7 @@
  
      JASPoolAllocObject_MultiThreaded< JASChannel >::newMemPool(0x48);
      JASDriver::startDMA();
