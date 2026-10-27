@@ -27,14 +27,16 @@ wrappers release host metadata through game-heap disposal. Light uploads and
 screen-alpha resource creation use Petari's existing main-thread dispatcher.
 Stationed archive caches prepare before trimming, adding 84,064 bytes in the
 SP run and preventing the late ObjNameTable allocation failure.
-The latest failure is first particle-effect setup: the unadapted JPA loader reads
-`JPAC2-10` version bytes as a native integer, skips resource loading, and emitter
-creation returns null. A bounded walk of the original file validates 3,327
-resources, 225 textures and eight particle block types; native construction,
-simulation and drawing still need implementation.
+Particle resources now load through a bounded JPAC adapter. All 3,327 original
+effects create emitters; 225 textures retain their original pixels, numeric
+animation data matches the source, and three heap-clear cycles release their
+resources on host and SP. Callback arrays use native pointer widths. This
+proves construction and startup scanning, not particle simulation or drawing.
+The latest device failure is the particle screen-texture replacement on the
+loading worker; GX texture setup currently requires the rendering thread.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
-- All 90 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
+- All 92 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
   actual original sound-name/layout corpora and J3D texture tests pass on SP.
 - The owned BMD3/BDL3/BDL4/BMT3 normalizer accepts all 1,761 model files in
   1,844 original ObjectData archives under host sanitizers. This establishes
