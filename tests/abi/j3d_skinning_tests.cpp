@@ -1,6 +1,8 @@
 #include <JSystem/J3DGraphAnimator/J3DMtxBuffer.hpp>
 #include <JSystem/J3DGraphAnimator/J3DJointTree.hpp>
 #include <JSystem/J3DGraphBase/J3DTevs.hpp>
+#include <JSystem/JKernel/JKRExpHeap.hpp>
+#include "compat/native_heap.hpp"
 
 #undef gx
 #include "graphics/native_gx_sdk.hpp"
@@ -104,6 +106,62 @@ void default_texture() {
         }
     }
 }
+void matrix_sources() {
+    using namespace galaxy::gx;
+    struct Sink : CommandSink {
+        bool draw(const State&,const Draw&,MemoryReader&) override { return false; }
+        bool bp_write(const State&,std::uint8_t,std::uint32_t) override { return true; }
+        bool invalidate_vertices() override { return true; }
+    } sink;
+    void* arena=nullptr;require(!posix_memalign(&arena,64,4*1024*1024),"matrix arena");
+    require(galaxy::compat::configure_heap_arena(arena,4*1024*1024),"matrix arena configuration");
+    auto* root=JKRExpHeap::createRoot(1,false);require(root,"matrix root");
+    auto* scene=JKRExpHeap::create(2*1024*1024,root,false);require(scene,"matrix scene");
+    J3DModelData model;model.getJointTree().mDrawMtxData.mEntryNum=2;
+    const auto initial_free=scene->getFreeSize();
+    for(unsigned repeat=0;repeat<3;++repeat) {
+        NativeGx context(sink);NativeGxBinding binding(context);
+        galaxy::compat::HeapAllocationScope game(scene);
+        auto* buffer=new J3DMtxBuffer;
+        require(buffer->createDoubleDrawMtx(&model,2)==kJ3DError_Success &&
+            buffer->mNativeMatrixCount==2 && buffer->mNativeViewCount==2,"actual draw-matrix allocation bounds");
+        for(unsigned slot=0;slot<2;++slot)for(unsigned view=0;view<2;++view) {
+            auto* positions=buffer->mpDrawMtxArr[slot][view];auto* normals=buffer->mpNrmMtxArr[slot][view];
+            for(unsigned matrix=0;matrix<2;++matrix)for(unsigned row=0;row<3;++row) {
+                for(unsigned col=0;col<4;++col) positions[matrix][row][col]=slot*1000+view*100+matrix*10+row+col*.125f;
+                for(unsigned col=0;col<3;++col) normals[matrix][row][col]=-positions[matrix][row][col];
+            }
+        }
+        auto verify=[&] {
+            buffer->bindNativeSources(buffer->getNrmMtxPtr());
+            GXSetArray(GX_POS_MTX_ARRAY,buffer->getDrawMtxPtr(),sizeof(Mtx));
+            GXSetArray(GX_NRM_MTX_ARRAY,buffer->getNrmMtxPtr(),sizeof(Mtx33));
+            j3dSys.loadPosMtxIndx(0,1);j3dSys.loadNrmMtxIndx(0,1);GXFlush();
+            require(context.finish(),"actual indexed matrix commands");
+            for(unsigned row=0;row<3;++row)for(unsigned col=0;col<4;++col) {
+                u32 bits;std::memcpy(&bits,&buffer->getDrawMtxPtr()[1][row][col],4);
+                require(context.state().xf(row*4+col)==bits,"native float position matrix indexed upload");
+            }
+            for(unsigned row=0;row<3;++row)for(unsigned col=0;col<3;++col) {
+                u32 bits;std::memcpy(&bits,&buffer->getNrmMtxPtr()[1][row][col],4);
+                require(context.state().xf(0x400+row*3+col)==bits,"native float normal matrix indexed upload");
+            }
+        };
+        for(unsigned view=0;view<2;++view) {
+            buffer->mCurrentViewNo=view;verify();verify();buffer->swapDrawMtx();buffer->swapNrmMtx();verify();
+            buffer->getDrawMtxPtr()[1][0][3]+=17.25f;verify();
+        }
+        require(context.source_count()==8 && context.source_bytes()==4*2*(sizeof(Mtx)+sizeof(Mtx33)),"two slots and views registered once");
+        auto* a=new J3DMtxBuffer;auto* b=new J3DMtxBuffer;a->setNoUseDrawMtx();b->setNoUseDrawMtx();
+        a->bindNativeSources(a->getNrmMtxPtr());b->bindNativeSources(b->getNrmMtxPtr());
+        require(context.source_count()==10,"static fallback matrices shared across models");
+        delete a;require(context.source_count()==10,"shared fallback remains until last owner");
+        delete b;require(context.source_count()==8,"last fallback owner releases leases");
+        scene->freeAll();
+        require(context.source_count()==0 && context.source_bytes()==0 && scene->getFreeSize()==initial_free,"scene disposal releases all matrix leases and host payloads");
+    }
+    scene->destroy();root->destroy();std::free(arena);
+}
 void weighted_envelopes() {
     Fixture fixture; fixture.check();
     fixture.scale_flags = {3, 2, 0xff}; fixture.check();
@@ -167,6 +225,6 @@ void array_concat() {
 }
 }
 int main() {
-    texture_command_indices(); default_texture(); weighted_envelopes(); envelope_alias(); array_concat();
+    texture_command_indices(); default_texture();matrix_sources(); weighted_envelopes(); envelope_alias(); array_concat();
     std::puts("J3D actual-buffer weighted envelopes, scale flags and matrix-array concatenation passed");
 }
