@@ -69,7 +69,7 @@ PixelCapture capture_pixel(const State& state, PixelPolicy policy) {
     p.logic_operation=(color>>12)&15;
     p.color_write=color&8;
     p.alpha_write=p.format==PixelFormat::rgba6 && (color&16);
-    p.dither=color&4;
+    p.dither=p.format==PixelFormat::rgba6 && (color&4);
     p.force_alpha=alpha&256;
     p.forced_alpha=alpha&255;
     if (p.format==PixelFormat::rgb8 && (p.alpha_write || p.force_alpha || p.dither ||

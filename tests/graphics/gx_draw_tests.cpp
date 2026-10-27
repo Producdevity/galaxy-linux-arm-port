@@ -24,9 +24,9 @@ void rgb8_full_replacement() {
 void rgb8_alpha_update() {
     Fixture f;
     const auto base = plan_gles_draw(packet(f.capture()));
-    f.bp(0x41, 0x00f4b9);
+    f.bp(0x41, 0x00f4bd);
     const auto enabled = plan_gles_draw(packet(f.capture()));
-    check(bool(base) && bool(enabled), "RGB8 update-on/off draws admitted");
+    check(bool(base) && bool(enabled), "RGB8 alpha-update/dither on/off draws admitted");
     check(base.pipeline.key == enabled.pipeline.key && !enabled.pipeline.alpha_write,
           "RGB8 alpha update does not change shader or write backing alpha");
 }

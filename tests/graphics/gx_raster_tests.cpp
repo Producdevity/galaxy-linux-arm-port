@@ -55,6 +55,8 @@ void baseline() {
           "original GX depth units remain 2^24");
     f.bp(0x41, 0x00f4b9);
     check(bool(plan_gles_raster(*f.capture().snapshot)), "RGB8 has no alpha plane to update");
+    f.bp(0x41, 0x00f4bd);
+    check(bool(plan_gles_raster(*f.capture().snapshot)), "RGB8 dither enable is ineffective");
     f.bp(0x59, 0x02b0b0); // Physical offset 352,344 instead of342,342.
     const auto shifted = f.capture(); check(bool(shifted), "offset capture");
     check(shifted.snapshot->viewport.left == -10 && shifted.snapshot->viewport.top == -2,
@@ -116,7 +118,7 @@ void coverage_oracle() {
 void preserved_state_and_gates() {
     const std::pair<unsigned, unsigned> unsupported[] = {
         {0x00,0x111},{0x00,0x211},{0x00,0x4011},{0x00,0x80011},
-        {0x40,0x07},{0x40,0x16},{0x41,0xf4ab},{0x41,0xf4ad},{0x41,0xfca9},
+        {0x40,0x07},{0x40,0x16},{0x41,0xf4ab},{0x41,0xfca9},
         {0x41,0xf6a9},{0x41,0xf4c9},{0x42,0x100},{0x42,0x200},
         {0x43,1},{0x43,2},{0x43,8},{0x44,1},{0x44,2},{0x68,1},
         {0x22,1u<<22},{0xe8,1u<<10},{0xf1,2u<<21}
