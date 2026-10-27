@@ -22,7 +22,7 @@ exhausting a fixed game heap, through the installed allocation-failure handler.
 The original wrist-strap safety screen now renders visibly through VI at 640x480.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
-- All 89 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
+- All 90 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
   actual original sound-name/layout corpora and J3D texture tests pass on SP.
 - The owned BMD3/BDL3/BDL4/BMT3 normalizer accepts all 1,761 model files in
   1,844 original ObjectData archives under host sanitizers. This establishes
@@ -63,12 +63,15 @@ Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
   and archive heaps reserve 18 and 40 MiB, with 10 MiB player child heaps.
   Native model/shape/animation payloads and parser bookkeeping use host storage,
   with game-heap disposer anchors for cleanup.
-  The latest startup peaked at 223,204 KiB process RSS; sampled device available
+  The latest startup peaked at 226,292 KiB process RSS; sampled device available
   memory stayed above 652 MiB, with no swap. This short trace does not establish
   sustained total physical/driver RAM use.
 - Layout TPL registration is synchronous and draw-scoped. Monotonic GX token
   reuse, font-sheet ownership and replaced render-target lifetimes remain open.
-  Physical SDL controls are not connected to the private game diagnostic yet.
+  The firmware-mapped physical SP controller is connected to the diagnostic;
+  a measured A press reaches native WPAD_BUTTON_A. Host SDL fixtures cover A+B,
+  D-pad/analog movement, pointer bounds and disconnect; the SP SDL build has no
+  virtual-joystick support. Gameplay controls/motion remain unverified.
 
 Current device: RG35XX SP, H700, muOS 2601.0 (`bc38efa0`), firmware SDL 2.28.5,
 Mali-G31 GLES 3.2, 640x480 presentation and original 640x456 EFB. Tests remain
