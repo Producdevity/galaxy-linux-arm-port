@@ -1,4 +1,6 @@
 #include <revolution/sc.h>
+#include <revolution/nand.h>
+#include <cstring>
 #include "platform/native_lifecycle.hpp"
 #include <Game/NWC24/NWC24System.hpp>
 #include <revolution/os/OSCache.h>
@@ -47,5 +49,21 @@ int main() {
         require(OSSetResetCallback(nullptr)==reset&&OSSetPowerCallback(nullptr)==power);
         stop_native_lifecycle();
     }
+    NANDBanner banner;
+    std::memset(&banner, 0xcc, sizeof(banner));
+    const u16 title[]{u'M', u'a', u'r', u'i', u'o', 0x2605, 0}, empty[]{0};
+    NANDInitBanner(&banner, NAND_BANNER_FLAG_NOTCOPY, title, empty);
+    require(banner.signature == NAND_BANNER_SIGNATURE && banner.flag == NAND_BANNER_FLAG_NOTCOPY);
+    require(!std::memcmp(banner.comment[0], title, sizeof(title)) && banner.comment[1][0] == u' ');
+    require(banner.comment[0][31] == 0 && banner.comment[1][31] == 0 && banner.iconSpeed == 0);
+    for (auto byte : banner.reserved) require(byte == 0);
+    for (auto byte : banner.bannerTexture) require(byte == 0);
+    for (const auto& icon : banner.iconTexture) for (auto byte : icon) require(byte == 0);
+    std::array<u16, 32> full; full.fill(0x03a9);
+    NANDInitBanner(&banner, 0, full.data(), full.data());
+    for (const auto& row : banner.comment) for (auto unit : row) require(unit == 0x03a9);
+    bool rejected = false;
+    try { NANDInitBanner(nullptr, 0, title, empty); } catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected);
     PPCSync();std::puts("native 4:3 system settings and coherent CPU cache spans passed");
 }

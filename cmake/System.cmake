@@ -1,4 +1,5 @@
 add_library(petari_native_system STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_system.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_nand_banner.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_offline_nwc24.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_lifecycle.cpp")
 target_link_libraries(petari_native_system PUBLIC petari_headers)

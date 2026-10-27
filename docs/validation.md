@@ -13,8 +13,9 @@ loading-frame format changes, logo layout construction, J3D default textures,
 utility depth clear, the strap picture's first textured draw and 98 stationed
 models, including texture-matrix command expansion. Player-resource loading
 now completes after 98 models. DPDPointer group construction and all nine pointer animations now pass on host/SP,
-including original texture-pattern images. The latest run stops at NANDInitBanner;
-an earlier pointer-blur GX texture validation error is still being investigated. The original 256-byte `revival.btk` loads with all samples
+including original texture-pattern images. The latest run passes native banner metadata and stops at NANDGetHomeDir,
+with zero GX errors. The pointer-blur failure was a big-endian BTI header read
+as native integers; bounded standalone BTI loading now converts its metadata. The original 256-byte `revival.btk` loads with all samples
 bounded by its physical extent.
 The earlier LLVM out-of-memory message was caused by native model payloads
 exhausting a fixed game heap, through the installed allocation-failure handler.
@@ -40,6 +41,11 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
   and its three companion animations load through Petari on host/SP. All 531
   MarioAnime animations also load on host/SP; exact sample values and repeated
   scene disposal pass with host-owned payloads.
+- All 221 standalone ObjectData BTIs bind through actual JUTTexture/SDK and
+  decode with the existing explicit CMPR candidate on host sanitizers and SP.
+  Input bytes stay immutable; owned headers/pixels survive input disposal, and
+  heap clearing releases GPU leases. NAND banner metadata uses bounded native
+  UTF-16 code units; filesystem services remain the next blocker.
 - All 3,487 original sound names round-trip through the real converter, including
   canonical numeric sound identities and full-name hash collision handling.
 - Normal frontend-owned SP graphics checks pass 9,047,040 clear/J2D comparisons,
@@ -54,7 +60,7 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
   and archive heaps reserve 18 and 40 MiB, with 10 MiB player child heaps.
   Native model/shape/animation payloads and parser bookkeeping use host storage,
   with game-heap disposer anchors for cleanup.
-  The latest startup peaked at 223,108 KiB process RSS; sampled device available
+  The latest startup peaked at 223,164 KiB process RSS; sampled device available
   memory stayed above 652 MiB, with no swap. This short trace does not establish
   sustained total physical/driver RAM use.
 - Layout TPL registration is synchronous and draw-scoped. Monotonic GX token

@@ -103,3 +103,4 @@
 0103-native-resource-directory-paths.patch
 0104-native-player-heap-budget.patch
 0105-native-layout-texture-patterns.patch
+0106-native-disc-texture-resources.patch

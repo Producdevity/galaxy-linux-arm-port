@@ -3,7 +3,17 @@
 Native JUTTexture capture allocations retain a GX source lease for exactly the
 pixel payload. The 32-byte runtime header stays native metadata; pixel bytes are
 canonical GX tile data. Native metadata flags start defined, and dimensions are
-validated before allocating. Borrowed disc BTI/TIMG ingestion remains separate.
+validated before allocating.
+
+Standalone disc BTIs loaded through MR::loadTexFromArc receive owned native
+headers with unchanged canonical image/palette bytes. Physical image/mipmap and
+palette extents are checked before copying; unknown pointers are rejected.
+Each call creates a game-heap disposer anchor with host-owned payload and exact
+image/palette GX registrations. Heap clearing releases the payload and leases.
+Palettes receive zero-filled backing for the default SDK TLUT region capacity,
+while preserving every declared entry. No file/address cache is retained.
+All 221 original ObjectData BTIs pass actual SDK binding and candidate texture
+decoding on host sanitizers and SP. This does not prove original-Wii CMPR pixels.
 
 The storage is a game-heap JKRDisposer, so ordinary texture destruction and heap
 disposal both unregister its lease before releasing image bytes. GX registrations
