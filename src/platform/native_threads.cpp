@@ -9,6 +9,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -207,6 +208,9 @@ void* thread_entry(void* argument) {
         { Gate guard; cancellation_point(state); }
     } catch (const ThreadExit& exit) {
         result = exit.value;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "Native thread exception: %s\n", error.what());
+        fail("exception escaped a native thread entry");
     } catch (...) {
         fail("exception escaped a native thread entry");
     }
