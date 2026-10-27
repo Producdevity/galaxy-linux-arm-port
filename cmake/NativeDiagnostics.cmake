@@ -1,6 +1,6 @@
 add_library(petari_native_diagnostics STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_diagnostics.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_fatal.cpp")
-target_link_libraries(petari_native_diagnostics PUBLIC petari_headers)
+target_link_libraries(petari_native_diagnostics PUBLIC petari_headers petari_native_direct_print petari_native_heap)
 target_include_directories(petari_native_diagnostics PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src")
 if(BUILD_TESTING)
     add_executable(petari_native_diagnostics_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/native_diagnostics_tests.cpp")
