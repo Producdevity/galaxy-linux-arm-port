@@ -95,14 +95,15 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
     p.vertex = vertex.source;
     p.rgba6_copy = rgba6;
     if (rgba6) { p.pixel_controls=packet.pixel->uniforms();p.alpha_write=packet.pixel->plan().alpha_write; }
-    p.key = {'G','D','R','W',3,static_cast<std::uint8_t>(rgba6),
-        static_cast<std::uint8_t>(needs_fetch ? fetch : FramebufferFetch::none)};
+    p.key = {'G','D','R','W',4,static_cast<std::uint8_t>(rgba6),
+        static_cast<std::uint8_t>(needs_fetch ? fetch : FramebufferFetch::none),static_cast<std::uint8_t>(p.raster.early_depth)};
     key_part(p.key, vertex.key); key_part(p.key, tev.key);
     std::ostringstream fragment;
     fragment << "#version 310 es\n";
     if (needs_fetch) fragment << (fetch==FramebufferFetch::arm ?
         "#extension GL_ARM_shader_framebuffer_fetch : require\n" :
         "#extension GL_EXT_shader_framebuffer_fetch : require\n");
+    if (p.raster.early_depth) fragment << "layout(early_fragment_tests) in;\n";
     fragment << "precision highp float;\nprecision highp int;\n"
              << "in vec4 gx_color0;\nin vec4 gx_color1;\n";
     for (unsigned i = 0; i < 8; ++i) fragment << "in vec3 gx_tex" << i << ";\n";
@@ -186,7 +187,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
     } else fragment << "    gxFragmentColor=vec4(color)/255.0;\n}\n";
     p.fragment = fragment.str();
     // Replacing every color component avoids reinterpreting the prior EFB format.
-    if (!needs_fetch && !p.raster.cull && p.raster.color_write && (rgba6 ? p.alpha_write : !p.raster.blend) && !packet.texture_mask &&
+    if (!needs_fetch && !p.raster.cull && !p.raster.depth_test && p.raster.color_write && (rgba6 ? p.alpha_write : !p.raster.blend) && !packet.texture_mask &&
         p.raster.viewport.x==0 && p.raster.viewport.y==0 && p.raster.viewport.width==640 && p.raster.viewport.height==456 &&
         p.raster.scissor.x==0 && p.raster.scissor.y==0 && p.raster.scissor.width==640 && p.raster.scissor.height==456 &&
         packet.vertices->vertices().size()==4 && packet.vertices->indices()==std::vector<std::uint16_t>{0,1,2,0,2,3}) {

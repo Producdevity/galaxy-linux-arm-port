@@ -73,6 +73,22 @@ void culling() {
         check(bool(plan) && plan.plan.cull==mode,"all hardware face-rejection modes retained");
     }
 }
+void depth() {
+    for (unsigned mode=0;mode<32;++mode) {
+        Fixture f;f.bp(0x40,mode);f.bp(0x43,64);const auto captured=f.capture();
+        const auto plan=plan_gles_raster(*captured.snapshot);
+        check(bool(plan) && plan.plan.depth_test==bool(mode&1) && plan.plan.depth_write==bool(mode&16) &&
+            plan.plan.depth_compare==((mode>>1)&7) && plan.plan.early_depth==bool(mode&1),"all depth modes and early ordering retained");
+    }
+    Fixture f;f.xf(0x101c,8388608);f.xf(0x101f,12582912);
+    auto captured=f.capture();auto plan=plan_gles_raster(*captured.snapshot);
+    check(bool(plan) && plan.plan.depth_range==std::array<float,2>{{.25f,.75f}},"original viewport depth units map to normalized near/far");
+    f.xf(0x101f,33554432);captured=f.capture();check(!plan_gles_raster(*captured.snapshot),"out-of-range depth viewport rejected");
+    Fixture texture;texture.bp(0xf5,10);texture.bp(0x40,15);captured=texture.capture();
+    check(bool(plan_gles_raster(*captured.snapshot)),"always-pass read-only depth is independent of Z texture");
+    texture.bp(0x40,7);captured=texture.capture();check(!plan_gles_raster(*captured.snapshot),"Z-texture comparison explicitly unsupported");
+    texture.bp(0x40,31);captured=texture.capture();check(!plan_gles_raster(*captured.snapshot),"Z-texture writes explicitly unsupported");
+}
 void viewport_and_scissor() {
     Fixture f;
     // Upper-left 100,50; 200x100 in original top-left EFB coordinates.
@@ -125,7 +141,7 @@ void coverage_oracle() {
 void preserved_state_and_gates() {
     const std::pair<unsigned, unsigned> unsupported[] = {
         {0x00,0x111},{0x00,0x211},{0x00,0x80011},
-        {0x40,0x07},{0x40,0x16},{0x41,0xf4ab},{0x41,0xfca9},
+        {0x40,0x20},{0x41,0xf4ab},{0x41,0xfca9},
         {0x41,0xf6a9},{0x41,0xf4c9},{0x42,0x100},{0x42,0x200},
         {0x43,1},{0x43,2},{0x43,8},{0x44,1},{0x44,2},{0x68,1},
         {0x22,1u<<22},{0xe8,1u<<10},{0xf1,2u<<21}
@@ -152,7 +168,7 @@ void preserved_state_and_gates() {
 }
 int main() {
     try {
-        baseline(); culling(); viewport_and_scissor(); coverage_oracle(); preserved_state_and_gates();
+        baseline(); culling(); depth(); viewport_and_scissor(); coverage_oracle(); preserved_state_and_gates();
         std::cout << "GX raster tests passed: 128000 original-coordinate pixel membership checks\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

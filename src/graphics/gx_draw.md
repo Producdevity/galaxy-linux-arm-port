@@ -1,9 +1,9 @@
 # GLES draw integration
 
 The current domain is orthographic triangles, RGB8 fixed-function blending,
-and RGBA6 copy/blend/subtract arithmetic. Capture validates owned vertex,
+and RGBA6 copy/blend/subtract arithmetic, with linear D24 depth. Capture validates owned vertex,
 transform, TEV, texture, raster and pixel snapshots at the same state revision.
-Unsupported projection, depth, fog, sampling and logic cases fail
+Unsupported projection, texture-derived depth, fog, sampling and logic cases fail
 explicitly; this is not complete game rendering support.
 
 GX front faces are clockwise on screen. The SDK swaps its public cull-mode
@@ -28,3 +28,16 @@ alpha and dithering, including overlapping quads in one draw. This checks GPU
 agreement with the explicit candidate pixel arithmetic; original-Wii numerical
 precision remains unverified. EXT shader generation has host coverage; the SP
 runtime exercises ARM fetch.
+
+Depth comparison and update masks map to the corresponding GLES state. Native
+viewport Z units convert to a normalized near/far range. Early Z uses an explicit
+fragment-test qualifier, so alpha rejection preserves the configured depth-write
+ordering. The shader identity includes that ordering; depth-tested draws cannot
+use the full EFB replacement shortcut. Active Z-texture effects remain rejected
+when they could change comparisons or writes; read-only ALWAYS/NEVER tests do
+not depend on the incoming Z value.
+
+The GX manual sections9.9/9.10/12.2 define the ordering and disabled-write
+contracts. Mali validation covers all eight comparisons, depth-write masks,
+disabled comparison with update enabled, and alpha rejection before/after Z.
+These tests establish those behaviors, not full original-GX depth precision.

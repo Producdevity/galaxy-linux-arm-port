@@ -33,6 +33,13 @@ void rgba6_fetch_boundary() {
     check(arm.pipeline.fragment.find("gl_LastFragColorARM")!=std::string::npos &&
         ext.pipeline.fragment.find("inout highp vec4 gxFragmentColor")!=std::string::npos,"destination is read coherently");
 }
+void depth_shader_order() {
+    Fixture f;f.full_opaque_quad();f.bp(0x40,31);
+    auto captured=f.capture();auto late=plan_gles_draw(packet(captured));
+    check(bool(late) && !late.pipeline.full_replacement && late.pipeline.fragment.find("early_fragment_tests")==std::string::npos,"late Z preserves alpha-discard ordering");
+    f.bp(0x43,64);captured=f.capture();auto early=plan_gles_draw(packet(captured));
+    check(bool(early) && early.pipeline.fragment.find("layout(early_fragment_tests) in;")!=std::string::npos && early.pipeline.key!=late.pipeline.key,"early Z is explicit and part of shader identity");
+}
 void rgb8_alpha_update() {
     Fixture f;
     const auto base = plan_gles_draw(packet(f.capture()));
@@ -123,7 +130,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

@@ -55,6 +55,7 @@ RasterCapture capture_raster(const State& state) {
     r.pixel_control = state.bp(0x43);
     r.field_mask = state.bp(0x44);
     r.texture_field_mode = state.bp(0x68);
+    r.z_texture = {{state.bp(0xf4),state.bp(0xf5)}};
     for (unsigned i = 0; i < r.fog.size(); ++i) r.fog[i] = state.bp(0xe8 + i);
     r.state_revision = state.revision();
     return {{}, std::move(result)};
@@ -79,9 +80,11 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
     if (r.gen_mode & ((1u << 8) | (1u << 9) | (1u << 19)))
         return reject("flat shading, multisampling or Z-freeze is not implemented");
     if ((r.pixel_control & 0x3f) != (rgba6_copy ? 1u : 0u))
-        return reject("GLES checkpoint requires RGB8 with linear Z encoding");
-    if (r.z_mode & 0x11)
-        return reject("GX depth comparison and writes are not implemented");
+        return reject("GLES requires RGB8/RGBA6 with linear Z encoding");
+    const float far_depth = r.viewport.xf[5]/16777216.0f;
+    const float near_depth = far_depth-r.viewport.xf[2]/16777216.0f;
+    if ((r.z_mode & ~0x1fu) || near_depth<0 || near_depth>1 || far_depth<0 || far_depth>1)
+        return reject("unsupported GX depth mode or viewport depth range");
     if ((r.field_mask & 3) != 3 || (r.texture_field_mode & 1) || (r.line_point & (1u << 22)))
         return reject("interlaced field state is not implemented");
     if ((r.fog[0] & (1u << 10)) || (r.fog[9] & (7u << 21)))
@@ -96,6 +99,13 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
     p.blend = !rgba6_copy && (r.color_mode & 1) != 0;
     p.color_write = (r.color_mode & 8) != 0;
     p.cull = (r.gen_mode >> 14) & 3;
+    p.depth_test = r.z_mode & 1; p.depth_write = r.z_mode & 16;
+    p.depth_compare = (r.z_mode >> 1) & 7;
+    p.early_depth = p.depth_test && (r.pixel_control & 64);
+    p.depth_range = {{near_depth,far_depth}};
+    if ((r.z_texture[1] & 12) && p.depth_test &&
+        (p.depth_write || (p.depth_compare!=0 && p.depth_compare!=7)))
+        return reject("depth from texture is not implemented");
     p.source_factor = (r.color_mode >> 8) & 7;
     p.destination_factor = (r.color_mode >> 5) & 7;
     if (p.blend && (p.source_factor >= 6 || p.destination_factor >= 6))

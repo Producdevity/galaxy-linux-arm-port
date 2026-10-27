@@ -504,6 +504,12 @@ void GlesRenderer::draw(const DrawPacket& packet) {
         glViewport(vp.x, vp.y, vp.width, vp.height); glEnable(GL_SCISSOR_TEST); glScissor(sc.x, sc.y, sc.width, sc.height);
         glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glDisable(GL_CULL_FACE); glDisable(GL_DITHER);
         glDisable(GL_STENCIL_TEST); glDisable(GL_RASTERIZER_DISCARD); glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE); glDisable(GL_SAMPLE_COVERAGE);
+        glDepthRangef(p.raster.depth_range[0],p.raster.depth_range[1]);
+        glDepthMask(p.raster.depth_write);
+        if (p.raster.depth_test) {
+            constexpr GLenum comparison[] = {GL_NEVER,GL_LESS,GL_EQUAL,GL_LEQUAL,GL_GREATER,GL_NOTEQUAL,GL_GEQUAL,GL_ALWAYS};
+            glEnable(GL_DEPTH_TEST); glDepthFunc(comparison[p.raster.depth_compare]);
+        }
         if (p.raster.cull) {
             glEnable(GL_CULL_FACE); glFrontFace(GL_CW);
             glCullFace(p.raster.cull==1 ? GL_BACK : p.raster.cull==2 ? GL_FRONT : GL_FRONT_AND_BACK);

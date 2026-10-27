@@ -41,6 +41,8 @@ void glBindTexture(GLenum target, GLuint texture) { fake::bound[fake::active] = 
 void glBindVertexArray(GLuint array) {}
 void glBlendEquation(GLenum mode) {}
 void glFrontFace(GLenum) {}
+void glDepthFunc(GLenum) {}
+void glDepthRangef(GLfloat,GLfloat) {}
 void glCullFace(GLenum) {}
 void glBlendFuncSeparate(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha) {}
 void glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1,

@@ -58,7 +58,7 @@ struct GlesDrawResult {
 };
 // GPU integration domain: orthographic triangles, RGB8 fixed-function blending
 // or explicit candidate RGBA6 arithmetic with coherent framebuffer fetch for
-// blending/subtraction, with no depth test/write;
+// blending/subtraction, linear depth comparisons/writes and GX early/late Z;
 // automatic power-of-two repeat bias only, no cylindrical modifiers,
 // LOD0 with equal min/mag filters,
 // and no anisotropy/bias. Edge-LOD cannot affect this admitted sampler domain.

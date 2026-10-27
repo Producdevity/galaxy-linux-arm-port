@@ -22,6 +22,7 @@ struct RasterSnapshot {
     std::uint32_t gen_mode = 0, line_point = 0;
     std::uint32_t z_mode = 0, color_mode = 0, destination_alpha = 0, pixel_control = 0;
     std::uint32_t field_mask = 0, texture_field_mode = 0;
+    std::array<std::uint32_t,2> z_texture{};
     std::array<std::uint32_t, 11> fog{}; // BP e8..f2, including range coefficients.
     std::uint64_t state_revision = 0;
 };
@@ -47,7 +48,9 @@ RasterCapture capture_raster(const State&);
 
 struct GlesRasterPlan {
     RasterRect viewport, scissor;
-    bool blend = false, color_write = false;
+    bool blend = false, color_write = false, depth_test = false, depth_write = false, early_depth = false;
+    std::array<float,2> depth_range{{0,1}};
+    std::uint8_t depth_compare = 7;
     std::uint8_t source_factor = 0, destination_factor = 0;
     std::uint8_t cull = 0; // BP encoding: back=1, front=2, both=3.
 };
@@ -57,7 +60,7 @@ struct GlesRasterResult {
     explicit operator bool() const { return static_cast<bool>(status); }
 };
 // Explicit initial GLES domain: default quad offset, integral viewport, RGB8, smooth
-// triangles, GX face culling, no depth/field/fog/logic/dither/constant-alpha effects. RGB8 EFB
+// triangles, GX face culling and linear depth, no field/fog/logic/dither/constant-alpha effects. RGB8 EFB
 // alpha is kept opaque and cannot be used as a blend factor in this domain.
 // rgba6_copy selects shader pixel arithmetic: blending, masks, forced alpha and
 // dither are implemented by that shader, with GL blending disabled. Alpha compare belongs to TEV;
