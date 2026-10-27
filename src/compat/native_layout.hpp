@@ -17,6 +17,7 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+std::unique_ptr<NativeLayoutSources> create_native_layout_sources(const void* owner);
 void retain_native_layout_sources(std::unique_ptr<NativeLayoutSources>&, const void* owner,
                                  const std::vector<assets::ByteView>&);
 struct NativeLayoutData {

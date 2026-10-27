@@ -422,6 +422,31 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
     }
 }
 }
+void sealed_layout(JKRExpHeap* heap) {
+    auto bytes=minimal();Accessor accessor;
+    auto* child=JKRExpHeap::create(65536,heap,false);require(child,"trimmed layout owner");
+    Allocator allocator(child);Layout::mspAllocator=&allocator.api;Layout* layout=nullptr;
+    {
+        galaxy::compat::HeapAllocationScope allocation(child);
+        layout=new Layout;
+        require(layout->Build(bytes.data(),bytes.size(),&accessor)&&layout->mNativeSources,"layout builds its source anchor before sealing");
+    }
+    require(child->adjustSize()>0,"layout owner trimmed");
+    while(child->getMaxAllocatableSize(16)>=56) {
+        const auto maximum=child->getMaxAllocatableSize(16);
+        require(child->alloc(maximum,16),"exhaust remaining layout holes");
+    }
+    require(child->getMaxAllocatableSize(16)<56,"layout owner has no room for a late source anchor");
+    const auto remaining=child->getFreeSize();
+    Sink sink;galaxy::gx::NativeGx context(sink);galaxy::gx::NativeGxBinding binding(context);
+    DrawInfo draw;draw.mViewRect=nw4r::ut::Rect(0,0,608,456);layout->CalculateMtx(draw);
+    {
+        galaxy::compat::HeapAllocationScope allocation(child);
+        layout->Draw(draw);finish(context,sink);
+    }
+    require(child->getFreeSize()==remaining&&context.error()==galaxy::gx::NativeError::none,"draw uses no sealed game-heap allocation");
+    delete layout;require(allocator.live==0,"trimmed layout object teardown");Layout::mspAllocator=nullptr;child->destroy();
+}
 void source_heap_disposal(JKRExpHeap* heap) {
     Sink sink; galaxy::gx::NativeGx context(sink); galaxy::gx::NativeGxBinding binding(context);
     std::array<u8,64> pixels{};
@@ -440,6 +465,6 @@ void source_heap_disposal(JKRExpHeap* heap) {
 int main(int argc,char** argv){try{
     alignas(64) static std::array<u8,128*1024*1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"heap arena");auto* heap=JKRExpHeap::createRoot(arena.size(),false);require(heap,"root heap");
-    JKRFileLoader::initializeVolumeList();source_heap_disposal(heap);synthetic(heap);groups(heap);patterns(heap);windows(heap);text_span(heap);if(argc==2||argc==3)corpus(heap,argv[1],argc==3?argv[2]:nullptr);else require(argc==1,"usage: layout test [original extracted files root [embedded root]]");
+    JKRFileLoader::initializeVolumeList();sealed_layout(heap);source_heap_disposal(heap);synthetic(heap);groups(heap);patterns(heap);windows(heap);text_span(heap);if(argc==2||argc==3)corpus(heap,argv[1],argc==3?argv[2]:nullptr);else require(argc==1,"usage: layout test [original extracted files root [embedded root]]");
     heap->destroy();std::cout<<"native layout tests passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

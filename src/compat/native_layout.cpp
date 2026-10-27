@@ -39,15 +39,16 @@ void NativeLayoutSources::retain(const std::vector<assets::ByteView>& spans) {
     }
     impl_->leases = std::move(next);
 }
+std::unique_ptr<NativeLayoutSources> create_native_layout_sources(const void* owner) {
+    auto* heap = JKRHeap::findFromRoot(const_cast<void*>(owner));
+    if (!heap) heap = JKRHeap::getCurrentHeap();
+    if (!heap) throw std::logic_error("native layout source owner requires a live game heap");
+    HeapAllocationScope anchor(heap);
+    return std::make_unique<NativeLayoutSources>();
+}
 void retain_native_layout_sources(std::unique_ptr<NativeLayoutSources>& sources, const void* owner,
                                  const std::vector<assets::ByteView>& spans) {
-    if (!sources) {
-        auto* heap = JKRHeap::findFromRoot(const_cast<void*>(owner));
-        if (!heap) heap = JKRHeap::getCurrentHeap();
-        if (!heap) throw std::logic_error("native layout source owner requires a live game heap");
-        HeapAllocationScope anchor(heap);
-        sources = std::make_unique<NativeLayoutSources>();
-    }
+    if (!sources) sources = create_native_layout_sources(owner);
     sources->retain(spans);
 }
 NativeLayoutData::NativeLayoutData(const void* data, std::size_t size, nw4r::lyt::ResourceAccessor& accessor)
@@ -226,7 +227,9 @@ bool Layout::Build(const void* source, std::size_t size, ResourceAccessor* acces
     if (!accessor || mpRootPane || mpGroupContainer || mAnimTransList.GetSize() != 0) return false;
     try {
         auto data = galaxy::compat::decode_native_layout(source,size,*accessor);
-        Layout candidate; std::vector<Pane*> panes; panes.reserve(data->definition.panes.size());
+        Layout candidate;
+        candidate.mNativeSources=galaxy::compat::create_native_layout_sources(this);
+        std::vector<Pane*> panes; panes.reserve(data->definition.panes.size());
         for (const auto& def : data->definition.panes) {
             Pane* pane = nullptr;
             switch (def.kind) {
@@ -256,6 +259,7 @@ bool Layout::Build(const void* source, std::size_t size, ResourceAccessor* acces
         }
         mLayoutSize=Size(data->definition.size[0],data->definition.size[1]);
         _20=data->definition.centered ? ORIGINTYPE_CENTER : ORIGINTYPE_TOPLEFT;
+        mNativeSources=std::move(candidate.mNativeSources);
         mTextureSources=std::move(data->sources);
         mpRootPane=candidate.mpRootPane; candidate.mpRootPane=nullptr;
         mpGroupContainer=candidate.mpGroupContainer; candidate.mpGroupContainer=nullptr;

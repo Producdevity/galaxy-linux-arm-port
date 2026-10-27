@@ -20,6 +20,8 @@ bounded by its physical extent.
 The earlier LLVM out-of-memory message was caused by native model payloads
 exhausting a fixed game heap, through the installed allocation-failure handler.
 The original wrist-strap safety screen now renders visibly through VI at 640x480.
+Scene transition now exposes a story-event lookup mismatch and a late async
+functor allocation in a trimmed heap; both remain under investigation.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
 - All 90 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
@@ -69,20 +71,23 @@ Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
   and archive heaps reserve 18 and 40 MiB, with 10 MiB player child heaps.
   Native model/shape/animation payloads and parser bookkeeping use host storage,
   with game-heap disposer anchors for cleanup.
-  The latest startup peaked at 226,292 KiB process RSS; sampled device available
+  The latest startup peaked at 227,268 KiB process RSS; sampled device available
   memory stayed above 652 MiB, with no swap. This short trace does not establish
   sustained total physical/driver RAM use.
 - Layout TPL registrations now remain stable across draws and are shared by
   exact resource identity. Host/SP tests prove repeat draws with a token budget
   that fits one source set, and scene disposal releases all leases. This fixes
   the 51-second safety-screen token exhaustion reproduced in the prior game run;
-  the corrected full-game run is pending a responsive frontend. General token
+  the corrected frontend-launched run reaches 1,200 VI presentations without
+  that exhaustion. Layout source anchors are allocated during Build, before
+  heap trimming; host/SP tests draw with less than 56 bytes of free owner-heap
+  space. General token
   recycling and replaced render-target lifetimes remain open.
 - Font resources now retain validated sheet registrations automatically. Host/SP
   tests cover all five original Font.arc files, localized message/picture glyphs,
   independent/copy ownership, same-address reattachment and scene clearing.
-  CharWriter's cache includes native source identity. The full-game/font-screen
-  rerun remains pending the frontend wake; no physical text-rendering claim.
+  CharWriter's cache includes native source identity. The frontend-launched
+  safety screen renders cleanly; later text screens remain unverified.
   The firmware-mapped physical SP controller is connected to the diagnostic;
   a measured A press reaches native WPAD_BUTTON_A. Host SDL fixtures cover A+B,
   D-pad/analog movement, pointer bounds and disconnect; the SP SDL build has no
