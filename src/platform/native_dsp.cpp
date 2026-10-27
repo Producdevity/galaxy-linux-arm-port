@@ -1,6 +1,9 @@
 #include "platform/native_dsp.hpp"
 #include "platform/native_aralt.hpp"
 #include <JSystem/JAudio2/JASDSPInterface.hpp>
+#include <JSystem/JAudio2/JASCriticalSection.hpp>
+#include <algorithm>
+#include <array>
 #include <JSystem/JAudio2/dspproc.hpp>
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <revolution/aralt.h>
@@ -11,12 +14,14 @@
 #include <thread>
 
 namespace {
+struct EffectSpan { const s16* data=nullptr; std::size_t bytes=0; };
 struct State {
     bool booted=false, tables=false, failed=false, frame=false, mail=false;
     std::thread::id owner;
     void (*callback)(void*)=nullptr;
     JASDsp::TChannel* channels=nullptr;
     JASDsp::FxBuf* effects=nullptr;
+    std::array<EffectSpan,4> effect_spans{};
     const void* resample=nullptr;
     const void* adpcm=nullptr;
     void* aram=nullptr;
@@ -37,6 +42,14 @@ void dsp_memory_fence(const void* data,std::size_t bytes) {
     if ((!data&&bytes) || bytes>UINTPTR_MAX-reinterpret_cast<std::uintptr_t>(data))
         fail("invalid native DSP memory span");
     std::atomic_thread_fence(std::memory_order_seq_cst);
+}
+void register_dsp_effect_buffer(unsigned index, std::int16_t* data, std::size_t bytes) {
+    JASCriticalSection guard;
+    if (!state.booted || index >= state.effect_spans.size() || (!data != !bytes) ||
+        (reinterpret_cast<std::uintptr_t>(data) & 1) || bytes > 0x2800 * sizeof(s16) || (bytes & 1) ||
+        bytes > UINTPTR_MAX - reinterpret_cast<std::uintptr_t>(data))
+        throw std::invalid_argument("invalid native DSP effect-history span");
+    state.effect_spans[index] = {data,bytes};
 }
 void shutdown_native_dsp() noexcept {
     state=State{}; mixer_level.store(0x4000);
@@ -82,12 +95,22 @@ void DsyncFrame2(u32 subframes,std::uintptr_t left,std::uintptr_t right) {
 void DsyncFrame2ch(u32 n,std::uintptr_t left,std::uintptr_t right) { DsyncFrame2(n,left,right); }
 void DsyncFrame4ch(u32,std::uintptr_t,std::uintptr_t,std::uintptr_t,std::uintptr_t) { fail("native DSP four-channel frames are not implemented"); }
 void DSPReleaseHalt2(u32 group) {
+    JASCriticalSection guard;
     owner();
     if(!state.frame || state.mail || group!=state.group)fail("out-of-order DSP voice-group release");
     if(group!=3){++state.group;return;}
-    // Only the idle processing domain is implemented. Never discard an active voice/effect.
+    // Zero input and zero delay/filter histories remain zero under linear effects.
     for(unsigned i=0;i<state.voices;++i)if(state.channels[i].mIsActive)fail("native DSP active-voice rendering is not implemented");
-    for(unsigned i=0;i<4;++i)if(state.effects[i]._0)fail("native DSP effects rendering is not implemented");
+    for (unsigned i=0;i<4;++i) {
+        const auto& effect=state.effects[i];
+        if (!effect._0) continue;
+        const auto& span=state.effect_spans[i];
+        const auto samples=std::size_t(effect._2)*80;
+        if (effect._0!=1 || !samples || !span.data || effect._4!=span.data || samples>span.bytes/sizeof(s16))
+            fail("unsupported native DSP effect configuration or history span");
+        if (std::any_of(span.data,span.data+samples,[](s16 value){return value!=0;}))
+            fail("native DSP nonzero effect-history rendering is not implemented");
+    }
     std::memset(state.left+state.completed*80,0,80*sizeof(s16));
     std::memset(state.right+state.completed*80,0,80*sizeof(s16));
     ++state.completed;++state.total;state.group=0;if(state.completed==state.subframes)state.frame=false;

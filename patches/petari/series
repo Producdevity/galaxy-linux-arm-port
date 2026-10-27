@@ -85,3 +85,4 @@
 0085-native-audio-heap-budget.patch
 0086-native-remix-resource-storage.patch
 0087-native-speaker-archive-views.patch
+0088-native-dsp-effect-history-spans.patch

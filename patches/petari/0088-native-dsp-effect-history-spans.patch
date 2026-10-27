@@ -1,0 +1,24 @@
+--- a/src/JSystem/JAudio2/JASDSPInterface.cpp
++++ b/src/JSystem/JAudio2/JASDSPInterface.cpp
+@@ -1,4 +1,5 @@
+ #include "platform/native_dsp.hpp"
++#include <stdexcept>
+ #include "JSystem/JAudio2/JASDSPInterface.hpp"
+ #include "JSystem/JAudio2/JASCalc.hpp"
+ #include "JSystem/JAudio2/JASCriticalSection.hpp"
+@@ -125,8 +126,14 @@
+ }
+ 
+ int JASDsp::setFXLine(u8 param_0, s16* buffer, JASDsp::FxlineConfig_* param_2) {
++    JASCriticalSection aJStack_20;
++    if (param_0 >= 4 || !FX_BUF || (buffer && !param_2))
++        throw std::invalid_argument("invalid native DSP effect line");
++    if (buffer && param_2)
++        galaxy::platform::register_dsp_effect_buffer(param_0, buffer, std::size_t(param_2->_C) * 0xa0);
++    else if (!param_2)
++        galaxy::platform::register_dsp_effect_buffer(param_0, nullptr, 0);
+     FxBuf* puVar3 = FX_BUF + param_0;
+-    JASCriticalSection aJStack_20;
+     puVar3->_0 = 0;
+     if (param_2 != NULL) {
+         puVar3->_A = param_2->_4;

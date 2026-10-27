@@ -10,11 +10,14 @@ DspBoot establishes the audio-worker owner and its request callback. Setup
 registers the native 64-channel/effect/coefficient tables and the actual ARAM
 backing. A stereo frame contains up to ten 80-sample subframes. Voice groups
 must be released in order 0,1,2,3; only the final group completes a subframe.
-The supported processing domain has no active voices or enabled effects, whose
-correct output is zero. Each completed subframe publishes F355FF00 and invokes
+The supported processing domain has no active voices. Enabled mode-1 effect
+lines are admitted only with registered live histories whose complete configured
+span is zero. Since every accepted signal and filter history is zero, linear
+routing, delay and filtering retain their exact zero fixed point. This does not
+render nonzero input or effect tails. Each completed subframe publishes F355FF00 and invokes
 the actual JAS request callback. The callback must consume the mailbox entry.
 
-Active voices, effects, work-token commands and four-channel frames remain
+Active voices, nonzero effect histories, work-token commands and four-channel frames remain
 unsupported and fail explicitly. There is no successful silent fallback for
 these operations, and no wave-load-ready flags are fabricated. This domain
 proves startup/lifetime/address/control integration; it does not prove music,
@@ -23,8 +26,13 @@ separate [native AI transport](native_ai.md). Original WSYS and IBNK v1 resource
 have native bounded readers. General voice synthesis, sample decode and
 pitch/filter/effect processing remain required.
 
-Calls belong to one audio worker, except atomic mixer-level configuration and
-owner-controlled shutdown after workers/callbacks are quiescent. Table/frame
+Calls belong to one audio worker, except atomic mixer-level configuration,
+borrowed effect-history registration and quiescent owner-controlled shutdown.
+The primary effect setter and subframe processing share the actual JAS critical
+section. Registration bounds each borrowed history before the primary clear;
+processing validates the current descriptor against that span before reading.
+The fixed 20 KiB per-line bound covers the pinned game's allocated buffers;
+other configurations remain unsupported. Table/frame
 storage remains borrowed and live through processing. Audio-only SDK cache
 calls become host coherence fences; these do not implement graphics cache or
 GPU completion semantics. Shutdown clears borrowed pointers before arena
@@ -37,6 +45,9 @@ continues. This is a completed initialization signal, not a wave-ready flag.
 
 The queue is initialized in `create()` before resume, not in the inline library
 constructor: the game supplies a strong alternate constructor in
-`Game/System/Overwrite.cpp`. The actual SP executable now passes this handoff
-and reaches a later audio-initialization allocation failure. The 85 host
-sanitizer tests pass; this does not establish complete audio initialization.
+`Game/System/Overwrite.cpp`. The actual SP executable passes this handoff, native resource initialization
+and zero-history effect processing. Its next failure is the unadapted sound-name
+table reader. All 85 host sanitizer tests pass. Zero-history DSP checks also
+pass on SP, including rejection of active voices, nonzero history, forged
+pointers and oversized spans before any output or completion. Complete audio
+initialization and game boot remain unverified.
