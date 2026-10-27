@@ -132,6 +132,7 @@ struct TransformShader {
 // GLES boundary: z'=2*z+w maps GX [-w,0] to GLES [-w,w]. X/Y are unchanged.
 // Renderer owns viewport Y convention, depth range, scissor, EFB/presentation;
 // viewport register values are preserved, never baked into clip coordinates.
-TransformShader generate_transform_glsl(const TransformPipeline&, TransformArithmetic);
+// Keys are validated identically when source generation is deferred to a cache miss.
+TransformShader generate_transform_glsl(const TransformPipeline&, TransformArithmetic, bool include_source = true);
 
 } // namespace galaxy::gx

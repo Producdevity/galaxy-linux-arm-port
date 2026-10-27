@@ -218,11 +218,14 @@ struct GlesRenderer::Impl {
         programs.reserve(limits.programs); frames.reserve(2);
         gl_check("renderer initialization");
     }
-    Program& program(const GlesDrawPipeline& pipeline) {
+    Program& program(const GlesDrawPipeline& pipeline, const DrawPacket& packet) {
         for (auto& p : programs) if (p.key == pipeline.key) { p.used = ++sequence; return p; }
         Program p;
         p.key = pipeline.key;
-        p.name = link_program(pipeline);
+        const auto source = plan_gles_draw(packet, fetch);
+        if (!source || source.pipeline.key != pipeline.key)
+            throw std::runtime_error("GX shader source does not match validated pipeline key");
+        p.name = link_program(source.pipeline);
         try {
             const auto block = glGetUniformBlockIndex(p.name, "GXTransform");
             if (block == GL_INVALID_INDEX) throw std::runtime_error("missing GX transform uniform block");
@@ -506,7 +509,7 @@ void GlesRenderer::draw(const State& state, const Draw& command, MemoryReader& m
 }
 void GlesRenderer::draw(const DrawPacket& packet) {
     auto& g = *impl_; g.require_ready();
-    const auto planned = plan_gles_draw(packet,g.fetch);
+    const auto planned = plan_gles_draw(packet,g.fetch,false);
     if (!planned) throw std::runtime_error(planned.status.message);
     const auto& p = planned.pipeline;
     if (p.raster.viewport.width > g.max_viewport[0] || p.raster.viewport.height > g.max_viewport[1])
@@ -514,7 +517,7 @@ void GlesRenderer::draw(const DrawPacket& packet) {
     if (packet.vertices->indices().empty()) return;
     try {
         if (!p.full_replacement) g.reinterpret_format(p.rgba6_copy);
-        auto& program = g.program(p);
+        auto& program = g.program(p,packet);
         glUseProgram(program.name); glBindFramebuffer(GL_FRAMEBUFFER, g.framebuffer);
         glBindVertexArray(g.vao);
         std::vector<GpuVertex> vertices; vertices.reserve(packet.vertices->vertices().size());

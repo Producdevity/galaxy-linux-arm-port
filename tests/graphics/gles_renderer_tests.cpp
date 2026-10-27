@@ -139,6 +139,19 @@ void resident_texture_cache() {
     GlesRenderer bounded(limits);bounded.draw(packet(first));bounded.draw(packet(second));bounded.draw(packet(first));
     check(bounded.stats().texture_uploads==3 && bounded.stats().texture_bytes==128,"resident eviction obeys entry and byte budgets");
 }
+void warm_shader_validation() {
+    GlesRenderer renderer;
+    Fixture f; f.xf(0x1041, (6u << 7) | 2);
+    const auto first = f.capture(); renderer.draw(packet(first)); renderer.draw(packet(first));
+    check(renderer.stats().shader_compiles == 1 && renderer.stats().draws == 2, "warm program cache reuses compiled shader");
+    f.f(62u * 4 + 2, 0);
+    const auto invalid = f.capture();
+    rejects([&] { renderer.draw(packet(invalid)); }, "warm shader still validates zero projected Q in current uniforms");
+    check(renderer.stats().draws == 2 && renderer.stats().shader_compiles == 1, "invalid warm draw never reaches driver");
+    f.f(62u * 4 + 2, 1);
+    const auto restored = f.capture(); renderer.draw(packet(restored));
+    check(renderer.stats().draws == 3 && renderer.stats().shader_compiles == 1, "valid uniform change retains program after rejected draw");
+}
 void rgb8_replacement_boundary() {
     GlesRenderer renderer; EfbClear clear;clear.rectangle={0,0,640,456};clear.rgba6=true;
     clear.color_write=true;clear.alpha_write=true;renderer.clear_efb(clear);
@@ -223,7 +236,7 @@ int main() {
         inherited_transfer_state();
         fence_failure_and_thread_owner();
         validation_precedes_mutation();
-        rgb8_replacement_boundary(); clear_boundary();
+        warm_shader_validation(); rgb8_replacement_boundary(); clear_boundary();
         display_copy_boundary();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {

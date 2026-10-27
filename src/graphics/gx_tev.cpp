@@ -398,11 +398,12 @@ TevEvaluation evaluate_tev(const TevPipeline& pipeline, const TevUniforms& unifo
     return result;
 }
 
-TevShader generate_tev_shader(const TevPipeline& pipeline, TevArithmeticModel model) {
+TevShader generate_tev_shader(const TevPipeline& pipeline, TevArithmeticModel model, bool include_source) {
     TevShader result;
     result.status = validate(pipeline, model);
     if (!result.status) return result;
     result.key = pipeline_key(pipeline, model);
+    if (!include_source) return result;
     std::ostringstream glsl;
     glsl << "uniform highp ivec4 uGxTevRegisters[4];\nuniform highp ivec4 uGxTevKonst[4];\n"
             "uniform highp ivec2 uGxTevAlphaRef;\n" << Fixed8Candidate::glsl();

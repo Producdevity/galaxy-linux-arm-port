@@ -85,7 +85,7 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
     return {{}, std::move(packet)};
 }
 
-GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) {
+GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, bool include_source) {
     auto reject = [](const std::string& reason) { return GlesDrawResult{{DrawError::unsupported_state, reason}, {}}; };
     if (!packet.vertices || !packet.transform || !packet.tev || !packet.raster || !packet.indirect)
         return reject("incomplete draw packet");
@@ -104,27 +104,17 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
         return reject("RGBA6 blending requires coherent framebuffer fetch");
     const auto raster = plan_gles_raster(*packet.raster,rgba6);
     if (!raster) return reject(raster.status.message);
-    const auto vertex = generate_transform_glsl(packet.transform->pipeline, TransformArithmetic::float32_candidate_v1);
+    const auto vertex = generate_transform_glsl(packet.transform->pipeline, TransformArithmetic::float32_candidate_v1, false);
     if (!vertex) return reject(vertex.status.message);
-    const auto tev = generate_tev_shader(packet.tev->pipeline, TevArithmeticModel::fixed8_candidate_v1);
+    const auto tev = generate_tev_shader(packet.tev->pipeline, TevArithmeticModel::fixed8_candidate_v1, false);
     if (!tev) return reject(tev.status.message);
     GlesDrawPipeline p;
     p.raster = raster.plan;
-    p.vertex = vertex.source;
     p.rgba6_copy = rgba6;
     if (rgba6) { p.pixel_controls=packet.pixel->uniforms();p.alpha_write=packet.pixel->plan().alpha_write; }
     p.key = {'G','D','R','W',5,static_cast<std::uint8_t>(rgba6),
         static_cast<std::uint8_t>(needs_fetch ? fetch : FramebufferFetch::none),static_cast<std::uint8_t>(p.raster.early_depth)};
     key_part(p.key, vertex.key); key_part(p.key, tev.key);
-    std::ostringstream fragment;
-    fragment << "#version 310 es\n";
-    if (needs_fetch) fragment << (fetch==FramebufferFetch::arm ?
-        "#extension GL_ARM_shader_framebuffer_fetch : require\n" :
-        "#extension GL_EXT_shader_framebuffer_fetch : require\n");
-    if (p.raster.early_depth) fragment << "layout(early_fragment_tests) in;\n";
-    fragment << "precision highp float;\nprecision highp int;\n"
-             << "in vec4 gx_color0;\nin vec4 gx_color1;\n";
-    for (unsigned i = 0; i < 8; ++i) fragment << "in vec3 gx_tex" << i << ";\n";
     std::uint8_t maps = 0, direct_maps = 0, mip_maps = 0;
     auto sampling = [&](unsigned map, unsigned coordinate) -> std::string {
         if (map >= 8 || coordinate >= packet.transform->pipeline.texgen_count || !packet.textures[map])
@@ -215,69 +205,83 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
     }
     if (maps != packet.texture_mask) return reject("packet texture mask does not match consumed maps");
     p.key.push_back(mip_maps);
-    if (mip_maps) fragment << texture_sampling_glsl();
-    for (unsigned map = 0; map < 8; ++map) if (maps & (1u << map))
-        fragment << "uniform highp sampler2D uGxTexture" << map << ";\n";
-    fragment << "uniform vec2 uGxCoordinateScale[16];\n";
-    if (packet.indirect->lookup_mask) fragment <<
-        "uniform vec2 uGxImageSize[16];\nuniform vec4 uGxIndirectScale[4];\n"
-        "uniform ivec4 uGxIndirectRows[6];\n" << indirect_offset_glsl();
-    fragment << (needs_fetch && fetch==FramebufferFetch::ext ?
-        "layout(location=0) inout highp vec4 gxFragmentColor;\n" :
-        "layout(location=0) out vec4 gxFragmentColor;\n");
-    if (needs_fetch && fetch==FramebufferFetch::arm) fragment << "highp vec4 gl_LastFragColorARM;\n";
-    fragment
-             << "ivec4 gxQuantize(vec4 v) { return ivec4(floor(clamp(v,0.0,1.0)*255.0+0.5)); }\n"
-             << (rgba6 ? std::string(pixel_glsl()) + "\nuniform uvec4 uGxPixel;\n" : "")
-             << tev.functions
-             << "void main() {\n    ivec4 samples[16];\n    ivec4 raster[2];\n"
-             << "    for (int i=0;i<16;++i) samples[i]=ivec4(0);\n"
-             << "    raster[0]=gxQuantize(gx_color0); raster[1]=gxQuantize(gx_color1);\n";
-    auto sample_expression = [&](unsigned map, const std::string& uv) {
-        if (mip_maps & (1u << map)) return "gxSampleMip(uGxTexture" + std::to_string(map) + "," + uv +
-            ",uGxSamplerLod[" + std::to_string(map) + "])";
-        return "texture(uGxTexture" + std::to_string(map) + "," + uv + ")";
-    };
-    for (unsigned i = 0; i < 4; ++i) if (packet.indirect->lookup_mask & (1u << i)) {
-        const auto& lookup = packet.indirect->lookups[i];
-        fragment << "    ivec2 indirectUV" << i << "=ivec2((gx_tex" << unsigned(lookup.coordinate)
-            << ".xy/gx_tex" << unsigned(lookup.coordinate) << ".z)*uGxIndirectScale[" << i << "].xy)>>ivec2("
-            << unsigned(lookup.shift_s) << "," << unsigned(lookup.shift_t) << ");\n"
-            << "    ivec4 indirectSample" << i << "=gxQuantize(" << sample_expression(lookup.map,
-                "vec2(indirectUV" + std::to_string(i) + ")*uGxIndirectScale[" + std::to_string(i) + "].zw") << ");\n";
-    }
-    for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
-        const auto& stage = packet.tev->pipeline.stages[i];
-        if (!tev_input_use(stage).texture) continue;
-        const auto& indirect = packet.indirect->stages[i];
-        if (indirect.matrix) {
-            fragment << "    ivec2 base" << i << "=ivec2((gx_tex" << unsigned(stage.texture_coord)
-                << ".xy/gx_tex" << unsigned(stage.texture_coord) << ".z)*uGxCoordinateScale[" << i
-                << "]*uGxImageSize[" << i << "]*128.0);\n"
-                << "    ivec2 offset" << i << "=gxIndirectOffset(indirectSample" << unsigned(indirect.lookup)
-                << ",uGxIndirectRows[" << (indirect.matrix-1)*2 << "],uGxIndirectRows["
-                << (indirect.matrix-1)*2+1 << "],ivec3(" << ((indirect.bias&1)?128:0) << ","
-                << ((indirect.bias&2)?128:0) << "," << ((indirect.bias&4)?128:0) << "));\n"
-                << "    ivec2 fixed" << i << "=(base" << i << "+offset" << i << ")&ivec2(0xffffff);\n"
-                << "    fixed" << i << "=(fixed" << i << "&ivec2(0x7fffff))-(fixed" << i << "&ivec2(0x800000));\n"
-                << "    samples[" << i << "]=gxQuantize(" << sample_expression(stage.texture_map,
-                    "vec2(fixed" + std::to_string(i) + ")/(128.0*uGxImageSize[" + std::to_string(i) + "])") << ");\n";
-        } else {
-            fragment << "    samples[" << i << "]=gxQuantize(" << sample_expression(stage.texture_map,
-                "(gx_tex" + std::to_string(stage.texture_coord) + ".xy/gx_tex" + std::to_string(stage.texture_coord) +
-                ".z)*uGxCoordinateScale[" + std::to_string(i) + "]") << ");\n";
+    if (include_source) {
+        const auto vertex = generate_transform_glsl(packet.transform->pipeline, TransformArithmetic::float32_candidate_v1);
+        const auto tev = generate_tev_shader(packet.tev->pipeline, TevArithmeticModel::fixed8_candidate_v1);
+        p.vertex = vertex.source;
+        std::ostringstream fragment;
+        fragment << "#version 310 es\n";
+        if (needs_fetch) fragment << (fetch==FramebufferFetch::arm ?
+            "#extension GL_ARM_shader_framebuffer_fetch : require\n" :
+            "#extension GL_EXT_shader_framebuffer_fetch : require\n");
+        if (p.raster.early_depth) fragment << "layout(early_fragment_tests) in;\n";
+        fragment << "precision highp float;\nprecision highp int;\n"
+                 << "in vec4 gx_color0;\nin vec4 gx_color1;\n";
+        for (unsigned i = 0; i < 8; ++i) fragment << "in vec3 gx_tex" << i << ";\n";
+        if (mip_maps) fragment << texture_sampling_glsl();
+        for (unsigned map = 0; map < 8; ++map) if (maps & (1u << map))
+            fragment << "uniform highp sampler2D uGxTexture" << map << ";\n";
+        fragment << "uniform vec2 uGxCoordinateScale[16];\n";
+        if (packet.indirect->lookup_mask) fragment <<
+            "uniform vec2 uGxImageSize[16];\nuniform vec4 uGxIndirectScale[4];\n"
+            "uniform ivec4 uGxIndirectRows[6];\n" << indirect_offset_glsl();
+        fragment << (needs_fetch && fetch==FramebufferFetch::ext ?
+            "layout(location=0) inout highp vec4 gxFragmentColor;\n" :
+            "layout(location=0) out vec4 gxFragmentColor;\n");
+        if (needs_fetch && fetch==FramebufferFetch::arm) fragment << "highp vec4 gl_LastFragColorARM;\n";
+        fragment
+                 << "ivec4 gxQuantize(vec4 v) { return ivec4(floor(clamp(v,0.0,1.0)*255.0+0.5)); }\n"
+                 << (rgba6 ? std::string(pixel_glsl()) + "\nuniform uvec4 uGxPixel;\n" : "")
+                 << tev.functions
+                 << "void main() {\n    ivec4 samples[16];\n    ivec4 raster[2];\n"
+                 << "    for (int i=0;i<16;++i) samples[i]=ivec4(0);\n"
+                 << "    raster[0]=gxQuantize(gx_color0); raster[1]=gxQuantize(gx_color1);\n";
+        auto sample_expression = [&](unsigned map, const std::string& uv) {
+            if (mip_maps & (1u << map)) return "gxSampleMip(uGxTexture" + std::to_string(map) + "," + uv +
+                ",uGxSamplerLod[" + std::to_string(map) + "])";
+            return "texture(uGxTexture" + std::to_string(map) + "," + uv + ")";
+        };
+        for (unsigned i = 0; i < 4; ++i) if (packet.indirect->lookup_mask & (1u << i)) {
+            const auto& lookup = packet.indirect->lookups[i];
+            fragment << "    ivec2 indirectUV" << i << "=ivec2((gx_tex" << unsigned(lookup.coordinate)
+                << ".xy/gx_tex" << unsigned(lookup.coordinate) << ".z)*uGxIndirectScale[" << i << "].xy)>>ivec2("
+                << unsigned(lookup.shift_s) << "," << unsigned(lookup.shift_t) << ");\n"
+                << "    ivec4 indirectSample" << i << "=gxQuantize(" << sample_expression(lookup.map,
+                    "vec2(indirectUV" + std::to_string(i) + ")*uGxIndirectScale[" + std::to_string(i) + "].zw") << ");\n";
         }
+        for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
+            const auto& stage = packet.tev->pipeline.stages[i];
+            if (!tev_input_use(stage).texture) continue;
+            const auto& indirect = packet.indirect->stages[i];
+            if (indirect.matrix) {
+                fragment << "    ivec2 base" << i << "=ivec2((gx_tex" << unsigned(stage.texture_coord)
+                    << ".xy/gx_tex" << unsigned(stage.texture_coord) << ".z)*uGxCoordinateScale[" << i
+                    << "]*uGxImageSize[" << i << "]*128.0);\n"
+                    << "    ivec2 offset" << i << "=gxIndirectOffset(indirectSample" << unsigned(indirect.lookup)
+                    << ",uGxIndirectRows[" << (indirect.matrix-1)*2 << "],uGxIndirectRows["
+                    << (indirect.matrix-1)*2+1 << "],ivec3(" << ((indirect.bias&1)?128:0) << ","
+                    << ((indirect.bias&2)?128:0) << "," << ((indirect.bias&4)?128:0) << "));\n"
+                    << "    ivec2 fixed" << i << "=(base" << i << "+offset" << i << ")&ivec2(0xffffff);\n"
+                    << "    fixed" << i << "=(fixed" << i << "&ivec2(0x7fffff))-(fixed" << i << "&ivec2(0x800000));\n"
+                    << "    samples[" << i << "]=gxQuantize(" << sample_expression(stage.texture_map,
+                        "vec2(fixed" + std::to_string(i) + ")/(128.0*uGxImageSize[" + std::to_string(i) + "])") << ");\n";
+            } else {
+                fragment << "    samples[" << i << "]=gxQuantize(" << sample_expression(stage.texture_map,
+                    "(gx_tex" + std::to_string(stage.texture_coord) + ".xy/gx_tex" + std::to_string(stage.texture_coord) +
+                    ".z)*uGxCoordinateScale[" + std::to_string(i) + "]") << ");\n";
+            }
+        }
+        fragment << "    ivec4 color=gxTevEvaluate(samples,raster);\n"
+                 << "    if (!gxTevAlphaPass(color.a)) discard;\n";
+        if (rgba6) {
+            fragment << "    uvec4 destination=";
+            if (needs_fetch) fragment << "uvec4(floor(" << (fetch==FramebufferFetch::arm ? "gl_LastFragColorARM" : "gxFragmentColor") << "*255.0+0.5))>>2u;\n";
+            else fragment << "uvec4(0);\n";
+            fragment << "    uvec4 q=gx_pixel(uvec4(clamp(color,0,255)),destination,ivec2(int(gl_FragCoord.x),455-int(gl_FragCoord.y)),true,uGxPixel);\n"
+                     << "    gxFragmentColor=vec4((q<<2)|(q>>4))/255.0;\n}\n";
+        } else fragment << "    gxFragmentColor=vec4(color)/255.0;\n}\n";
+        p.fragment = fragment.str();
     }
-    fragment << "    ivec4 color=gxTevEvaluate(samples,raster);\n"
-             << "    if (!gxTevAlphaPass(color.a)) discard;\n";
-    if (rgba6) {
-        fragment << "    uvec4 destination=";
-        if (needs_fetch) fragment << "uvec4(floor(" << (fetch==FramebufferFetch::arm ? "gl_LastFragColorARM" : "gxFragmentColor") << "*255.0+0.5))>>2u;\n";
-        else fragment << "uvec4(0);\n";
-        fragment << "    uvec4 q=gx_pixel(uvec4(clamp(color,0,255)),destination,ivec2(int(gl_FragCoord.x),455-int(gl_FragCoord.y)),true,uGxPixel);\n"
-                 << "    gxFragmentColor=vec4((q<<2)|(q>>4))/255.0;\n}\n";
-    } else fragment << "    gxFragmentColor=vec4(color)/255.0;\n}\n";
-    p.fragment = fragment.str();
     // Replacing every color component avoids reinterpreting the prior EFB format.
     if (!needs_fetch && !p.raster.cull && !p.raster.depth_test && p.raster.color_write && (rgba6 ? p.alpha_write : !p.raster.blend) && !packet.texture_mask &&
         p.raster.viewport.x==0 && p.raster.viewport.y==0 && p.raster.viewport.width==640 && p.raster.viewport.height==456 &&

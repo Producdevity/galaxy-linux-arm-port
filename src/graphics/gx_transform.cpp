@@ -357,7 +357,7 @@ TransformStatus validate_transform_vertices(const TransformSnapshot& snapshot, c
     return {};
 }
 
-TransformShader generate_transform_glsl(const TransformPipeline& p, TransformArithmetic model) {
+TransformShader generate_transform_glsl(const TransformPipeline& p, TransformArithmetic model, bool include_source) {
     TransformShader r;
     if (model != TransformArithmetic::float32_candidate_v1) {
         r.status = fail(TransformError::unsupported_arithmetic, "unsupported transform arithmetic model"); return r;
@@ -366,6 +366,24 @@ TransformShader generate_transform_glsl(const TransformPipeline& p, TransformAri
     r.key = {'G','X','X','F',1,static_cast<std::uint8_t>(model),p.color_count,p.texgen_count,
              p.computed_colors,p.normal_components,static_cast<std::uint8_t>(p.orthographic),
              static_cast<std::uint8_t>(p.dual_texture)};
+    for (unsigned i = 0; i < 4; ++i) {
+        const unsigned channel = i % 2;
+        if (!(p.computed_colors & (1u << channel)) || (i >= 2 && channel >= p.color_count)) continue;
+        const auto& c = p.channels[i];
+        r.key.insert(r.key.end(), {std::uint8_t(c.material_vertex), std::uint8_t(c.enabled)});
+        if (c.enabled) {
+            r.key.insert(r.key.end(), {std::uint8_t(c.ambient_vertex), c.light_mask});
+            if (c.light_mask) r.key.insert(r.key.end(), {std::uint8_t(c.diffuse), std::uint8_t(c.attenuation)});
+        }
+    }
+    for (unsigned i = 0; i < p.texgen_count; ++i) {
+        const auto& t = p.texgens[i];
+        r.key.push_back(t.type);
+        if (t.type >= 2) continue;
+        r.key.insert(r.key.end(), {t.source_row, std::uint8_t(t.projected)});
+        if (p.dual_texture) r.key.insert(r.key.end(), {std::uint8_t(t.normalize), t.post_row});
+    }
+    if (!include_source) return r;
     std::ostringstream g;
     g << R"GLSL(#version 310 es
 precision highp float;
@@ -448,11 +466,8 @@ void main() {
         const unsigned channel = i%2;
         if (!(p.computed_colors & (1u << channel)) || (i >= 2 && channel >= p.color_count)) continue;
         const auto& c = p.channels[i];
-        r.key.push_back(c.material_vertex); r.key.push_back(c.enabled);
         g << "    {\n        vec4 material = " << (c.material_vertex ? "round(a_color"+index(channel)+"*255.0)" : "u_material["+index(channel)+"]") << ";\n";
         if (c.enabled) {
-            r.key.push_back(c.ambient_vertex); r.key.push_back(c.light_mask);
-            if (c.light_mask) { r.key.push_back(static_cast<std::uint8_t>(c.diffuse)); r.key.push_back(static_cast<std::uint8_t>(c.attenuation)); }
             g << "        vec4 sum = vec4(0.0);\n";
             for (unsigned light = 0; light < 8; ++light) if (c.light_mask & (1u << light))
                 g << "        sum += lightFactor(" << light << ',' << unsigned(c.diffuse) << ',' << unsigned(c.attenuation) << ")*u_light[" << light << "].color;\n";
@@ -463,9 +478,7 @@ void main() {
     }
     for (unsigned i = 0; i < p.texgen_count; ++i) {
         const auto& t = p.texgens[i];
-        r.key.push_back(t.type);
         if (t.type >= 2) { g << "    gx_tex" << i << " = vec3(gx_color" << unsigned(t.type-2) << ".rg,1.0);\n"; continue; }
-        r.key.push_back(t.source_row); r.key.push_back(t.projected);
         g << "    {\n        vec4 source = ";
         switch (t.source_row) {
         case 0: g << "position"; break;
@@ -477,7 +490,6 @@ void main() {
         g << ";\n        int tr = matrixIndex(" << i+1 << ");\n        vec3 stq = vec3(dot(u_position[tr],source),dot(u_position[tr+1],source),";
         g << (t.projected ? "dot(u_position[tr+2],source)" : "1.0") << ");\n";
         if (p.dual_texture) {
-            r.key.push_back(t.normalize); r.key.push_back(t.post_row);
             if (t.normalize) g << "        stq = unitVector(stq);\n";
             g << "        vec4 postSource = vec4(stq,1.0);\n        stq = vec3(dot(u_post[" << unsigned(t.post_row)
               << "],postSource),dot(u_post[" << unsigned(t.post_row+1) << "],postSource),dot(u_post[" << unsigned(t.post_row+2) << "],postSource));\n";

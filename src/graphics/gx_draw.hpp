@@ -69,6 +69,7 @@ struct GlesDrawResult {
 // or trilinear filtering, and no anisotropy or bias clamp.
 // Uses explicit candidate transform/TEV arithmetic; filtered texels and raster
 // colors are rounded to RGBA8. This is not original-hardware precision proof.
-GlesDrawResult plan_gles_draw(const DrawPacket&, FramebufferFetch = FramebufferFetch::none);
+// Key-only planning retains all current draw/uniform/vertex validation.
+GlesDrawResult plan_gles_draw(const DrawPacket&, FramebufferFetch = FramebufferFetch::none, bool include_source = true);
 
 } // namespace galaxy::gx

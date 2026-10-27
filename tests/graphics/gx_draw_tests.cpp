@@ -10,6 +10,32 @@
 using namespace galaxy::gx;
 using namespace galaxy::gx::test;
 namespace {
+void deferred_shader_source() {
+    for (unsigned variant = 0; variant < 6; ++variant) {
+        Fixture f;
+        if (variant == 1) { f.memory.bytes.resize(96); f.bp(0x83,0x1e1d5); f.bp(0x87,0x2000); }
+        if (variant == 2) f.full_opaque_quad();
+        if (variant >= 3) { f.bp(0x43,1); f.bp(0x41,variant == 3 ? 0x18 : 0xf4a9); }
+        const auto captured = f.capture();
+        const auto& draw = packet(captured);
+        const auto fetch = variant == 5 ? FramebufferFetch::ext : FramebufferFetch::arm;
+        const auto full = plan_gles_draw(draw, fetch);
+        const auto deferred = plan_gles_draw(draw, fetch, false);
+        const auto& a = pipeline(full); const auto& b = pipeline(deferred);
+        check(!a.vertex.empty() && !a.fragment.empty() && b.vertex.empty() && b.fragment.empty(),
+              "deferred plan does not build GLSL source");
+        check(a.key == b.key && a.coordinate_scale == b.coordinate_scale && a.image_size == b.image_size &&
+              a.indirect_scale == b.indirect_scale && a.sampler_lod == b.sampler_lod &&
+              a.pixel_controls == b.pixel_controls && a.rgba6_copy == b.rgba6_copy &&
+              a.full_replacement == b.full_replacement && a.alpha_write == b.alpha_write,
+              "deferred and full plans retain identical identity, uniforms and replacement semantics");
+        auto bad = draw; bad.texture_mask = 0;
+        const auto bad_full = plan_gles_draw(bad, fetch);
+        const auto bad_deferred = plan_gles_draw(bad, fetch, false);
+        check(bool(bad_full) == bool(bad_deferred) && bad_full.status.error == bad_deferred.status.error &&
+              bad_full.status.message == bad_deferred.status.message, "deferred validation rejects the same invalid packet");
+    }
+}
 void mipmap_lod_controls() {
     TextureSampler sampler; sampler.max_lod_sixteenths=160;
     check(std::abs(evaluate_texture_lod({2,0},{0,2},sampler)-1)<1e-6f,"edge distance LOD");
@@ -212,7 +238,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

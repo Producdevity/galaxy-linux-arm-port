@@ -133,6 +133,6 @@ struct TevShader {
     std::string fragment;
     explicit operator bool() const { return static_cast<bool>(status); }
 };
-TevShader generate_tev_shader(const TevPipeline&, TevArithmeticModel);
+TevShader generate_tev_shader(const TevPipeline&, TevArithmeticModel, bool include_source = true);
 
 } // namespace galaxy::gx
