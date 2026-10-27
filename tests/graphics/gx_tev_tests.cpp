@@ -248,8 +248,8 @@ void alpha_tests_and_errors() {
     require(!generate_tev_shader(p,model),"compare with arithmetic scaling rejected");
     Memory memory;Sink sink;Decoder d(memory,sink);
     bp(d,0xf5,4);require(!capture_tev(d.state()),"Z texture explicit");bp(d,0xf5,0);
-    bp(d,0x00,1u<<16);require(capture_tev(d.state()).status.error==TevError::unsupported_state,"indirect stage count explicit");
-    bp(d,0x00,0);bp(d,0x10,0x200);require(!capture_tev(d.state()),"indirect matrix explicit");
+    bp(d,0x00,1u<<16);require(bool(capture_tev(d.state())),"coordinate lookup is external to TEV arithmetic");
+    bp(d,0x00,0);bp(d,0x10,0x200);require(bool(capture_tev(d.state())),"indirect lookup is external to TEV arithmetic");
     bp(d,0x10,0);bp(d,0x28,5u<<7);require(!capture_tev(d.state()),"bump raster explicit");
     bp(d,0x28,7u<<7);bp(d,0xc0,0x8fffe);bp(d,0xf6,8u<<4);require(!capture_tev(d.state()),"reserved active konst selector");
     bp(d,0xc0,0x8ffff);require(static_cast<bool>(capture_tev(d.state())),"unused reserved konst field is irrelevant");

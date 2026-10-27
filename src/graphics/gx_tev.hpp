@@ -94,7 +94,8 @@ struct TevCapture {
 
 // Call synchronously at draw capture. Owns TEV configuration and both register
 // banks; texture samples, rasterization, fog, depth and EFB operations are external.
-// Indirect/bump/Z-texture paths are rejected. Capture/allocation failures propagate
+// Coordinate lookup operations belong to capture_indirect; bump/Z-texture paths
+// are rejected here. Capture/allocation failures propagate
 // as documented status or exceptions; callers bound aggregate retained materials.
 TevCapture capture_tev(const State& state);
 

@@ -292,8 +292,6 @@ TevCapture capture_tev(const State& state) {
     pipeline.stage_count = field(state.bp(0x00), 10, 4) + 1;
     if (field(state.bp(0xf5), 2, 2) != 0)
         return {failure(TevError::unsupported_state, "Z-texture stages are not supported"), {}};
-    if (field(state.bp(0x00), 16, 3) != 0)
-        return {failure(TevError::unsupported_state, "indirect TEV stages are not supported"), {}};
     for (unsigned i = 0; i < 4; ++i) {
         const auto low = state.tev_register(false, i * 2), high = state.tev_register(false, i * 2 + 1);
         uniforms.registers[i] = {{signed11(low), signed11(high >> 12), signed11(high), signed11(low >> 12)}};
@@ -301,8 +299,6 @@ TevCapture capture_tev(const State& state) {
         uniforms.konst[i] = {{field(klow, 0, 8), field(khigh, 12, 8), field(khigh, 0, 8), field(klow, 12, 8)}};
     }
     for (unsigned i = 0; i < pipeline.stage_count; ++i) {
-        if (state.bp(0x10 + i) != 0)
-            return {failure(TevError::unsupported_state, "active TEV indirect configuration is unsupported"), {}};
         auto& stage = pipeline.stages[i];
         const auto color = state.bp(0xc0 + i * 2), alpha = state.bp(0xc1 + i * 2);
         stage.color = decode_equation<TevColorInput>(color, false);

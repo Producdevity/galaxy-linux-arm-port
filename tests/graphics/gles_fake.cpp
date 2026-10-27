@@ -143,6 +143,7 @@ const GLubyte *glGetString(GLenum name) {
 }
 GLuint glGetUniformBlockIndex(GLuint program, const GLchar *uniformBlockName) { return 0; }
 GLint glGetUniformLocation(GLuint program, const GLchar *name) { return -1; }
+void glUniform4f(GLint, GLfloat, GLfloat, GLfloat, GLfloat) {}
 void glLinkProgram(GLuint program) {}
 void glPixelStorei(GLenum pname, GLint param) {
     if (pname == 0xffffffffu)

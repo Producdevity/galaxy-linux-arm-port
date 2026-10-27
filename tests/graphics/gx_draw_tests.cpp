@@ -9,6 +9,52 @@
 using namespace galaxy::gx;
 using namespace galaxy::gx::test;
 namespace {
+void indirect_lookup_and_offsets() {
+    IndirectMatrix matrix;
+    matrix.rows = {{{{512,0,0,-2}},{{0,512,0,-2}}}};
+    check(evaluate_indirect_offset(matrix,{17,201,255,0},7) == std::array<std::int32_t,2>{{-2048,2032}},
+          "ABG routing, signed bias and fractional texel offsets");
+    check(evaluate_indirect_offset(matrix,{255,0,127,129},7) == std::array<std::int32_t,2>{{16,-16}},
+          "one eighth texel survives S17.7 quantization");
+    check(evaluate_indirect_offset(matrix,{0,0,0,0},0) == std::array<std::int32_t,2>{{0,0}},"unbiased zero");
+    matrix.rows = {{{{0,0,1,0}},{{-1,0,0,1}}}};
+    check(evaluate_indirect_offset(matrix,{200,7,99,1},0) == std::array<std::int32_t,2>{{0,-2}},
+          "green supplies U; negative products floor before exponent scaling");
+    matrix.rows = {{{{1023,1023,1023,46}},{{-1024,-1024,-1024,-17}}}};
+    check(evaluate_indirect_offset(matrix,{255,255,255,255},0) == std::array<std::int32_t,2>{{0,-1}},
+          "full exponent range without undefined shifts or signed overflow");
+    Fixture f;
+    f.bp(0,0x10012); f.bp(0x10,0x270); f.bp(0x27,1);
+    f.bp(6,0xc00200); f.bp(7,0xd00000); f.bp(8,0);
+    f.bp(0x81,0); f.bp(0x85,0); f.bp(0x89,0x100c07); f.bp(0x95,0x8000>>5);
+    const auto captured=f.capture(); const auto& draw=packet(captured);
+    check(draw.indirect->lookup_mask==1 && draw.texture_mask==10 && f.memory.reads==2,
+          "indirect-only image is owned and counted exactly once");
+    check(draw.indirect->matrices[0].rows==IndirectMatrix{{{{{512,0,0,-2}},{{0,512,0,-2}}}}}.rows,
+          "actual game's packed signed11 matrix and exponent decode");
+    const auto plan=plan_gles_draw(draw); const auto& gpu=pipeline(plan);
+    check(gpu.fragment.find("indirectSample0=gxQuantize(texture(uGxTexture1")!=std::string::npos &&
+          gpu.fragment.find("gxIndirectOffset(indirectSample0")!=std::string::npos,"second lookup modifies regular coordinates");
+    f.bp(6,0xc001ff); const auto changed=f.capture(); const auto newer=plan_gles_draw(packet(changed));
+    check(pipeline(newer).key==gpu.key && draw.indirect->matrices[0].rows[0][0]==512 &&
+          changed.packet->indirect->matrices[0].rows[0][0]==511,"matrix animation is owned uniform state, not a new shader");
+    f.bp(0x25,0x32); const auto scaled=f.capture();
+    check(pipeline(plan_gles_draw(packet(scaled))).key!=gpu.key,"coordinate downshift changes sampling program");
+    f.bp(0x10,0x200); const auto unbiased=f.capture();
+    check(pipeline(plan_gles_draw(packet(unbiased))).key!=newer.pipeline.key,"bias is part of lookup identity");
+    f.bp(0x27,3 | (1u<<3)); check(!f.capture(),"same map cannot serve both indirect and regular roles");
+    f.bp(0x27,1 | (7u<<3)); check(!f.capture(),"missing indirect coordinate rejected before source lookup");
+    f.bp(0x27,1); f.bp(0,0x12); check(!f.capture(),"disabled indirect lookup rejected");
+    f.bp(0,0x50012); check(!f.capture(),"more than four indirect lookups rejected");
+    f.bp(0,0x10012);
+    for (const auto extra : {4u,128u,8192u,32768u,1u<<19,1u<<20}) {
+        f.bp(0x10,0x270|extra); check(!f.capture(),"unimplemented indirect effects fail explicitly");
+    }
+    f.bp(0x10,0xa70); check(!f.capture(),"dynamic matrices remain explicit");
+    f.bp(0x10,0x670); const auto matrix2=f.capture();
+    pipeline(plan_gles_draw(packet(matrix2)));
+    f.bp(0x10,0x270); f.memory.fail=true; check(!f.capture(),"indirect resource failures publish no draw");
+}
 void rgb8_full_replacement() {
     Fixture f; f.full_opaque_quad();
     check(pipeline(plan_gles_draw(packet(f.capture()))).full_replacement, "opaque RGB8 full overwrite");
@@ -130,7 +176,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

@@ -41,3 +41,17 @@ The GX manual sections9.9/9.10/12.2 define the ordering and disabled-write
 contracts. Mali validation covers all eight comparisons, depth-write masks,
 disabled comparison with update enabled, and alpha rejection before/after Z.
 These tests establish those behaviors, not full original-GX depth precision.
+
+Indirect lookups now own their texture images alongside regular lookups, within
+one draw budget. Static two-row matrices decode signed11 coefficients and the
+six-bit exponent; matrix values stay uniforms. Lookup routing, bias and coordinate
+downshifts form shader identity. The implemented domain uses eight-bit ABG
+samples, optional per-component signed bias, and S17.7 offset arithmetic.
+Wrapping, feedback, dynamic matrices and bump-alpha modes remain explicit errors.
+The ordinary sampler filters apply to the indirect image too.
+
+The offset model truncates the matrix dot product to seven fractional bits before
+applying its exponent, then wraps the sum to signed24. This is a candidate model;
+CPU/GPU consistency does not prove original-Wii numerical precision. Register
+layout and routing follow Petari's primary GXBump implementation and the GX
+manual section10. No reference-port implementation is included.

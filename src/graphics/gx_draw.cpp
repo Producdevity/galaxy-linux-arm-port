@@ -17,7 +17,7 @@ void key_part(std::vector<std::uint8_t>& key, const std::vector<std::uint8_t>& p
 DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& memory,
                          DrawLimits limits, TextureCmprModel cmpr, TextureCache* cache) {
     auto packet = std::make_shared<DrawPacket>();
-    packet->retained_bytes = sizeof(DrawPacket) + sizeof(TransformSnapshot) + sizeof(TevMaterial) + sizeof(RasterSnapshot);
+    packet->retained_bytes = sizeof(DrawPacket) + sizeof(TransformSnapshot) + sizeof(TevMaterial) + sizeof(RasterSnapshot) + sizeof(IndirectSnapshot);
     auto add_bytes = [&](std::size_t bytes) {
         if (packet->retained_bytes > limits.max_retained_bytes || bytes > limits.max_retained_bytes - packet->retained_bytes)
             return false;
@@ -32,6 +32,9 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
     const auto tev = capture_tev(state);
     if (!tev) return failure(DrawError::tev, tev.status.message);
     packet->tev = tev.material;
+    const auto indirect = capture_indirect(state, tev.material->pipeline);
+    if (!indirect) return failure(DrawError::tev, indirect.status.message);
+    packet->indirect = indirect.snapshot;
     std::uint8_t raster_colors = 0;
     for (unsigned i = 0; i < tev.material->pipeline.stage_count; ++i)
         raster_colors |= tev_input_use(tev.material->pipeline.stages[i]).raster_mask;
@@ -47,6 +50,17 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
         if (!add_bytes(sizeof(PixelSnapshot))) return failure(DrawError::storage_limit,"pixel state exceeds retained limit");
         packet->pixel = pixel.snapshot;
     }
+    auto capture_map = [&](unsigned map) -> DrawStatus {
+        if (packet->textures[map]) return {};
+        const auto texture = capture_texture(state, map, memory, cmpr, limits.textures, cache);
+        if (!texture) return {DrawError::texture, texture.message};
+        if (!add_bytes(texture.snapshot->storage_bytes()))
+            return {DrawError::storage_limit, "draw textures exceed retained limit"};
+        packet->textures[map] = texture.snapshot;
+        packet->texture_mask |= 1u << map;
+        return {};
+    };
+    std::uint8_t direct_maps = 0;
     for (unsigned i = 0; i < tev.material->pipeline.stage_count; ++i) {
         const auto& stage = tev.material->pipeline.stages[i];
         const auto use = tev_input_use(stage);
@@ -55,25 +69,29 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
         if (!use.texture) continue;
         if (stage.texture_coord >= transform.snapshot->pipeline.texgen_count)
             return failure(DrawError::missing_input, "TEV consumes an unavailable texture coordinate");
-        const auto map = stage.texture_map;
-        if (packet->textures[map]) continue;
-        const auto texture = capture_texture(state, map, memory, cmpr, limits.textures, cache);
-        if (!texture) return failure(DrawError::texture, texture.message);
-        if (!add_bytes(texture.snapshot->storage_bytes()))
-            return failure(DrawError::storage_limit, "draw textures exceed retained limit");
-        packet->textures[map] = texture.snapshot;
-        packet->texture_mask |= 1u << map;
+        direct_maps |= 1u << stage.texture_map;
+        const auto status = capture_map(stage.texture_map);
+        if (!status) return failure(status.error, status.message);
+    }
+    for (unsigned i = 0; i < 4; ++i) if (packet->indirect->lookup_mask & (1u << i)) {
+        const auto& lookup = packet->indirect->lookups[i];
+        if (lookup.coordinate >= transform.snapshot->pipeline.texgen_count)
+            return failure(DrawError::missing_input, "indirect lookup consumes an unavailable coordinate");
+        if (direct_maps & (1u << lookup.map))
+            return failure(DrawError::unsupported_state, "a GX map cannot serve regular and indirect lookups together");
+        const auto status = capture_map(lookup.map);
+        if (!status) return failure(status.error, status.message);
     }
     return {{}, std::move(packet)};
 }
 
 GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) {
     auto reject = [](const std::string& reason) { return GlesDrawResult{{DrawError::unsupported_state, reason}, {}}; };
-    if (!packet.vertices || !packet.transform || !packet.tev || !packet.raster)
+    if (!packet.vertices || !packet.transform || !packet.tev || !packet.raster || !packet.indirect)
         return reject("incomplete draw packet");
     const auto revision = packet.vertices->state_revision();
     if (packet.transform->state_revision != revision || packet.tev->state_revision != revision ||
-        packet.raster->state_revision != revision)
+        packet.raster->state_revision != revision || packet.indirect->state_revision != revision)
         return reject("mixed draw-state revisions");
     if (packet.vertices->topology() != Topology::triangles || !packet.transform->pipeline.orthographic)
         return reject("GLES checkpoint admits orthographic triangles only");
@@ -95,7 +113,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
     p.vertex = vertex.source;
     p.rgba6_copy = rgba6;
     if (rgba6) { p.pixel_controls=packet.pixel->uniforms();p.alpha_write=packet.pixel->plan().alpha_write; }
-    p.key = {'G','D','R','W',4,static_cast<std::uint8_t>(rgba6),
+    p.key = {'G','D','R','W',5,static_cast<std::uint8_t>(rgba6),
         static_cast<std::uint8_t>(needs_fetch ? fetch : FramebufferFetch::none),static_cast<std::uint8_t>(p.raster.early_depth)};
     key_part(p.key, vertex.key); key_part(p.key, tev.key);
     std::ostringstream fragment;
@@ -107,36 +125,67 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
     fragment << "precision highp float;\nprecision highp int;\n"
              << "in vec4 gx_color0;\nin vec4 gx_color1;\n";
     for (unsigned i = 0; i < 8; ++i) fragment << "in vec3 gx_tex" << i << ";\n";
-    std::uint8_t maps = 0;
-    for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
-        const auto& stage = packet.tev->pipeline.stages[i];
-        const auto use = tev_input_use(stage);
-        if (use.raster_mask & ~packet.transform->pipeline.computed_colors)
-            return reject("TEV raster input is absent from the transform");
-        if (!use.texture) continue;
-        if (stage.texture_coord >= packet.transform->pipeline.texgen_count || !packet.textures[stage.texture_map])
-            return reject("TEV sampling input is absent from packet");
-        const auto& texture = *packet.textures[stage.texture_map];
-        if (texture.state_revision() != revision) return reject("mixed texture-state revisions");
+    std::uint8_t maps = 0, direct_maps = 0;
+    auto sampling = [&](unsigned map, unsigned coordinate) -> std::string {
+        if (map >= 8 || coordinate >= packet.transform->pipeline.texgen_count || !packet.textures[map])
+            return "texture sampling input is absent from packet";
+        const auto& texture = *packet.textures[map];
+        if (texture.state_revision() != revision) return "mixed texture-state revisions";
         const auto& desc = texture.descriptor();
         const auto& sampler = desc.sampler;
         const bool linear = sampler.min_filter == TextureMinFilter::linear;
         if ((!linear && sampler.min_filter != TextureMinFilter::nearest) ||
             sampler.linear_magnification != linear || sampler.min_lod_sixteenths || sampler.max_lod_sixteenths ||
             sampler.lod_bias_thirtyseconds || sampler.bias_clamp || sampler.anisotropy != 1 || texture.levels().size() != 1)
-            return reject("GLES sampler LOD metric is verified only for matching min/mag at LOD0");
-        const auto& scale = packet.raster->coordinates[stage.texture_coord];
+            return "GLES sampler LOD metric is verified only for matching min/mag at LOD0";
+        const auto& scale = packet.raster->coordinates[coordinate];
         if ((scale.words[0] | scale.words[1]) & 0x20000)
-            return reject("GX cylindrical coordinate wrapping is not implemented");
+            return "GX cylindrical coordinate wrapping is not implemented";
         const auto automatic_repeat = [](std::uint32_t word, TextureWrap wrap, unsigned scale, unsigned size) {
             return !(word & 0x10000) ||
                 (wrap == TextureWrap::repeat && scale == size && (size & (size - 1)) == 0);
         };
         if (!automatic_repeat(scale.words[0], sampler.wrap_s, scale.s, desc.width) ||
             !automatic_repeat(scale.words[1], sampler.wrap_t, scale.t, desc.height))
-            return reject("GX range bias requires the SDK automatic power-of-two repeat mapping");
+            return "GX range bias requires the SDK automatic power-of-two repeat mapping";
+        maps |= 1u << map;
+        return {};
+    };
+    for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
+        const auto& stage = packet.tev->pipeline.stages[i];
+        const auto use = tev_input_use(stage);
+        if (use.raster_mask & ~packet.transform->pipeline.computed_colors)
+            return reject("TEV raster input is absent from the transform");
+        if (!use.texture) continue;
+        const auto error = sampling(stage.texture_map, stage.texture_coord);
+        if (!error.empty()) return reject(error);
+        const auto& desc = packet.textures[stage.texture_map]->descriptor();
+        const auto& scale = packet.raster->coordinates[stage.texture_coord];
         p.coordinate_scale[i] = {{float(scale.s) / desc.width, float(scale.t) / desc.height}};
-        maps |= 1u << stage.texture_map;
+        p.image_size[i] = {{float(desc.width), float(desc.height)}};
+        direct_maps |= 1u << stage.texture_map;
+        const auto& indirect = packet.indirect->stages[i];
+        if (indirect.matrix > 3 || indirect.lookup > 3 || indirect.bias > 7 ||
+            (indirect.matrix && !(packet.indirect->lookup_mask & (1u << indirect.lookup))))
+            return reject("invalid captured indirect stage");
+    }
+    p.key.push_back(packet.indirect->lookup_mask);
+    for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
+        const auto& stage = packet.indirect->stages[i];
+        p.key.insert(p.key.end(), {stage.matrix, stage.lookup, stage.bias});
+    }
+    if (packet.indirect->lookup_mask & ~15u) return reject("invalid indirect lookup mask");
+    for (unsigned i = 0; i < 4; ++i) if (packet.indirect->lookup_mask & (1u << i)) {
+        const auto& lookup = packet.indirect->lookups[i];
+        if (lookup.shift_s > 15 || lookup.shift_t > 15) return reject("invalid indirect coordinate shift");
+        const auto error = sampling(lookup.map, lookup.coordinate);
+        if (!error.empty()) return reject(error);
+        if (direct_maps & (1u << lookup.map)) return reject("regular and indirect map roles overlap");
+        const auto& scale = packet.raster->coordinates[lookup.coordinate];
+        const auto& desc = packet.textures[lookup.map]->descriptor();
+        p.indirect_scale[i] = {{float(scale.s)*128, float(scale.t)*128,
+                               1.0f/(128*desc.width), 1.0f/(128*desc.height)}};
+        p.key.insert(p.key.end(), {lookup.map, lookup.coordinate, lookup.shift_s, lookup.shift_t});
     }
     // The initial GPU checkpoint validates the arithmetic domain on the CPU.
     // Later batching can replace this only with an equivalent input guarantee.
@@ -153,11 +202,23 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
                 !std::isfinite(stq[1] / stq[2] * p.coordinate_scale[i][1]))
                 return reject("texture projection crosses or approaches zero Q or overflows");
         }
+        if (packet.indirect->lookup_mask) {
+            for (unsigned coordinate = 0; coordinate < packet.transform->pipeline.texgen_count; ++coordinate) {
+                const auto& stq = evaluated.output.texcoords[coordinate];
+                const auto& scale = packet.raster->coordinates[coordinate];
+                if (stq[2] <= 1e-20f || !std::isfinite(stq[0]/stq[2]) || !std::isfinite(stq[1]/stq[2]) ||
+                    std::abs(stq[0]/stq[2]*scale.s) >= 65536 || std::abs(stq[1]/stq[2]*scale.t) >= 65536)
+                    return reject("indirect coordinates exceed the candidate S17.7 domain");
+            }
+        }
     }
     if (maps != packet.texture_mask) return reject("packet texture mask does not match consumed maps");
     for (unsigned map = 0; map < 8; ++map) if (maps & (1u << map))
         fragment << "uniform highp sampler2D uGxTexture" << map << ";\n";
     fragment << "uniform vec2 uGxCoordinateScale[16];\n";
+    if (packet.indirect->lookup_mask) fragment <<
+        "uniform vec2 uGxImageSize[16];\nuniform vec4 uGxIndirectScale[4];\n"
+        "uniform ivec4 uGxIndirectRows[6];\n" << indirect_offset_glsl();
     fragment << (needs_fetch && fetch==FramebufferFetch::ext ?
         "layout(location=0) inout highp vec4 gxFragmentColor;\n" :
         "layout(location=0) out vec4 gxFragmentColor;\n");
@@ -169,12 +230,35 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
              << "void main() {\n    ivec4 samples[16];\n    ivec4 raster[2];\n"
              << "    for (int i=0;i<16;++i) samples[i]=ivec4(0);\n"
              << "    raster[0]=gxQuantize(gx_color0); raster[1]=gxQuantize(gx_color1);\n";
+    for (unsigned i = 0; i < 4; ++i) if (packet.indirect->lookup_mask & (1u << i)) {
+        const auto& lookup = packet.indirect->lookups[i];
+        fragment << "    ivec2 indirectUV" << i << "=ivec2((gx_tex" << unsigned(lookup.coordinate)
+            << ".xy/gx_tex" << unsigned(lookup.coordinate) << ".z)*uGxIndirectScale[" << i << "].xy)>>ivec2("
+            << unsigned(lookup.shift_s) << "," << unsigned(lookup.shift_t) << ");\n"
+            << "    ivec4 indirectSample" << i << "=gxQuantize(texture(uGxTexture" << unsigned(lookup.map)
+            << ",vec2(indirectUV" << i << ")*uGxIndirectScale[" << i << "].zw));\n";
+    }
     for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
         const auto& stage = packet.tev->pipeline.stages[i];
         if (!tev_input_use(stage).texture) continue;
-        fragment << "    samples[" << i << "]=gxQuantize(texture(uGxTexture" << unsigned(stage.texture_map)
-                 << ",(gx_tex" << unsigned(stage.texture_coord) << ".xy/gx_tex" << unsigned(stage.texture_coord)
-                 << ".z)*uGxCoordinateScale[" << i << "]));\n";
+        const auto& indirect = packet.indirect->stages[i];
+        if (indirect.matrix) {
+            fragment << "    ivec2 base" << i << "=ivec2((gx_tex" << unsigned(stage.texture_coord)
+                << ".xy/gx_tex" << unsigned(stage.texture_coord) << ".z)*uGxCoordinateScale[" << i
+                << "]*uGxImageSize[" << i << "]*128.0);\n"
+                << "    ivec2 offset" << i << "=gxIndirectOffset(indirectSample" << unsigned(indirect.lookup)
+                << ",uGxIndirectRows[" << (indirect.matrix-1)*2 << "],uGxIndirectRows["
+                << (indirect.matrix-1)*2+1 << "],ivec3(" << ((indirect.bias&1)?128:0) << ","
+                << ((indirect.bias&2)?128:0) << "," << ((indirect.bias&4)?128:0) << "));\n"
+                << "    ivec2 fixed" << i << "=(base" << i << "+offset" << i << ")&ivec2(0xffffff);\n"
+                << "    fixed" << i << "=(fixed" << i << "&ivec2(0x7fffff))-(fixed" << i << "&ivec2(0x800000));\n"
+                << "    samples[" << i << "]=gxQuantize(texture(uGxTexture" << unsigned(stage.texture_map)
+                << ",vec2(fixed" << i << ")/(128.0*uGxImageSize[" << i << "])));\n";
+        } else {
+            fragment << "    samples[" << i << "]=gxQuantize(texture(uGxTexture" << unsigned(stage.texture_map)
+                     << ",(gx_tex" << unsigned(stage.texture_coord) << ".xy/gx_tex" << unsigned(stage.texture_coord)
+                     << ".z)*uGxCoordinateScale[" << i << "]));\n";
+        }
     }
     fragment << "    ivec4 color=gxTevEvaluate(samples,raster);\n"
              << "    if (!gxTevAlphaPass(color.a)) discard;\n";

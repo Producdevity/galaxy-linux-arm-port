@@ -87,7 +87,9 @@ struct GlesRenderer::Impl {
         GLuint name = 0;
         std::vector<std::uint8_t> key;
         std::array<GLint, 4> registers{}, konst{};
-        std::array<GLint, 16> scales{};
+        std::array<GLint, 16> scales{}, image_sizes{};
+        std::array<GLint, 4> indirect_scales{};
+        std::array<GLint, 6> indirect_rows{};
         GLint alpha = -1, pixel = -1;
         std::uint64_t used = 0;
     };
@@ -204,6 +206,9 @@ struct GlesRenderer::Impl {
                 p.konst[i] = location("uGxTevKonst[" + std::to_string(i) + "]");
             }
             for (unsigned i = 0; i < 16; ++i) p.scales[i] = location("uGxCoordinateScale[" + std::to_string(i) + "]");
+            for (unsigned i = 0; i < 16; ++i) p.image_sizes[i] = location("uGxImageSize[" + std::to_string(i) + "]");
+            for (unsigned i = 0; i < 4; ++i) p.indirect_scales[i] = location("uGxIndirectScale[" + std::to_string(i) + "]");
+            for (unsigned i = 0; i < 6; ++i) p.indirect_rows[i] = location("uGxIndirectRows[" + std::to_string(i) + "]");
             p.alpha = location("uGxTevAlphaRef");
             p.pixel = location("uGxPixel");
             for (unsigned i = 0; i < 8; ++i) glUniform1i(location("uGxTexture" + std::to_string(i)), i);
@@ -499,6 +504,17 @@ void GlesRenderer::draw(const DrawPacket& packet) {
         if (p.rgba6_copy) glUniform4ui(program.pixel,p.pixel_controls[0],p.pixel_controls[1],p.pixel_controls[2],p.pixel_controls[3]);
         glUniform2i(program.alpha, packet.tev->uniforms.alpha_reference[0], packet.tev->uniforms.alpha_reference[1]);
         for (unsigned i = 0; i < 16; ++i) glUniform2f(program.scales[i], p.coordinate_scale[i][0], p.coordinate_scale[i][1]);
+        if (packet.indirect->lookup_mask) {
+            for (unsigned i = 0; i < 16; ++i) glUniform2f(program.image_sizes[i],p.image_size[i][0],p.image_size[i][1]);
+            for (unsigned i = 0; i < 4; ++i) {
+                const auto& scale = p.indirect_scale[i];
+                glUniform4f(program.indirect_scales[i],scale[0],scale[1],scale[2],scale[3]);
+            }
+            for (unsigned i = 0; i < 6; ++i) {
+                const auto& row = packet.indirect->matrices[i/2].rows[i%2];
+                glUniform4i(program.indirect_rows[i],row[0],row[1],row[2],row[3]);
+            }
+        }
         g.bind_textures(packet);
         const auto& vp = p.raster.viewport; const auto& sc = p.raster.scissor;
         glViewport(vp.x, vp.y, vp.width, vp.height); glEnable(GL_SCISSOR_TEST); glScissor(sc.x, sc.y, sc.width, sc.height);

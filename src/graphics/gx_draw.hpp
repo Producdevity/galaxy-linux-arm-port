@@ -3,6 +3,7 @@
 #include "graphics/gx_raster.hpp"
 #include "graphics/gx_pixel.hpp"
 #include "graphics/gx_tev.hpp"
+#include "graphics/gx_indirect.hpp"
 #include "graphics/gx_texture.hpp"
 #include "graphics/gx_transform.hpp"
 
@@ -17,6 +18,7 @@ struct DrawPacket {
     std::shared_ptr<const VertexSnapshot> vertices;
     std::shared_ptr<const TransformSnapshot> transform;
     std::shared_ptr<const TevMaterial> tev;
+    std::shared_ptr<const IndirectSnapshot> indirect;
     std::shared_ptr<const RasterSnapshot> raster;
     std::shared_ptr<const PixelSnapshot> pixel;
     std::array<std::shared_ptr<const TextureSnapshot>, 8> textures{};
@@ -45,7 +47,8 @@ DrawCapture capture_draw(const State&, const Draw&, MemoryReader&, DrawLimits = 
 enum class FramebufferFetch { none, arm, ext };
 struct GlesDrawPipeline {
     GlesRasterPlan raster;
-    std::array<std::array<float, 2>, 16> coordinate_scale{};
+    std::array<std::array<float, 2>, 16> coordinate_scale{}, image_size{};
+    std::array<std::array<float, 4>, 4> indirect_scale{};
     std::vector<std::uint8_t> key;
     std::string vertex, fragment;
     std::array<std::uint32_t,4> pixel_controls{};
