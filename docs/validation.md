@@ -32,8 +32,9 @@ effects create emitters; 225 textures retain their original pixels, numeric
 animation data matches the source, and three heap-clear cycles release their
 resources on host and SP. Callback arrays use native pointer widths. This
 proves construction and startup scanning, not particle simulation or drawing.
-The latest device failure is the particle screen-texture replacement on the
-loading worker; GX texture setup currently requires the rendering thread.
+The particle screen-texture replacement now uses the main-thread dispatcher.
+The latest device failure is standalone MarineSnow texture metadata allocated
+in its already sealed source-archive heap during player construction.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
 - All 92 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
