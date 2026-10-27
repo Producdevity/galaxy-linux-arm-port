@@ -105,3 +105,4 @@
 0105-native-layout-texture-patterns.patch
 0106-native-disc-texture-resources.patch
 0107-native-layout-texture-residency.patch
+0108-native-font-sheet-ownership.patch

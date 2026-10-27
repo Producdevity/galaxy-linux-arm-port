@@ -54,17 +54,26 @@ removes the embedded font before its archive and decompressed backing bytes.
 It publishes replacement fonts only after all five attachments succeed;
 failed attachments release temporary fonts without substituting another font.
 
-Metadata allocation is scoped to the source's owning JKR heap when available,
-otherwise the current JKR heap. The final game/test executable must link
+The metadata/disposer anchor is scoped to the source's owning JKR heap when
+available, otherwise the current JKR heap. Width/map storage uses host memory;
+scene-heap disposal releases it. The final game/test executable must link
 `petari_scoped_new`, as with other native heap-backed metadata. Heap destruction
-requires its fonts and source users to have finished first.
+requires quiescent font/source users. The disposer retires any GPU lease before
+the anchor storage is reclaimed.
 
 Ordinary ResFont C++ copies share metadata, so setters on one copy are visible
 through the others and remain valid after the original is detached. Independent
 attachments to the same original bytes own independent metadata. This differs
 from the original in-place FINF aliasing: the pinned callers do not modify line
 feed/default widths, and alternate-character setters use distinct font files.
-There is no global font cache or source-size registry.
+There is no global font metadata cache or source-size registry.
+
+CharWriter retains the complete validated sheet span when first drawing a
+resource font. Copies retain the metadata/lease; independent attachments share
+an exact GX registration. Last-owner removal retires the source. Native tokens
+also participate in CharWriter's texture-cache identity, so reattaching the same
+address reloads the texture instead of using a retired token. CPU-only lookups
+and attachment require no bound graphics context.
 
 ## Verification boundary
 
@@ -83,6 +92,10 @@ embedded archive discovery/decompression is explicitly outside that fixture.
 The message suite now links real fonts and tests TextBox's resource-size and
 failure-cleanup path. Its graphics boundaries still fail explicitly.
 
-Host ASan/UBSan and AArch64 compile/link are required. These checks do not prove
-GX texture decoding, text drawing, native BRLYT ingestion, first boot, or gameplay.
+Automatic CharWriter captures pass host ASan/UBSan and SP tests for the five
+original Font.arc files, gradients and picture/message tags without fixture
+registrations. Tests cover independent/copy ownership, a one-source token budget,
+same-address reattachment without resetting the writer, and repeated scene
+clears. These are headless SDK/packet checks; they do not prove the font fix's
+physical screen rendering or gameplay.
 Original font assets are private validation inputs and are not shipped here.

@@ -5,7 +5,7 @@ add_library(petari_native_fonts STATIC
     "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_ResFontBase.cpp"
     "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_Font.cpp"
     "${PETARI_SOURCE_DIR}/src/nw4r/ut/ut_CharStrmReader.cpp")
-target_link_libraries(petari_native_fonts PUBLIC petari_native_archive petari_headers)
+target_link_libraries(petari_native_fonts PUBLIC petari_native_archive petari_headers galaxy_native_gx_sdk)
 target_compile_features(petari_native_fonts PUBLIC cxx_std_17)
 if(BUILD_TESTING)
     add_executable(petari_native_fonts_test

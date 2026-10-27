@@ -238,8 +238,7 @@ void text_span(JKRExpHeap* heap) {
     auto bytes=font_fixture::fixture();nw4r::ut::ResFont font;require(font.SetResource(bytes.data(),bytes.size()),"test font");fallback_font=&font;
     Allocator allocator(heap);Layout::mspAllocator=&allocator.api;
     Sink sink;galaxy::gx::NativeGx context(sink);galaxy::gx::NativeGxBinding binding(context);
-    galaxy::assets::BrfntView parsed({bytes.data(),bytes.size()});auto source=context.register_source(parsed.glyphs.sheets.data(),parsed.glyphs.sheets.size(),galaxy::gx::SourceEncoding::canonical_big_endian);
-    require(bool(source),"test font registration");charwriter_fixture::inherited_state();
+    require(context.source_count()==0,"font attachment does not require GX state");charwriter_fixture::inherited_state();
     nw4r::ut::TextWriterBase<PetariChar16> writer;writer.SetFont(font);writer.SetupGX();writer.SetCursor(100,100);
     PetariChar16 single=u'A';near(writer.CalcStringWidth(&single,1),font.GetCharWidth('A'),"exact one-unit measurement");
     auto old=sink.packets.size();near(writer.Print(&single,0),0,"zero-length print");near(writer.CalcStringWidth(&single,0),0,"zero-length measurement");
@@ -304,13 +303,7 @@ AnimTransform* animate(Layout& layout,LayoutHolder& holder,const char* name,floa
 }
 void localized(Layout& layout,MessageData& messages,Fonts& font_data) {
     Sink sink;galaxy::gx::NativeGx context(sink);galaxy::gx::NativeGxBinding binding(context);
-    std::vector<galaxy::gx::NativeSource> sources;
-    for(const char* name:{"MessageFont26.brfnt","PictureFont.brfnt"}) {
-        auto* bytes=font_data.source.archive.getResource(name);auto size=font_data.source.archive.getResSize(bytes);
-        require(bytes&&size>0,"actual bounded text font");galaxy::assets::BrfntView font({bytes,std::size_t(size)});
-        sources.push_back(context.register_source(font.glyphs.sheets.data(),font.glyphs.sheets.size(),galaxy::gx::SourceEncoding::canonical_big_endian));
-        require(bool(sources.back()),"original font sheet registration");
-    }
+    require(context.source_count()==0,"original localized drawing begins without manual sheet registration");
     charwriter_fixture::inherited_state();DrawInfo draw;draw.mViewRect=nw4r::ut::Rect(0,0,608,456);layout.CalculateMtx(draw);
     char id[128];MR::getLayoutMessageID(id,"PressStart","PressAB");require(!std::strcmp(id,"Layout_PressStartPressAB"),"actual layout message ID");
     TalkMessageInfo info;require(messages.getMessageDirect(&info,id),"original localized PressAB message");auto* text=reinterpret_cast<const PetariChar16*>(info._0);

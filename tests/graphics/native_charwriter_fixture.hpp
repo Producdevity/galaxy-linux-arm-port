@@ -34,7 +34,7 @@ inline void print(nw4r::ut::CharWriter& writer,nw4r::ut::CharCode code,unsigned 
 // The caller retains bytes, an active binding, and a native font heap for this object's lifetime.
 class Font {
 public:
-    Font(galaxy::gx::NativeGx& context, void* bytes, std::size_t size) : parsed_({bytes,size}) {
+    Font(galaxy::gx::NativeGx& context, void* bytes, std::size_t size) : context_(context), parsed_({bytes,size}) {
         if (!font_.SetResource(bytes,size)) throw std::runtime_error("font attachment failed");
         code_ = 'A';
         if (!font_.HasGlyph(code_) || !font_.GetCharWidths(code_).glyphWidth) {
@@ -46,8 +46,6 @@ public:
         }
         font_.GetGlyph(&glyph_,code_);
         if (!glyph_.widths.glyphWidth || !glyph_.height) throw std::runtime_error("fixture glyph empty");
-        source_ = context.register_source(parsed_.glyphs.sheets.data(),parsed_.glyphs.sheets.size(),galaxy::gx::SourceEncoding::canonical_big_endian);
-        if (!source_) throw std::runtime_error("font sheet registration failed");
         writer_.SetFont(font_);
     }
     Font(const Font&) = delete;
@@ -59,11 +57,11 @@ public:
     const nw4r::ut::Glyph& glyph() const { return glyph_; }
     nw4r::ut::CharCode code() const { return code_; }
     galaxy::assets::ByteView sheets() const { return parsed_.glyphs.sheets; }
-    u32 sheet_token() const { return source_.token(); }
+    u32 sheet_token() const { return context_.canonical_address(parsed_.glyphs.sheets.data(),1); }
 private:
+    galaxy::gx::NativeGx& context_;
     galaxy::assets::BrfntView parsed_;
     nw4r::ut::ResFont font_;
-    galaxy::gx::NativeSource source_;
     nw4r::ut::CharWriter writer_;
     nw4r::ut::Glyph glyph_{};
     nw4r::ut::CharCode code_{};

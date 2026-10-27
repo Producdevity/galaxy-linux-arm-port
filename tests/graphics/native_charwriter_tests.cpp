@@ -29,9 +29,62 @@ struct Sink : CommandSink {
     bool bp_write(const State&,std::uint8_t,std::uint32_t) override {return true;}
     bool invalidate_vertices() override {return true;}
 };
+void ownership(JKRExpHeap* heap) {
+    auto bytes=font_fixture::fixture(); galaxy::assets::BrfntView parsed({bytes.data(),bytes.size()});
+    const auto before=heap->getTotalFreeSize();
+    {
+    Sink sink; NativeLimits limits; limits.token_end=32+parsed.glyphs.sheets.size();
+    NativeGx context(sink,limits); NativeGxBinding binding(context);
+    {
+        nw4r::ut::ResFont original;
+        require(original.SetResource(bytes.data(),bytes.size()),"font owner attachment");
+        auto copy=original; nw4r::ut::ResFont independent;
+        require(independent.SetResource(bytes.data(),bytes.size()),"independent font attachment");
+        require(context.source_count()==0,"CPU font attachment has no graphics side effects");
+        nw4r::ut::CharWriter writer; writer.SetFont(copy);charwriter_fixture::inherited_state();
+        charwriter_fixture::print(writer,'A',0,false);require(context.finish(),"automatic first sheet bind");
+        require(context.source_count()==1&&context.source_bytes()==parsed.glyphs.sheets.size(),"exact font sheet lease");
+        const auto token=context.canonical_address(parsed.glyphs.sheets.data(),1);
+        original.RemoveResource();require(context.source_count()==1,"copied font retains sheet owner");
+        writer.SetFont(independent);
+        for(unsigned repeat=0;repeat<100;++repeat){charwriter_fixture::print(writer,'E',0,false);require(context.finish(),"independent owner reuses live token within exact budget");sink.packets.clear();}
+        require(context.source_count()==1&&context.canonical_address(parsed.glyphs.sheets.data(),1)==token,"independent font shares exact sheet registration");
+        copy.RemoveResource();require(context.source_count()==1,"last independent attachment remains valid");
+        independent.RemoveResource();require(context.source_count()==0,"last font owner retires all sheet registrations");
+        std::array<u8,1> out{};require(!context.copy(token,out.data(),1),"retired font token unreadable");
+    }
+    }
+    require(heap->getTotalFreeSize()==before,"font ownership and payload metadata released");
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    {
+        nw4r::ut::ResFont font; nw4r::ut::CharWriter writer;
+        require(font.SetResource(bytes.data(),bytes.size()),"reattachment initial font");
+        writer.SetFont(font);charwriter_fixture::inherited_state();writer.SetupGX();writer.Print('A');
+        require(context.finish(),"reattachment initial draw");
+        const auto previous=context.canonical_address(parsed.glyphs.sheets.data(),1);
+        font.RemoveResource();require(context.source_count()==0,"reattachment retires old source");
+        require(font.SetResource(bytes.data(),bytes.size()),"same-address font reattachment");
+        writer.Print('A');require(context.finish(),"same writer and glyph reload after token retirement");
+        require(context.canonical_address(parsed.glyphs.sheets.data(),1)!=previous,"font cache follows fresh native token");
+    }
+    require(context.source_count()==0,"reattached source released");
+    auto* child=JKRExpHeap::create(65536,heap,false);require(child,"font child heap");
+    const auto child_before=child->getTotalFreeSize();
+    for(unsigned repeat=0;repeat<3;++repeat){
+        {
+            galaxy::compat::HeapAllocationScope allocation(child);
+            auto* font=new nw4r::ut::ResFont;
+            require(font->SetResource(bytes.data(),bytes.size()),"heap-owned font attachment");
+            font->RetainNativeTextureSource();require(context.source_count()==1,"font lease anchored to scene heap");
+        }
+        child->freeAll();require(context.source_count()==0&&child->getTotalFreeSize()==child_before,"scene disposal releases font metadata and source leases");
+    }
+    child->destroy();
+}
 void exercise(std::vector<u8>& bytes,const char* name) {
     const auto original=bytes;
     Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
+    require(context.source_count()==0,"no external font registrations");
     charwriter_fixture::Font font(context,bytes.data(),bytes.size());
     const auto& glyph=font.glyph();
     charwriter_fixture::inherited_state();
@@ -74,7 +127,7 @@ int main(int argc,char** argv){
  try {
     alignas(64) static std::array<u8,32*1024*1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"heap arena");
-    auto* heap=JKRExpHeap::createRoot(arena.size(),false);require(heap,"root heap");
+    auto* heap=JKRExpHeap::createRoot(arena.size(),false);require(heap,"root heap");ownership(heap);
     {auto bytes=font_fixture::fixture();exercise(bytes,"synthetic I4");}
     for(int i=1;i<argc;++i){std::ifstream file(argv[i],std::ios::binary);require(bool(file),"original font unavailable");
         std::vector<u8> bytes((std::istreambuf_iterator<char>(file)),{});exercise(bytes,argv[i]);}

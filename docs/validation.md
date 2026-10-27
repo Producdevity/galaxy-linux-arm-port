@@ -71,7 +71,12 @@ Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
   that fits one source set, and scene disposal releases all leases. This fixes
   the 51-second safety-screen token exhaustion reproduced in the prior game run;
   the corrected full-game run is pending a responsive frontend. General token
-  recycling, font-sheet ownership and replaced render-target lifetimes remain open.
+  recycling and replaced render-target lifetimes remain open.
+- Font resources now retain validated sheet registrations automatically. Host/SP
+  tests cover all five original Font.arc files, localized message/picture glyphs,
+  independent/copy ownership, same-address reattachment and scene clearing.
+  CharWriter's cache includes native source identity. The full-game/font-screen
+  rerun remains pending the frontend wake; no physical text-rendering claim.
   The firmware-mapped physical SP controller is connected to the diagnostic;
   a measured A press reaches native WPAD_BUTTON_A. Host SDL fixtures cover A+B,
   D-pad/analog movement, pointer bounds and disconnect; the SP SDL build has no
