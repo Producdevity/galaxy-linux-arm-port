@@ -5,15 +5,16 @@ pixel payload. The 32-byte runtime header stays native metadata; pixel bytes are
 canonical GX tile data. Native metadata flags start defined, and dimensions are
 validated before allocating.
 
-Standalone disc BTIs loaded through MR::loadTexFromArc receive owned native
-headers with unchanged canonical image/palette bytes. Physical image/mipmap and
-palette extents are checked before copying; unknown pointers are rejected.
-Each call creates a disposer anchor in the current consumer heap, with host-owned
-payload and exact image/palette GX registrations. The source archive may already
-be sealed; it supplies immutable bytes and owns no new allocations. Heap clearing
-releases the payload and leases.
+Resource holders normalize standalone BTIs once during registration. Texture
+lookups, including MR::loadTexFromArc, return the retained native header.
+Physical image/mipmap and palette extents are checked before copying; image and
+palette bytes remain canonical. The explicit bounded loader uses its selected
+heap, and the bounded-pointer overload uses the current consumer heap. Each
+copy has a disposer anchor and exact GX registrations; the source archive may
+already be sealed. Heap clearing releases the payload and leases.
 Palettes receive zero-filled backing for the default SDK TLUT region capacity,
-while preserving every declared entry. No file/address cache is retained.
+while preserving every declared entry. Copies follow their resource-holder or
+consumer lifetime; no global file/address cache is retained.
 All 221 original ObjectData BTIs pass actual SDK binding and candidate texture
 decoding on host sanitizers and SP. This does not prove original-Wii CMPR pixels.
 

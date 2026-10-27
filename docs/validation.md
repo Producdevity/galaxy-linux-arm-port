@@ -38,8 +38,10 @@ resources owned by the consuming heap rather than its sealed source archive.
 Model-instance construction now runs on the GX owner and retains the caller
 heap. Mario drawing-resource initialization now completes on the GX owner.
 Collision-shadow capture-texture creation now completes on the GX owner.
-The latest device failure is the flying-Mario line texture initialized from
-the scene-loading worker.
+Resource holders now normalize standalone BTIs once at registration; texture
+lookups share native headers with unchanged image/palette bytes. Flying-Mario
+texture initialization completes on the GX owner. The latest failure is a
+parts actor building material display lists through calcAnimDirect on the loader.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
 - All 92 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
