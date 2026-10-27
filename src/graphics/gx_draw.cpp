@@ -93,8 +93,8 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch) 
     if (packet.transform->state_revision != revision || packet.tev->state_revision != revision ||
         packet.raster->state_revision != revision || packet.indirect->state_revision != revision)
         return reject("mixed draw-state revisions");
-    if (packet.vertices->topology() != Topology::triangles || !packet.transform->pipeline.orthographic)
-        return reject("GLES checkpoint admits orthographic triangles only");
+    if (packet.vertices->topology() != Topology::triangles)
+        return reject("GLES checkpoint admits triangle topology only");
     const bool rgba6 = (packet.raster->pixel_control&7)==1;
     if (rgba6 && (!packet.pixel || packet.pixel->state_revision()!=revision ||
         packet.pixel->plan().format!=PixelFormat::rgba6 || packet.pixel->plan().operation==PixelOperation::logic))

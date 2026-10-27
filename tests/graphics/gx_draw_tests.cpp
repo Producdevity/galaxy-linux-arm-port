@@ -9,6 +9,20 @@
 using namespace galaxy::gx;
 using namespace galaxy::gx::test;
 namespace {
+void perspective_integration() {
+    Fixture f;
+    const auto ortho=f.capture(); const auto ortho_plan=plan_gles_draw(packet(ortho));
+    f.xf(0x1026,0); f.f(0x1020,1); f.f(0x1021,0); f.f(0x1022,1); f.f(0x1023,0);
+    f.f(0x1024,-1.0f/3); f.f(0x1025,-4.0f/3);
+    const auto perspective=f.capture(); const auto& draw=packet(perspective);
+    const auto gpu=plan_gles_draw(draw);
+    check(bool(gpu) && gpu.pipeline.key!=pipeline(ortho_plan).key,"projection form selects the existing homogeneous transform program");
+    auto vertex=draw.vertices->vertices()[0]; vertex.position={0,0,-2};
+    const auto transformed=evaluate_transform(draw.transform->pipeline,draw.transform->uniforms,
+                                               vertex,TransformArithmetic::float32_candidate_v1);
+    check(bool(transformed) && transformed.output.gles_clip[3]==2 &&
+          std::abs(transformed.output.gles_clip[2]/2-1.0f/3)<1e-6f,"perspective W and GX depth interval preserved");
+}
 void indirect_lookup_and_offsets() {
     IndirectMatrix matrix;
     matrix.rows = {{{{512,0,0,-2}},{{0,512,0,-2}}}};
@@ -176,7 +190,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

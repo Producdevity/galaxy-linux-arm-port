@@ -59,7 +59,7 @@ struct GlesDrawResult {
     GlesDrawPipeline pipeline;
     explicit operator bool() const { return static_cast<bool>(status); }
 };
-// GPU integration domain: orthographic triangles, RGB8 fixed-function blending
+// GPU integration domain: orthographic/perspective triangles, RGB8 fixed-function blending
 // or explicit candidate RGBA6 arithmetic with coherent framebuffer fetch for
 // blending/subtraction, linear depth comparisons/writes and GX early/late Z;
 // automatic power-of-two repeat bias only, no cylindrical modifiers,

@@ -1,9 +1,9 @@
 # GLES draw integration
 
-The current domain is orthographic triangles, RGB8 fixed-function blending,
+The current domain is orthographic/perspective triangles, RGB8 fixed-function blending,
 and RGBA6 copy/blend/subtract arithmetic, with linear D24 depth. Capture validates owned vertex,
 transform, TEV, texture, raster and pixel snapshots at the same state revision.
-Unsupported projection, texture-derived depth, fog, sampling and logic cases fail
+Unsupported texture-derived depth, fog, sampling and logic cases fail
 explicitly; this is not complete game rendering support.
 
 GX front faces are clockwise on screen. The SDK swaps its public cull-mode
@@ -55,3 +55,10 @@ applying its exponent, then wraps the sum to signed24. This is a candidate model
 CPU/GPU consistency does not prove original-Wii numerical precision. Register
 layout and routing follow Petari's primary GXBump implementation and the GX
 manual section10. No reference-port implementation is included.
+
+Perspective draws use the existing homogeneous transform: W=-eyeZ and GX's
+[-W,0] depth interval maps to GLES [-W,W]. GLES clips before the perspective
+divide and interpolates texture varyings with reciprocal W. Mali validation
+checks varying-W quads against screen-space barycentric sample predictions,
+near/far clipping and depth occlusion. The same candidate transform precision
+limits apply; this is not full game-image validation.
