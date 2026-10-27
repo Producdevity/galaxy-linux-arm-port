@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Export the pinned upstream and apply the reviewed compatibility series."""
 import argparse
+import filecmp
 import hashlib
 import json
 import os
@@ -86,6 +87,15 @@ def prepare(source, output, lock_path, series_path):
         for patch in patches:
             git(stage, "apply", "--check", "--index", str(patch))
             git(stage, "apply", "--index", str(patch))
+        if output.exists():
+            for path in stage.rglob("*"):
+                previous = output / path.relative_to(stage)
+                if (path.is_symlink() or previous.is_symlink() or
+                        not path.is_file() or not previous.is_file()):
+                    continue
+                if (path.stat().st_mode == previous.stat().st_mode and
+                        filecmp.cmp(path, previous, shallow=False)):
+                    os.utime(path, ns=(path.stat().st_atime_ns, previous.stat().st_mtime_ns))
         shutil.rmtree(stage / ".git")
         (stage / MARKER).write_text(json.dumps(
             {"inputs": identity, "tree_sha256": tree_digest(stage)}, indent=2) + "\n")

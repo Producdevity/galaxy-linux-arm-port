@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -66,6 +67,21 @@ class PreparationTests(unittest.TestCase):
         self.prepare()
         self.assertFalse((self.output / "new.txt").exists())
         self.assertIn("native", (self.output / "source.txt").read_text())
+
+    def test_changed_patch_keeps_unchanged_source_timestamps(self):
+        (self.source / "unchanged.txt").write_text("unchanged compilation input\n")
+        self.commit("fixture independent translation unit")
+        self.pin()
+        self.prepare()
+        previous = 1234567890000000000
+        for name in ("source.txt", "unchanged.txt"):
+            os.utime(self.output / name, ns=(previous, previous))
+        self.patch()
+        self.prepare()
+        self.assertEqual((self.output / "unchanged.txt").stat().st_mtime_ns, previous)
+        self.assertNotEqual((self.output / "source.txt").stat().st_mtime_ns, previous)
+        self.assertIn("native", (self.output / "source.txt").read_text())
+        self.assertEqual((self.source / "source.txt").read_text(), self.original)
 
     def test_wrong_revision_and_dirty_upstream_rejected(self):
         self.lock.write_text(json.dumps({"revision": "0" * 40}))
