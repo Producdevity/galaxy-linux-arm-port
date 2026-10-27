@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <sstream>
+#include <limits>
 
 namespace galaxy::gx {
 namespace {
@@ -11,6 +12,89 @@ void key_part(std::vector<std::uint8_t>& key, const std::vector<std::uint8_t>& p
     const auto size = static_cast<std::uint32_t>(part.size());
     for (unsigned i = 0; i < 4; ++i) key.push_back(static_cast<std::uint8_t>(size >> (i * 8)));
     key.insert(key.end(), part.begin(), part.end());
+}
+
+struct ProjectionVertex {
+    std::array<double,4> clip{};
+    std::array<std::array<double,3>,8> texcoords{};
+};
+std::string validate_visible_projection(const DrawPacket& packet, const GlesDrawPipeline& pipeline) {
+    const auto& vertices = packet.vertices->vertices();
+    const auto& indices = packet.vertices->indices();
+    for (std::size_t triangle = 0; triangle < indices.size(); triangle += 3) {
+        std::array<ProjectionVertex,12> first{}, second{};
+        auto* input = first.data(); auto* output = second.data();
+        std::size_t count = 3;
+        for (unsigned i = 0; i < 3; ++i) {
+            const auto evaluated = evaluate_transform(packet.transform->pipeline, packet.transform->uniforms,
+                vertices[indices[triangle+i]], TransformArithmetic::float32_candidate_v1);
+            if (!evaluated) return evaluated.status.message;
+            for (unsigned c = 0; c < 4; ++c) input[i].clip[c] = evaluated.output.gles_clip[c];
+            for (unsigned t = 0; t < 8; ++t)
+                for (unsigned c = 0; c < 3; ++c) input[i].texcoords[t][c] = evaluated.output.texcoords[t][c];
+        }
+        for (unsigned plane = 0; plane < 6 && count; ++plane) {
+            const auto distance = [plane](const ProjectionVertex& v) {
+                return v.clip[3] + (plane & 1 ? -v.clip[plane/2] : v.clip[plane/2]);
+            };
+            auto previous = input[count-1];
+            auto previous_distance = distance(previous);
+            std::size_t written = 0;
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto& current = input[i];
+                const auto current_distance = distance(current);
+                if ((previous_distance >= 0) != (current_distance >= 0)) {
+                    if (written == first.size()) return "projective clipping polygon exceeds bound";
+                    auto& intersection = output[written++];
+                    const auto t = previous_distance / (previous_distance-current_distance);
+                    for (unsigned c = 0; c < 4; ++c)
+                        intersection.clip[c] = previous.clip[c] + t*(current.clip[c]-previous.clip[c]);
+                    for (unsigned coordinate = 0; coordinate < 8; ++coordinate)
+                        for (unsigned c = 0; c < 3; ++c)
+                            intersection.texcoords[coordinate][c] = previous.texcoords[coordinate][c] +
+                                t*(current.texcoords[coordinate][c]-previous.texcoords[coordinate][c]);
+                }
+                if (current_distance >= 0) {
+                    if (written == first.size()) return "projective clipping polygon exceeds bound";
+                    output[written++] = current;
+                }
+                previous = current; previous_distance = current_distance;
+            }
+            count = written; std::swap(input,output);
+        }
+        if (count < 3) continue;
+        for (std::size_t i = 0; i < count; ++i)
+            if (!(input[i].clip[3] > 0)) return "visible projective vertex requires positive W";
+        const auto coordinate_valid = [&](unsigned coordinate, double scale_s, double scale_t, bool indirect) {
+            int sign = 0;
+            constexpr double maximum = std::numeric_limits<float>::max();
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto& stq = input[i].texcoords[coordinate];
+                if (!std::isfinite(stq[2]) || std::abs(stq[2]) <= 1e-20) return false;
+                const int current_sign = stq[2] > 0 ? 1 : -1;
+                if (sign && sign != current_sign) return false;
+                sign = current_sign;
+                const auto s = stq[0]/stq[2], t = stq[1]/stq[2];
+                if (!std::isfinite(s) || !std::isfinite(t) || std::abs(s) > maximum || std::abs(t) > maximum ||
+                    std::abs(s*scale_s) > maximum || std::abs(t*scale_t) > maximum ||
+                    (indirect && (std::abs(s*scale_s) >= 65536 || std::abs(t*scale_t) >= 65536))) return false;
+            }
+            return true;
+        };
+        for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
+            const auto& stage = packet.tev->pipeline.stages[i];
+            if (tev_input_use(stage).texture && !coordinate_valid(stage.texture_coord,
+                pipeline.coordinate_scale[i][0], pipeline.coordinate_scale[i][1], false))
+                return "visible triangle crosses projective Q=0 or exceeds the UV domain";
+        }
+        if (packet.indirect->lookup_mask)
+            for (unsigned i = 0; i < packet.transform->pipeline.texgen_count; ++i) {
+                const auto& scale = packet.raster->coordinates[i];
+                if (!coordinate_valid(i,scale.s,scale.t,true))
+                    return "visible indirect coordinates exceed the candidate S17.7 domain";
+            }
+    }
+    return {};
 }
 }
 
@@ -180,6 +264,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
     }
     // The initial GPU checkpoint validates the arithmetic domain on the CPU.
     // Later batching can replace this only with an equivalent input guarantee.
+    bool projection_proven = true;
     for (const auto& v : packet.vertices->vertices()) {
         if (v.disabled) continue;
         const auto evaluated = evaluate_transform(packet.transform->pipeline, packet.transform->uniforms,
@@ -193,7 +278,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
             const auto& stq = evaluated.output.texcoords[stage.texture_coord];
             if (stq[2] <= 1e-20f || !std::isfinite(stq[0] / stq[2] * p.coordinate_scale[i][0]) ||
                 !std::isfinite(stq[1] / stq[2] * p.coordinate_scale[i][1]))
-                return reject("texture projection crosses or approaches zero Q or overflows");
+                projection_proven = false;
         }
         if (packet.indirect->lookup_mask) {
             for (unsigned coordinate = 0; coordinate < packet.transform->pipeline.texgen_count; ++coordinate) {
@@ -201,9 +286,14 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
                 const auto& scale = packet.raster->coordinates[coordinate];
                 if (stq[2] <= 1e-20f || !std::isfinite(stq[0]/stq[2]) || !std::isfinite(stq[1]/stq[2]) ||
                     std::abs(stq[0]/stq[2]*scale.s) >= 65536 || std::abs(stq[1]/stq[2]*scale.t) >= 65536)
-                    return reject("indirect coordinates exceed the candidate S17.7 domain");
+                    projection_proven = false;
             }
         }
+    }
+    // Texture division follows homogeneous clipping; original vertices can be singular offscreen.
+    if (!projection_proven) {
+        const auto error = validate_visible_projection(packet,p);
+        if (!error.empty()) return reject(error);
     }
     if (maps != packet.texture_mask) return reject("packet texture mask does not match consumed maps");
     p.key.push_back(mip_maps);

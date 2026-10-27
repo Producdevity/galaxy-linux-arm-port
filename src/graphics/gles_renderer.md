@@ -19,7 +19,11 @@ state, so changing map slots does not force another upload. LRU eviction protect
 every texture used by the current draw. Texture bytes and object counts are bounded
 separately; program retention is also capped. Every draw validates its current
 vertices, uniforms and canonical shader key. GLSL source is generated only on a
-compiled-program cache miss; a warm cache never bypasses input validation. Neither cache assumes that an address
+compiled-program cache miss; a warm cache never bypasses input validation. Projective
+coordinates first use the original-vertex proof. If that is inconclusive, a
+bounded homogeneous clipper checks the surviving polygons; offscreen singularities
+cannot reject a valid visible projection. Visible zero-Q crossings and overflow
+remain explicit errors. Neither cache assumes that an address
 is an immutable resource generation. These limits exclude driver/compiler internals,
 in-flight allocations and CPU packet storage, so they are not whole-device RAM
 acceptance. A previous-frame fence is retired at presentation; the frontend must

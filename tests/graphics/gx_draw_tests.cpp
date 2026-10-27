@@ -10,6 +10,50 @@
 using namespace galaxy::gx;
 using namespace galaxy::gx::test;
 namespace {
+void clipped_texture_projection() {
+    for (unsigned axis=0;axis<3;++axis) for (float sign:{-1.f,1.f}) {
+        Fixture plane;
+        plane.f(0x1020,1); plane.f(0x1021,0); plane.f(0x1022,1); plane.f(0x1023,0);
+        plane.f(0x1024,1); plane.f(0x1025,0); plane.xf(0x1041,6);
+        for (unsigned c=0;c<4;++c) plane.f(62u*4+c,0);
+        plane.f(62u*4+axis,-sign); plane.f(62u*4+3,2);
+        for (unsigned i=0;i<4;++i) {
+            std::array<float,3> position{{i==1||i==2?.5f:-.5f,i>=2?.5f:-.5f,-.5f}};
+            if (i<2) position[axis]=2*sign;
+            std::vector<std::uint8_t> bytes;
+            for(auto value:position) append_float(bytes,value);
+            std::copy(bytes.begin(),bytes.end(),plane.vertices.begin()+i*32);
+        }
+        const auto clipped = plane.capture();
+        check(bool(plan_gles_draw(packet(clipped))), "each frustum-plane pair clips offscreen zero-Q vertices safely");
+    }
+    Fixture f;
+    f.xf(0x1026,0); f.f(0x1020,1); f.f(0x1021,0); f.f(0x1022,1); f.f(0x1023,0);
+    f.f(0x1024,-1.0f/3); f.f(0x1025,-4.0f/3);
+    f.xf(0x1041,6); f.f(62u*4+2,-1);
+    for (unsigned i=0;i<4;++i) {
+        std::vector<std::uint8_t> position;
+        append_float(position,i==1||i==2?.5f:-.5f); append_float(position,i>=2?.5f:-.5f);
+        append_float(position,i<2?0.f:-2.f);
+        std::copy(position.begin(),position.end(),f.vertices.begin()+i*32);
+    }
+    const auto clipped = f.capture();
+    check(bool(plan_gles_draw(packet(clipped))) && bool(plan_gles_draw(packet(clipped),FramebufferFetch::none,false)),
+          "zero Q on camera-clipped vertices cannot reject a nonsingular visible polygon");
+    f.f(62u*4+2,0); f.f(62u*4+3,-1);
+    const auto negative = f.capture();
+    check(bool(plan_gles_draw(packet(negative))), "consistent negative visible Q remains nonsingular");
+    f.f(62u*4,1); f.f(62u*4+3,0);
+    const auto crossing = f.capture();
+    check(!plan_gles_draw(packet(crossing)), "opposite-sign visible Q cannot bypass the singularity guard");
+    f.f(62u*4,0); f.f(62u*4+3,1e-21f);
+    const auto tiny = f.capture();
+    check(!plan_gles_draw(packet(tiny)), "visible near-zero Q remains outside the arithmetic domain");
+    f.f(62u*4+3,0);
+    for (unsigned i=0;i<4;++i) std::fill_n(f.vertices.begin()+i*32+8,4,0);
+    const auto invisible = f.capture();
+    check(bool(plan_gles_draw(packet(invisible))), "fully clipped geometry has no texture projection to divide");
+}
 void clip_disabled_draws() {
     Fixture f;
     const auto before = f.capture(); const auto original = plan_gles_draw(packet(before));
@@ -256,7 +300,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        clip_disabled_draws(); deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        clipped_texture_projection(); clip_disabled_draws(); deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;
