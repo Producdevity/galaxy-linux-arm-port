@@ -8,8 +8,10 @@ validated before allocating.
 Standalone disc BTIs loaded through MR::loadTexFromArc receive owned native
 headers with unchanged canonical image/palette bytes. Physical image/mipmap and
 palette extents are checked before copying; unknown pointers are rejected.
-Each call creates a game-heap disposer anchor with host-owned payload and exact
-image/palette GX registrations. Heap clearing releases the payload and leases.
+Each call creates a disposer anchor in the current consumer heap, with host-owned
+payload and exact image/palette GX registrations. The source archive may already
+be sealed; it supplies immutable bytes and owns no new allocations. Heap clearing
+releases the payload and leases.
 Palettes receive zero-filled backing for the default SDK TLUT region capacity,
 while preserving every declared entry. No file/address cache is retained.
 All 221 original ObjectData BTIs pass actual SDK binding and candidate texture

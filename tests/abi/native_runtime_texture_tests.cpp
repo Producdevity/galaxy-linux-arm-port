@@ -40,6 +40,39 @@ Buffer bti(bool indexed = false, bool mip = false) {
     for (std::size_t i = 32; i < bytes.size(); ++i) bytes[i] = u8(i * 3);
     return bytes;
 }
+void sealed_bti_source(JKRExpHeap* root, NativeGx& context) {
+    const auto before = root->getTotalFreeSize();
+    const auto sources = context.source_count(), registered = context.source_bytes();
+    auto* source = JKRExpHeap::create(32768, root, false);
+    auto* consumer = JKRExpHeap::create(32768, root, false);
+    require(source && consumer, "standalone texture source/consumer heaps");
+    const auto bytes = bti(true);
+    auto* original = static_cast<u8*>(source->alloc(bytes.size(), 32));
+    require(original, "original BTI allocation");
+    std::memcpy(original, bytes.data(), bytes.size());
+    require(source->alloc(source->getMaxAllocatableSize(16), 16), "seal BTI source heap");
+    const auto sealed_free = source->getTotalFreeSize();
+    const auto consumer_free = consumer->getTotalFreeSize();
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        {
+            galaxy::compat::HeapAllocationScope allocation(consumer);
+            const auto* header = galaxy::compat::load_native_bti(original);
+            JUTTexture texture(header, u8(0));
+            texture.load(GX_TEXMAP0);
+            require(context.finish(), "late BTI binds from sealed source");
+            require(header->mWidth == 4 && header->mHeight == 4 &&
+                    consumer->getTotalFreeSize() < consumer_free,
+                    "native BTI lifetime belongs to consumer");
+        }
+        consumer->freeAll();
+        require(context.source_count() == sources && context.source_bytes() == registered &&
+                consumer->getTotalFreeSize() == consumer_free && source->getTotalFreeSize() == sealed_free &&
+                !std::memcmp(original, bytes.data(), bytes.size()),
+                "BTI consumer clear releases copied resources without changing sealed source");
+    }
+    consumer->destroy(); source->destroy();
+    require(root->getTotalFreeSize() == before, "sealed BTI test restores both heaps");
+}
 void check_bti(Buffer bytes, JKRExpHeap* root, NativeGx& context) {
     const auto original = bytes;
     const auto before = root->getTotalFreeSize();
@@ -126,6 +159,7 @@ int main(int argc, char** argv){
     }
     root->freeAll();require(context.source_count()==0&&root->getTotalFreeSize()==before,"heap disposal unregisters images before their storage expires");
     bool rejected=false;try{JUTTexture invalid(0,8,GX_TF_RGB565);}catch(const std::invalid_argument&){rejected=true;}require(rejected,"invalid dimensions reject before allocation");
+    sealed_bti_source(root, context);
     check_bti(bti(), root, context); check_bti(bti(true), root, context); check_bti(bti(false, true), root, context);
     for (unsigned failure = 0; failure < 10; ++failure) {
         auto bytes = bti(true);

@@ -78,7 +78,6 @@ const ResTIMG* load_native_bti(ByteView bytes, JKRHeap* heap) {
 const ResTIMG* load_native_bti(const void* resource) {
     const auto bytes = resolve_native_resource_size(resource);
     if (!bytes) throw AssetError("native BTI requires a bounded resource");
-    auto* heap = JKRHeap::findFromRoot(const_cast<void*>(resource));
-    return load_native_bti(ByteView(resource, bytes), heap ? heap : JKRHeap::getCurrentHeap());
+    return load_native_bti(ByteView(resource, bytes), JKRHeap::getCurrentHeap());
 }
 }
