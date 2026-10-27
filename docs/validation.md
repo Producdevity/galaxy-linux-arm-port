@@ -58,9 +58,10 @@ heap. The dispatcher now retains the submitting scene heap; the exact 295,680-by
 allocation regression passes on host/SP. The actual-game run now passes this allocation and reaches FileInfo layout
 construction. Worker VI capability snapshots now pass
 host/SP and actual startup. The latest run loads title-logo and Mii-selection layouts, constructs the Mii
-icons with owned image storage, then reaches face-model generation. The confirmed
-next blockers are RFL GPU source registrations and the explicit GXCopyTex service.
-It exits after 41.92 seconds at 232,528 KiB peak RSS with zero swap. The post-load
+icons with owned image storage, then reaches face-model generation. RFL GPU source registrations now pass real startup with zero GX errors, and
+host/SP tests cover their native encodings, temporary frees and scene disposal.
+The confirmed next service is GXCopyTex. The latest run exits after 42.56 seconds
+at 232,004 KiB peak RSS with zero swap. The post-load
 capture is black; no title/menu rendering or performance claim follows from this.
 RFL face rendering and generated texture copies remain unverified.
 Copied J3D headers retain bounded image and palette tokens in their original
@@ -68,7 +69,7 @@ Copied J3D headers retain bounded image and palette tokens in their original
 for all 221 standalone BTIs, including allocations more than 4 GiB apart.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
-- All 97 host ASan/UBSan tests pass with UBSan errors fatal. Worker-input concurrency also passes TSan;
+- All 98 host ASan/UBSan tests pass with UBSan errors fatal. Worker-input concurrency also passes TSan;
   actual original sound-name/layout corpora and J3D texture tests pass on SP.
 - The owned BMD3/BDL3/BDL4/BMT3 normalizer accepts all 1,761 model files in
   1,844 original ObjectData archives under host sanitizers. This establishes

@@ -29,3 +29,10 @@ round trips, temporary IDs, all 472 original resource records, malformed ranges,
 workspace canaries and repeated actual RFL startup/teardown. This establishes
 cached initialization and data conversion. Face rendering, generated texture
 copies and GPU source lifetimes remain separate validation work.
+
+Each model retains 31 separately encoded GPU ranges, including native u16 vertex
+arrays, canonical display lists, fixed images and expression buffers. Temporary
+resource images retain only their pixel spans. RFLiFree releases temporary leases;
+RFLExit and scene-heap disposal release all remaining owners. Host/SP tests cover
+exact bytes, replacement and repeated disposal. The real SP run reaches GXCopyTex
+with zero GX errors; it does not establish texture-copy or face-rendering fidelity.

@@ -31,6 +31,8 @@ extern "C" void* galaxy_rfl_resource_file(const RFLiLoader* loader, unsigned arc
     try {
         const auto view = bundle(loader).file(arc, file);
         galaxy::assets::native_rfl_resource(view, arc, destination, view.size());
+        if (arc == 1 || arc == 2 || arc == 4 || arc == 7 || arc == 10 || arc == 11 || arc == 12 || arc == 15 || arc == 17)
+            galaxy_rfl_register_texture_resource(destination, view.size());
         return destination;
     } catch (const galaxy::assets::AssetError& error) { invalid(error.what()); }
 }
