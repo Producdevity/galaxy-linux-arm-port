@@ -37,7 +37,8 @@ MarineSnow texture creation now runs on the rendering thread, with copied BTI
 resources owned by the consuming heap rather than its sealed source archive.
 Model-instance construction now runs on the GX owner and retains the caller
 heap. Mario drawing-resource initialization now completes on the GX owner.
-The latest device failure is collision-shadow capture-texture construction on
+Collision-shadow capture-texture creation now completes on the GX owner.
+The latest device failure is the flying-Mario line texture initialized from
 the scene-loading worker.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
