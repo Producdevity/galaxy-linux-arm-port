@@ -92,3 +92,4 @@
 0092-native-shared-controller-access.patch
 0093-native-layout-name-lifetime.patch
 0094-native-j3d-default-texture.patch
+0095-native-utility-depth-clear.patch
