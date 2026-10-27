@@ -10,6 +10,9 @@ bool configure_game_arenas(void* primary, std::size_t primary_size,
 bool release_game_arenas() noexcept;
 void create_game_root_heaps();
 
+// Native audio objects and resource metadata share a finite primary-arena budget.
+constexpr std::uint32_t native_audio_heap_bytes = 3u * 1024u * 1024u;
+
 // ARAM addresses remain offsets; the reserved range includes the SDK's prefix.
 constexpr std::uint32_t aram_prefix = 0x4000;
 constexpr std::uint32_t audio_aram_bytes = 0xe00000;

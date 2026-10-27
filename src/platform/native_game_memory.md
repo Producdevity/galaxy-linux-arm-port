@@ -30,3 +30,10 @@ payload beside live heap allocations, round-trip transfers through addresses
 above 4 GiB, reject invalid ranges and verify teardown/reconfiguration. The test
 uses 96 MiB backing storage and reached 98.72 MiB RSS on H700. Full-game physical
 memory, driver allocations and repeated scene transitions remain unverified.
+
+Native audio reserves 3 MiB from the existing 32 MiB primary arena. The console
+1.875 MiB reservation exhausted its section heap with 1,120 bytes free during
+a valid 20 KiB effect-buffer allocation on SP. The larger native reservation
+passes that allocation and reaches the remix resource reader; it does not grow
+the 32+64 MiB arenas or establish complete game memory acceptance. Scene/audio
+high-water use still needs measurement during gameplay.
