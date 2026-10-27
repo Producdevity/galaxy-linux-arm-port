@@ -24,6 +24,19 @@ void fixture(JKRHeap* heap){
     put32(b,block+20,36);put32(b,block+24,92);put32(b,block+28,104);put32(b,block+32,140);
     for(unsigned axis=0;axis<3;++axis)for(unsigned part=0;part<3;++part){auto at=block+36+axis*18+part*6;put16(b,at,part==1?2:1);put16(b,at+2,part==1?axis*6:axis);}
     for(unsigned n=0;n<3;++n){putFloat(b,block+92+n*4,float(n+1));put16(b,block+104+n*12,0);put16(b,block+106+n*12,(n+1)*10);put16(b,block+108+n*12,0);put16(b,block+110+n*12,10);put16(b,block+112+n*12,(n+1)*10+20);put16(b,block+114+n*12,0);putFloat(b,block+140+n*4,float(n+4));}
+    auto padding=b;put32(padding,block+4,164);
+    auto native=galaxy::compat::native_animation_resource({padding.data(),padding.size()});
+    u32 bounded;std::memcpy(&bounded,static_cast<const u8*>(native->data())+block+4,4);
+    require(bounded==160&&padding[block+7]==164,"final block padding is bounded without changing input");
+    for(unsigned kind=0;kind<3;++kind){
+        auto bad=padding;
+        if(kind==0)put32(bad,block+4,192);
+        if(kind==1)put32(bad,12,2);
+        if(kind==2){bad.resize(180);put32(bad,8,bad.size());}
+        bool rejected=false;try{(void)galaxy::compat::native_animation_resource({bad.data(),bad.size()});}
+        catch(const galaxy::assets::AssetError&){rejected=true;}
+        require(rejected,"padding tolerance must not allow missing samples or incomplete non-final blocks");
+    }
     auto* source=heap->alloc(b.size(),32);require(source,"source allocation");std::memcpy(source,b.data(),b.size());
     auto* animation=J3DAnmLoaderDataBase::load(source);require(animation&&animation->getKind()==8&&animation->getFrameMax()==60,"real SDK loader native header");
     heap->free(source); // Native metadata and samples own their lifetime independently.

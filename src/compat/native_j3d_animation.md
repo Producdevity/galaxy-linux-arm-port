@@ -14,3 +14,8 @@ animation archives provide 533 additional BCK/BTK/BTP samples for host/H700
 loading and first-joint evaluation. These checks do not prove the complete J3D
 model loader, rendered animation, numerical identity to every Gekko operation,
 or game boot. Canonical bytes and game transforms are not reduced in precision.
+
+Original final blocks can claim a few padding bytes beyond the physical file.
+The native reader bounds final padding to 31 bytes and rewrites the runtime
+block extent; sample/table checks still use only bytes present in the file.
+The ObjectData corpus contains 4,752 accepted animations across 1,844 archives.

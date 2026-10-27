@@ -10,9 +10,10 @@ The actual Petari game sources compile for AArch64. The last strict-link audit
 reported 43 remaining SDK services; the private game diagnostic retains explicit
 failure traps. Native startup now passes sound-name conversion, worker input,
 loading-frame format changes, logo layout construction, J3D default textures,
-utility depth clear, the strap picture's first textured draw and 74 stationed
-models, including texture-matrix command expansion. The next failure is a bounds
-check in the original 256-byte `revival.btk` from AstroDomeEntranceMachine.
+utility depth clear, the strap picture's first textured draw and 93 stationed
+models, including texture-matrix command expansion. The next failure is
+ResourceHolder directory traversal after 93 models. The original 256-byte
+`revival.btk` now loads with all samples bounded by its physical extent.
 The earlier LLVM out-of-memory message was caused by native model payloads
 exhausting a fixed game heap, through the installed allocation-failure handler.
 No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
@@ -31,6 +32,10 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
   rejects truncated commands and retains a GPU lease for each replacement.
   Model and expanded-shape storage participate in Petari heap disposal; three
   repeated heap clears restore GPU registrations and arena free space on host/SP.
+- All 4,752 animation files in 1,844 original ObjectData archives normalize
+  under host sanitizers. Final blocks may omit up to 31 bytes of unused padding;
+  every table/sample remains bounded by physical input. The exact failing BTK
+  and its three companion animations load through Petari on host/SP.
 - All 3,487 original sound names round-trip through the real converter, including
   canonical numeric sound identities and full-name hash collision handling.
 - Normal frontend-owned SP graphics checks pass 9,047,040 clear/J2D comparisons,

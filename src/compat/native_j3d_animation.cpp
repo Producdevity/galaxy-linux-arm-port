@@ -91,7 +91,17 @@ std::shared_ptr<NativeAnimationResource> native_animation_resource(ByteView sour
     auto* out=reinterpret_cast<u8*>(result->data());std::memcpy(out,source.data(),size);
     for(unsigned at:{0u,4u,8u,12u,28u})native32(out,source,at);
     std::size_t at=32;
-    for(u32 i=0;i<count;++i){source.check(at,8);const auto bytes=source.be32(at+4);if(bytes<8)throw AssetError("invalid J3D animation block size");block(out+at,source.subview(at,bytes));at=assets::checked_add(at,bytes);}
+    for(u32 i=0;i<count;++i){
+        source.check(at,8);auto bytes=source.be32(at+4);
+        if(bytes<8)throw AssetError("invalid J3D animation block size");
+        if(bytes>source.size()-at){
+            if(i+1!=count||bytes-(source.size()-at)>31)throw AssetError("J3D animation block exceeds physical input");
+            bytes=source.size()-at;
+        }
+        block(out+at,source.subview(at,bytes));
+        std::memcpy(out+at+4,&bytes,4);
+        at=assets::checked_add(at,bytes);
+    }
     return result;
 }
 void native_animation_indices(J3DAnmVtxColor& animation,const void* data,u32 bytes,const u32 records[2],const u32 indices[2]){
