@@ -3,6 +3,7 @@
 #include "platform/native_clock.hpp"
 #include "platform/native_dvd.hpp"
 #include "platform/native_dsp.hpp"
+#include "platform/native_home_menu.hpp"
 #include "platform/native_game_memory.hpp"
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <JSystem/JKernel/JKRFileLoader.hpp>
@@ -86,7 +87,7 @@ struct NativeBoot::Impl {
     void stop() noexcept {
         if (thread != std::this_thread::get_id()) std::abort();
         if (arenas && JKRHeap::sRootHeap) JKRHeap::sRootHeap->destroy();
-        if (arenas) platform::shutdown_native_dsp();
+        if (arenas) { platform::shutdown_native_home_menu(); platform::shutdown_native_dsp(); }
         if (video) { platform::stop_native_video(); video = false; }
         if (dvd) { platform::stop_native_dvd(); dvd = false; }
         if (assets) { platform::stop_embedded_assets(); assets = false; }

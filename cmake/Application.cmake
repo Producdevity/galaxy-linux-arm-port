@@ -1,6 +1,6 @@
 add_library(galaxy_native_boot STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/application/native_boot.cpp")
 target_link_libraries(galaxy_native_boot PUBLIC petari_native_game_memory petari_native_dvd
-    petari_native_embedded petari_native_clock petari_native_video petari_native_archive petari_native_dsp)
+    petari_native_embedded petari_native_clock petari_native_video petari_native_archive petari_native_dsp petari_native_home_menu)
 target_compile_options(galaxy_native_boot PRIVATE -ffunction-sections -fdata-sections)
 add_executable(galaxy_bootstrap_check "${CMAKE_CURRENT_LIST_DIR}/../src/application/bootstrap_check.cpp")
 target_link_libraries(galaxy_bootstrap_check PRIVATE galaxy_native_boot petari_scoped_new)
