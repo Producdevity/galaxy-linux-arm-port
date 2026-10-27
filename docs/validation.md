@@ -10,12 +10,14 @@ The actual Petari game sources compile for AArch64. The last strict-link audit
 reported 43 remaining SDK services; the private game diagnostic retains explicit
 failure traps. Native startup now passes sound-name conversion, worker input,
 loading-frame format changes, logo layout construction, J3D default textures,
-utility depth clear, the strap picture's first textured draw and the first seven
-stationed models. The next fault is texture-matrix insertion in a shape command
-list (`spintico.bdl`); its vertex-count reader still assumes big-endian hardware.
+utility depth clear, the strap picture's first textured draw and 26 stationed
+models, including texture-matrix command expansion for `spintico.bdl`. The next
+failure is a Mali compiler out-of-memory abort after `vrorbit.bdl`; its cause is
+not established. The frontend has no inherited address-space or resident-memory
+limit, and approximately 786 MiB was available after the run.
 No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
 
-- All 87 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
+- All 88 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
   actual original sound-name/layout corpora and J3D texture tests pass on SP.
 - The owned BMD3/BDL3/BDL4/BMT3 normalizer accepts all 1,761 model files in
   1,844 original ObjectData archives under host sanitizers. This establishes
@@ -25,6 +27,10 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
   freeing the input preserves model storage, and deletion releases GPU leases.
   Packed envelope indices, absent-table sentinels and canonical texture-command
   indices have regression coverage; the original input remains unchanged.
+- Native shape-command expansion preserves canonical counts and vertex bytes,
+  rejects truncated commands and retains a GPU lease for each replacement.
+  Model and expanded-shape storage participate in Petari heap disposal; three
+  repeated heap clears restore GPU registrations and arena free space on host/SP.
 - All 3,487 original sound names round-trip through the real converter, including
   canonical numeric sound identities and full-name hash collision handling.
 - Normal frontend-owned SP graphics checks pass 9,047,040 clear/J2D comparisons,
@@ -36,7 +42,7 @@ No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
   metadata on host/SP. Speaker decoding uses the original 256 KiB archive heap
   with zero member-cache bytes; it does not establish speaker output.
 - The 3 MiB audio reservation remains inside the existing 32+64 MiB game arenas.
-  The latest actual-game startup peaked at 164,040 KiB process RSS. This short trace
+  The latest actual-game startup peaked at 163,732 KiB process RSS. This short trace
   does not establish sustained total physical/driver RAM use.
 - Layout TPL registration is synchronous and draw-scoped. Monotonic GX token
   reuse, font-sheet ownership and replaced render-target lifetimes remain open.

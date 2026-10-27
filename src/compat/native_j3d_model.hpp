@@ -1,5 +1,7 @@
 #pragma once
 #include "assets/byte_view.hpp"
+#include <JSystem/JKernel/JKRDisposer.hpp>
+#undef gx
 #include "graphics/native_gx_sdk.hpp"
 #include <memory>
 #include <vector>
@@ -9,7 +11,7 @@ struct ModelSourceRegion {
     std::size_t offset, bytes;
     gx::SourceEncoding encoding;
 };
-struct NativeModelResource {
+struct NativeModelResource : JKRDisposer {
     std::vector<std::uint64_t> words;
     std::size_t bytes = 0;
     std::vector<ModelSourceRegion> regions;

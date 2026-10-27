@@ -1,6 +1,9 @@
+#include "compat/native_heap.hpp"
 #include "compat/native_j3d_model.hpp"
 #include <JSystem/J3DGraphBase/J3DStruct.hpp>
 #include <JSystem/J3DGraphLoader/J3DModelLoader.hpp>
+#include <JSystem/JKernel/JKRExpHeap.hpp>
+#include <array>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -131,6 +134,45 @@ struct Sink : galaxy::gx::CommandSink {
     bool bp_write(const galaxy::gx::State &, std::uint8_t, std::uint32_t) override { return true; }
     bool invalidate_vertices() override { return true; }
 };
+void heap_disposal() {
+    auto bytes = minimal();
+    constexpr unsigned tex = 32 + 484;
+    bytes.resize(tex + 96);
+    put32(bytes, 8, bytes.size());
+    put32(bytes, tex + 4, 96);
+    put16(bytes, tex + 8, 1);
+    put32(bytes, tex + 12, 32);
+    bytes[tex + 32] = 1;
+    put16(bytes, tex + 34, 8);
+    put16(bytes, tex + 36, 4);
+    bytes[tex + 52] = 1;
+    bytes[tex + 53] = 1;
+    bytes[tex + 56] = 1;
+    put32(bytes, tex + 60, 32);
+    alignas(64) static std::array<u8, 1024 * 1024> arena;
+    require(configure_heap_arena(arena.data(), arena.size()), "model heap arena");
+    auto *root = JKRExpHeap::createRoot(1, false);
+    require(root, "model root heap");
+    Sink sink;
+    galaxy::gx::NativeGx context(sink);
+    galaxy::gx::NativeGxBinding binding(context);
+    auto before = root->getTotalFreeSize();
+    for (unsigned pass = 0; pass < 3; ++pass) {
+        {
+            HeapAllocationScope game(root);
+            auto resource = native_model_resource({bytes.data(), bytes.size()});
+            require(resource->mHeap == root, "native model storage must be a game-heap disposer");
+            bind_native_model_sources(*resource);
+            (void)new std::shared_ptr<NativeModelResource>(resource);
+            require(context.source_count() == 1, "arena-owned model image source");
+        }
+        root->freeAll();
+        require(context.source_count() == 0 && root->getTotalFreeSize() == before,
+                "model heap disposal must release sources and owned metadata");
+    }
+    root->destroy();
+    require(reset_heap_arena_configuration(), "model arena shutdown");
+}
 void corpus(const char *path) {
     std::ifstream f(path, std::ios::binary);
     require(bool(f), "missing original model");
@@ -249,6 +291,7 @@ int main(int argc, char **argv) {
         }
         texture_srt_assignment();
         synthetic();
+        heap_disposal();
         if (argc == 2)
             corpus(argv[1]);
         else
