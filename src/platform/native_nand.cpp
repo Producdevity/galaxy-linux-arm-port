@@ -6,6 +6,9 @@
 #include <climits>
 #include <cstdint>
 #include <cstdio>
+#include <condition_variable>
+#include <cstdlib>
+#include <pthread.h>
 #include <cstring>
 #include <fcntl.h>
 #include <mutex>
@@ -28,6 +31,25 @@ struct Fd {
 struct Handle { NANDFileInfo* owner = nullptr; int fd = -1; s32 token = 0; u8 access = 0; };
 std::mutex mutex;
 int root_fd = -1, home_fd = -1, tmp_fd = -1;
+enum class Operation { open, close, read, write, seek, length, create, remove, directory };
+struct Request {
+    NANDCommandBlock* block = nullptr;
+    NANDCallback callback = nullptr;
+    Operation operation{};
+    NANDFileInfo* file = nullptr;
+    void* buffer = nullptr;
+    u32 count = 0;
+    s32 offset = 0, whence = 0;
+    u8 access = 0, permission = 0, attribute = 0;
+    char path[NAND_MAX_PATH]{};
+    std::uint64_t order = 0;
+};
+std::array<Request, 32> requests;
+std::condition_variable changed;
+pthread_t worker{};
+bool stopping = false;
+std::uint64_t next_order = 0;
+void* run_requests(void*);
 std::array<Handle, 16> handles;
 s32 next_token = 1;
 struct Lock {
@@ -60,6 +82,7 @@ struct Path {
             };
             if (prefix(path, home)) { base = home_fd; path += sizeof(home)-1; }
             else if (prefix(path, "/tmp")) { base = tmp_fd; path += 4; }
+            else if (prefix(path, "/shared2")) { base = root_fd; ++path; }
             else return NAND_RESULT_ACCESS;
             if (*path == '/') ++path;
         }
@@ -141,11 +164,22 @@ void start_native_nand(const char* directory) {
     Fd data(openat(root.value, "data", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     Fd temp(openat(root.value, "tmp", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
     if (data.value < 0 || temp.value < 0) throw std::runtime_error("invalid native save subdirectories");
+    stopping = false;
+    if (pthread_create(&worker, nullptr, run_requests, nullptr)) throw std::runtime_error("cannot start native NAND worker");
     root_fd = root.value; root.value = -1;
     home_fd = data.value; data.value = -1;
     tmp_fd = temp.value; temp.value = -1;
 }
 void stop_native_nand() noexcept {
+    galaxy::platform::CancellationDeferral cancellation;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (root_fd < 0) return;
+        if (pthread_equal(worker, pthread_self())) std::abort();
+        stopping = true;
+        changed.notify_all();
+    }
+    if (pthread_join(worker, nullptr)) std::abort();
     Lock lock;
     for (auto& item : handles) { if (item.fd >= 0) close(item.fd); item = {}; }
     for (auto* fd : {&root_fd, &home_fd, &tmp_fd}) { if (*fd >= 0) close(*fd); *fd = -1; }
@@ -243,4 +277,144 @@ s32 NANDCheck(u32 blocks, u32 inodes, u32* answer) {
     if (storage.f_files && inodes > storage.f_favail) *answer |= NAND_CHECK_HOME_INSINODE | NAND_CHECK_SYS_INSINODE;
     return NAND_RESULT_OK;
 }
+}
+
+namespace {
+s32 make_directory(const Request& request) {
+    Lock lock;
+    if (root_fd < 0) return NAND_RESULT_FATAL_ERROR;
+    if (request.permission > 63 || request.attribute) return NAND_RESULT_INVALID;
+    Path path;
+    const auto result = path.parse(request.path);
+    if (result) return result;
+    return mkdirat(path.parent.value, path.leaf, 0700) ? error() : NAND_RESULT_OK;
+}
+s32 execute(const Request& r) {
+    switch (r.operation) {
+    case Operation::open: return NANDOpen(r.path, r.file, r.access);
+    case Operation::close: return NANDClose(r.file);
+    case Operation::read: return NANDRead(r.file, r.buffer, r.count);
+    case Operation::write: return NANDWrite(r.file, r.buffer, r.count);
+    case Operation::seek: return NANDSeek(r.file, r.offset, r.whence);
+    case Operation::length: return NANDGetLength(r.file, static_cast<u32*>(r.buffer));
+    case Operation::create: return NANDCreate(r.path, r.permission, r.attribute);
+    case Operation::remove: return NANDDelete(r.path);
+    case Operation::directory: return make_directory(r);
+    }
+    std::abort();
+}
+void* run_requests(void*) {
+    try {
+        for (;;) {
+            Request* next = nullptr;
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                changed.wait(lock, [] {
+                    if (stopping) return true;
+                    for (const auto& r : requests) if (r.block) return true;
+                    return false;
+                });
+                for (auto& r : requests) if (r.block && (!next || r.order < next->order)) next = &r;
+                if (!next) return nullptr;
+            }
+            const Request request = *next;
+            const auto result = execute(request);
+            const auto enabled = OSDisableInterrupts();
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                *next = {};
+            }
+            // Completion owns no caller memory after the callback; it may resubmit its block.
+            request.callback(result, request.block);
+            OSRestoreInterrupts(enabled);
+        }
+    } catch (...) {
+        std::fputs("Native NAND: exception escaped worker or callback\n", stderr);
+        std::abort();
+    }
+}
+s32 submit(Request request, const char* path = nullptr) {
+    Lock lock;
+    if (root_fd < 0 || stopping) return NAND_RESULT_FATAL_ERROR;
+    if (!request.block || !request.callback) return NAND_RESULT_INVALID;
+    if (path) {
+        if (!*path || strnlen(path, NAND_MAX_PATH) == NAND_MAX_PATH) return NAND_RESULT_INVALID;
+        std::strcpy(request.path, path);
+    }
+    Request* slot = nullptr;
+    for (auto& r : requests) {
+        if (r.block == request.block) return NAND_RESULT_BUSY;
+        if (!r.block && !slot) slot = &r;
+    }
+    if (!slot || next_order == UINT64_MAX) return NAND_RESULT_BUSY;
+    request.order = ++next_order;
+    *slot = request;
+    changed.notify_one();
+    return NAND_RESULT_OK;
+}
+Request request(Operation op, NANDCallback callback, NANDCommandBlock* block, NANDFileInfo* file = nullptr) {
+    Request r;
+    r.operation = op; r.callback = callback; r.block = block; r.file = file;
+    return r;
+}
+}
+extern "C" {
+s32 NANDSeek(NANDFileInfo* info, s32 offset, s32 whence) {
+    Lock lock;
+    if (root_fd < 0) return NAND_RESULT_FATAL_ERROR;
+    const auto* item = handle(info);
+    if (!item || whence < 0 || whence > 2) return NAND_RESULT_INVALID;
+    off_t base = 0;
+    if (whence == 1) base = lseek(item->fd, 0, SEEK_CUR);
+    else if (whence == 2) {
+        struct stat metadata{};
+        if (fstat(item->fd, &metadata)) return error();
+        base = metadata.st_size;
+    }
+    const auto target = static_cast<std::int64_t>(base) + offset;
+    if (base < 0) return error();
+    if (target < 0 || target > file_limit) return NAND_RESULT_INVALID;
+    const auto result = lseek(item->fd, static_cast<off_t>(target), SEEK_SET);
+    return result < 0 ? error() : static_cast<s32>(result);
+}
+s32 NANDPrivateOpen(const char* path, NANDFileInfo* file, u8 access) { return NANDOpen(path, file, access); }
+s32 NANDPrivateCreate(const char* path, u8 permission, u8 attribute) { return NANDCreate(path, permission, attribute); }
+s32 NANDPrivateDelete(const char* path) { return NANDDelete(path); }
+void NANDSetUserData(NANDCommandBlock* block, void* data) { if (block) block->userData = data; }
+void* NANDGetUserData(const NANDCommandBlock* block) { return block ? block->userData : nullptr; }
+s32 NANDOpenAsync(const char* path, NANDFileInfo* file, u8 access, NANDCallback cb, NANDCommandBlock* block) {
+    auto r = request(Operation::open, cb, block, file); r.access = access; return submit(r, path);
+}
+s32 NANDPrivateOpenAsync(const char* path, NANDFileInfo* file, u8 access, NANDCallback cb, NANDCommandBlock* block) {
+    return NANDOpenAsync(path, file, access, cb, block);
+}
+s32 NANDPrivateSafeOpenAsync(const char* path, NANDFileInfo* file, u8 access, void* buffer, u32 length, NANDCallback cb, NANDCommandBlock* block) {
+    if (!buffer || !length) return NAND_RESULT_INVALID;
+    // Write-safe open requires a copy/commit transaction; ordinary write handles cannot substitute for it.
+    if (access != NAND_ACCESS_READ) return NAND_RESULT_ACCESS;
+    return NANDOpenAsync(path, file, access, cb, block);
+}
+s32 NANDCloseAsync(NANDFileInfo* file, NANDCallback cb, NANDCommandBlock* block) {
+    return submit(request(Operation::close, cb, block, file));
+}
+s32 NANDSafeCloseAsync(NANDFileInfo* file, NANDCallback cb, NANDCommandBlock* block) { return NANDCloseAsync(file, cb, block); }
+s32 NANDReadAsync(NANDFileInfo* file, void* buffer, u32 length, NANDCallback cb, NANDCommandBlock* block) {
+    auto r = request(Operation::read, cb, block, file); r.buffer = buffer; r.count = length; return submit(r);
+}
+s32 NANDWriteAsync(NANDFileInfo* file, const void* buffer, u32 length, NANDCallback cb, NANDCommandBlock* block) {
+    auto r = request(Operation::write, cb, block, file); r.buffer = const_cast<void*>(buffer); r.count = length; return submit(r);
+}
+s32 NANDSeekAsync(NANDFileInfo* file, s32 offset, s32 whence, NANDCallback cb, NANDCommandBlock* block) {
+    auto r = request(Operation::seek, cb, block, file); r.offset = offset; r.whence = whence; return submit(r);
+}
+s32 NANDGetLengthAsync(NANDFileInfo* file, u32* length, NANDCallback cb, NANDCommandBlock* block) {
+    auto r = request(Operation::length, cb, block, file); r.buffer = length; return submit(r);
+}
+s32 NANDPrivateCreateAsync(const char* path, u8 permission, u8 attribute, NANDCallback cb, NANDCommandBlock* block) {
+    auto r = request(Operation::create, cb, block); r.permission = permission; r.attribute = attribute; return submit(r, path);
+}
+s32 NANDPrivateCreateDirAsync(const char* path, u8 permission, u8 attribute, NANDCallback cb, NANDCommandBlock* block) {
+    auto r = request(Operation::directory, cb, block); r.permission = permission; r.attribute = attribute; return submit(r, path);
+}
+s32 NANDPrivateDeleteAsync(const char* path, NANDCallback cb, NANDCommandBlock* block) { return submit(request(Operation::remove, cb, block), path); }
 }

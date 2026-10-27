@@ -127,3 +127,4 @@
 0127-native-footprint-texture-dispatch.patch
 0128-native-collision-resources.patch
 0129-native-sdk-expandable-heaps.patch
+0130-native-nand-read-completion-declarations.patch
