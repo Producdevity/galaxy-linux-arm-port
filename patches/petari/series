@@ -108,3 +108,5 @@
 0108-native-font-sheet-ownership.patch
 0109-native-sealed-layout-draw.patch
 0110-native-executor-reservation.patch
+0111-native-cpu-light-objects.patch
+0112-native-scene-light-dispatch.patch

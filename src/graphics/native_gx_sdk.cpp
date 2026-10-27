@@ -584,6 +584,9 @@ NativeGxBinding::~NativeGxBinding() {
 extern "C" {
 void galaxy_gx_register_framebuffer(void* data, size_t capacity) { current().register_framebuffer(data,capacity); }
 void GXCopyDisp(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid display-copy clear flag");current().copy_display(data,clear!=GX_FALSE); }
+void galaxy_gx_check_cpu_pointer(const void* pointer) {
+    if (!pointer) throw std::invalid_argument("null native GX object");
+}
 int galaxy_gx_state_check(int condition) {
     if (!condition) current().fail(galaxy::gx::NativeError::invalid_source);
     return condition && current().error() == galaxy::gx::NativeError::none;

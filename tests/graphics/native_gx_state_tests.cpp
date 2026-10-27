@@ -12,6 +12,7 @@
 #include <limits>
 #include <stdexcept>
 #include <vector>
+#include <thread>
 using namespace galaxy::gx;
 extern "C" void GXSetViewportJitter(f32,f32,f32,f32,f32,f32,u32);
 extern "C" u32 native_gx_cpp_color(GXColor);
@@ -28,6 +29,26 @@ struct Sink : CommandSink {
     bool invalidate_vertices() override{return true;}
 };
 const Mtx matrix={{1.25f,-2.5f,3.75f,4},{5,6,7,8},{9,10,11,12}};
+void cpu_light_objects(){
+ auto initialize=[](GXLightObj& light){
+  GXInitLightSpot(&light,45.0f,GX_SP_COS);
+  GXInitLightDistAttn(&light,4.0f,0.5f,GX_DA_MEDIUM);
+  GXInitSpecularDir(&light,0,0,1);
+  GXInitSpecularDirHA(&light,0,0,1,0,0,1);
+  light=native_gx_c_light(light);
+ };
+ GXLightObj standalone{};initialize(standalone);
+ require(standalone.Color==0x12345678,"CPU light initialization without a GX binding");
+ Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
+ GXLightObj worker_light{};
+ std::thread worker([&]{initialize(worker_light);});worker.join();
+ require(!std::memcmp(&standalone,&worker_light,sizeof(standalone)),"loading worker preserves exact CPU light bytes");
+ require(context.error()==NativeError::none&&sink.events.empty(),"CPU initializers never mutate the bound render context");
+ GXLoadLightObjImm(&worker_light,GX_LIGHT0);
+ require(context.state().xf(0x603)==0x12345678&&context.finish(),"owner can upload worker-prepared light");
+ bool rejected=false;try{GXInitLightPos(nullptr,0,0,0);}catch(const std::invalid_argument&){rejected=true;}
+ require(rejected&&context.error()==NativeError::none,"null CPU light rejects before touching renderer state");
+}
 void matrices_and_light(){
  Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
  native_gx_c_matrix(matrix);
@@ -137,4 +158,4 @@ void lists_and_errors(){
  {Sink sink;NativeGx context(sink);NativeGxBinding binding(context);galaxy_gx_write_u8(0xff);GXSetNumChans(3);require(context.error()==NativeError::decoder_failure,"first decoder error overwritten");}
 }
 }
-int main(){try{matrices_and_light();projection_and_dirty();color_and_tev();pixel_and_indirect();lists_and_errors();std::cout<<"native GX state tests passed\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}
+int main(){try{cpu_light_objects();matrices_and_light();projection_and_dirty();color_and_tev();pixel_and_indirect();lists_and_errors();std::cout<<"native GX state tests passed\n";return 0;}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

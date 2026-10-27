@@ -22,7 +22,9 @@ exhausting a fixed game heap, through the installed allocation-failure handler.
 The original wrist-strap safety screen now renders visibly through VI at 640x480.
 Scene transition now passes story-event lookup and async task submission after
 parent-heap trimming. The latest run enters GameScene initialization and stops
-at a CPU-only light initializer incorrectly requiring a render-thread GX binding.
+during archive parsing on a worker with a trimmed current heap. CPU light
+initializers now work without a GX binding, and scene-light uploads use the
+existing main-thread dispatcher; host/SP tests and the next game run pass both.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
 - All 90 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;

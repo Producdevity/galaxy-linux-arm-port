@@ -12,6 +12,7 @@ extern "C" {
 #endif
 
 void __GXSetDirtyState(void);
+void galaxy_gx_check_cpu_pointer(const void*);
 int galaxy_gx_state_check(int);
 int galaxy_gx_dirty_allowed(u32);
 void galaxy_gx_initialize_state(void);
