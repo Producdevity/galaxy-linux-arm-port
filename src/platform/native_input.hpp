@@ -1,0 +1,31 @@
+#pragma once
+#include <revolution/wpad.h>
+#include <cstdint>
+#include <memory>
+
+namespace galaxy::platform {
+// Raw virtual Remote/Nunchuk samples, processed by Petari's original KPAD code.
+// Gravity is 100 raw units per g; stick range is -71..71. Absent DPD objects
+// have size zero. The backend remains borrowed on the application owner thread.
+class InputBackend {
+public:
+    virtual ~InputBackend() = default;
+    virtual std::uint64_t monotonic_ns();
+    virtual WPADFSStatus sample(unsigned channel, std::uint64_t time_ns) = 0;
+    virtual void rumble(unsigned channel, bool enabled) {}
+    virtual u8 battery(unsigned channel) { return WPAD_BATTERY_LEVEL_MAX; }
+};
+class NativeInputBinding {
+public:
+    explicit NativeInputBinding(InputBackend&);
+    ~NativeInputBinding();
+    NativeInputBinding(const NativeInputBinding&) = delete;
+    NativeInputBinding& operator=(const NativeInputBinding&) = delete;
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+void pump_native_input();
+// Called before destroying the game heaps, after consumers are quiescent.
+void stop_native_input() noexcept;
+}

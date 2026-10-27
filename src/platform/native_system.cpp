@@ -1,0 +1,26 @@
+#include <revolution/sc.h>
+#include <revolution/os/OSCache.h>
+#include <revolution/base/PPCArch.h>
+#include <atomic>
+#include <cstdint>
+#include <stdexcept>
+
+namespace {
+void cpu_memory_barrier(void* address, u32 bytes) {
+    if ((!address && bytes) || bytes > UINTPTR_MAX - reinterpret_cast<std::uintptr_t>(address))
+        throw std::invalid_argument("invalid native CPU cache span");
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+}
+}
+extern "C" {
+u8 SCGetLanguage() { return SC_LANG_ENGLISH; }
+u8 SCGetSoundMode() { return SC_SOUND_MODE_STEREO; }
+u8 SCGetAspectRatio() { return SC_ASPECT_RATIO_4x3; }
+u8 SCGetProgressiveMode() { return SC_PROGRESSIVE_MODE_ON; }
+u8 SCGetEuRgb60Mode() { return SC_EURGB60_MODE_OFF; }
+void DCFlushRange(void* address, u32 bytes) { cpu_memory_barrier(address, bytes); }
+void DCStoreRange(void* address, u32 bytes) { cpu_memory_barrier(address, bytes); }
+void DCStoreRangeNoSync(void* address, u32 bytes) { cpu_memory_barrier(address, bytes); }
+void DCInvalidateRange(void* address, u32 bytes) { cpu_memory_barrier(address, bytes); }
+void PPCSync() { std::atomic_thread_fence(std::memory_order_seq_cst); }
+}
