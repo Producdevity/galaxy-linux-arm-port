@@ -20,8 +20,9 @@ bounded by its physical extent.
 The earlier LLVM out-of-memory message was caused by native model payloads
 exhausting a fixed game heap, through the installed allocation-failure handler.
 The original wrist-strap safety screen now renders visibly through VI at 640x480.
-Scene transition now exposes a story-event lookup mismatch and a late async
-functor allocation in a trimmed heap; both remain under investigation.
+Scene transition now passes story-event lookup and async task submission after
+parent-heap trimming. The latest run enters GameScene initialization and stops
+at a CPU-only light initializer incorrectly requiring a render-thread GX binding.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
 - All 90 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
@@ -71,7 +72,7 @@ Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
   and archive heaps reserve 18 and 40 MiB, with 10 MiB player child heaps.
   Native model/shape/animation payloads and parser bookkeeping use host storage,
   with game-heap disposer anchors for cleanup.
-  The latest startup peaked at 227,268 KiB process RSS; sampled device available
+  Recent startup runs peaked below 228,000 KiB process RSS; sampled device available
   memory stayed above 652 MiB, with no swap. This short trace does not establish
   sustained total physical/driver RAM use.
 - Layout TPL registrations now remain stable across draws and are shared by

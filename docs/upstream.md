@@ -16,3 +16,10 @@ and scheduler tests, then the same target gameplay and transition corpus. A
 successful upstream matching build alone does not establish native ARM support.
 Commit the pin, lock, reviewed patches and validation results together. Rollback
 restores those tracked inputs and regenerates the build tree.
+
+Preparation preserves Petari's Shift-JIS narrow-string execution bytes as
+fixed-width octal escapes in generated C/C++ sources. The original build uses
+sjiswrap; UTF-8 host execution strings otherwise miss original table entries.
+Unicode-prefixed literals and comments remain unchanged. Compiler-backed tests
+check actual bytes, escaping and adjacent literal handling. Upstream stays
+pristine, and generated-source identity includes this preparation step.

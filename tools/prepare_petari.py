@@ -5,6 +5,7 @@ import filecmp
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,46 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = ".galaxy-petari.json"
+
+
+_LITERAL = re.compile(
+    r'(?P<comment>//[^\n]*(?:\n|$)|/\*[\s\S]*?\*/)'
+    r'|(?P<raw>(?P<raw_prefix>u8|u|U|L)?R"(?P<delimiter>[^ ()\\\t\r\n]{0,16})'
+    r'\([\s\S]*?\)(?P=delimiter)")'
+    r'|(?P<quoted>(?P<prefix>u8|u|U|L)?(?P<quote>["\'])'
+    r'(?:\\[\s\S]|(?!(?P=quote))[^\\\r\n])*(?P=quote))'
+)
+
+
+def narrow_literal_bytes(source):
+    """Keep Petari's Shift-JIS execution bytes without changing Unicode literals."""
+    def replace(match):
+        token = match.group()
+        if match.group('comment') or token.isascii():
+            return token
+        if match.group('raw'):
+            if match.group('raw_prefix'):
+                return token
+            delimiter = match.group('delimiter')
+            content = token[len(delimiter) + 3:-(len(delimiter) + 2)]
+            return '"' + ''.join(f'\\{byte:03o}' for byte in content.encode('shift_jis')) + '"'
+        if match.group('prefix'):
+            return token
+        return ''.join(char if ord(char) < 128 else
+                       ''.join(f'\\{byte:03o}' for byte in char.encode('shift_jis'))
+                       for char in token)
+    return _LITERAL.sub(replace, source)
+
+
+def prepare_execution_strings(root):
+    for directory in ('src', 'include', 'libs'):
+        for path in (root / directory).rglob('*'):
+            if path.suffix not in ('.c', '.cpp', '.h', '.hpp', '.inl'):
+                continue
+            original = path.read_text(encoding='utf-8')
+            converted = narrow_literal_bytes(original)
+            if converted != original:
+                path.write_text(converted, encoding='utf-8')
 
 
 def git(cwd, *args, **kwargs):
@@ -87,6 +128,7 @@ def prepare(source, output, lock_path, series_path):
         for patch in patches:
             git(stage, "apply", "--check", "--index", str(patch))
             git(stage, "apply", "--index", str(patch))
+        prepare_execution_strings(stage)
         if output.exists():
             for path in stage.rglob("*"):
                 previous = output / path.relative_to(stage)

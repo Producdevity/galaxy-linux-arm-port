@@ -83,6 +83,44 @@ class PreparationTests(unittest.TestCase):
         self.assertIn("native", (self.output / "source.txt").read_text())
         self.assertEqual((self.source / "source.txt").read_text(), self.original)
 
+    def test_execution_encoding_keeps_unicode_and_comments(self):
+        source = '"日本" u"日本" U"日本" L"日本" u8"日本" /* "日本" */ // "日本"\n'
+        converted = module.narrow_literal_bytes(source)
+        expected = '"' + ''.join(chr(92) + f'{byte:03o}' for byte in bytes.fromhex('93fa967b')) + '"'
+        self.assertEqual(converted, expected + source[len('"日本"'):])
+        self.assertEqual(module.narrow_literal_bytes(converted), converted)
+        self.assertEqual(module.narrow_literal_bytes('R"tag(日本)tag"'), expected)
+        self.assertEqual(module.narrow_literal_bytes('u8R"tag(日本)tag"'), 'u8R"tag(日本)tag"')
+        with self.assertRaises(UnicodeEncodeError):
+            module.narrow_literal_bytes('"😀"')
+        self.assertEqual(module.narrow_literal_bytes('u"😀" /* 😀 */'), 'u"😀" /* 😀 */')
+
+    def test_generated_execution_bytes_compile(self):
+        source_dir = self.source / 'src'
+        source_dir.mkdir()
+        source = r'''#include <cstdio>
+int main() {
+    const char* name = "チコガイドデモ終了" "a7";
+    const char* escaped = "\"日本\\";
+    const char* raw = R"tag(日本
+\")tag";
+    const char16_t* wide = u"日本";
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(name); *p; ++p)
+        std::printf("%02x", *p);
+    return escaped[0] != '"' || escaped[5] != '\\' || raw[4] != '\n' || wide[0] != 0x65e5;
+}
+'''
+        (source_dir / 'encoding.cpp').write_text(source)
+        self.commit('fixture execution encoding')
+        self.pin()
+        self.prepare()
+        generated = self.output / 'src/encoding.cpp'
+        executable = self.root / 'encoding'
+        subprocess.run(['c++', '-std=c++17', str(generated), '-o', str(executable)], check=True)
+        result = subprocess.run([str(executable)], check=True, capture_output=True)
+        self.assertEqual(result.stdout, b'83608352834b83438368836683828f4997b96137')
+        self.assertEqual((source_dir / 'encoding.cpp').read_text(), source)
+
     def test_wrong_revision_and_dirty_upstream_rejected(self):
         self.lock.write_text(json.dumps({"revision": "0" * 40}))
         with self.assertRaisesRegex(ValueError, "does not match"):
