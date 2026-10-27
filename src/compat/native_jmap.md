@@ -12,10 +12,13 @@ live archive resource or JKR allocation through the archive resolver; it never
 reads a header to invent a bound. Initialize the native heap and archive volume
 list before using it. Failed attachment retains the previous table.
 
-Metadata is shared by C++ copies and allocated on the source's game heap when
-available, otherwise the current heap. Neither heap nor borrowed source may be
-destroyed while a table remains in use. Equality follows original source
-identity, including independently attached wrappers. `BcsvTable(Bytes)` still
+Metadata is shared by C++ copies and allocated in host storage, independently
+of the resource heap's remaining space. JMapInfo participates in game-heap
+disposal so scene clearing releases its metadata reference. Copy construction
+registers the new wrapper with its own heap; assignment keeps the destination's
+registration. An independent copy retains metadata until it is destroyed.
+The borrowed source must remain live while any wrapper uses it. Equality
+follows original source identity, including independently attached wrappers. `BcsvTable(Bytes)` still
 owns its source and returns owning row slices; `BcsvView` is explicitly borrowed.
 
 StageDataHolder now finds the owning stage by source identity in its original

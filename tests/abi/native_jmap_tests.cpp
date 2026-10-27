@@ -50,6 +50,12 @@ Buffer fixture() {
     }
     std::memcpy(bytes.data()+start+96,"alpha\0beta\0gamma\0",17);return bytes;
 }
+struct ObservedJMapInfo : JMapInfo {
+    unsigned& destroyed;
+    explicit ObservedJMapInfo(unsigned& count) : destroyed(count) {}
+    ObservedJMapInfo(const JMapInfo& other,unsigned& count) : JMapInfo(other),destroyed(count) {}
+    ~ObservedJMapInfo() override { ++destroyed; }
+};
 void synthetic(JKRExpHeap* heap) {
     const auto before=heap->getTotalFreeSize();
     auto raw=fixture();const auto original=raw;
@@ -94,12 +100,38 @@ void synthetic(JKRExpHeap* heap) {
         JMapInfo from_allocation;
         { galaxy::compat::HeapAllocationScope allocations(temporary);require(from_allocation.attach(allocated),"legacy exact live allocation"); }
         JMapInfo copied=from_allocation;
-        require(JKRHeap::findFromRoot(const_cast<JMapData*>(copied.mData))==heap,"metadata allocated with source owner");
+        require(!JKRHeap::findFromRoot(const_cast<JMapData*>(copied.mData)),"metadata uses host storage independently of current/source heaps");
         temporary->destroy();
         s32 value=0;require(copied.getValue(2,"signed",&value)&&value==17,"metadata follows source heap beyond temporary current heap");
         require(!from_allocation.attach(static_cast<u8*>(allocated)+16),"interior allocation rejected");
     }
     JKRHeap::free(allocated,heap);require(heap->check()&&heap->getTotalFreeSize()==before,"legacy allocation and metadata released");
+    {
+        auto* source=JKRExpHeap::create(16384,heap,false);require(source,"sealed JMap resource heap");
+        void* canonical=source->alloc(raw.size(),16);require(canonical,"JMap source bytes");std::memcpy(canonical,raw.data(),raw.size());
+        require(source->adjustSize()>0,"JMap resource heap trimmed");
+        while(source->getMaxAllocatableSize(16)>=16)
+            require(source->alloc(source->getMaxAllocatableSize(16),16),"exhaust JMap source heap");
+        const auto remaining=source->getFreeSize();
+        auto* consumer=JKRExpHeap::create(16384,heap,false);require(consumer,"JMap consumer heap");
+        const auto free=consumer->getTotalFreeSize();
+        for(unsigned repeat=0;repeat<3;++repeat){
+            unsigned destroyed=0;JMapInfo survivor;
+            {
+                galaxy::compat::HeapAllocationScope allocation(consumer);
+                auto* first=new ObservedJMapInfo(destroyed);require(first->attach(canonical,raw.size()),"attach from sealed source heap");
+                auto* copied=new ObservedJMapInfo(*first,destroyed);auto* assigned=new ObservedJMapInfo(destroyed);
+                static_cast<JMapInfo&>(*assigned)=*copied;
+                s32 value=0;require(assigned->getValue(2,"signed",&value)&&value==17,"copied table reads original source");
+                survivor=*assigned;
+            }
+            consumer->freeAll();
+            require(destroyed==3&&consumer->getTotalFreeSize()==free,"scene clear destroys all copied/assigned table wrappers");
+            s32 value=0;require(survivor.getValue(2,"signed",&value)&&value==17,"independent copy keeps shared metadata after consumer heap clearing");
+        }
+        require(source->getFreeSize()==remaining&&!std::memcmp(canonical,raw.data(),raw.size()),"sealed table resource stays unchanged");
+        consumer->destroy();source->destroy();require(heap->getTotalFreeSize()==before,"repeated table disposal restores game heap");
+    }
     auto owned=[] { BcsvTable table{Bytes(fixture())};return table.row_bytes(2); }();
     require(owned.be32(0)==17,"owning BcsvTable slices survive owner destruction");
 }

@@ -111,3 +111,4 @@
 0111-native-cpu-light-objects.patch
 0112-native-scene-light-dispatch.patch
 0113-native-screen-alpha-dispatch.patch
+0114-native-jmap-metadata-lifetime.patch
