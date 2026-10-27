@@ -110,6 +110,24 @@ void clear_boundary() {
     rejects([&]{renderer.clear_efb(clear);},"clear propagates driver failure");
     rejects([&]{renderer.present(640,480);},"failed clear poisons renderer");
 }
+void display_copy_boundary() {
+    GlesRenderer renderer;DisplayCopy copy;copy.width=16;copy.height=16;copy.stride=64;
+    copy.filter={{0,64,0}};copy.clamp_top=true;copy.clamp_bottom=true;
+    alignas(32)std::array<std::uint8_t,1024> bytes{};
+    glPixelStorei(GL_PACK_SKIP_ROWS,5);glPixelStorei(GL_PACK_SKIP_PIXELS,9);glBindBuffer(GL_PIXEL_PACK_BUFFER,123);
+    renderer.copy_display(copy,bytes.data(),bytes.size());
+    check(fake::pack_seen==0&&fake::pack_pbo_seen==0&&fake::pack_required==15*64+32,"XFB GPU readback obeys explicit row stride and bounds");
+    auto calls=fake::draws;rejects([&]{renderer.copy_display(copy,bytes.data(),16);},"short XFB target rejected");
+    check(fake::draws==calls,"short copy target fails before GL draw");
+    FramebufferView frame{{bytes.data(),bytes.size()},16,16,64};
+    glPixelStorei(GL_UNPACK_SKIP_ROWS,7);glPixelStorei(GL_UNPACK_SKIP_PIXELS,3);glBindBuffer(GL_PIXEL_UNPACK_BUFFER,456);glBindSampler(0,789);
+    renderer.present_framebuffer(frame,640,480);
+    check(fake::unpack_seen==0&&fake::unpack_pbo_seen==0&&fake::unpack_required==15*64+32,"VI upload honors actual XFB stride and resets inherited transfers");
+    renderer.present_framebuffer({},640,480,true);
+    check(renderer.stats().display_copies==1&&renderer.stats().presentations==2,"copy and VI counters separate");
+    fake::error=GL_INVALID_OPERATION;rejects([&]{renderer.copy_display(copy,bytes.data(),bytes.size());},"copy driver error propagates");
+    rejects([&]{renderer.present_framebuffer(frame,640,480);},"failed copy cannot present");
+}
 void validation_precedes_mutation() {
     GlesRenderer renderer;
     DrawPacket incomplete;
@@ -141,6 +159,7 @@ int main() {
         fence_failure_and_thread_owner();
         validation_precedes_mutation();
         clear_boundary();
+        display_copy_boundary();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

@@ -3,6 +3,7 @@
 #include "graphics/gx_draw.hpp"
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
+#include "graphics/display_copy.hpp"
 
 namespace galaxy::gx {
 
@@ -14,17 +15,20 @@ struct GlesLimits {
 struct GlesStats {
     std::uint64_t draws = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
+    std::uint64_t display_copies = 0, presentations = 0;
 };
 // Requires a current GLES3.1 context owned by the constructing thread, kept
 // alive through destruction. SDL window/events/swap belong to the frontend.
 // Owns a640x456 EFB; present copies it to the requested drawable. This initial
 // draw sink admits plan_gles_draw's explicit domain. Native MainLoop clears
-// use a separate validated operation; copy/VI effects remain unimplemented.
+// use a separate validated operation. Native display copies and VI presentation
+// admit the explicit domain documented in display_copy.md; texture copies remain
+// unimplemented.
 // This does not establish original-GX numerical precision. Transfer state and
 // sampler bindings are set explicitly. A failure after GL mutation latches:
 // only stats and destruction remain available, since driver state cannot be
 // rolled back reliably. Unsupported packet validation precedes GL mutation.
-class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend {
+class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend, public DisplayCopyBackend {
 public:
     explicit GlesRenderer(GlesLimits = {});
     ~GlesRenderer();
@@ -34,6 +38,8 @@ public:
     void draw(const DrawPacket&);
     void clear_efb(const EfbClear&) override;
     void present(int drawable_width, int drawable_height);
+    void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override;
+    void present_framebuffer(const FramebufferView&, int drawable_width, int drawable_height, bool black = false);
     void wait_until_idle() override;
     // RGBA8 rows from the lower-left, for bounded development validation.
     std::vector<std::uint8_t> readback();

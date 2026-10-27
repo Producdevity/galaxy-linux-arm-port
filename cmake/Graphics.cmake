@@ -11,3 +11,6 @@ if(BUILD_TESTING)
     target_link_libraries(galaxy_gx_core_tests PRIVATE galaxy_gx_core)
     add_test(NAME galaxy_gx_core COMMAND galaxy_gx_core_tests)
 endif()
+
+add_library(galaxy_display_copy STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/graphics/display_copy.cpp")
+target_link_libraries(galaxy_display_copy PUBLIC galaxy_gx_core)

@@ -163,6 +163,12 @@ void glTexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei widt
     if (!fake::unpack_seen && !fake::unpack_buffer)
         fake::first[fake::bound[fake::active]] = static_cast<const unsigned char *>(pixels)[0];
 }
+void glTexSubImage2D(GLenum target, GLint, GLint, GLint, GLsizei width, GLsizei height,
+                     GLenum, GLenum, const void* pixels) {
+    ++fake::uploads;fake::unpack_seen=fake::pixel[GL_UNPACK_SKIP_ROWS];fake::unpack_pbo_seen=fake::unpack_buffer;
+    fake::unpack_required=transfer_bytes(width,height,false);
+    if(!fake::unpack_seen&&!fake::unpack_buffer)fake::first[fake::bound[fake::active]]=static_cast<const unsigned char*>(pixels)[0];
+}
 void glTexParameterf(GLenum target, GLenum pname, GLfloat param) {}
 void glTexParameteri(GLenum target, GLenum pname, GLint param) {}
 void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height) {}

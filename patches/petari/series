@@ -80,3 +80,4 @@
 0080-native-audio-dma-addresses.patch
 0081-native-audio-startup-handoff.patch
 0082-native-instrument-bank-boundary.patch
+0083-native-external-framebuffers.patch

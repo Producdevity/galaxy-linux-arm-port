@@ -38,6 +38,7 @@ extern "C" { GXData* const __GXData = &sdk_data; }
 
 namespace galaxy::gx {
 NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().register_source(data, bytes, encoding); }
+FramebufferView bound_framebuffer(const void* data) { return current().framebuffer(data); }
 void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_order_release); }
 struct SourceRegistry {
     struct Region {
@@ -86,6 +87,9 @@ struct NativeGx::Impl {
     GXDrawDoneCallback draw_done = nullptr;
     std::shared_ptr<SourceRegistry> registry = std::make_shared<SourceRegistry>();
     EfbClearBackend* clear = nullptr;
+    DisplayCopyBackend* display_copy = nullptr;
+    struct Framebuffer { std::uint8_t* data; std::size_t capacity; unsigned width=0,height=0; std::size_t stride=0; };
+    std::vector<Framebuffer> framebuffers;
     struct ForwardSink final : CommandSink {
         NativeGx& context;
         CommandSink& destination;
@@ -125,9 +129,10 @@ struct NativeGx::Impl {
     }
 };
 
-NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear)
+NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear, DisplayCopyBackend* copy)
     : impl_(std::make_unique<Impl>(*this, sink, limits, completion)) {
     impl_->clear = clear;
+    impl_->display_copy = copy;
     if (!limits.max_sources || !limits.max_source_bytes || !limits.max_recording_bytes ||
         limits.token_end <= 32 || limits.token_end > 0x40000000 || (limits.token_end & 31)) {
         fail(NativeError::invalid_source);
@@ -144,6 +149,65 @@ void NativeGx::clear_efb(int x, int y, int width, int height, std::array<std::ui
     try { impl_->clear->clear_efb(plan); }
     catch (...) { impl_->dispatching = false; fail(NativeError::processing_exception); throw; }
     impl_->dispatching = false;
+}
+void NativeGx::register_framebuffer(void *data, std::size_t capacity) {
+    if (!impl_->bound || !enter_sdk() || recording())
+        throw std::logic_error("invalid native XFB registration");
+    if (!pointer_range(data, capacity) || (reinterpret_cast<std::uintptr_t>(data) & 31) || (capacity & 31) ||
+        capacity > 1024 * 1024)
+        throw std::invalid_argument("invalid native XFB storage");
+    galaxy::compat::HostAllocationScope host;
+    const auto pointer = reinterpret_cast<std::uintptr_t>(data);
+    for (const auto &f : impl_->framebuffers) {
+        if (f.data == data && f.capacity == capacity)
+            return;
+        const auto base = reinterpret_cast<std::uintptr_t>(f.data);
+        if (pointer < base + f.capacity && base < pointer + capacity)
+            throw std::invalid_argument("overlapping native XFB storage");
+    }
+    if (impl_->framebuffers.size() == 3)
+        throw std::runtime_error("native XFB buffer limit exceeded");
+    impl_->framebuffers.push_back({static_cast<std::uint8_t *>(data), capacity});
+}
+FramebufferView NativeGx::framebuffer(const void *data) const {
+    if (!impl_->bound || impl_->thread != std::this_thread::get_id() || error() != NativeError::none)
+        throw std::logic_error("invalid native XFB access");
+    for (const auto &f : impl_->framebuffers)
+        if (f.data == data && f.width)
+            return {{f.data, f.capacity}, f.width, f.height, f.stride};
+    throw std::runtime_error("VI framebuffer has no completed native display copy");
+}
+void NativeGx::copy_display(void *destination, bool clear) {
+    if (!impl_->bound || !enter_sdk() || recording())
+        throw std::logic_error("invalid native display-copy boundary");
+    if (!impl_->display_copy)
+        throw std::logic_error("native display-copy backend required");
+    galaxy::compat::HostAllocationScope host;
+    auto found = std::find_if(impl_->framebuffers.begin(), impl_->framebuffers.end(),
+                              [&](const auto &f) { return f.data == destination; });
+    if (found == impl_->framebuffers.end())
+        throw std::invalid_argument("unregistered display-copy destination");
+    __GXSetDirtyState();
+    if (!finish())
+        throw std::runtime_error("native GX command stream failed before display copy");
+    const auto plan = plan_display_copy(
+        state(), {sdk_data.cpDispSrc, sdk_data.cpDispSize, sdk_data.cpDispStride, sdk_data.cpDisp}, clear);
+    if (display_copy_bytes(plan) > found->capacity)
+        throw std::invalid_argument("display copy exceeds registered XFB");
+    impl_->dispatching = true;
+    try {
+        impl_->display_copy->copy_display(plan, found->data, found->capacity);
+        if (error() != NativeError::none)
+            throw std::runtime_error("display-copy backend violated the native GX boundary");
+    } catch (...) {
+        impl_->dispatching = false;
+        fail(NativeError::processing_exception);
+        throw;
+    }
+    impl_->dispatching = false;
+    found->width = plan.width;
+    found->height = plan.height;
+    found->stride = plan.stride;
 }
 GXDrawSyncCallback NativeGx::set_draw_sync_callback(GXDrawSyncCallback callback) {
     if (!enter_sdk() || recording()) throw std::logic_error("invalid draw-sync callback registration");
@@ -497,6 +561,8 @@ NativeGxBinding::~NativeGxBinding() {
 } // namespace galaxy::gx
 
 extern "C" {
+void galaxy_gx_register_framebuffer(void* data, size_t capacity) { current().register_framebuffer(data,capacity); }
+void GXCopyDisp(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid display-copy clear flag");current().copy_display(data,clear!=GX_FALSE); }
 int galaxy_gx_state_check(int condition) {
     if (!condition) current().fail(galaxy::gx::NativeError::invalid_source);
     return condition && current().error() == galaxy::gx::NativeError::none;

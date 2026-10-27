@@ -3,6 +3,7 @@
 #include "graphics/gx_decoder.hpp"
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
+#include "graphics/display_copy.hpp"
 #include <revolution/gx/GXManage.h>
 #include <revolution/gx/GXFifo.h>
 
@@ -46,12 +47,13 @@ private:
 
 // Register on the bound GX owner; the returned lease must expire before its bytes.
 NativeSource register_bound_source(const void*, std::size_t, SourceEncoding);
+FramebufferView bound_framebuffer(const void*);
 
 class NativeGx final : public MemoryReader {
 public:
     // Borrowed sink and optional completion/clear backends outlive this context.
     explicit NativeGx(CommandSink& sink, NativeLimits limits = {}, GpuCompletionBackend* completion = nullptr,
-                      EfbClearBackend* clear = nullptr);
+                      EfbClearBackend* clear = nullptr, DisplayCopyBackend* copy = nullptr);
     ~NativeGx();
     NativeGx(const NativeGx&) = delete;
     NativeGx& operator=(const NativeGx&) = delete;
@@ -65,6 +67,10 @@ public:
     const State& state() const;
     bool finish();
     void clear_efb(int, int, int, int, std::array<std::uint8_t,4>);
+    // Startup XFB storage remains live through context destruction. At most three buffers.
+    void register_framebuffer(void*, std::size_t);
+    FramebufferView framebuffer(const void*) const;
+    void copy_display(void*, bool clear);
     GXDrawSyncCallback set_draw_sync_callback(GXDrawSyncCallback);
     GXDrawDoneCallback set_draw_done_callback(GXDrawDoneCallback);
     void wait_until_gpu_idle();

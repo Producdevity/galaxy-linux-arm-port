@@ -12,7 +12,8 @@ default texture and dummy array. Repeated initialization reuses exact spans.
 Native PE poke configuration is stored separately from draw-state BP registers.
 Performance-counter setup currently admits NONE/NONE; requests for hardware
 measurements fail explicitly. Clearing disabled counters does not report invented
-GPU timings. GXCopyDisp/GXCopyTex effects remain unresolved for the renderer.
+GPU timings. GXCopyDisp is implemented by the native display-copy bridge; GXCopyTex
+effects remain unresolved for the renderer.
 
 Host sanitizers and H700 tests execute original SDK initialization for all four
 regional branches using a VI-format fixture, validate default textures/arrays,
