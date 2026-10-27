@@ -32,6 +32,17 @@ void count_callback(OSAlarm* alarm, OSContext* context) {
     require(alarm->handler == nullptr, "one-shot is removed before callback");
     static_cast<Counter*>(OSGetAlarmUserData(alarm))->count.fetch_add(1);
 }
+std::atomic<unsigned> scoped_fired{0};
+void scoped_callback(OSAlarm*, OSContext*) { ++scoped_fired; }
+void scoped_unwind() {
+    bool caught = false;
+    try {
+        galaxy::platform::ScopedAlarm alarm(OSMillisecondsToTicks(50), scoped_callback);
+        throw 17;
+    } catch (int value) { caught = value == 17; }
+    std::this_thread::sleep_for(60ms);
+    require(caught && scoped_fired.load() == 0, "exception unwinding cancels borrowed stack alarm");
+}
 void basic_and_reuse() {
     Counter counter;
     OSAlarm alarm;
@@ -270,7 +281,7 @@ void death_case(unsigned which) {
 int main() {
     galaxy::platform::start_native_clock();
     galaxy::platform::start_native_alarms();
-    basic_and_reuse(); callback_rearm(); equal_deadline_order(); callback_changes_queue();
+    scoped_unwind(); basic_and_reuse(); callback_rearm(); equal_deadline_order(); callback_changes_queue();
     periodic_skip(); cancellation_quiescence(); shutdown_quiescence();
     shutdown_and_restart();
     for (unsigned i = 0; i < 7; ++i) death_case(i);

@@ -41,18 +41,21 @@ void deterministic() {
     Fake clock;const auto epoch=clock.now;owner=std::this_thread::get_id();
     start_native_video(clock);VIInit();VIInit();
     require(VIGetRetraceCount()==0&&VIGetTvFormat()==VI_NTSC&&VIGetDTVStatus()==1,"initial video state");
+    require(!VIEnableDimming(TRUE)&&VIGetDimmingCount()==UINT32_MAX,"firmware owns sleep; no Wii dimming countdown");
+    VISetTrapFilter(VI_TRUE);
     auto config=mode();VIConfigure(&config);VISetNextFrameBuffer(&first);VISetBlack(FALSE);VIFlush();
     config.fbWidth=1;
     require(!VIGetCurrentFrameBuffer()&&VIGetNextFrameBuffer()==&first,"buffer deferred until retrace");
     VIWaitForRetrace();
     require(clock.now-epoch==16683334&&VIGetRetraceCount()==1,"first NTSC deadline rounded upward");
     require(clock.outputs.back().configured&&clock.outputs.back().mode.fbWidth==640&&!clock.outputs.back().black&&
-        VIGetCurrentFrameBuffer()==&first,"flushed copied mode and buffer latched");
+        VIGetCurrentFrameBuffer()==&first&&clock.outputs.back().trap_filter,"flushed copied mode and buffer latched");
+    VISetTrapFilter(VI_FALSE);
     VISetNextFrameBuffer(&second);
     require(VIGetNextFrameBuffer()==&first,"next framebuffer exposes flushed state only");
     VISetBlack(TRUE);VIWaitForRetrace();require(!clock.outputs.back().black&&VIGetCurrentFrameBuffer()==&first,
         "unflushed state must not latch");
-    VIFlush();VIWaitForRetrace();require(clock.outputs.back().black,"flushed black state latches");
+    VIFlush();VIWaitForRetrace();require(clock.outputs.back().black&&!clock.outputs.back().trap_filter,"flushed black and trap-filter metadata latch");
     OSInitMessageQueue(&queue,messages.data(),messages.size());
     require(!VISetPreRetraceCallback(pre)&&!VISetPostRetraceCallback(post),"callback installation");
     VIWaitForRetrace();

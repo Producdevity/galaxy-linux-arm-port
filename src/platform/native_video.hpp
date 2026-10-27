@@ -9,6 +9,7 @@ struct VideoOutput {
     void* framebuffer = nullptr;
     bool configured = false;
     bool black = true;
+    bool trap_filter = false;
     std::uint64_t retrace = 0;
 };
 class VideoBackend {

@@ -1,4 +1,5 @@
 #pragma once
+#include <revolution/os/OSAlarm.h>
 
 namespace galaxy::platform {
 // Bootstrap after the native clock; shutdown after alarm producers stop, outside
@@ -7,4 +8,13 @@ namespace galaxy::platform {
 // They must not block or call GLES; cancel/rearm and user-data APIs are allowed.
 void start_native_alarms();
 void stop_native_alarms();
+class ScopedAlarm {
+public:
+    ScopedAlarm(OSTime delay, OSAlarmHandler callback);
+    ~ScopedAlarm();
+    ScopedAlarm(const ScopedAlarm&) = delete;
+    ScopedAlarm& operator=(const ScopedAlarm&) = delete;
+private:
+    OSAlarm alarm_{};
+};
 } // namespace galaxy::platform

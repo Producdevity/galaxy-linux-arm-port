@@ -93,6 +93,12 @@ int main() {
         galaxy::compat::HeapAllocationScope scope(root);
         delete host; delete before_root;
         require(root->getTotalFreeSize()==initial,"host allocations deleted in scope use host free");
+        {
+            galaxy::compat::HostAllocationScope platform;
+            require(!galaxy::compat::heap_allocation_enabled()&&JKRHeap::getCurrentHeap()==root,"host allocation preserves current game heap");
+            auto* bookkeeping=new int(29);require(!JKRHeap::findFromRoot(bookkeeping),"platform allocation stays outside game arenas");delete bookkeeping;
+        }
+        require(galaxy::compat::heap_allocation_enabled(),"game allocation routing restored");
         game=new int(17); aligned=new Aligned;
         require(JKRHeap::findFromRoot(game)==root && JKRHeap::findFromRoot(aligned)==root,"scoped new uses selected heap");
         require(reinterpret_cast<std::uintptr_t>(aligned)%256==0,"C++17 over-aligned new");

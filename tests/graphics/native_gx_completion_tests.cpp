@@ -17,8 +17,8 @@ struct Sink : CommandSink {
     bool invalidate_vertices() override { return true; }
 };
 struct Backend : GpuCompletionBackend {
-    bool fail=false;
-    void wait_until_idle() override { events.push_back(2);if(fail)throw std::runtime_error("driver wait failed"); }
+    bool fail=false, abort=false;
+    void wait_until_idle() override { events.push_back(2);if(abort)request_gpu_abort();if(fail)throw std::runtime_error("driver wait failed"); }
 };
 }
 int main() {
@@ -39,6 +39,12 @@ int main() {
         NativeGx context(sink,{},&backend);NativeGxBinding binding(context);GXSetDrawSyncCallback(sync);backend.fail=true;
         bool rejected=false;try{GXSetDrawSync(27);}catch(const std::runtime_error&){rejected=true;}
         require(rejected&&events==std::vector<unsigned>{2}&&context.error()==NativeError::processing_exception,"failed GPU wait never publishes callback and latches failure");
+    }
+    events.clear(); backend.fail=false; backend.abort=true;
+    {
+        NativeGx context(sink,{},&backend);NativeGxBinding binding(context);GXSetDrawSyncCallback(sync);
+        bool rejected=false;try{GXSetDrawSync(31);}catch(const std::runtime_error&){rejected=true;}
+        require(rejected&&events==std::vector<unsigned>{2}&&context.error()==NativeError::processing_exception,"watchdog abort never publishes token and remains on owner thread");
     }
     events.clear();
     {

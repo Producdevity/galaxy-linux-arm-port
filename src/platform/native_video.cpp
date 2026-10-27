@@ -72,6 +72,9 @@ void pump_native_video() {dispatch(state());}
 }
 extern "C" {
 void VIInit() {state();}
+void VISetTrapFilter(VIBool enabled) { state().pending.trap_filter = enabled != VI_FALSE; }
+BOOL VIEnableDimming(BOOL) { state(); return FALSE; }
+u32 VIGetDimmingCount() { state(); return UINT32_MAX; }
 void VIConfigure(const GXRenderModeObj* mode) {
     auto& v=state();
     if(!mode || mode->viTVmode>>2!=VI_NTSC || (mode->viTVmode&3)>VI_PROGRESSIVE ||

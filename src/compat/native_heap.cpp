@@ -68,6 +68,8 @@ HeapAllocationScope::~HeapAllocationScope() {
     JKRHeap::sCurrentHeap = previous_heap_;
     scoped_allocations = previous_enabled_;
 }
+HostAllocationScope::HostAllocationScope() noexcept : previous_(scoped_allocations) { scoped_allocations = false; }
+HostAllocationScope::~HostAllocationScope() { scoped_allocations = previous_; }
 bool heap_allocation_enabled() noexcept { return scoped_allocations; }
 
 void* try_heap_allocate(std::size_t size, int alignment, JKRHeap* heap) noexcept {

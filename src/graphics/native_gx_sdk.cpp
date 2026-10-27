@@ -1,4 +1,5 @@
 #include "graphics/native_gx_sdk.hpp"
+#include "compat/native_heap.hpp"
 #include "graphics/native_gx_writer.h"
 #include "graphics/native_gx_startup.h"
 #include <revolution/gx/GXRegs.h>
@@ -9,6 +10,7 @@
 #undef gx
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -19,6 +21,7 @@
 
 namespace {
 GXData sdk_data{};
+std::atomic<bool> abort_requested{false};
 std::mutex binding_mutex;
 thread_local galaxy::gx::NativeGx* bound_context = nullptr;
 galaxy::gx::NativeGx& current() {
@@ -34,6 +37,8 @@ bool pointer_range(const void* source, std::size_t bytes) {
 extern "C" { GXData* const __GXData = &sdk_data; }
 
 namespace galaxy::gx {
+NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().register_source(data, bytes, encoding); }
+void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_order_release); }
 struct SourceRegistry {
     struct Region {
         const std::uint8_t* data;
@@ -140,7 +145,13 @@ void NativeGx::wait_until_gpu_idle() {
     GXFlush();
     if (!finish()) throw std::runtime_error("native GX command stream failed before completion");
     impl_->dispatching = true;
-    try { impl_->completion->wait_until_idle(); }
+    try {
+        if (abort_requested.exchange(false, std::memory_order_acq_rel))
+            throw std::runtime_error("native GPU watchdog requested abort before completion");
+        impl_->completion->wait_until_idle();
+        if (abort_requested.exchange(false, std::memory_order_acq_rel))
+            throw std::runtime_error("native GPU watchdog requested abort during completion");
+    }
     catch (...) { impl_->dispatching = false; fail(NativeError::processing_exception); throw; }
     impl_->dispatching = false;
 }
@@ -171,6 +182,7 @@ std::size_t NativeGx::source_bytes() const { return impl_->registry->bytes; }
 bool NativeGx::recording() const { return impl_->recording != nullptr; }
 
 NativeSource NativeGx::register_source(const void* source, std::size_t bytes, SourceEncoding encoding) {
+    galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return {};
     auto& registry = *impl_->registry;
     if (impl_->dispatching || registry.reading) { fail(NativeError::reentrant_call); return {}; }
@@ -239,6 +251,7 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
 }
 
 bool NativeGx::retain_startup_source(const void* data, std::size_t size) {
+    galaxy::compat::HostAllocationScope platform_allocations;
     if (!enter_sdk()) return false;
     for (const auto& source:impl_->startup_sources)
         if (source.data==data && source.size==size) return true;
@@ -316,6 +329,7 @@ void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes) noexce
 }
 
 void NativeGx::write(ByteView bytes) noexcept {
+    galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return;
     if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
     if (bytes.size && !bytes.data) { fail(NativeError::invalid_source); return; }
@@ -334,6 +348,7 @@ void NativeGx::write(ByteView bytes) noexcept {
 }
 
 bool NativeGx::finish() {
+    galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return false;
     if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return false; }
     if (recording()) { fail(NativeError::recording_state); return false; }
@@ -400,6 +415,7 @@ std::uint32_t NativeGx::end_list() noexcept {
 }
 
 void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
+    galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return;
     if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
     if ((bytes && !pointer_range(source, bytes)) || bytes > std::numeric_limits<std::uint32_t>::max() ||
@@ -443,6 +459,7 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
 NativeGxBinding::NativeGxBinding(NativeGx& context) : context_(context) {
     if (context.impl_->thread != std::this_thread::get_id() || bound_context || !binding_mutex.try_lock())
         throw std::logic_error("GX SDK binding requires its owner thread and exclusive context");
+    abort_requested.store(false, std::memory_order_release);
     sdk_data = context.impl_->cache;
     bound_context = &context;
     context.impl_->bound = true;
@@ -475,6 +492,7 @@ int galaxy_gx_dirty_allowed(u32 state) {
     return current().error() == galaxy::gx::NativeError::none;
 }
 int galaxy_gx_sdk_guard(void) { return current().enter_sdk(); }
+void galaxy_gx_request_abort(void) { galaxy::gx::request_gpu_abort(); }
 int galaxy_gx_begin_resource_callback(void) { return current().begin_resource_callback(); }
 int galaxy_gx_end_resource_callback(void) { return current().end_resource_callback(); }
 void galaxy_gx_texture_unsupported(void) { current().fail(galaxy::gx::NativeError::unsupported_state); }

@@ -18,3 +18,10 @@ Host sanitizers and H700 tests execute original SDK initialization for all four
 regional branches using a VI-format fixture, validate default textures/arrays,
 PE state and copy/filter/scale formulas, and check resource limits. This establishes
 state emission and formulas, not framebuffer-copy effects or full game rendering.
+
+MainLoop's immutable 4x4 clear-depth texture is converted from the original word
+constants to a 32-byte-aligned, canonical big-endian byte array. Its complete
+64-byte span is retained by the GX context before GXInitTexObj; repeat setup
+reuses the same lease. This fixes a real-entry missing-source failure and avoids
+feeding little-endian word bytes to the texture decoder. This does not implement
+Z24 texture sampling or the clear draw itself; unsupported draw state still fails.

@@ -10,6 +10,7 @@
 #include <revolution/dvd.h>
 #include <revolution/os.h>
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -25,8 +26,16 @@ struct Video : galaxy::platform::VideoBackend {
     }
 };
 unsigned disposed = 0;
+std::atomic<unsigned> alarms_fired{0};
+void alarm_callback(OSAlarm*, OSContext*) { ++alarms_fired; }
 struct Consumer : JKRDisposer {
+    OSAlarm pending{};
+    Consumer() {
+        OSCreateAlarm(&pending); OSSetAlarm(&pending, OSMillisecondsToTicks(10000), alarm_callback);
+    }
     ~Consumer() override {
+        require(!pending.handler, "alarm service quiesces before disposing borrowed heap storage");
+        OSCancelAlarm(&pending);
         (void)VIGetRetraceCount();
         require(DVDConvertPathToEntrynum("/LayoutData/TitleLogo.arc") >= 0, "DVD remains live during heap disposal");
         require(galaxy::platform::embedded_asset(galaxy::platform::EmbeddedAsset::story_progress).size() != 0,
@@ -70,9 +79,13 @@ void check() {
     sequence_archive->unmount();
     require(JKRHeap::sRootHeap->getTotalFreeSize() == free_before, "sequence archive ownership released");
     std::printf("sequence_archive=PASS entries=%u source_bytes=%zu\n", sequences, sequence_bytes.size());
+    const auto count_before = alarms_fired.load();
+    OSAlarm one_shot{}; OSCreateAlarm(&one_shot);
+    OSSetAlarm(&one_shot, OSMillisecondsToTicks(1), alarm_callback);
     const auto before = OSGetTime();
     VIWaitForRetrace(); VIWaitForRetrace();
     require(OSGetTime() > before, "monotonic game clock");
+    OSCancelAlarm(&one_shot); require(alarms_fired.load() == count_before + 1, "bootstrap owns actual alarm callback service");
 }
 }
 int main(int argc, char** argv) {

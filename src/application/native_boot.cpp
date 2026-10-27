@@ -1,11 +1,13 @@
 #include "application/native_boot.hpp"
 #include "platform/embedded_assets.hpp"
 #include "platform/native_clock.hpp"
+#include "platform/native_alarm.hpp"
 #include "platform/native_dvd.hpp"
 #include "platform/native_dsp.hpp"
 #include "platform/native_home_menu.hpp"
 #include "platform/native_fatal.hpp"
 #include "platform/native_input.hpp"
+#include "platform/native_lifecycle.hpp"
 #include "platform/native_game_memory.hpp"
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <JSystem/JKernel/JKRFileLoader.hpp>
@@ -69,7 +71,7 @@ struct NativeBoot::Impl {
     platform::DiscFilesystem disc;
     platform::EmbeddedAssets embedded;
     Arena primary{32 * 1024 * 1024}, secondary{64 * 1024 * 1024};
-    bool arenas = false, assets = false, dvd = false, video = false;
+    bool arenas = false, assets = false, dvd = false, video = false, lifecycle = false, alarms = false;
 
     Impl(const char* root, const char* embedded_directory, platform::VideoBackend& backend)
         : disc(read_fst(disc_path(root, "sys/fst.bin")), disc_path(root, "files").c_str()), embedded(embedded_directory) {
@@ -81,19 +83,23 @@ struct NativeBoot::Impl {
             if (!platform::configure_game_arenas(primary.data, primary.size, secondary.data, secondary.size))
                 throw std::logic_error("cannot configure native game arenas");
             arenas = true;
+            platform::start_native_lifecycle(); lifecycle = true;
             platform::start_embedded_assets(embedded); assets = true;
             platform::start_native_dvd(disc); dvd = true;
+            platform::start_native_alarms(); alarms = true;
             platform::start_native_video(backend); video = true;
         } catch (...) { stop(); throw; }
     }
     void stop() noexcept {
         if (thread != std::this_thread::get_id()) std::abort();
+        if (alarms) { platform::stop_native_alarms(); alarms = false; }
         if (arenas) platform::stop_native_input();
         if (arenas && JKRHeap::sRootHeap) JKRHeap::sRootHeap->destroy();
         if (arenas) { platform::shutdown_native_home_menu(); platform::shutdown_native_dsp(); platform::stop_native_exception_reporting(); }
         if (video) { platform::stop_native_video(); video = false; }
         if (dvd) { platform::stop_native_dvd(); dvd = false; }
         if (assets) { platform::stop_embedded_assets(); assets = false; }
+        if (lifecycle) { platform::stop_native_lifecycle(); lifecycle = false; }
         if (arenas) {
             if (!platform::release_game_arenas()) std::abort();
             arenas = false;

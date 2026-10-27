@@ -23,6 +23,15 @@ private:
     bool previous_enabled_;
 };
 
+class HostAllocationScope {
+public:
+    HostAllocationScope() noexcept;
+    ~HostAllocationScope();
+    HostAllocationScope(const HostAllocationScope&) = delete;
+    HostAllocationScope& operator=(const HostAllocationScope&) = delete;
+private:
+    bool previous_;
+};
 bool heap_allocation_enabled() noexcept;
 void* try_heap_allocate(std::size_t size, int alignment, JKRHeap* heap) noexcept;
 void* try_standard_heap_allocate(std::size_t size, int alignment) noexcept;

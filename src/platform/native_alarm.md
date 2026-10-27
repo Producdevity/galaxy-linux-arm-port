@@ -31,8 +31,9 @@ Callbacks must not block, release the native scheduler scope, or perform GLES
 work. They receive null OSContext: the inspected callers ignore that argument,
 and this runtime cannot supply interrupted PPC registers. Native thread joins
 and remote suspension now also reject gate-release paths with scheduling disabled.
-The MainLoopFramework GPU-abort callback still requires adaptation to request an
-action on the graphics owner thread before that game path can be admitted.
+MainLoopFramework's native GPU watchdog only sets an atomic abort request. The GX
+owner checks it before/after its bounded driver wait and fails without publishing
+completion. The alarm worker never executes GLES or mutates GX state.
 Wii speaker transport, NAND, CRC resource ingestion and VI are separate work.
 
 Tests cover ordering and queue changes, self rearm, delayed periodic callbacks,

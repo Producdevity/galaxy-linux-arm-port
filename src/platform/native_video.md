@@ -21,3 +21,10 @@ mode metadata. Other television standards fail explicitly.
 Host sanitizers and H700 tests cover clocks, counter wrap, callback/queue order,
 coalescing and deferred state. H700 paced 60 retraces in 1.001092 seconds. These
 are scheduling tests; they do not establish physical presentation or gameplay FPS.
+
+Analog trap-filter requests are retained with VI configuration metadata; digital
+handheld output does not require analog television filtering. Firmware owns
+handheld idle dimming and sleep. Wii VI dimming is unavailable (previous-enabled
+state false, no countdown/UINT32_MAX), so the game's Wii-specific screensaver
+audio attenuation never triggers merely because this service is absent. These
+requests do not change firmware brightness, sleep settings or audio volume.

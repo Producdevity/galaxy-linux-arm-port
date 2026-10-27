@@ -1,5 +1,7 @@
 #pragma once
 namespace galaxy::gx {
+// Safe from a native alarm callback; the GX owner observes it at completion.
+void request_gpu_abort() noexcept;
 class GpuCompletionBackend {
 public:
     virtual ~GpuCompletionBackend() = default;

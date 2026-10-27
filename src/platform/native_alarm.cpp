@@ -136,6 +136,10 @@ void* run(void*) {
 }
 
 namespace galaxy::platform {
+ScopedAlarm::ScopedAlarm(OSTime delay, OSAlarmHandler callback) {
+    OSCreateAlarm(&alarm_); OSSetAlarm(&alarm_, delay, callback);
+}
+ScopedAlarm::~ScopedAlarm() { OSCancelAlarm(&alarm_); }
 void start_native_alarms() {
     if (thread_in_critical_section()) fail("startup inside native critical section");
     (void)OSGetTime();

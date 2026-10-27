@@ -43,6 +43,9 @@ private:
     std::uint32_t token_ = 0;
 };
 
+// Register on the bound GX owner; the returned lease must expire before its bytes.
+NativeSource register_bound_source(const void*, std::size_t, SourceEncoding);
+
 class NativeGx final : public MemoryReader {
 public:
     // Borrowed sink and optional GPU completion backend outlive this context.

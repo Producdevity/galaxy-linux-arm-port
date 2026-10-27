@@ -1,4 +1,5 @@
 #include <revolution/sc.h>
+#include "platform/native_lifecycle.hpp"
 #include <Game/NWC24/NWC24System.hpp>
 #include <revolution/os/OSCache.h>
 #include <revolution/base/PPCArch.h>
@@ -7,7 +8,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
-namespace { void require(bool value) { if (!value) std::abort(); } }
+namespace {
+void require(bool value) { if (!value) std::abort(); }
+unsigned resets = 0, powers = 0;
+void reset() { ++resets; }
+void power() { ++powers; }
+}
 int main() {
     require(SCGetLanguage()==SC_LANG_ENGLISH && SCGetAspectRatio()==SC_ASPECT_RATIO_4x3 &&
         SCGetSoundMode()==SC_SOUND_MODE_STEREO && SCGetProgressiveMode()==SC_PROGRESSIVE_MODE_ON &&
@@ -25,5 +31,21 @@ int main() {
     require(messaging.isSent(&error,&size) && error == NWC24_ERR_DISABLED && size == 0);
     require(!messaging.close(&error) && error == NWC24_ERR_LIB_NOT_OPENED);
     require(!messaging.open(nullptr,nullptr) && messaging.isSent(nullptr,nullptr));
+    for (unsigned lifetime=0;lifetime<2;++lifetime) {
+        using namespace galaxy::platform;
+        start_native_lifecycle();require(!OSGetResetButtonState()&&!dispatch_native_power_event());
+        require(!OSSetResetCallback(reset)&&!OSSetPowerCallback(power));
+        set_native_reset_button(true);set_native_reset_button(true);require(OSGetResetButtonState()&&resets==lifetime+1);
+        set_native_reset_button(false);require(!OSGetResetButtonState());require(dispatch_native_power_event()&&powers==lifetime+1);
+        const ExitReason reasons[]{ExitReason::frontend,ExitReason::restart,ExitReason::reboot_request,ExitReason::power_request};
+        for(unsigned action=0;action<4;++action){
+            bool requested=false;
+            try { switch(action){case 0:OSReturnToMenu();break;case 1:OSRestart(17);break;case 2:OSRebootSystem();break;case 3:OSShutdownSystem();break;} }
+            catch(const ApplicationExit& exit){requested=exit.reason==reasons[action]&&exit.restart_flags==(action==1?17u:0u);}
+            require(requested);
+        }
+        require(OSSetResetCallback(nullptr)==reset&&OSSetPowerCallback(nullptr)==power);
+        stop_native_lifecycle();
+    }
     PPCSync();std::puts("native 4:3 system settings and coherent CPU cache spans passed");
 }
