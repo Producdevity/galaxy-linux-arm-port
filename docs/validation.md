@@ -36,8 +36,9 @@ The particle screen-texture replacement now uses the main-thread dispatcher.
 MarineSnow texture creation now runs on the rendering thread, with copied BTI
 resources owned by the consuming heap rather than its sealed source archive.
 Model-instance construction now runs on the GX owner and retains the caller
-heap. The latest device failure is Mario draw-resource initialization updating
-a material display list from the scene-loading worker.
+heap. Mario drawing-resource initialization now completes on the GX owner.
+The latest device failure is collision-shadow capture-texture construction on
+the scene-loading worker.
 Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 
 - All 92 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
