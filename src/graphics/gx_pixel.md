@@ -92,3 +92,7 @@ record is four u32 output codes. The shader accepts input/output SSBO bindings0/
 artifacts, not assets or renderer code. Host tests also exhaust all 65,536
 color/coefficient combinations, 1,048,576 logic cases, every dither input/phase,
 factor pairs, masks, rejection and forced-alpha ordering.
+
+RGB8 has no stored alpha plane. Its alpha-update bit is retained in captured
+words but the effective plan disables alpha writes, preserving opaque backing
+alpha. Other unadmitted RGB8 pixel controls still fail explicitly.

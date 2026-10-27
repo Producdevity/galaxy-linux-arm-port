@@ -9,6 +9,15 @@
 using namespace galaxy::gx;
 using namespace galaxy::gx::test;
 namespace {
+void rgb8_alpha_update() {
+    Fixture f;
+    const auto base = plan_gles_draw(packet(f.capture()));
+    f.bp(0x41, 0x00f4b9);
+    const auto enabled = plan_gles_draw(packet(f.capture()));
+    check(bool(base) && bool(enabled), "RGB8 update-on/off draws admitted");
+    check(base.pipeline.key == enabled.pipeline.key && !enabled.pipeline.alpha_write,
+          "RGB8 alpha update does not change shader or write backing alpha");
+}
 void routing_ownership_and_keys() {
     Fixture f;
     const auto captured = f.capture(); const auto& p = packet(captured);
@@ -90,7 +99,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        rgb8_alpha_update(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

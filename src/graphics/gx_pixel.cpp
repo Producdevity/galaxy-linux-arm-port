@@ -68,7 +68,7 @@ PixelCapture capture_pixel(const State& state, PixelPolicy policy) {
     p.destination_factor=(color>>5)&7;
     p.logic_operation=(color>>12)&15;
     p.color_write=color&8;
-    p.alpha_write=color&16;
+    p.alpha_write=p.format==PixelFormat::rgba6 && (color&16);
     p.dither=color&4;
     p.force_alpha=alpha&256;
     p.forced_alpha=alpha&255;

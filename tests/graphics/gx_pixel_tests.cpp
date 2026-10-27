@@ -41,7 +41,9 @@ void capture_contract(){
  const auto all=plan(8|16|1|4u<<8|5u<<5,0,1);require(all->assumptions()==(product_ties_up|destination_msb_expansion|alpha_truncation|nondither_rgb_truncation),"assumption ledger missing behavior");
  for(unsigned fmt=2;fmt<8;++fmt)require(c.capture(8,0,fmt).status.error==PixelError::unsupported_state,"unsupported EFB format");
  for(unsigned cm:{3u,2048u,2u|2048u,0x10000u})require(c.capture(cm,0,0).status.error==PixelError::unsupported_state,"invalid blend/control combination");
- for(unsigned cm:{4u,16u,1u|6u<<8,1u|7u<<5})require(c.capture(cm,0,0).status.error==PixelError::unsupported_state,"RGB8 alpha/dither effect");
+ for(unsigned cm:{4u,1u|6u<<8,1u|7u<<5})require(c.capture(cm,0,0).status.error==PixelError::unsupported_state,"RGB8 alpha/dither effect");
+ const auto rgb8=c.capture(8|16,0,0,PixelPolicy::documented_only);require(bool(rgb8)&&!rgb8.snapshot->plan().alpha_write,"RGB8 alpha update is ineffective");
+ require(eval(*rgb8.snapshot,{17,99,213,7},{1,2,3,255})==PixelColor{17,99,213,255},"RGB8 color passes through with opaque storage alpha");
  require(c.capture(8,256,0).status.error==PixelError::unsupported_state,"RGB8 forced alpha");
  require(c.capture(8|2,0,1).status.error==PixelError::unsupported_state,"RGBA6 logic order guessed");
  require(c.capture(8,512,1).status.error==PixelError::unsupported_state,"YUV effect ignored");

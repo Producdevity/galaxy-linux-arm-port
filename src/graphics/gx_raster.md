@@ -13,6 +13,8 @@ settings fail explicitly. The draw layer also validates topology and sampling.
 The GPU sink must enforce `GL_MAX_VIEWPORT_DIMS` to prevent silent driver clamping.
 
 Original viewport depth units remain unmodified; GLES D24 equivalence is not
-established. The RGB8 backing has opaque alpha with alpha writes disabled.
+established. The RGB8 backing has opaque alpha with alpha writes disabled. The SDK alpha-update
+flag is preserved in the snapshot but has no effect in RGB8, which has no alpha
+plane; it must not prevent an otherwise valid draw.
 Framebuffer copies, clears, tokens and other BP side effects are outside capture
 and must be handled or rejected by the command sink when written.
