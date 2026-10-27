@@ -92,11 +92,14 @@ struct Fixture {
             std::fill_n(vertices.data()+i*32+12, 4, 255);
         }
     }
-    DrawCapture capture(DrawLimits limits = {}) {
+    Draw command() {
         Draw draw; draw.primitive = 0x80; draw.vertex_count = 4;
         std::string error; check(decoder.state().vertex_layout(0, draw.layout, error), error.c_str());
         draw.vertices = {vertices.data(), vertices.size()};
-        return capture_draw(decoder.state(), draw, memory, limits);
+        return draw;
+    }
+    DrawCapture capture(DrawLimits limits = {}) {
+        return capture_draw(decoder.state(), command(), memory, limits);
     }
 };
 inline const DrawPacket& packet(const DrawCapture& c) { check(bool(c), c.status.message.c_str()); return *c.packet; }

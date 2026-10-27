@@ -6,8 +6,11 @@ renderer destruction. The renderer owns a 640x456 RGBA8/D24 EFB and presents it 
 the drawable. It currently accepts only the explicit `plan_gles_draw` domain;
 original RGBA6/dither/depth, GX copy side effects and game presentation are pending.
 
-The optional owner-thread texture cache compares current source and palette bytes
-before reusing immutable decoded mip levels. Sampler state and palette generations
+The direct draw(state, command, memory) entry owns an owner-thread decoding cache.
+It compares current source and palette bytes before reusing immutable mip levels;
+the packet entry continues to accept caller-owned snapshots. The cache uses the
+renderer texture byte/entry limits as a separate CPU budget (32 MiB/128 by
+default), including retained metadata, source bytes and decoded levels. Sampler state and palette generations
 are captured afresh. Its byte budget includes retained entry capacity and vector
 payloads, excluding allocator overhead; packets may separately retain evicted data.
 
@@ -27,6 +30,14 @@ Validation failures before mutation remain recoverable.
 
 Boundary tests use a fake dispatch to exercise failure/ownership/state contracts.
 They build when GLES headers are available, without linking a real GL library.
+The cached command path additionally checks correct original/changed/restored
+upload bytes, sampler variants, source-read failures, budgets and failure/thread
+gates on host sanitizers and SP using fake GL dispatch. An alternating SP CPU
+benchmark of 120 original strap-layout draws measured 27.1-27.5 ms/frame without
+decoding reuse and 2.9-3.2 ms/frame with it, retaining 1,347,584 bytes. This excludes
+GPU work, swap, simulation and full-game resource initialization; it is not a
+measured gameplay FPS improvement.
+
 Actual H700 GPU validation separately compared nine textured gradient cases,
 including same-address mutation, prior snapshots, filtering, scaling, scissor
 and alpha rejection. This establishes candidate CPU/GPU consistency, not original

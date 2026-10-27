@@ -59,6 +59,12 @@ Title screen, gameplay, game music/effects and gameplay FPS remain unproven.
 - All six original remix groups and all 110,873 speaker PCM samples match native
   metadata on host/SP. Speaker decoding uses the original 256 KiB archive heap
   with zero member-cache bytes; it does not establish speaker output.
+- Original safety-screen CPU draw preparation on SP measured 27.1-27.5 ms/frame
+  without decoded-texture reuse and 2.9-3.2 ms/frame with it, in two alternating
+  pairs of 120 headless draws. The cache retained 1,347,584 bytes. The renderer's
+  direct command path now owns a content-checked decoding cache; host/SP dispatch
+  tests cover changed/restored pixels, sampler variants, source failures, limits
+  and owner/failure gates. GPU/frame-time and gameplay gains remain unmeasured.
 - Game arenas reserve 48+96 MiB, including 3 MiB for audio. Stationed primary
   and archive heaps reserve 18 and 40 MiB, with 10 MiB player child heaps.
   Native model/shape/animation payloads and parser bookkeeping use host storage,

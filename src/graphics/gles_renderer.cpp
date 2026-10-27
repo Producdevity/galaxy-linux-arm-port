@@ -92,6 +92,7 @@ struct GlesRenderer::Impl {
     std::thread::id owner = std::this_thread::get_id();
     GlesLimits limits;
     GlesStats stats;
+    TextureCache capture_cache;
     bool context_valid = false;
     bool failed = false, rgba6 = false;
     GLuint framebuffer = 0, color = 0, depth = 0, vao = 0, vbo = 0, ibo = 0, ubo = 0;
@@ -109,7 +110,7 @@ struct GlesRenderer::Impl {
     std::vector<GLsync> frames;
     std::array<GLint, 2> max_viewport{};
     std::uint64_t sequence = 0;
-    explicit Impl(GlesLimits budget) : limits(budget) {}
+    explicit Impl(GlesLimits budget) : limits(budget), capture_cache({budget.texture_bytes, std::min<std::size_t>(budget.textures, 256)}) {}
     ~Impl() {
         if (owner != std::this_thread::get_id()) std::terminate();
         if (!context_valid) return;
@@ -416,6 +417,12 @@ void GlesRenderer::clear_efb(const EfbClear& operation) {
         glDrawArrays(GL_TRIANGLES,0,3); gl_check("MainLoop EFB clear"); g.rgba6=operation.rgba6;
     } catch (...) { g.failed = true; throw; }
 }
+void GlesRenderer::draw(const State& state, const Draw& command, MemoryReader& memory, TextureCmprModel cmpr) {
+    auto& g = *impl_; g.require_ready();
+    auto captured = capture_draw(state, command, memory, {}, cmpr, &g.capture_cache);
+    if (!captured) throw std::runtime_error(captured.status.message);
+    draw(*captured.packet);
+}
 void GlesRenderer::draw(const DrawPacket& packet) {
     auto& g = *impl_; g.require_ready();
     const auto planned = plan_gles_draw(packet);
@@ -591,6 +598,11 @@ std::vector<std::uint8_t> GlesRenderer::readback() {
         gl_check("EFB readback"); return pixels;
     } catch (...) { g.failed = true; throw; }
 }
-GlesStats GlesRenderer::stats() const { impl_->check_owner(); return impl_->stats; }
+GlesStats GlesRenderer::stats() const {
+    impl_->check_owner();
+    auto result = impl_->stats;
+    result.capture_cache = impl_->capture_cache.stats();
+    return result;
+}
 
 } // namespace galaxy::gx

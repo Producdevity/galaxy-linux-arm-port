@@ -36,6 +36,9 @@ void failed_upload_poison() {
     rejects([&] { renderer.present(640, 480); }, "present after GL failure");
     rejects([&] { renderer.readback(); }, "readback after GL failure");
     check(fake::uploads == uploads && fake::draws == draws, "poisoned renderer issues no further draw/upload");
+    const auto reads=fixture.memory.reads; const auto command=fixture.command();
+    rejects([&]{renderer.draw(fixture.decoder.state(),command,fixture.memory);},"raw capture after GL failure rejects before source access");
+    check(fixture.memory.reads==reads,"poisoned renderer does not record new packets");
     check(renderer.stats().draws == 1, "statistics remain readable after failure");
 }
 void inherited_transfer_state() {
@@ -83,6 +86,32 @@ void fence_failure_and_thread_owner() {
     foreign.join();
     other.draw(packet(captured));
     check(other.stats().draws == 1, "owner remains usable after foreign-thread rejection");
+}
+void captured_texture_cache() {
+    GlesRenderer renderer; Fixture f; const auto command=f.command();
+    renderer.draw(f.decoder.state(),command,f.memory);
+    auto stats=renderer.stats();
+    check(stats.draws==1&&stats.capture_cache.misses==1&&stats.texture_uploads==1&&fake::draw_first==0xa5,"first raw draw captures and uploads original pixels");
+    renderer.draw(f.decoder.state(),command,f.memory);
+    stats=renderer.stats();
+    check(stats.draws==2&&stats.capture_cache.hits==1&&stats.texture_uploads==1&&fake::draw_first==0xa5,"raw draws reuse exact decoded content and GPU texture");
+    std::fill(f.memory.bytes.begin(),f.memory.bytes.end(),0x42);
+    renderer.draw(f.decoder.state(),command,f.memory); stats=renderer.stats();
+    check(stats.capture_cache.misses==2&&stats.texture_uploads==2&&fake::draw_first==0x42,"same-address source mutation decodes and uploads new pixels");
+    f.bp(0x83,1);renderer.draw(f.decoder.state(),command,f.memory);stats=renderer.stats();
+    check(stats.capture_cache.hits==2&&stats.texture_uploads==3,"decoded pixels share across distinct sampler bindings");
+    f.bp(0x83,0);std::fill(f.memory.bytes.begin(),f.memory.bytes.end(),0xa5);
+    renderer.draw(f.decoder.state(),command,f.memory);stats=renderer.stats();
+    check(stats.capture_cache.hits==3&&stats.texture_uploads==3&&fake::draw_first==0xa5,"restored original content reuses its own immutable image");
+    const auto reads=f.memory.reads, draws=fake::draws;
+    std::thread foreign([&]{rejects([&]{renderer.draw(f.decoder.state(),command,f.memory);},"raw draw owner check");});foreign.join();
+    check(f.memory.reads==reads&&fake::draws==draws,"foreign raw draws neither read source nor touch driver");
+    f.memory.fail=true;rejects([&]{renderer.draw(f.decoder.state(),command,f.memory);},"cache hits cannot bypass current source bounds");
+    check(fake::draws==draws,"failed capture issues no GL draw");
+    f.memory.fail=false;renderer.draw(f.decoder.state(),command,f.memory);
+    GlesLimits limits;limits.texture_bytes=128;limits.textures=1;GlesRenderer bounded(limits);
+    bounded.draw(f.decoder.state(),command,f.memory);bounded.draw(f.decoder.state(),command,f.memory);
+    check(bounded.stats().capture_cache.bytes<=128&&bounded.stats().capture_cache.entries<=1,"decoded cache obeys renderer budget even when a cache entry cannot fit");
 }
 void resident_texture_cache() {
     GlesRenderer renderer;Fixture f;auto first=f.capture();renderer.draw(packet(first));
@@ -162,7 +191,7 @@ void explicit_completion() {
 int main() {
     explicit_completion();
     try {
-        resident_texture_cache();
+        captured_texture_cache(); resident_texture_cache();
         failed_upload_poison();
         inherited_transfer_state();
         fence_failure_and_thread_owner();

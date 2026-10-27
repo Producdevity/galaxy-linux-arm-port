@@ -16,6 +16,7 @@ struct GlesStats {
     std::uint64_t draws = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
     std::uint64_t display_copies = 0, presentations = 0;
+    TextureCacheStats capture_cache;
 };
 // Requires a current GLES3.1 context owned by the constructing thread, kept
 // alive through destruction. SDL window/events/swap belong to the frontend.
@@ -36,6 +37,7 @@ public:
     GlesRenderer& operator=(const GlesRenderer&) = delete;
     void clear(std::array<std::uint8_t, 3> color);
     void draw(const DrawPacket&);
+    void draw(const State&, const Draw&, MemoryReader&, TextureCmprModel = TextureCmprModel::reject_unverified);
     void clear_efb(const EfbClear&) override;
     void present(int drawable_width, int drawable_height);
     void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override;
