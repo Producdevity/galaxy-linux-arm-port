@@ -6,24 +6,32 @@ PortMaster release installation have not passed end-to-end validation.
 
 ## Verified on 2026-10-27
 
-The actual Petari game sources compile for AArch64. The strict executable still
-has 43 unresolved SDK services; the private game diagnostic replaces them with
-explicit failure traps. It reaches the loading loop, native XFB/VI presentation,
-original wave/instrument/remix/speaker initialization and zero-history DSP
-effects. It next faults in the unadapted `JAUSoundNameTable` reader. No logo,
-title, gameplay, game music/effects or gameplay FPS is proven.
+The actual Petari game sources compile for AArch64. The last strict-link audit
+reported 43 remaining SDK services; the private game diagnostic retains explicit
+failure traps. Native startup now passes sound-name conversion, worker input,
+loading-frame format changes, logo layout construction, J3D default textures,
+utility depth clear and the strap picture's first textured draw. The next fault
+is the first unadapted BDL model load (`mariohandl.bdl`, J3D2/BDL4, 61,472 bytes).
+No logo/title image, gameplay, game music/effects or gameplay FPS is proven.
 
-- All 85 host ASan/UBSan tests pass. The final DSP concurrency case also passes
-  ASan/UBSan, TSan and SP execution.
-- Normal frontend-owned SP graphics checks passed 8,928,000 exact comparisons
-  across display copy, filtering, masks, selected XFB presentation and YUV decode.
-  These compare candidate arithmetic, without original-Wii precision proof.
+- All 86 host ASan/UBSan tests pass. Worker-input concurrency also passes TSan;
+  actual original sound-name/layout corpora and J3D texture tests pass on SP.
+- All 3,487 original sound names round-trip through the real converter, including
+  canonical numeric sound identities and full-name hash collision handling.
+- Normal frontend-owned SP graphics checks pass 9,047,040 clear/J2D comparisons,
+  plus 1,024 pure-pixel-shader component comparisons. RGB8 alpha/dither flags and
+  complete opaque RGBA6-to-RGB8 replacement preserve expected pixels. The earlier
+  XFB/VI suite separately passed 8,928,000 comparisons. These establish candidate
+  CPU/GPU consistency, without original-Wii precision proof.
 - All six original remix groups and all 110,873 speaker PCM samples match native
   metadata on host/SP. Speaker decoding uses the original 256 KiB archive heap
   with zero member-cache bytes; it does not establish speaker output.
-- The 3 MiB native audio reservation remains inside the existing 32+64 MiB game
-  arenas. The latest actual-game trace peaked at 158,080 KiB process RSS;
-  this short startup trace does not establish total physical/driver RAM use.
+- The 3 MiB audio reservation remains inside the existing 32+64 MiB game arenas.
+  The latest actual-game startup peaked at 164,024 KiB process RSS. This short trace
+  does not establish sustained total physical/driver RAM use.
+- Layout TPL registration is synchronous and draw-scoped. Monotonic GX token
+  reuse, font-sheet ownership and replaced render-target lifetimes remain open.
+  Physical SDL controls are not connected to the private game diagnostic yet.
 
 Current device: RG35XX SP, H700, muOS 2601.0 (`bc38efa0`), firmware SDL 2.28.5,
 Mali-G31 GLES 3.2, 640x480 presentation and original 640x456 EFB. Tests remain
