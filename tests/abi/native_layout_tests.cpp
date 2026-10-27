@@ -306,6 +306,23 @@ void corpus(JKRExpHeap* heap,const std::string& root,const char* embedded = null
         require(std::equal(original.begin(),original.end(),static_cast<u8*>(bytes)),"original layout bytes mutated");
         Layout::mspAllocator=nullptr;std::cout<<"original "<<name<<" build/animation/teardown passed\n";
     }
+    {
+        Mounted archive(root+"/UsEnglish/LayoutData/WiiRemoteStrapReplace.arc");LayoutHolder holder(archive.archive);
+        Allocator allocator(heap);Layout::mspAllocator=&allocator.api;
+        {
+            u32 size=0;auto* bytes=holder.GetResource('blyt',"WiiRemoteStrapReplace.brlyt",&size);
+            Layout layout;require(bytes&&size&&layout.Build(bytes,size,&holder),"original strap layout build");
+            Sink sink;galaxy::gx::NativeGx context(sink);galaxy::gx::NativeGxBinding binding(context);
+            charwriter_fixture::inherited_state();DrawInfo draw;draw.mViewRect=nw4r::ut::Rect(0,0,608,456);layout.CalculateMtx(draw);
+            for(unsigned repeat=0;repeat<3;++repeat) {
+                const auto before=sink.packets.size();layout.Draw(draw);finish(context,sink);
+                require(sink.packets.size()>before,"original strap actual Layout::Draw emits owned packets");
+                require(context.source_count()==0&&context.source_bytes()==0,"draw-scoped layout texture sources released");
+            }
+        }
+        require(allocator.live==0,"strap allocator restored");Layout::mspAllocator=nullptr;
+        std::cout<<"original strap automatic bounded TPL draw sources passed\n";
+    }
     if(embedded){
         Mounted outer(std::string(embedded)+"/ErrorMessageArchive.arc");
         auto* packed=outer.archive.getResource("/LayoutData/ErrorMessageWindow.arc");auto packed_size=outer.archive.getResSize(packed);
