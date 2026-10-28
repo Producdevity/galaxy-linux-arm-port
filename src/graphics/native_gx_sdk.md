@@ -53,6 +53,10 @@ host allocation while holding that capture boundary. A reentrant release on the
 owner during a command callback still latches an error; worker retirement of an
 unrelated source does not invalidate the command stream.
 
+Typed source copies serialize complete native words once and handle partial
+leading/trailing words separately. Arbitrary bounded byte spans retain their
+canonical big-endian representation, including signed zero and NaN payloads.
+
 - `canonical_big_endian`: original GX array, palette, tiled texture or display-list
   bytes. Byte colors and byte arrays use this representation too.
 - `native_u16`: homogeneous native signed/unsigned 16-bit component storage.

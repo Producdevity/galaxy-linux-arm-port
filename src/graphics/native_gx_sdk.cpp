@@ -434,7 +434,8 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
         return true;
     }
     const auto unit = region.encoding == SourceEncoding::native_u16 ? 2u : 4u;
-    for (std::size_t i = 0; i < bytes; ++i) {
+    std::size_t i = 0;
+    const auto copy_byte = [&] {
         const auto position = offset + i;
         const auto start = position - position % unit;
         std::uint32_t word;
@@ -445,8 +446,27 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
         } else {
             std::memcpy(&word, region.data + start, 4);
         }
-        output[i] = static_cast<std::uint8_t>(word >> (8 * (unit - 1 - position % unit)));
+        output[i++] = static_cast<std::uint8_t>(word >> (8 * (unit - 1 - position % unit)));
+    };
+    while (i < bytes && (offset + i) % unit) copy_byte();
+    if (unit == 2) {
+        for (; bytes - i >= 2; i += 2) {
+            std::uint16_t word;
+            std::memcpy(&word, region.data + offset + i, 2);
+            output[i] = static_cast<std::uint8_t>(word >> 8);
+            output[i + 1] = static_cast<std::uint8_t>(word);
+        }
+    } else {
+        for (; bytes - i >= 4; i += 4) {
+            std::uint32_t word;
+            std::memcpy(&word, region.data + offset + i, 4);
+            output[i] = static_cast<std::uint8_t>(word >> 24);
+            output[i + 1] = static_cast<std::uint8_t>(word >> 16);
+            output[i + 2] = static_cast<std::uint8_t>(word >> 8);
+            output[i + 3] = static_cast<std::uint8_t>(word);
+        }
     }
+    while (i < bytes) copy_byte();
     return true;
 }
 

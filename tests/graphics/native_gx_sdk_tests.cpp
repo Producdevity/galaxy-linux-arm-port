@@ -141,6 +141,27 @@ void canonical_and_native_short_views() {
     require(!context.view(expired,1).data,"retired canonical view remained available");
 
 }
+void typed_source_copy_spans() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    const std::array<std::uint32_t, 5> words{{0x80000000,0x7fc12345,0x12345678,0xffeeaa99,0x00000001}};
+    const std::array<std::uint16_t, 5> shorts{{0x8000,0x7fff,0x1234,0xfeab,0x0001}};
+    for (auto encoding : {SourceEncoding::native_u16,SourceEncoding::native_u32,SourceEncoding::native_f32}) {
+        const bool half = encoding == SourceEncoding::native_u16;
+        const auto bytes = half ? sizeof(shorts) : sizeof(words);
+        auto lease = context.register_source(half ? static_cast<const void*>(shorts.data()) : words.data(),bytes,encoding);
+        require(bool(lease),"typed span registration");
+        std::vector<std::uint8_t> expected(bytes);
+        for(std::size_t i=0;i<bytes;++i)
+            expected[i]=static_cast<std::uint8_t>(half ? shorts[i/2] >> ((1-i%2)*8) : words[i/4] >> ((3-i%4)*8));
+        for(std::size_t offset=0;offset<=bytes;++offset)for(std::size_t count=0;count<=bytes-offset;++count) {
+            std::vector<std::uint8_t> output(count+2,0xa9);
+            require(context.copy(lease.token()+offset,output.data()+1,count),"valid typed partial span");
+            require(output.front()==0xa9 && output.back()==0xa9 &&
+                std::equal(expected.begin()+offset,expected.begin()+offset+count,output.begin()+1),
+                "aligned words, unaligned prefix/tail, signed zero and NaN payload preserve canonical bytes");
+        }
+    }
+}
 void display_recording_and_context() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
     direct(); native_gx_c_draw(1);
@@ -439,7 +460,7 @@ void callbacks_latch_errors() {
 int main() {
     try {
         shared_sources(); actual_sdk_and_inline_writers(); typed_arrays_and_lifetimes(); canonical_and_native_short_views();
-        display_recording_and_context(); recording_without_save_and_signed_writers(); end_flush_and_recording_policy();
+        typed_source_copy_spans(); display_recording_and_context(); recording_without_save_and_signed_writers(); end_flush_and_recording_policy();
         nested_lists_and_borrow_snapshot();
         immediate_list_snapshot(); errors_and_bounds(); list_budgets_and_empty_calls();
         source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); worker_source_retirement(); callbacks_latch_errors();
