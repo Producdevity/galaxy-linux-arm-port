@@ -7,29 +7,34 @@ PortMaster release installation have not passed end-to-end validation.
 ## H700/SP checkpoint, 2026-10-28
 
 The native title and file menus render at 640x480 and accept the existing save.
-Play reaches GameScene initialization. Movie-player startup now passes; full
-movie playback and controllable gameplay remain unverified. The last stopped
-run passed camera-animation loading and conservative rejection of offscreen
-particles, then reached opening-stage drawing. It timed out amid repeated shader
-compilation while the displayed wipe remained black. Visible and mixed-W
-geometry retain their existing guards.
+Play reaches GameScene and the opening storybook visibly renders, including
+its comet illustration and text. Camera-animation loading and conservative
+offscreen-particle rejection pass this route. Movie-player startup passes;
+full movie playback and controllable gameplay remain unverified. Visible and
+mixed-W geometry retain their existing guards.
 
-The current host sanitizer run passes 110 of 111 tests; the SDL virtual-controller
-test times out, including an isolated rerun. The changed renderer tests pass.
+All 111 host sanitizer tests pass. The installed Mac SDL compatibility library
+requires its SDL3 directory in the test process library path; without it, a
+loader error dialog blocks the input test before main. No system files changed.
 H700 component tests cover native THP video,
 audio, J3D matrix/vector helpers and both opening camera resources. The original
 camera corpus contains 190 animations; first, middle and final samples pass.
 Eight Mali clip-disabled X/Y cases retain identical pixels. These component
 checks do not establish gameplay speed or full rendering fidelity. The latest
-stopped run peaked at 349,428 KiB RSS without swap; this is not whole-device
+stopped run peaked at 351,324 KiB RSS without swap; this is not whole-device
 1 GB memory acceptance. Audio remained muted throughout.
 
 The default program cache now retains 128 programs instead of 32. A Mali test
 cycles 40 distinct shaders three times: draw-program compilations fall from
 120 to 40, with identical 3,502,080 color bytes and 27 depth samples. Both paths
 also compile one depth-read helper. This proves working-set retention, not
-whole-game FPS or a completed opening scene. The larger cache is undergoing
-actual-game validation with GPU timing queries disabled.
+whole-game FPS or a completed opening scene. In the actual opening
+scene, shader compilation stops after warm-up. The storybook still runs at
+approximately 0.3 FPS: 60 updates/presentations take 200–203 seconds, with about
+30,000 logical primitive packets per frame. That is a diagnostic result with
+GPU queries disabled; the game remains unplayable. The next private diagnostic
+will omit intermediate intro captures to reach gameplay sooner; it cannot
+certify the complete intro rendering path.
 
 ## Verified on 2026-10-27
 
