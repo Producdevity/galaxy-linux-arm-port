@@ -436,6 +436,7 @@ struct GlesRenderer::Impl {
             gl_check("GX texture upload and sampler");++stats.texture_uploads;stats.texture_bytes+=bytes;
         }
     }
+    void read_depth(int x, int y, int width, int height, std::uint8_t* pixels);
     void copy_surface() {
         if (copy_texture)
             return;
@@ -577,6 +578,29 @@ void main(){
     }
 };
 
+void GlesRenderer::Impl::read_depth(int x, int y, int width, int height, std::uint8_t* pixels) {
+    copy_surface();
+    if (!depth_read_program) {
+        GlesDrawPipeline p;
+        p.vertex="#version 310 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
+        p.fragment="#version 310 es\nprecision highp float;precision highp int;uniform highp sampler2D uDepth;uniform ivec2 uPosition;layout(location=0)out vec4 color;\n"
+            "void main(){uint z=uint(roundEven(texelFetch(uDepth,uPosition+ivec2(gl_FragCoord.xy),0).r*16777215.0));"
+            "color=vec4(uvec4((z>>16u)&255u,(z>>8u)&255u,z&255u,255u))/255.0;}";
+        depth_read_program=link_program(p);++stats.shader_compiles;
+        glUseProgram(depth_read_program);
+        glUniform1i(glGetUniformLocation(depth_read_program,"uDepth"),0);
+        depth_read_position=glGetUniformLocation(depth_read_program,"uPosition");
+    }
+    fullscreen_state();glBindFramebuffer(GL_FRAMEBUFFER,copy_framebuffer);
+    glViewport(0,0,width,height);glBindVertexArray(vao);glUseProgram(depth_read_program);
+    glUniform2i(depth_read_position,x,y);
+    glActiveTexture(GL_TEXTURE0);glBindSampler(0,0);glBindTexture(GL_TEXTURE_2D,depth);
+    glDrawArrays(GL_TRIANGLES,0,3);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,1);
+    glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+    glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,pixels);
+    gl_check("native D24 pixel query");
+}
 GlesRenderer::GlesRenderer(GlesLimits limits) : impl_(std::make_unique<Impl>(limits)) { impl_->initialize(); clear({{0,0,0}}); }
 GlesRenderer::~GlesRenderer() = default;
 void GlesRenderer::clear(std::array<std::uint8_t, 3> color) {
@@ -822,13 +846,17 @@ void GlesRenderer::copy_texture(const TextureCopy& p, std::uint8_t* destination,
         throw std::invalid_argument("invalid texture-copy clear operation");
     std::vector<std::uint8_t> pixels(std::size_t(p.width)*p.height*4);
     try {
-        g.reinterpret_format(p.rgba6);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER,g.framebuffer);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
-        glPixelStorei(GL_PACK_ALIGNMENT,1); glPixelStorei(GL_PACK_ROW_LENGTH,0);
-        glPixelStorei(GL_PACK_SKIP_ROWS,0); glPixelStorei(GL_PACK_SKIP_PIXELS,0);
-        glReadPixels(p.x,efb_height-p.y-p.height,p.width,p.height,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
-        gl_check("native EFB texture-copy readback");
+        if (p.depth) {
+            g.read_depth(p.x,efb_height-p.y-p.height,p.width,p.height,pixels.data());
+        } else {
+            g.reinterpret_format(p.rgba6);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER,g.framebuffer);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
+            glPixelStorei(GL_PACK_ALIGNMENT,1); glPixelStorei(GL_PACK_ROW_LENGTH,0);
+            glPixelStorei(GL_PACK_SKIP_ROWS,0); glPixelStorei(GL_PACK_SKIP_PIXELS,0);
+            glReadPixels(p.x,efb_height-p.y-p.height,p.width,p.height,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+            gl_check("native EFB texture-copy readback");
+        }
         encode_texture_copy(p,{pixels.data(),pixels.size()},destination,capacity);
         if (p.clear) clear_efb(*p.clear);
         ++g.stats.texture_copies;
@@ -901,28 +929,8 @@ std::uint32_t GlesRenderer::peek_depth(int x, int y) {
         throw std::invalid_argument("depth query outside native EFB");
     g.require_ready();
     try {
-        g.copy_surface();
-        if (!g.depth_read_program) {
-            GlesDrawPipeline p;
-            p.vertex="#version 310 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
-            p.fragment="#version 310 es\nprecision highp float;precision highp int;uniform highp sampler2D uDepth;uniform ivec2 uPosition;layout(location=0)out vec4 color;\n"
-                "void main(){uint z=uint(roundEven(texelFetch(uDepth,uPosition,0).r*16777215.0));"
-                "color=vec4(uvec4((z>>16u)&255u,(z>>8u)&255u,z&255u,255u))/255.0;}";
-            g.depth_read_program=link_program(p);++g.stats.shader_compiles;
-            glUseProgram(g.depth_read_program);
-            glUniform1i(glGetUniformLocation(g.depth_read_program,"uDepth"),0);
-            g.depth_read_position=glGetUniformLocation(g.depth_read_program,"uPosition");
-        }
-        g.fullscreen_state();glBindFramebuffer(GL_FRAMEBUFFER,g.copy_framebuffer);
-        glViewport(0,0,1,1);glBindVertexArray(g.vao);glUseProgram(g.depth_read_program);
-        glUniform2i(g.depth_read_position,x,efb_height-1-y);
-        glActiveTexture(GL_TEXTURE0);glBindSampler(0,0);glBindTexture(GL_TEXTURE_2D,g.depth);
-        glDrawArrays(GL_TRIANGLES,0,3);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER,0);glPixelStorei(GL_PACK_ALIGNMENT,1);
-        glPixelStorei(GL_PACK_ROW_LENGTH,0);glPixelStorei(GL_PACK_SKIP_ROWS,0);glPixelStorei(GL_PACK_SKIP_PIXELS,0);
         std::array<std::uint8_t,4> pixel{};
-        glReadPixels(0,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,pixel.data());
-        gl_check("native D24 pixel query");
+        g.read_depth(x,efb_height-1-y,1,1,pixel.data());
         return (std::uint32_t(pixel[0])<<16)|(std::uint32_t(pixel[1])<<8)|pixel[2];
     } catch (...) {g.failed=true;throw;}
 }

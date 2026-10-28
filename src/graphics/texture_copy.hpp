@@ -12,7 +12,9 @@ struct TextureCopy {
     int x = 0, y = 0, width = 0, height = 0;
     unsigned format = 5;
     std::size_t stride = 0;
-    bool rgba6 = false;
+    bool rgba6 = false, half_scale = false, depth = false, luminance = false;
+    int destination_width() const { return half_scale ? width / 2 : width; }
+    int destination_height() const { return half_scale ? height / 2 : height; }
     std::optional<EfbClear> clear;
 };
 TextureCopy plan_texture_copy(const State&, TextureCopyRegisters, bool clear);

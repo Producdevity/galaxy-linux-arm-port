@@ -77,8 +77,62 @@ void encoding() {
         tiles[128]==0 && tiles[129]==0x40 && tiles[160]==4 && tiles[161]==0x40,"tile order and top-to-bottom copy rows");
     for(unsigned i=0;i<32;++i) require(tiles[i]==0xa7 && tiles[96+i]==0xa7 && tiles[192+i]==0xa7,"tile-row padding and extent");
     rejects([&]{encode_texture_copy(p,{pattern.data(),pattern.size()},tiles.data()+32,159);},"short span rejected");
-    p.width=7;rejects([&]{texture_copy_bytes(p);},"partial tiles explicitly unsupported");
+    p.width=0;rejects([&]{texture_copy_bytes(p);},"empty copy rejected");
 }
+void reduced_and_partial() {
+    TextureCopy p; p.width=8;p.height=8;p.format=6;p.stride=64;p.rgba6=true;p.half_scale=true;
+    std::vector<std::uint8_t> pixels(8*8*4);
+    for(unsigned y=0;y<8;++y)for(unsigned x=0;x<8;++x){
+        auto* c=pixels.data()+((7-y)*8+x)*4;
+        c[0]=40+5*x+7*y;c[1]=12+4*x+3*y;c[2]=9+9*x+2*y;c[3]=80+2*x+3*y;
+    }
+    alignas(32) std::array<std::uint8_t,128> output;output.fill(0xa7);
+    require(texture_copy_bytes(p)==64,"half-scale storage follows destination dimensions");
+    encode_texture_copy(p,{pixels.data(),pixels.size()},output.data()+32,64);
+    for(unsigned y=0;y<4;++y)for(unsigned x=0;x<4;++x){
+        const auto at=(y*4+x)*2;
+        require(output[32+at]==82+4*x+6*y&&output[33+at]==46+10*x+14*y&&
+            output[64+at]==15+8*x+6*y&&output[65+at]==14+18*x+4*y,
+            "two-dimensional integer box filter precedes canonical RGBA8 packing");
+    }
+    p.format=4;p.stride=32;output.fill(0xa7);
+    encode_texture_copy(p,{pixels.data(),pixels.size()},output.data()+32,32);
+    require(output[32]==0x28&&output[33]==0x61&&output[34]==0x38&&output[35]==0xa4,
+            "box-filtered RGB565 truncates after averaging");
+    for(unsigned i=0;i<32;++i)require(output[i]==0xa7&&output[96+i]==0xa7,"scaled copy canaries");
+    p.width=7;rejects([&]{texture_copy_bytes(p);},"half-scale odd source width rejected");
+    p.width=8;p.height=7;rejects([&]{texture_copy_bytes(p);},"half-scale odd source height rejected");
+    p.width=2;p.height=2;p.half_scale=false;p.format=6;p.stride=64;output.fill(0xa7);
+    std::array<std::uint8_t,16> small;small.fill(31);
+    require(texture_copy_bytes(p)==64,"partial tile reserves the complete canonical tile");
+    encode_texture_copy(p,{small.data(),small.size()},output.data()+32,64);
+    for(unsigned i=0;i<64;++i){
+        const auto in_plane=i%32;const auto row=in_plane/8,column=(in_plane%8)/2;
+        require(output[32+i]==(row<2&&column<2?31:0xa7),"partial tile preserves unused texels");
+    }
+    rejects([&]{encode_texture_copy(p,{small.data(),small.size()},output.data()+32,63);},"partial tile extent checked");
+}
+
+void channel_copies() {
+    TextureCopy p;p.width=8;p.height=4;p.stride=32;
+    std::array<std::uint8_t,128> pixels{};
+    const std::array<std::array<std::uint8_t,4>,4> colors{{{{255,0,0,1}},{{0,255,0,2}},{{0,0,255,3}},{{255,255,255,4}}}};
+    for(unsigned i=0;i<32;++i)std::copy(colors[i%4].begin(),colors[i%4].end(),pixels.begin()+i*4);
+    alignas(32) std::array<std::uint8_t,96> output;
+    for(unsigned mode=0;mode<5;++mode){
+        p.format=mode<3?mode+8:1;p.luminance=mode==3;p.depth=mode==4;output.fill(0xa7);
+        encode_texture_copy(p,{pixels.data(),pixels.size()},output.data()+32,32);
+        const std::array<std::uint8_t,4> intensity{{81,144,40,235}};
+        for(unsigned i=0;i<32;++i){
+            const auto expected=mode==3?intensity[i%4]:colors[i%4][mode<3?mode:0];
+            require(output[32+i]==expected,"canonical channel, video-range luminance and depth-high bytes");
+            require(output[i]==0xa7&&output[64+i]==0xa7,"channel-copy span canaries");
+        }
+    }
+    p.format=8;rejects([&]{texture_copy_bytes(p);},"color channel format cannot select depth");
+    p.format=1;p.luminance=true;rejects([&]{texture_copy_bytes(p);},"depth and luminance are distinct sources");
+}
+
 void sdk() {
     Sink sink; Backend backend; NativeGx context(sink,{},nullptr,nullptr,nullptr,&backend);NativeGxBinding binding(context);
     state();
@@ -100,18 +154,24 @@ void sdk() {
     rejects([&]{GXCopyTex(output.data()+192,GX_FALSE);},"copy beyond lease rejected");
     GXSetTexCopyDst(8,8,GX_CTF_A8,GX_FALSE);GXCopyTex(output.data()+32,GX_FALSE);
     require(backend.last.format==7 && backend.last.stride==32,"actual SDK A8 copy format and 8x4 tile stride");
-    GXSetTexCopyDst(8,8,GX_TF_RGB5A3,GX_TRUE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"half-scale not silently ignored");
+    GXSetTexCopyDst(4,4,GX_TF_RGB5A3,GX_TRUE);GXCopyTex(output.data()+32,GX_FALSE);
+    require(backend.last.half_scale && backend.last.destination_width()==4 && backend.last.destination_height()==4 && backend.last.stride==32,"actual SDK half-scale request");
+    for(auto format:{GX_CTF_R8,GX_CTF_G8,GX_CTF_B8,GX_TF_I8,GX_TF_Z8}){
+        GXSetTexCopyDst(8,8,format,GX_FALSE);GXCopyTex(output.data()+32,GX_FALSE);
+        require(backend.last.depth==(format==GX_TF_Z8)&&backend.last.luminance==(format==GX_TF_I8)&&backend.last.format==(unsigned(format)&15),
+                "actual SDK channel, luminance and depth selections remain distinct");
+    }
     GXSetTexCopyDst(8,8,GX_TF_Z16,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"depth copy unsupported");
     GXSetTexCopyDst(8,8,GX_TF_IA8,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"unsupported conversion rejected");
     GXSetTexCopyDst(8,8,GX_TF_RGB5A3,GX_FALSE);
     const u8 filter[7]{8,8,10,12,10,8,8};GXSetCopyFilter(GX_FALSE,nullptr,GX_TRUE,filter);
     rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"non-identity filter unsupported");
     GXSetCopyFilter(GX_FALSE,nullptr,GX_FALSE,nullptr);
-    require(backend.calls==2 && context.error()==NativeError::none,"validation has no copy side effects");
+    require(backend.calls==8 && context.error()==NativeError::none,"validation has no copy side effects");
     lease.reset();rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"expired destination rejected");
     lease=context.register_texture_storage(output.data()+32,256);require(bool(lease),"lease replacement");
     backend.fail=true;rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"backend error propagates");
     require(context.error()==NativeError::processing_exception,"driver failure latches GX context");
 }
 }
-int main() { encoding();sdk();std::puts("Texture copy: fixed format bytes, tiling, bounds, actual SDK, writable leases, clear masks and failure passed"); }
+int main() { encoding();reduced_and_partial();channel_copies();sdk();std::puts("Texture copy: fixed format bytes, tiling, bounds, actual SDK, writable leases, clear masks and failure passed"); }

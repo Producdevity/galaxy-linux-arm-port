@@ -6,32 +6,44 @@ texture reads while keeping loaded assets read-only. Interior destinations
 remain bounded by the same lease; expired, unaligned and short spans fail
 before backend dispatch. Backend failure latches the GX context.
 
-The initial domain is RGB8/RGBA6 EFB color, non-AA, progressive, unity scale,
-identity filter, and complete tiles in RGB565, RGB5A3, RGBA8 or A8. Other formats,
-depth copies, filtering and half-scale copies fail explicitly. The copy uses
-its configured rectangle and tile-row stride, independently of raster scissor.
-Copy-clear honors separate RGB, alpha and depth masks and the configured24-bit Z.
+The supported domain is RGB8/RGBA6 EFB color or high-byte D24 depth, non-AA,
+progressive, and an identity vertical filter. Copies may use unity size or the
+requested 2x2 box reduction. Color outputs include RGB565, RGB5A3, RGBA8, A8,
+R8/G8/B8 and video-range I8 luminance. Other depth formats and vertical filters
+remain explicit failures. The copy uses its configured rectangle and tile-row
+stride, independently of raster scissor.
+Copy-clear honors separate RGB, alpha and depth masks and the configured 24-bit Z.
 
 The GLES backend reads only the source rectangle, then encodes canonical tiled
 bytes: 4x4 RGB565/RGB5A3 tiles (32 bytes), 4x4 RGBA8 tiles (64 bytes, AR/GB
-planes), or8x4 A8 tiles (32 bytes). A8 stores only the expanded EFB alpha.
+planes), or 8x4 single-channel tiles (32 bytes). A8 stores the expanded EFB alpha;
+Z8 stores the high byte of D24, and I8 uses the display-copy luminance formula.
 RGB8 copies use opaque alpha. RGB5A3 selects opaque RGB5 when the truncated
-three-bit alpha is7; otherwise it writes A3RGB4. Tile-row padding is untouched.
+three-bit alpha is 7; otherwise it writes A3RGB4. Tile-row padding and unused
+texels in partial edge tiles are untouched.
+Half-size copies average each 2x2 source block with integer truncation before
+packing. Source rectangles and clear masks retain their original EFB dimensions;
+only destination storage uses the reduced dimensions. This does not lower the
+game EFB resolution or change which effects run. Original-Wii rounding identity
+for reduced copies has not been established.
 This is a synchronous correctness path, not a performance claim: frequent
 copies will need GPU-resident texture handling. Temporary CPU storage is bounded
-by one640x456 RGBA8 rectangle (1,167,360 bytes).
+by one 640x456 RGBA8 rectangle (1,167,360 bytes).
 
-An EFB format change preserves the physical24 color bits while reinterpreting
-three8-bit or four6-bit components. RGBA6 values use MSB expansion in the RGBA8
+An EFB format change preserves the physical 24 color bits while reinterpreting
+three 8-bit or four 6-bit components. RGBA6 values use MSB expansion in the RGBA8
 backing texture. A GPU pass applies that conversion before partial clears,
 draws or copies; complete color replacement can omit it. It preserves depth.
-The transfer surface is shared with display copy/VI and remains640x456.
+The transfer surface is shared with display copy/VI and remains 640x456.
 
 The contracts come from pinned Petari GXFrameBuf.c/GXTexture.c, the GX manual's
 texture-copy and texture-format sections, and independent format arithmetic.
 The RGB5A3 alpha branch was cross-checked against Dolphin's software encoder;
-no implementation was imported. Host tests exhaust all24-bit format values,
+no implementation was imported. Host tests exhaust all 24-bit format values,
 check fixed texture bytes, and exercise actual SDK bounds and writable leases.
-Mali validation checks pixels, cropping, tile padding, masked clears and format
-transitions. These checks do not establish original-Wii numerical precision or
-complete game rendering support.
+Existing Mali validation checks pixels, cropping, tile padding, masked clears and
+format transitions. Dedicated Mali checks cover 72 RGB8/RGBA6 color, depth,
+channel, reduced-size and partial-tile cases, including padding and preservation
+of the source EFB.
+These checks do not establish original-Wii numerical precision or complete
+game rendering support.
