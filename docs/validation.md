@@ -24,6 +24,11 @@ substantial. This is far below the performance requirement. The run peaked at
 The device stayed muted, both save files remained byte-identical, and the
 frontend resumed after intentional diagnostic termination.
 
+Bloom matrix arrays now have native-float source registrations owned by the
+effect heap. The actual garden blur path passes seven observed 48-byte-stride
+array bindings and continues rendering without the former missing-source error.
+Bloom brightness and temporal fidelity still need reference comparisons.
+
 The native title and file menus render at 640x480 and accept the existing save.
 Play reaches GameScene and the opening storybook visibly renders, including
 its comet illustration and text. Camera-animation loading and conservative
