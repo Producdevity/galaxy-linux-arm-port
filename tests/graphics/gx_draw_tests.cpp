@@ -173,6 +173,24 @@ void perspective_integration() {
     check(bool(transformed) && transformed.output.gles_clip[3]==2 &&
           std::abs(transformed.output.gles_clip[2]/2-1.0f/3)<1e-6f,"perspective W and GX depth interval preserved");
 }
+void inactive_indirect_inputs() {
+    Fixture f; const auto reference = plan_gles_draw(packet(f.capture()));
+    f.bp(0x27,0xffffff);
+    for(unsigned word=0;word<128;++word) {
+        f.bp(0x10,word);
+        const auto captured=f.capture();const auto& draw=packet(captured);
+        check(draw.indirect->lookup_mask==0 && draw.indirect->stages[0].matrix==0 &&
+            draw.indirect->stages[0].bias==0,"inactive lookup inputs require no source or matrix");
+        const auto planned=plan_gles_draw(draw);
+        check(pipeline(planned).key==pipeline(reference).key && planned.pipeline.fragment==reference.pipeline.fragment &&
+            planned.pipeline.vertex==reference.pipeline.vertex,"inactive format, lookup and bias preserve direct shader identity");
+    }
+    for(unsigned effect:{128u,256u,8192u,65536u,1u<<19,1u<<20}) {
+        f.bp(0x10,0x70|effect);
+        check(!f.capture(),"matrix-off does not bypass active unsupported wrap, feedback, LOD or bump alpha");
+    }
+}
+
 void indirect_lookup_and_offsets() {
     IndirectMatrix matrix;
     matrix.rows = {{{{512,0,0,-2}},{{0,512,0,-2}}}};
@@ -344,7 +362,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        clipped_texture_projection(); clip_disabled_draws(); offscreen_clip_disabled_draws(); deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        clipped_texture_projection(); clip_disabled_draws(); offscreen_clip_disabled_draws(); deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); inactive_indirect_inputs(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

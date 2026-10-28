@@ -23,7 +23,8 @@ IndirectCapture capture_indirect(const State& state, const TevPipeline& tev) {
     result->state_revision = state.revision();
     for (unsigned i = 0; i < tev.stage_count; ++i) {
         const auto word = state.bp(0x10 + i);
-        if (!word) continue;
+        // Lookup format and bias are unused when offset, wrapping and bump alpha are off.
+        if (!(word & ~0x7fu)) continue;
         const unsigned lookup = word & 3, matrix = (word >> 9) & 15;
         if ((word & ~0x1e73u) || ((word >> 2) & 3) || matrix < 1 || matrix > 3)
             return fail("indirect mapping requires 8-bit static matrices without wrap, feedback or bump alpha");
