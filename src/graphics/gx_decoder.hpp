@@ -7,6 +7,12 @@
 
 namespace galaxy::gx {
 
+struct MemoryArrayView {
+    ByteView bytes;
+    // Zero means canonical GX bytes; 2/4 mean native-endian words of that width.
+    std::uint8_t native_unit = 0;
+};
+
 class MemoryReader {
 public:
     virtual ~MemoryReader() = default;
@@ -17,6 +23,9 @@ public:
     // Optional exact canonical span, borrowed only until the next reader call or
     // source mutation. Consumers must finish reading it before returning a snapshot.
     virtual ByteView view(std::uint32_t, std::size_t) { return {}; }
+    // Optional array suffix, stable across reader calls until the synchronous draw
+    // callback returns. No pointer from it may enter a retained snapshot.
+    virtual MemoryArrayView array_view(std::uint32_t) { return {}; }
 };
 
 struct Draw {

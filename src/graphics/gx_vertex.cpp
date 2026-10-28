@@ -45,22 +45,28 @@ bool equal(const VertexLayout& a, const VertexLayout& b) {
 }
 VertexResult failure(VertexError error, const char* message) { return {error, message, {}}; }
 
-void numeric(const std::uint8_t* p, unsigned format, unsigned count, unsigned fraction, float* out) {
+void numeric(const std::uint8_t* p, unsigned format, unsigned count, unsigned fraction, float* out,
+             bool native_endian = false) {
     static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
+    if (format == 4) {
+        if (native_endian) std::memcpy(out, p, count * sizeof(float));
+        else for (unsigned i = 0; i < count; ++i) {
+            const auto word = be32(p + i * 4);
+            std::memcpy(out + i, &word, sizeof(word));
+        }
+        return;
+    }
     const float scale = std::ldexp(1.0f, -static_cast<int>(fraction));
     for (unsigned i = 0; i < count; ++i, p += numeric_size[format]) {
         switch (format) {
         case 0: out[i] = p[0] * scale; break;
         case 1: out[i] = (p[0] < 128 ? int{p[0]} : int{p[0]} - 256) * scale; break;
-        case 2: out[i] = be16(p) * scale; break;
-        case 3: {
-            const int value = be16(p);
-            out[i] = (value < 32768 ? value : value - 65536) * scale;
-            break;
-        }
-        case 4: {
-            const auto word = be32(p);
-            std::memcpy(out + i, &word, sizeof(word));
+        case 2: case 3: {
+            std::uint16_t word;
+            if (native_endian) std::memcpy(&word, p, sizeof(word));
+            else word = be16(p);
+            const int value = format == 3 && word >= 32768 ? int{word} - 65536 : int{word};
+            out[i] = value * scale;
             break;
         }
         }
@@ -99,21 +105,37 @@ struct ArrayReader {
     std::size_t remaining;
     VertexError error = VertexError::none;
     std::array<std::uint8_t, 36> buffer{};
+    struct Array { MemoryArrayView view; bool initialized = false; };
+    std::array<Array, 12> arrays{};
+    struct Data { const std::uint8_t* bytes = nullptr; bool native_endian = false; };
 
-    const std::uint8_t* read(unsigned array, std::uint16_t element, std::size_t offset, std::size_t size) {
+    Data read(unsigned array, std::uint16_t element, std::size_t offset, std::size_t size,
+              unsigned native_unit = 0) {
         if (size > remaining) {
             error = VertexError::read_limit;
-            return nullptr;
+            return {};
         }
-        const std::uint64_t address = std::uint64_t{state.cp(static_cast<std::uint8_t>(0xa0 + array))} +
-            std::uint64_t{element} * (state.cp(static_cast<std::uint8_t>(0xb0 + array)) & 255) + offset;
-        if (address + size > (std::uint64_t{1} << 32) ||
-            !memory.copy(static_cast<std::uint32_t>(address), buffer.data(), size)) {
+        const auto base = state.cp(static_cast<std::uint8_t>(0xa0 + array));
+        const auto relative = std::uint64_t{element} * (state.cp(static_cast<std::uint8_t>(0xb0 + array)) & 255) + offset;
+        const std::uint64_t address = std::uint64_t{base} + relative;
+        if (address + size > (std::uint64_t{1} << 32)) {
             error = VertexError::memory_read;
-            return nullptr;
+            return {};
+        }
+        auto& cached = arrays[array];
+        if (!cached.initialized) { cached.view = memory.array_view(base); cached.initialized = true; }
+        const auto& view = cached.view;
+        if (view.bytes.data && relative <= view.bytes.size && size <= view.bytes.size - relative &&
+            (!view.native_unit || (view.native_unit == native_unit && relative % native_unit == 0 && size % native_unit == 0))) {
+            remaining -= size;
+            return {view.bytes.data + relative, view.native_unit != 0};
+        }
+        if (!memory.copy(static_cast<std::uint32_t>(address), buffer.data(), size)) {
+            error = VertexError::memory_read;
+            return {};
         }
         remaining -= size;
-        return buffer.data();
+        return {buffer.data(), false};
     }
 };
 
@@ -127,10 +149,11 @@ bool numbers(ArrayReader& arrays, const Attribute& a, unsigned array, const std:
         const auto bytes = components * numeric_size[a.format];
         for (unsigned v = 0; v < vectors; ++v) {
             // NBT3 indices address an interleaved N/B/T record, not three identical vector arrays.
-            const auto* data = arrays.read(array, index(a, cursor), v * bytes, bytes);
+            const auto unit = a.format == 4 ? 4u : a.format == 2 || a.format == 3 ? 2u : 0u;
+            const auto data = arrays.read(array, index(a, cursor), v * bytes, bytes, unit);
             cursor += a.mode == AttributeMode::index8 ? 1 : 2;
-            if (!data) return false;
-            numeric(data, a.format, components, fraction, out + v * components);
+            if (!data.bytes) return false;
+            numeric(data.bytes, a.format, components, fraction, out + v * components, data.native_endian);
         }
     } else {
         numeric(cursor, a.format, a.components, fraction, out);
@@ -214,7 +237,7 @@ VertexResult capture_vertices(const State& state, const Draw& draw, MemoryReader
             const auto& a = layout.colors[c];
             if (a.mode == AttributeMode::none) continue;
             const auto* data = cursor;
-            if (indexed(a)) data = arrays.read(2 + c, index(a, cursor), 0, color_size[a.format]);
+            if (indexed(a)) data = arrays.read(2 + c, index(a, cursor), 0, color_size[a.format]).bytes;
             cursor += a.fifo_bytes;
             if (!data) return failure(arrays.error, "GX indexed color unavailable or read limit exceeded");
             color(data, a.format, vertex.colors[c]);

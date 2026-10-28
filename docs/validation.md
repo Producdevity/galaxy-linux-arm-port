@@ -6,6 +6,22 @@ PortMaster release installation have not passed end-to-end validation.
 
 ## H700/SP checkpoint, 2026-10-28
 
+Scoped native vertex-array views now avoid per-index registry lookups and
+canonical/native endian round trips. Views exist only during the synchronous
+locked draw callback; retained snapshots still own their values. Short or
+unavailable views fall back to bounded copies, and logical read limits remain.
+All 112 host sanitizer tests pass, including native U16/S16/F32 values, NBT3,
+mutations, partial views and concurrent source retirement.
+
+On muos_35-sp, eight actual garden meshes match the previous implementation's
+expanded attributes, indices and logical byte counts. Four scoped views per
+mesh replace 8,424–122,496 copy calls. Same-input ABBA trials total 495.3 ms for
+the previous decoder and 232.1 ms for the new path: 2.13x component speedup.
+Garden rendering and normal movement/jump input continue without a GX failure.
+Observed full-frame cadence is only 0.60–0.67 FPS; this is still unplayable and
+is not a controlled whole-game speedup claim. Lighting/sky fidelity remains
+unverified. Neither resolution nor shader/texture arithmetic was reduced.
+
 The existing Yoshi save now reaches the fully rendered Peach Castle garden on
 muos_35-sp. Normal D-pad and A inputs move Mario and trigger a visible jump.
 The former projective-coordinate abort is resolved: ordinary floating-point

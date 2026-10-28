@@ -20,6 +20,20 @@ struct Memory final : MemoryReader {
     std::map<std::uint32_t, std::vector<std::uint8_t>> regions;
     std::vector<std::pair<std::uint32_t, std::size_t>> reads;
     bool throws = false;
+    bool array_views = false;
+    std::size_t view_calls = 0, view_limit = std::numeric_limits<std::size_t>::max();
+    std::map<std::uint32_t, unsigned> native_units;
+    MemoryArrayView array_view(std::uint32_t address) override {
+        ++view_calls;
+        if (!array_views) return {};
+        auto it = regions.upper_bound(address);
+        if (it == regions.begin()) return {};
+        --it;
+        const auto offset = std::size_t{address - it->first};
+        const auto unit = native_units[it->first];
+        if (offset >= it->second.size() || (unit && offset % unit)) return {};
+        return {{it->second.data() + offset, std::min(view_limit, it->second.size() - offset)}, static_cast<std::uint8_t>(unit)};
+    }
     bool copy(std::uint32_t address, std::uint8_t* destination, std::size_t size) override {
         if (throws) throw std::runtime_error("memory exception");
         reads.emplace_back(address, size);
@@ -28,7 +42,15 @@ struct Memory final : MemoryReader {
         --it;
         const auto offset = static_cast<std::size_t>(address - it->first);
         if (offset > it->second.size() || size > it->second.size() - offset) return false;
-        std::copy_n(it->second.data() + offset, size, destination);
+        const auto unit = native_units[it->first];
+        if (!unit) std::copy_n(it->second.data() + offset, size, destination);
+        else for (std::size_t i = 0; i < size; ++i) {
+            const auto position = offset + i, start = position - position % unit;
+            std::uint32_t word;
+            if (unit == 2) { std::uint16_t half; std::memcpy(&half, it->second.data() + start, 2); word = half; }
+            else std::memcpy(&word, it->second.data() + start, 4);
+            destination[i] = static_cast<std::uint8_t>(word >> (8 * (unit - 1 - position % unit)));
+        }
         return true;
     }
 };
@@ -271,6 +293,70 @@ void primitive_indices() {
     require(disabled.snapshot->indices().empty() && skip16.memory.reads.empty(),"16-bit skip disables whole quad without lookup");
 }
 
+void scoped_array_views() {
+    Fixture f; f.configure(0x1600, 2, 0x80200600);
+    std::vector<std::uint8_t> positions(64), normals(384), coordinates(64), fifo;
+    for (unsigned i = 0; i < positions.size(); ++i) positions[i] = coordinates[i] = static_cast<std::uint8_t>(i);
+    for (unsigned i = 0; i < normals.size(); ++i) normals[i] = static_cast<std::uint8_t>(i % 127);
+    f.array(0, 0x1000, 2, positions); f.array(1, 0x2000, 12, normals); f.array(4, 0x3000, 2, coordinates);
+    for (unsigned i = 0; i < 128; ++i) {
+        const auto n = static_cast<std::uint8_t>(i % 32);
+        fifo.insert(fifo.end(), {0, n, static_cast<std::uint8_t>((n+1)%32),
+            static_cast<std::uint8_t>((n+2)%32), static_cast<std::uint8_t>((n+3)%32), n});
+    }
+    const auto reference = f.capture(fifo, 0xb8, 128); ok(reference);
+    require(f.memory.reads.size() == 640, "copy-only control reads every indexed vector");
+    const auto matches = [&](const VertexSnapshot& actual) {
+        const auto& expected = *reference.snapshot;
+        require(actual.indices() == expected.indices() && actual.array_bytes_read() == expected.array_bytes_read(), "view topology and logical budget unchanged");
+        for (unsigned i = 0; i < expected.vertices().size(); ++i) {
+            const auto& a = actual.vertices()[i]; const auto& b = expected.vertices()[i];
+            require(a.position == b.position && a.normal == b.normal && a.colors == b.colors &&
+                a.texcoords == b.texcoords && a.matrix_indices == b.matrix_indices && a.disabled == b.disabled,
+                "array views preserve every attribute including NBT3 offsets");
+        }
+    };
+    f.memory.reads.clear(); f.memory.view_calls = 0; f.memory.array_views = true;
+    const auto viewed = f.capture(fifo, 0xb8, 128); ok(viewed); matches(*viewed.snapshot);
+    require(f.memory.reads.empty() && f.memory.view_calls == 3, "one scoped view per consumed array replaces 640 copies");
+    f.memory.view_limit = 2;
+    const auto partial = f.capture(fifo, 0xb8, 128); ok(partial); matches(*partial.snapshot);
+    require(!f.memory.reads.empty(), "requests outside a partial view fall back to bounded copies");
+    f.memory.view_limit = std::numeric_limits<std::size_t>::max();
+    f.memory.regions[0x1000][0] = 201;
+    const auto changed = f.capture(fifo, 0xb8, 128); ok(changed);
+    require(changed.snapshot->vertices()[0].position[0] == 201 && viewed.snapshot->vertices()[0].position[0] == 0,
+            "each draw observes mutations and retained snapshots own their values");
+    VertexLimits limited; limited.max_array_bytes = 128 * 13 - 1;
+    require(f.capture(fifo, 0xb8, 128, limited).error == VertexError::read_limit, "views cannot bypass logical limits");
+    Fixture skipped; skipped.configure(0x400,0,0); skipped.memory.array_views = true;
+    ok(skipped.capture(std::vector<std::uint8_t>(128,255),0xb8,128));
+    require(skipped.memory.view_calls == 0 && skipped.memory.reads.empty(), "disabled vertices borrow no arrays");
+
+    for (unsigned format : {2u,3u,4u}) {
+        Fixture native; native.configure(0x600,0,1|(format<<1)|(7u<<4));
+        const auto unit = format == 4 ? 4u : 2u;
+        std::vector<std::uint8_t> data(4*3*unit), indices;
+        for (unsigned i=0;i<12;++i) {
+            if (unit==4) { const float value=(float(i)-6)*.25f; std::memcpy(data.data()+i*unit,&value,unit); }
+            else { const std::uint16_t value=i%2 ? std::uint16_t(32768+i) : std::uint16_t(i); std::memcpy(data.data()+i*unit,&value,unit); }
+        }
+        native.array(0,0x1000,3*unit,data); native.memory.native_units[0x1000]=unit;
+        for(unsigned i=0;i<64;++i)indices.insert(indices.end(),{0,static_cast<std::uint8_t>(i%4)});
+        const auto copied=native.capture(indices,0xb8,64);ok(copied);
+        native.memory.reads.clear();native.memory.array_views=true;
+        const auto direct=native.capture(indices,0xb8,64);ok(direct);
+        require(native.memory.reads.empty(),"matching native numeric views avoid conversion copies");
+        for(unsigned i=0;i<64;++i)require(direct.snapshot->vertices()[i].position==copied.snapshot->vertices()[i].position,"native U16/S16/F32 values match canonical decoding");
+    }
+    Fixture bits;bits.configure(0x400,0,1|(4u<<1));
+    const std::array<std::uint32_t,3> payload{{0x80000000,0x7f800000,0x7fc00051}};
+    std::vector<std::uint8_t> bytes(sizeof(payload));std::memcpy(bytes.data(),payload.data(),bytes.size());
+    bits.array(0,0x5000,12,bytes);bits.memory.native_units[0x5000]=4;bits.memory.array_views=true;
+    const auto special=bits.capture({0});ok(special);
+    require(!std::memcmp(special.snapshot->vertices()[0].position.data(),payload.data(),sizeof(payload)),"native float view preserves signed zero infinity and NaN payload bits");
+}
+
 void limits_and_failures() {
     Fixture f; f.configure(0x400,0,0); f.array(0,0xfffffff0,255,{1,2});
     auto overflow=f.capture({1}); require(overflow.error==VertexError::memory_read && f.memory.reads.empty(),"address overflow before read");
@@ -339,7 +425,7 @@ void matrix_latches() {
 }
 int main() {
     try {
-        numeric_formats(); normals(); colors(); all_attributes_and_lifetime(); primitive_indices(); limits_and_failures(); matrix_latches();
+        numeric_formats(); normals(); colors(); all_attributes_and_lifetime(); primitive_indices(); scoped_array_views(); limits_and_failures(); matrix_latches();
         std::cout << "GX vertex expansion and immutable geometry snapshots passed\n";
         return 0;
     } catch (const std::exception& error) {

@@ -65,6 +65,7 @@ private:
 // Call inside CommandSink::draw, before any FIFO, state or array mutation. All source
 // memory must remain stable throughout this call. MemoryReader returns canonical
 // big-endian GX bytes; native typed arrays require the platform's explicit conversion.
+// Scoped array views avoid per-index reader calls; only decoded values are retained.
 // This geometry-only snapshot owns all expanded attributes and primitive indices.
 // It captures effective matrix indices, but no BP/XF registers, matrix floats,
 // lighting or texture data.

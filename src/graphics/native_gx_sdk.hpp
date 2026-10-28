@@ -70,6 +70,7 @@ public:
     std::shared_ptr<const NativeSource> share_source(const void*, std::size_t, SourceEncoding);
     bool copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) override;
     ByteView view(std::uint32_t address, std::size_t bytes) override;
+    MemoryArrayView array_view(std::uint32_t address) override;
     NativeError error() const;
     const Status& decoder_status() const;
     const State& state() const;

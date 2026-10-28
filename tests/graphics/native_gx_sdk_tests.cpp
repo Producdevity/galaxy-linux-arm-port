@@ -98,7 +98,12 @@ void typed_arrays_and_lifetimes() {
     auto source = context.register_source(positions.data(), sizeof(positions), SourceEncoding::native_f32);
     require(bool(source), "native array registration failed");
     require(source.token() != static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(positions.data())), "native pointer used as token");
+    require(!context.array_view(source.token()).bytes.data,"array view unavailable outside a draw callback");
+    bool saw_view=false;
+    sink.on_draw=[&]{const auto view=context.array_view(source.token());saw_view=view.bytes.data==reinterpret_cast<const std::uint8_t*>(positions.data())&&view.bytes.size==sizeof(positions)&&view.native_unit==4;};
     indexed(); GXSetArray(GX_VA_POS, positions.data(), 12); index_point(1);
+    require(saw_view&&!context.array_view(source.token()).bytes.data,"typed view is scoped to the synchronous draw");
+    sink.on_draw={};
     positions[3] = 9.5f;
     index_point(1);
     GXSetArray(GX_VA_POS, positions.data()+3, 12); index_point(0);
@@ -400,6 +405,8 @@ void worker_source_retirement() {
             std::atomic<bool> begin{false},attempted{false},finished{false},stop{false};
             std::shared_ptr<const VertexSnapshot> captured;
             bool draw(const State& state,const Draw& command,MemoryReader& memory)override{
+                const auto borrowed=memory.array_view(state.cp(0xa0));
+                if(!borrowed.bytes.data||borrowed.bytes.size!=12||borrowed.native_unit!=4)return false;
                 begin=true;while(!attempted.load())std::this_thread::yield();
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
                 const auto result=capture_vertices(state,command,memory);

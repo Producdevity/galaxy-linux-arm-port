@@ -107,6 +107,8 @@ struct NativeGx::Impl {
         ForwardSink(NativeGx& value, CommandSink& sink) : context(value), destination(sink) {}
         bool draw(const State& state, const Draw& command, MemoryReader& memory) override {
             std::lock_guard<std::recursive_mutex> lock(context.impl_->registry->mutex);
+            struct DrawScope { bool& active; ~DrawScope() { active = false; } } scope{context.impl_->drawing};
+            context.impl_->drawing = true;
             return destination.draw(state, command, memory) && context.error() == NativeError::none;
         }
         bool bp_write(const State& state, std::uint8_t address, std::uint32_t value) override {
@@ -129,6 +131,7 @@ struct NativeGx::Impl {
     std::size_t recorded = 0;
     bool save_context = false;
     bool dispatching = false;
+    bool drawing = false;
     bool resource_callback = false;
     bool texture_initialized = false;
     bool bound = false;
@@ -416,6 +419,23 @@ ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
     if (region.encoding != SourceEncoding::canonical_big_endian ||
         offset > region.size || bytes > region.size - offset) return {};
     return {region.data + offset, bytes};
+}
+
+MemoryArrayView NativeGx::array_view(std::uint32_t address) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    if (error() != NativeError::none || !impl_->drawing ||
+        impl_->thread != std::this_thread::get_id()) return {};
+    const auto& regions = impl_->registry->regions;
+    auto found = regions.upper_bound(address);
+    if (found == regions.begin()) return {};
+    --found;
+    const auto& region = found->second;
+    const auto offset = std::size_t{address - found->first};
+    const auto unit = region.encoding == SourceEncoding::canonical_big_endian ? 0u :
+        region.encoding == SourceEncoding::native_u16 ? 2u : 4u;
+    if (offset >= region.size || (unit && offset % unit)) return {};
+    // ForwardSink holds the registry lock until the draw callback returns.
+    return {{region.data + offset, region.size - offset}, static_cast<std::uint8_t>(unit)};
 }
 
 bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
