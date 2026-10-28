@@ -40,7 +40,7 @@ cmake --build build/host --target petari_native_first_boot_objects
 cmake --build build/host --target petari_native_game_objects
 ```
 
-The second target currently exposes remaining compiler failures. The explicit
+AArch64 object builds pass. The explicit
 `petari_game_link_check` target also retains the real `petari_main` call and all
 game objects; it is a non-running link check, not a launchable application.
 
