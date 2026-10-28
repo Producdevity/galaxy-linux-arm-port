@@ -71,5 +71,10 @@ inline constexpr unsigned pixel_glsl_version = 1;
 // ivec2 efb, bool accepted, uvec4 controls). Same valid-input contract as CPU.
 // No uniforms/main/fetch/storage conversion/depth/GL state is declared here.
 std::string_view pixel_glsl();
+// gx_pixel for one RGBA6 copy/blend/subtract plan with operation, factors, masks,
+// dither and the forced-alpha enable fixed at compile time: uvec4
+// gxPixelStage(uvec4 source, uvec4 destination_codes, ivec2 efb, uint forced_alpha)
+// returns the same codes as gx_pixel(source, destination_codes, efb, true, controls).
+std::string pixel_stage_glsl(const PixelPlan&);
 
 } // namespace galaxy::gx

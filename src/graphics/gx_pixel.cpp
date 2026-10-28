@@ -1,6 +1,8 @@
 #include "graphics/gx_pixel.hpp"
 
 #include <algorithm>
+#include <stdexcept>
+#include <string>
 
 namespace galaxy::gx {
 namespace {
@@ -183,6 +185,46 @@ uvec4 gx_pixel(uvec4 s, uvec4 destination, ivec2 efb, bool accepted, uvec4 contr
     return color;
 }
 )GLSL";
+}
+
+std::string pixel_stage_glsl(const PixelPlan& p) {
+    if (p.format != PixelFormat::rgba6 || p.operation == PixelOperation::logic)
+        throw std::invalid_argument("specialized pixel stage admits RGBA6 copy/blend/subtract only");
+    auto factor = [](unsigned f, bool source_term) -> std::string {
+        const char* other = source_term ? "d" : "s";
+        switch (f) {
+        case 0: return "uvec4(0u)";
+        case 1: return "uvec4(255u)";
+        case 2: return other;
+        case 3: return std::string("uvec4(255u)-") + other;
+        case 4: return "s.aaaa";
+        case 5: return "uvec4(255u)-s.aaaa";
+        case 6: return "d.aaaa";
+        default: return "uvec4(255u)-d.aaaa";
+        }
+    };
+    std::string g = "uvec4 gxPixelProduct(uvec4 c, uvec4 f) { return (c*(f+(f>>7u))+128u)>>8u; }\n"
+                    "uvec4 gxPixelStage(uvec4 s, uvec4 code, ivec2 efb, uint forced_alpha) {\n"
+                    "    uvec4 d = (code<<2u)|(code>>4u);\n";
+    switch (p.operation) {
+    case PixelOperation::copy: g += "    uvec4 c = s;\n"; break;
+    case PixelOperation::blend:
+        g += "    uvec4 c = min(uvec4(255u), gxPixelProduct(s," + factor(p.source_factor, true) +
+             ")+gxPixelProduct(d," + factor(p.destination_factor, false) + "));\n";
+        break;
+    default: g += "    uvec4 c = uvec4(max(ivec4(d)-ivec4(s),ivec4(0)));\n"; break;
+    }
+    if (p.force_alpha) g += "    c.a = forced_alpha;\n";
+    if (p.dither)
+        // Closed form of the 4x4 Bayer table in gx_pixel.
+        g += "    uvec2 q = uvec2(efb)&3u; uint x = q.x^q.y;\n"
+             "    uint bayer = ((x&1u)<<3u)|((q.y&1u)<<2u)|(x&2u)|((q.y&2u)>>1u);\n"
+             "    c.rgb = (((c.rgb-(c.rgb>>6u))<<2u)+uvec3(bayer))>>4u;\n";
+    else g += "    c.rgb >>= 2u;\n";
+    g += "    c.a >>= 2u;\n";
+    if (!p.color_write) g += "    c.rgb = code.rgb;\n";
+    if (!p.alpha_write) g += "    c.a = code.a;\n";
+    return g + "    return c;\n}\n";
 }
 
 } // namespace galaxy::gx

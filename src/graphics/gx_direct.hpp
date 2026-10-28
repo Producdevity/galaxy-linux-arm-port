@@ -21,6 +21,7 @@ struct DirectProgram {
     IndirectSnapshot indirect; // Routing and stage selections; matrices are per draw.
     std::uint8_t maps = 0, mip_maps = 0;
     bool rgba6 = false, needs_fetch = false, early_depth = false;
+    PixelPlan pixel; // RGBA6 only.
     std::string vertex, fragment;
 };
 struct DirectProgramResult {

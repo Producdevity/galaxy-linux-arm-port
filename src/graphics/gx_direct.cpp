@@ -25,7 +25,8 @@ void direct_program_words(const State& state, const VertexLayout& layout, Frameb
     for (unsigned a = 0xf5; a < 0xfe; ++a) words.push_back(state.bp(static_cast<std::uint8_t>(a)));
     const auto pixel = state.bp(0x43);
     words.push_back(pixel);
-    words.push_back((state.bp(0x40) & 1u) | ((pixel & 7) == 1 ? (state.bp(0x41) & 0x803u) << 1 : 0u));
+    // RGBA6 programs fix blend/subtract, factors, masks, dither and the forced-alpha enable.
+    words.push_back((state.bp(0x40) & 1u) | ((pixel & 7) == 1 ? ((state.bp(0x41) & 0xfffu) << 1) | ((state.bp(0x42) & 0x100u) << 5) : 0u));
     std::uint32_t filters = 0;
     for (unsigned map = 0; map < 8; ++map) filters |= texture_filter(state, map) << (map * 3);
     words.push_back(filters);
@@ -79,6 +80,7 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
         if (!pixel) return fail(DrawError::raster, pixel.status.message);
         if (pixel.snapshot->plan().format != PixelFormat::rgba6 || pixel.snapshot->plan().operation == PixelOperation::logic)
             return fail(DrawError::unsupported_state, "RGBA6 renderer requires owned copy/blend/subtract pixel state");
+        p->pixel = pixel.snapshot->plan();
         p->needs_fetch = pixel.snapshot->plan().operation != PixelOperation::copy;
         if (p->needs_fetch && fetch != FramebufferFetch::arm && fetch != FramebufferFetch::ext)
             return fail(DrawError::unsupported_state, "RGBA6 blending requires coherent framebuffer fetch");
@@ -89,7 +91,7 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
     const auto shader = generate_tev_shader(p->tev, TevArithmeticModel::fixed8_candidate_v1);
     if (!shader) return fail(DrawError::tev, shader.status.message);
     p->vertex = vertex.source;
-    p->fragment = gles_fragment_source(p->tev, shader.functions, p->indirect, p->maps, p->mip_maps, p->rgba6,
+    p->fragment = gles_fragment_source(p->tev, shader.functions, p->indirect, p->maps, p->mip_maps, p->rgba6 ? &p->pixel : nullptr,
                                        p->needs_fetch, p->needs_fetch ? fetch : FramebufferFetch::none, p->early_depth);
     return {{}, std::move(p)};
 }

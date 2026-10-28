@@ -232,8 +232,13 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
     p.raster = raster.plan;
     p.rgba6_copy = rgba6;
     if (rgba6) { p.pixel_controls=packet.pixel->uniforms();p.alpha_write=packet.pixel->plan().alpha_write; }
-    p.key = {'G','D','R','W',5,static_cast<std::uint8_t>(rgba6),
+    p.key = {'G','D','R','W',6,static_cast<std::uint8_t>(rgba6),
         static_cast<std::uint8_t>(needs_fetch ? fetch : FramebufferFetch::none),static_cast<std::uint8_t>(p.raster.early_depth)};
+    if (rgba6) {
+        const auto& plan = packet.pixel->plan();
+        p.key.insert(p.key.end(), {static_cast<std::uint8_t>(plan.operation), plan.source_factor, plan.destination_factor,
+            static_cast<std::uint8_t>(plan.color_write | (plan.alpha_write << 1) | (plan.dither << 2) | (plan.force_alpha << 3))});
+    }
     key_part(p.key, vertex.key); key_part(p.key, tev.key);
     std::uint8_t maps = 0, direct_maps = 0, mip_maps = 0;
     auto sampling = [&](unsigned map, unsigned coordinate) -> std::string {
@@ -345,7 +350,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
         const auto tev = generate_tev_shader(packet.tev->pipeline, TevArithmeticModel::fixed8_candidate_v1);
         p.vertex = vertex.source;
         p.fragment = gles_fragment_source(packet.tev->pipeline, tev.functions, *packet.indirect, maps, mip_maps,
-                                          rgba6, needs_fetch, fetch, p.raster.early_depth);
+                                          rgba6 ? &packet.pixel->plan() : nullptr, needs_fetch, fetch, p.raster.early_depth);
     }
     // Replacing every color component avoids reinterpreting the prior EFB format.
     if (!needs_fetch && !p.raster.cull && !p.raster.depth_test && p.raster.color_write && (rgba6 ? p.alpha_write : !p.raster.blend) && !packet.texture_mask &&
@@ -378,7 +383,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
 
 std::string gles_fragment_source(const TevPipeline& tev_pipeline, const std::string& tev_functions,
                                  const IndirectSnapshot& indirect, std::uint8_t maps, std::uint8_t mip_maps,
-                                 bool rgba6, bool needs_fetch, FramebufferFetch fetch, bool early_depth) {
+                                 const PixelPlan* rgba6, bool needs_fetch, FramebufferFetch fetch, bool early_depth) {
     std::ostringstream fragment;
     fragment << "#version 310 es\n";
     if (needs_fetch) fragment << (fetch==FramebufferFetch::arm ?
@@ -405,7 +410,7 @@ std::string gles_fragment_source(const TevPipeline& tev_pipeline, const std::str
     if (needs_fetch && fetch==FramebufferFetch::arm) fragment << "highp vec4 gl_LastFragColorARM;\n";
     fragment
              << "ivec4 gxQuantize(vec4 v) { return ivec4(floor(clamp(v,0.0,1.0)*255.0+0.5)); }\n"
-             << (rgba6 ? std::string(pixel_glsl()) + "\nuniform uvec4 uGxPixel;\n" : "")
+             << (rgba6 ? pixel_stage_glsl(*rgba6) + "uniform uvec4 uGxPixel;\n" : "")
              << tev_functions
              << "void main() {\n    ivec4 samples[16];\n    ivec4 raster[2];\n"
              << "    for (int i=0;i<16;++i) samples[i]=ivec4(0);\n"
@@ -451,7 +456,7 @@ std::string gles_fragment_source(const TevPipeline& tev_pipeline, const std::str
         fragment << "    uvec4 destination=";
         if (needs_fetch) fragment << "uvec4(floor(" << (fetch==FramebufferFetch::arm ? "gl_LastFragColorARM" : "gxFragmentColor") << "*255.0+0.5))>>2u;\n";
         else fragment << "uvec4(0);\n";
-        fragment << "    uvec4 q=gx_pixel(uvec4(clamp(color,0,255)),destination,ivec2(int(gl_FragCoord.x),455-int(gl_FragCoord.y)),true,uGxPixel);\n"
+        fragment << "    uvec4 q=gxPixelStage(uvec4(clamp(color,0,255)),destination,ivec2(int(gl_FragCoord.x),455-int(gl_FragCoord.y)),uGxPixel.y&255u);\n"
                  << "    gxFragmentColor=vec4((q<<2)|(q>>4))/255.0;\n}\n";
     } else fragment << "    gxFragmentColor=vec4(color)/255.0;\n}\n";
     return fragment.str();
