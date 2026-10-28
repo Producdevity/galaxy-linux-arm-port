@@ -24,7 +24,9 @@ struct Backend : galaxy::platform::InputBackend {
     std::uint64_t now=0;
     std::array<WPADFSStatus,4> raw{};
     const std::thread::id thread=std::this_thread::get_id();
-    unsigned calls=0, motors=0, clocks=0;
+    unsigned calls=0, motors=0, clocks=0, polls=0;
+    void poll(std::uint64_t when)override{require(std::this_thread::get_id()==thread&&when==now,"observation occurs once at current owner time");++polls;}
+    void pointer_sensor_height(unsigned,float)override{require(std::this_thread::get_id()==thread,"sensor configuration delivered by owner");}
     Backend() { for(auto& value:raw) { value.dev=WPAD_DEV_NOT_FOUND;value.err=WPAD_ERR_NO_CONTROLLER; } }
     std::uint64_t monotonic_ns() override { require(std::this_thread::get_id()==thread,"clock queried only by device owner");++clocks;return now; }
     WPADFSStatus sample(unsigned channel,std::uint64_t when) override { require(std::this_thread::get_id()==thread,"samples queried only by device owner");require(when<=now,"no future sample"); ++calls; return raw.at(channel); }
@@ -78,9 +80,9 @@ int main() {
         require(infos==1&&information.attach&&information.battery==WPAD_BATTERY_LEVEL_MEDIUM,"real backend info");
         require(!WPADIsSpeakerEnabled(0)&&!WPADCanSendStreamData(0)&&WPADControlSpeaker(0,1,nullptr)==WPAD_ERR_NOPERM,"unsupported remote speaker does not claim success");
         WPADControlMotor(0,WPAD_MOTOR_RUMBLE);require(backend.motors==1,"backend rumble dispatch");
-        const auto calls=backend.calls;backend.now+=10000000000ull;output[120].hold=0xdeadbeef;
+        const auto calls=backend.calls,polls=backend.polls;backend.now+=10000000000ull;output[120].hold=0xdeadbeef;
         count=KPADRead(0,output.data(),121);
-        require(count==120&&backend.calls-calls==480&&output[120].hold==0xdeadbeef,"bounded catch-up and destination span");
+        require(count==120&&backend.calls-calls==480&&backend.polls-polls==1&&output[120].hold==0xdeadbeef,"bounded catch-up and destination span");
         WPADDisconnect(0);backend.now+=5000000;KPADRead(0,output.data(),1);
         u32 type;require(WPADProbe(0,&type)==WPAD_ERR_NO_CONTROLLER&&type==WPAD_DEV_NOT_FOUND&&connects==2,"disconnect persists while provider stays connected");
         backend.now+=5000000;KPADRead(0,output.data(),1);require(connects==2,"no synthetic reconnect");

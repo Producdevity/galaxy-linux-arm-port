@@ -20,6 +20,9 @@ class InputBackend {
 public:
     virtual ~InputBackend() = default;
     virtual std::uint64_t monotonic_ns();
+    // Observe the current physical state once, before supplying timestamped history.
+    virtual void poll(std::uint64_t time_ns) {}
+    virtual void pointer_sensor_height(unsigned channel, float height) {}
     virtual WPADFSStatus sample(unsigned channel, std::uint64_t time_ns) = 0;
     virtual void rumble(unsigned channel, bool enabled) {}
     virtual u8 battery(unsigned channel) { return WPAD_BATTERY_LEVEL_MAX; }
@@ -35,6 +38,7 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 void pump_native_input();
+void set_native_pointer_height(int channel, float height);
 // Called before destroying the game heaps, after consumers are quiescent.
 void stop_native_input() noexcept;
 }

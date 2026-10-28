@@ -3,7 +3,11 @@
 Petari's original KPAD code retains button edges/repeats, stick clamping,
 acceleration processing and infrared filtering. A borrowed native backend supplies
 raw core/Nunchuk states at 200 Hz. Gravity calibration is 100 raw units per g.
-The bridge bounds catch-up history to the SDK's 120 samples. Reads return newest
+The bridge bounds catch-up history to the SDK's120 samples. Before emitting that
+history, it configures the backend's current sensor height and observes physical
+input once at the current poll time. A live SDL observation is not repeatedly
+integrated at backdated timestamps. Primary KPAD sensor-height changes are cached
+under InputAccess and delivered to the backend only by the owner. Reads return newest
 processed samples first, as the game expects. Connection, sampling and info callbacks run on the application owner during
 polling, after construction. Worker-issued DPD completion callbacks are deferred
 to that owner; owner-issued DPD callbacks retain synchronous completion.

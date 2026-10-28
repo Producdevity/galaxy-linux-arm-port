@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -24,6 +25,7 @@ struct Channel {
     bool motor = false, motor_dirty = false;
     u32 format = WPAD_FMT_CORE_ACC;
     bool dpd = false, blocked = false;
+    float pointer_height = 0;
     Channel() { raw.dev = WPAD_DEV_NOT_FOUND; raw.err = WPAD_ERR_NO_CONTROLLER; }
 };
 struct State {
@@ -114,6 +116,12 @@ void stop_native_input() noexcept {
     active->state->~State(); active->release(active->state); active->state = nullptr;
     active->allocate = nullptr; active->release = nullptr;
 }
+void set_native_pointer_height(int index, float height) {
+    InputAccess access;
+    if (!std::isfinite(height) || std::abs(height) >= .75f)
+        throw std::invalid_argument("invalid virtual sensor-bar height");
+    channel(index).pointer_height = height;
+}
 void pump_native_input() {
     InputAccess access;
     auto& value = owner();
@@ -131,6 +139,11 @@ void pump_native_input() {
         state.next_sample = now - (history - 1) * interval;
     state.pumping = true;
     try {
+        if (state.next_sample <= now) {
+            for (unsigned i = 0; i < WPAD_MAX_CONTROLLERS; ++i)
+                value.backend.pointer_sensor_height(i,state.channels[i].pointer_height);
+            value.backend.poll(now);
+        }
         while (state.next_sample <= now) {
             for (unsigned i = 0; i < WPAD_MAX_CONTROLLERS; ++i) sample(value, i, state.next_sample);
             state.next_sample += interval;

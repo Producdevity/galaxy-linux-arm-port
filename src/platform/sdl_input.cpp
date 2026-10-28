@@ -19,8 +19,10 @@ struct SdlInput::Impl {
     int requested;
     std::uint64_t previous = 0;
     bool clock_started = false;
-    float pointer_x = 0, pointer_y = 0;
+    float pointer_x = 0, pointer_y = 0, sensor_height = 0;
+    WPADFSStatus cached{};
     explicit Impl(int index) : requested(index) {
+        cached.dev=WPAD_DEV_NOT_FOUND;cached.err=WPAD_ERR_NO_CONTROLLER;
         if (index < -1) throw std::invalid_argument("invalid SDL controller index");
         if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)) throw std::runtime_error(SDL_GetError());
     }
@@ -37,14 +39,20 @@ struct SdlInput::Impl {
 };
 SdlInput::SdlInput(int index) : impl_(std::make_unique<Impl>(index)) {}
 SdlInput::~SdlInput() = default;
-WPADFSStatus SdlInput::sample(unsigned channel, std::uint64_t time) {
-    WPADFSStatus raw{}; raw.dev = WPAD_DEV_NOT_FOUND; raw.err = WPAD_ERR_NO_CONTROLLER;
-    if (channel != 0) return raw;
+void SdlInput::pointer_sensor_height(unsigned channel, float height) {
+    if (channel != 0) return;
+    if (!std::isfinite(height) || std::abs(height) >= .75f)
+        throw std::invalid_argument("invalid SDL virtual sensor-bar height");
+    impl_->sensor_height = height;
+}
+void SdlInput::poll(std::uint64_t time) {
+    auto& raw = impl_->cached;
+    raw = {}; raw.dev = WPAD_DEV_NOT_FOUND; raw.err = WPAD_ERR_NO_CONTROLLER;
     auto& state = *impl_; state.update();
     if (state.clock_started && time < state.previous) throw std::invalid_argument("SDL input time moved backwards");
     const float elapsed = state.clock_started ? std::min(0.05f, float(time - state.previous) / 1.e9f) : 0;
     state.previous = time; state.clock_started = true;
-    if (!state.pad) return raw;
+    if (!state.pad) return;
     raw.dev = WPAD_DEV_FREESTYLE; raw.err = WPAD_ERR_NONE; raw.accZ = raw.fsAccZ = 100;
     const struct { SDL_GameControllerButton input; u16 output; } buttons[]{
         {SDL_CONTROLLER_BUTTON_A, WPAD_BUTTON_A}, {SDL_CONTROLLER_BUTTON_B, WPAD_BUTTON_B},
@@ -64,10 +72,17 @@ WPADFSStatus SdlInput::sample(unsigned channel, std::uint64_t time) {
     raw.fsStickX = static_cast<s8>(std::lround(x * 71)); raw.fsStickY = static_cast<s8>(std::lround(y * 71));
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * 1.5f, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * 1.5f, -1.f, 1.f);
-    const auto center_x = static_cast<s16>(std::lround(512 - state.pointer_x * 400));
-    const auto center_y = static_cast<s16>(std::lround(384 - state.pointer_y * 350));
+    // Invert KPAD's 1024x768 DPD normalization and calibrated screen scaling.
+    const float sensor_per_screen = 512.f * (.75f - std::abs(state.sensor_height)) / 1.25f;
+    const auto center_x = static_cast<s16>(std::lround(511.5f - state.pointer_x * sensor_per_screen));
+    const auto center_y = static_cast<s16>(std::lround(383.5f - 512.f * state.sensor_height + state.pointer_y * sensor_per_screen));
     raw.obj[0] = {static_cast<s16>(center_x - 102), center_y, 10, 0};
     raw.obj[1] = {static_cast<s16>(center_x + 102), center_y, 10, 1};
-    return raw;
+}
+WPADFSStatus SdlInput::sample(unsigned channel, std::uint64_t time) {
+    if (channel != 0) { WPADFSStatus absent{};absent.dev=WPAD_DEV_NOT_FOUND;absent.err=WPAD_ERR_NO_CONTROLLER;return absent; }
+    if (impl_->clock_started && time > impl_->previous)
+        throw std::invalid_argument("SDL input sample requested before observation");
+    return impl_->cached;
 }
 }
