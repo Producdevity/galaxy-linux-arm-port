@@ -118,6 +118,7 @@ struct TextureCache::Impl {
     };
     explicit Impl(TextureCacheLimits value): limits(value) {
         limits.entries=std::min(limits.entries,limits.bytes/sizeof(Entry));
+        recent.fill(std::numeric_limits<std::size_t>::max());
         entries.reserve(limits.entries);
         if (entries.capacity()>limits.bytes/sizeof(Entry)) throw std::invalid_argument("texture cache metadata exceeds budget");
         stats.bytes=entries.capacity()*sizeof(Entry);
@@ -125,18 +126,26 @@ struct TextureCache::Impl {
     TextureCacheLimits limits;
     TextureCacheStats stats;
     std::vector<Entry> entries;
+    std::array<std::size_t,8> recent;
     std::uint64_t sequence = 0;
     auto find(const TextureDescriptor& d, TextureCmprModel model, std::size_t count,
-              const std::vector<std::uint8_t>& source, const std::vector<TexturePaletteChunk>& palette) {
-        return std::find_if(entries.begin(), entries.end(), [&](const Entry& entry) {
+              ByteView source, const std::vector<TexturePaletteChunk>& palette) {
+        const auto matches = [&](const Entry& entry) {
             if (entry.format != d.format || entry.palette_format != d.palette_format || entry.model != model ||
                 entry.width != d.width || entry.height != d.height || entry.levels->size() != count ||
-                entry.source != source || entry.palette.size() != palette.size()) return false;
+                entry.source.size() != source.size || entry.palette.size() != palette.size() ||
+                !std::equal(entry.source.begin(), entry.source.end(), source.data)) return false;
             for (std::size_t i=0; i<palette.size(); ++i)
                 if (entry.palette[i].first_index != palette[i].first_index || entry.palette[i].bytes != palette[i].bytes)
                     return false;
             return true;
-        });
+        };
+        auto& hint = recent[d.map];
+        if (hint < entries.size() && matches(entries[hint]))
+            return entries.begin() + static_cast<std::ptrdiff_t>(hint);
+        auto found = std::find_if(entries.begin(), entries.end(), matches);
+        if (found != entries.end()) hint = static_cast<std::size_t>(found - entries.begin());
+        return found;
     }
     void insert(const TextureDescriptor& d, TextureCmprModel model, std::vector<std::uint8_t> source,
                 const std::vector<TexturePaletteChunk>& palette, std::shared_ptr<const std::vector<TextureLevel>> levels) {
@@ -146,9 +155,15 @@ struct TextureCache::Impl {
         if (!limits.entries || bytes > limits.bytes-entries.capacity()*sizeof(Entry)) return;
         while (!entries.empty() && (entries.size() >= limits.entries || stats.bytes > limits.bytes-bytes)) {
             auto oldest=std::min_element(entries.begin(),entries.end(),[](const auto& a,const auto& b){return a.used<b.used;});
+            const auto removed = static_cast<std::size_t>(oldest - entries.begin());
+            for (auto& hint : recent) {
+                if (hint == removed) hint = std::numeric_limits<std::size_t>::max();
+                else if (hint < entries.size() && hint > removed) --hint;
+            }
             stats.bytes-=oldest->bytes;entries.erase(oldest);
         }
         entries.push_back({d.format,d.palette_format,model,d.width,d.height,std::move(source),palette,std::move(levels),bytes,++sequence});
+        recent[d.map] = entries.size() - 1;
         stats.bytes+=bytes;stats.entries=entries.size();
     }
 };
@@ -232,14 +247,20 @@ TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader
         !add_budget(peak, rgba_bytes, limits.max_storage_bytes) ||
         !add_budget(peak, source_bytes, limits.max_storage_bytes))
         return failure(TextureError::storage_limit, "GX texture storage limit exceeded");
-    std::vector<std::uint8_t> source(source_bytes);
-    if (!memory.copy(d.address, source.data(), source.size()))
-        return failure(TextureError::memory_read, "GX texture source read failed");
-    std::array<std::uint16_t, 1024> chunk_slots{};
+    std::vector<std::uint8_t> owned_source;
+    auto source = memory.view(d.address, source_bytes);
+    if (!source.data || source.size != source_bytes) {
+        owned_source.resize(source_bytes);
+        if (!memory.copy(d.address, owned_source.data(), owned_source.size()))
+            return failure(TextureError::memory_read, "GX texture source read failed");
+        source = {owned_source.data(), owned_source.size()};
+    }
+    std::array<std::uint16_t, 1024> chunk_slots;
     std::size_t chunk_count = 0;
     if (indexed(d.format)) {
+        chunk_slots.fill(0);
         for (std::size_t i = 0; i < count; ++i) {
-            walk(layout[i], tile, source.data(), [&](const std::uint8_t* p, unsigned n, unsigned, unsigned, std::size_t) {
+            walk(layout[i], tile, source.data, [&](const std::uint8_t* p, unsigned n, unsigned, unsigned, std::size_t) {
                 chunk_slots[palette_index(d.format, p, n) / 16] = 1;
             });
         }
@@ -254,16 +275,18 @@ TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader
     out->storage_bytes_ = peak - source_bytes;
     out->cmpr_model_ = d.format == TextureFormat::cmpr ? model : TextureCmprModel::reject_unverified;
     out->palette_.resize(chunk_count);
-    std::size_t slot = 0;
-    for (std::size_t i = 0; i < chunk_slots.size(); ++i) {
-        if (!chunk_slots[i]) continue;
-        auto& chunk = out->palette_[slot];
-        chunk_slots[i] = static_cast<std::uint16_t>(slot++);
-        chunk.first_index = static_cast<std::uint16_t>(i * 16);
-        const auto offset = d.palette_offset + i * 32;
-        if (!state.read_palette(offset, chunk.bytes.data(), chunk.bytes.size()) ||
-            !state.palette_generation(offset, chunk.bytes.size(), chunk.generation))
-            return failure(TextureError::palette_read, "GX texture references unloaded or out-of-range TLUT entries");
+    if (indexed(d.format)) {
+        std::size_t slot = 0;
+        for (std::size_t i = 0; i < chunk_slots.size(); ++i) {
+            if (!chunk_slots[i]) continue;
+            auto& chunk = out->palette_[slot];
+            chunk_slots[i] = static_cast<std::uint16_t>(slot++);
+            chunk.first_index = static_cast<std::uint16_t>(i * 16);
+            const auto offset = d.palette_offset + i * 32;
+            if (!state.read_palette(offset, chunk.bytes.data(), chunk.bytes.size()) ||
+                !state.palette_generation(offset, chunk.bytes.size(), chunk.generation))
+                return failure(TextureError::palette_read, "GX texture references unloaded or out-of-range TLUT entries");
+        }
     }
     if (cache) {
         auto& c=*cache->impl_;
@@ -279,7 +302,7 @@ TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader
         auto& level = (*levels)[i];
         level = std::move(layout[i]);
         level.rgba.resize(std::size_t{level.width} * level.height * 4);
-        walk(level, tile, source.data(), [&](const std::uint8_t* p, unsigned n, unsigned x, unsigned y, std::size_t dest) {
+        walk(level, tile, source.data, [&](const std::uint8_t* p, unsigned n, unsigned x, unsigned y, std::size_t dest) {
             Color color;
             if (indexed(d.format)) {
                 const unsigned index = palette_index(d.format, p, n);
@@ -290,7 +313,10 @@ TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader
         });
     }
     out->levels_=levels;
-    if (cache) cache->impl_->insert(d,out->cmpr_model_,std::move(source),out->palette_,levels);
+    if (cache) {
+        if (owned_source.empty()) owned_source.assign(source.data, source.data + source.size);
+        cache->impl_->insert(d,out->cmpr_model_,std::move(owned_source),out->palette_,levels);
+    }
     return {TextureError::none, {}, std::move(out)};
 }
 } // namespace galaxy::gx

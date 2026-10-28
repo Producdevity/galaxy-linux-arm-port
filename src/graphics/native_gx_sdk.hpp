@@ -69,6 +69,7 @@ public:
     NativeSource register_texture_storage(void*, std::size_t);
     std::shared_ptr<const NativeSource> share_source(const void*, std::size_t, SourceEncoding);
     bool copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) override;
+    ByteView view(std::uint32_t address, std::size_t bytes) override;
     NativeError error() const;
     const Status& decoder_status() const;
     const State& state() const;

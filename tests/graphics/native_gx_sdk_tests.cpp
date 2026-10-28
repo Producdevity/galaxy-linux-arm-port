@@ -107,6 +107,7 @@ void typed_arrays_and_lifetimes() {
     require(context.copy(source.token()+1, partial, 4), "unaligned canonical copy rejected");
     require(partial[0] == 0x20 && partial[1] == 0 && partial[2] == 0 && partial[3] == 0x40, "native words not serialized to BE");
     require(!context.copy(source.token()+sizeof(positions)-1,partial,2), "source boundary ignored");
+    require(!context.view(source.token(),sizeof(positions)).data,"native float bytes exposed as canonical");
     const auto stale=source.token(); source.reset();
     require(!context.copy(stale,partial,1) && context.source_count()==0, "expired source remained readable");
     index_point(0);
@@ -117,6 +118,10 @@ void canonical_and_native_short_views() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
     const std::array<std::uint8_t,12> canonical{0x40,0x20,0,0, 0x40,0x40,0,0, 0x40,0x80,0,0};
     auto bytes=context.register_source(canonical.data(),canonical.size(),SourceEncoding::canonical_big_endian);
+    const auto span=context.view(bytes.token()+1,canonical.size()-1);
+    require(span.data==canonical.data()+1 && span.size==canonical.size()-1,"canonical bounded span differs from original bytes");
+    require(!context.view(bytes.token(),canonical.size()+1).data && !context.view(bytes.token()-1,1).data &&
+            !context.view(bytes.token()+canonical.size(),1).data,"canonical view admitted unregistered bytes");
     indexed(); GXSetArray(GX_VA_POS,canonical.data(),12); index_point(0);
     require(context.finish() && x(sink,0)==2.5f,"canonical array was host-swapped");
     std::array<std::int16_t,3> shorts{-1234, 2345, -32768};
@@ -125,6 +130,14 @@ void canonical_and_native_short_views() {
     require(context.copy(words.token(),result,sizeof(result)),"native shorts unreadable");
     const std::array<std::uint8_t,6> expected{0xfb,0x2e,0x09,0x29,0x80,0};
     require(std::equal(expected.begin(),expected.end(),result),"native shorts lost signed bits");
+    require(!context.view(words.token(),sizeof(shorts)).data,"native shorts exposed without canonical conversion");
+    std::array<std::uint8_t,32> mutable_image{};
+    auto image=context.register_source(mutable_image.data(),mutable_image.size(),SourceEncoding::canonical_big_endian);
+    mutable_image[7]=0xa9;
+    require(context.view(image.token(),mutable_image.size()).data[7]==0xa9,"borrowed source ignored same-address mutation");
+    const auto expired=image.token();image.reset();
+    require(!context.view(expired,1).data,"retired canonical view remained available");
+
 }
 void display_recording_and_context() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);

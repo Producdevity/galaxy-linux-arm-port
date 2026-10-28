@@ -7,8 +7,13 @@ the drawable. It accepts the explicit `plan_gles_draw` domain and the native
 copy/presentation domains documented in `display_copy.md` and `texture_copy.md`.
 
 The direct draw(state, command, memory) entry owns an owner-thread decoding cache.
-It compares current source and palette bytes before reusing immutable mip levels;
-the packet entry continues to accept caller-owned snapshots. The cache uses the
+It compares current source and palette bytes before reusing immutable mip levels.
+A memory reader may expose a bounds-checked canonical span for that synchronous
+comparison, avoiding a temporary image allocation/copy on a cache hit. Neither
+snapshots nor the cache retain borrowed spans; misses retain owned source bytes.
+Typed native arrays still use canonical conversion. Source addresses alone never
+validate cached pixels. A per-unit last-hit hint changes lookup order only; every
+candidate must match the full content key. The packet entry accepts owned snapshots. The cache uses the
 renderer texture byte/entry limits as a separate CPU budget (32 MiB/128 by
 default), including retained metadata, source bytes and decoded levels. Sampler state and palette generations
 are captured afresh. Its byte budget includes retained entry capacity and vector

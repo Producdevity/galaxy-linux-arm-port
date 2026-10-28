@@ -14,6 +14,9 @@ public:
     // Return exactly size canonical big-endian GX bytes, or false. Native arrays need
     // an explicit typed view/conversion. Do not call back into Decoder.
     virtual bool copy(std::uint32_t address, std::uint8_t* destination, std::size_t size) = 0;
+    // Optional exact canonical span, borrowed only until the next reader call or
+    // source mutation. Consumers must finish reading it before returning a snapshot.
+    virtual ByteView view(std::uint32_t, std::size_t) { return {}; }
 };
 
 struct Draw {

@@ -389,6 +389,19 @@ std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std
     impl_->registry->shared.emplace(key, result);
     return result;
 }
+ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
+    if (error() != NativeError::none) return {};
+    const auto& regions = impl_->registry->regions;
+    auto found = regions.upper_bound(address);
+    if (found == regions.begin()) return {};
+    --found;
+    const auto& region = found->second;
+    const auto offset = std::size_t{address - found->first};
+    if (region.encoding != SourceEncoding::canonical_big_endian ||
+        offset > region.size || bytes > region.size - offset) return {};
+    return {region.data + offset, bytes};
+}
+
 bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
     if (error() != NativeError::none || (bytes && !output)) return false;
     auto& registry = *impl_->registry;

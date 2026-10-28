@@ -15,7 +15,13 @@ struct Memory : MemoryReader {
     std::uint32_t image_token = 0x12000000;
     unsigned calls = 0;
     std::size_t last_size = 0;
-    bool fail = false, throws = false;
+    bool fail = false, throws = false, borrow = false, short_view = false;
+    ByteView view(std::uint32_t address, std::size_t size) override {
+        if (!borrow) return {};
+        if (throws) throw std::runtime_error("provider view exception");
+        if (fail || address != image_token || size > image.size()) return {};
+        return {image.data(), short_view && size ? size - 1 : size};
+    }
     bool copy(std::uint32_t address, std::uint8_t* dest, std::size_t size) override {
         ++calls; last_size = size;
         if (throws) throw std::runtime_error("provider exception");
@@ -67,10 +73,10 @@ void pixel(const TextureSnapshot& image, unsigned x, unsigned y, std::array<std:
 void error(const TextureResult& result, TextureError expected) {
     check(result.error == expected && !result.snapshot, "error must publish no snapshot");
 }
-void content_cache() {
+void content_cache(bool borrow) {
     TextureCache cache;
     check(cache.stats().bytes>0,"cache includes reserved entry metadata");
-    Test t;t.memory.image.assign(32,0x45);t.setup(1,8,4);
+    Test t;t.memory.borrow=borrow;t.memory.image.assign(32,0x45);t.setup(1,8,4);
     auto capture=[&] {return t.capture(0,{},TextureCmprModel::reject_unverified,&cache);};
     auto first=capture();ok(first);auto second=capture();ok(second);
     check(&first.snapshot->levels()==&second.snapshot->levels(),"identical content shares immutable decoded levels");
@@ -82,7 +88,15 @@ void content_cache() {
     check(&first.snapshot->levels()!=&changed.snapshot->levels(),"same-address mutation decodes new content");
     t.memory.image_token+=32;t.setup(1,8,4);auto moved=capture();ok(moved);
     check(&moved.snapshot->levels()==&changed.snapshot->levels(),"cache identity is content, not address");
+    if (borrow) {
+        check(t.memory.calls==0,"borrowed capture compares current bytes without temporary copies");
+        t.memory.short_view=true;auto fallback=capture();ok(fallback);t.memory.short_view=false;
+        check(t.memory.calls==1 && &fallback.snapshot->levels()==&changed.snapshot->levels(),
+              "partial view falls back to an exact owned copy");
+    }
     t.memory.fail=true;error(capture(),TextureError::memory_read);t.memory.fail=false;
+    t.memory.throws=true;bool threw=false;try{capture();}catch(const std::runtime_error&){threw=true;}
+    check(threw,"cache hit still reads current source and propagates provider failure");t.memory.throws=false;
     t.setup(8,8,8);t.memory.image.assign(32,0);t.memory.tlut.assign(32,0);t.memory.tlut[0]=0xff;t.memory.tlut[1]=0x12;t.palette(0,0,1);
     auto paletted=capture();ok(paletted);t.memory.tlut[1]=0x34;t.palette(0,0,1);auto palette_changed=capture();ok(palette_changed);
     pixel(*paletted.snapshot,0,0,{0x12,0x12,0x12,255});pixel(*palette_changed.snapshot,0,0,{0x34,0x34,0x34,255});
@@ -93,8 +107,25 @@ void content_cache() {
     auto b=t.capture(0,{},TextureCmprModel::reject_unverified,&one);ok(b);
     check(one.stats().entries==1 && one.stats().bytes<=4096 && one.stats().misses==3 && &a.snapshot->levels()!=&b.snapshot->levels(),
           "LRU eviction bounds retention without invalidating old packets");
+    t.memory.image.clear();t.memory.image.shrink_to_fit();
+    pixel(*changed.snapshot,0,0,{0x91,0x91,0x91,0x91});
+    t.memory.image.assign(32,0x45);t.memory.image[0]=0x91;auto restored=capture();ok(restored);
+    check(&restored.snapshot->levels()==&changed.snapshot->levels(),"cache owns source bytes after borrowed allocation destruction");
     TextureCache tiny({1,1});ok(t.capture(0,{},TextureCmprModel::reject_unverified,&tiny));
     check(tiny.stats().bytes==0 && tiny.stats().entries==0,"oversized entry is decoded without caching");
+}
+void cache_across_maps_and_eviction() {
+    Test t; t.memory.borrow=true; TextureCache cache({16384,3});
+    for (unsigned step=0;step<80;++step) {
+        const unsigned map=std::array<unsigned,3>{{0,3,7}}[step%3];
+        const auto value=static_cast<std::uint8_t>((step/2)%5);
+        t.memory.image.assign(32,value);t.setup(1,8,4,map);
+        auto cached=t.capture(map,{},TextureCmprModel::reject_unverified,&cache);
+        auto fresh=t.capture(map);ok(cached);ok(fresh);
+        check(cached.snapshot->levels()[0].rgba==fresh.snapshot->levels()[0].rgba,
+              "map switches, mutations and repeated eviction preserve current pixels");
+        check(cache.stats().entries<=3 && cache.stats().bytes<=16384,"multi-map cache remains bounded");
+    }
 }
 void direct_formats() {
     struct Example { unsigned format; std::vector<std::uint8_t> data; std::array<std::uint8_t,4> c0, c1; };
@@ -263,7 +294,7 @@ void failures_and_ownership() {
 }
 int main() {
     static_assert(std::is_same_v<decltype(TextureResult{}.snapshot),std::shared_ptr<const TextureSnapshot>>);
-    try { content_cache();direct_formats();tiling_and_padding();palettes();mipmaps_and_samplers();sampler_boundaries();compression();failures_and_ownership(); }
+    try { content_cache(false);content_cache(true);cache_across_maps_and_eviction();direct_formats();tiling_and_padding();palettes();mipmaps_and_samplers();sampler_boundaries();compression();failures_and_ownership(); }
     catch(const std::exception& e){std::cerr<<"GX texture test failed: "<<e.what()<<'\n';return 1;}
     std::cout<<"GX texture formats, tiling, mipmaps, palettes, sampler, ownership and limits passed\n";
     return 0;
