@@ -73,6 +73,7 @@ struct SourceRegistry {
     }
     std::size_t bytes = 0;
     std::uint64_t next = 32;
+    std::vector<std::pair<std::uint32_t, std::size_t>> released_writable;
     NativeError mutation_error = NativeError::none;
     unsigned reading = 0;
 };
@@ -99,6 +100,11 @@ void NativeSource::reset() noexcept {
         const auto found = registry->regions.find(token_);
         if (found != registry->regions.end()) {
             const auto pointer = reinterpret_cast<std::uintptr_t>(found->second.data);
+            if (found->second.writable) {
+                // Host storage: a lost notice only delays freeing a resident copy's GPU texture.
+                galaxy::compat::HostAllocationScope host;
+                try { registry->released_writable.emplace_back(found->first, found->second.size); } catch (...) {}
+            }
             registry->shared.erase(pointer);
             registry->by_pointer.erase(pointer);
             registry->bytes -= found->second.size;
@@ -276,12 +282,14 @@ void NativeGx::copy_texture(void* destination, bool clear) {
     const auto address = reinterpret_cast<std::uintptr_t>(destination);
     std::uint8_t* writable = nullptr;
     std::size_t capacity = 0;
+    std::uint32_t token = 0;
     for (const auto& entry : impl_->registry->regions) {
         const auto& r = entry.second;
         const auto base = reinterpret_cast<std::uintptr_t>(r.data);
         if (r.writable && address >= base && address-base < r.size) {
             writable = r.writable+(address-base);
             capacity = r.size-(address-base);
+            token = entry.first + static_cast<std::uint32_t>(address-base);
             break;
         }
     }
@@ -296,7 +304,8 @@ void NativeGx::copy_texture(void* destination, bool clear) {
     impl_->dispatching = true;
     ++impl_->registry->reading;
     try {
-        impl_->texture_copy->copy_texture(plan,writable,capacity);
+        release_writable();
+        impl_->texture_copy->copy_texture_resident(plan,writable,capacity,token);
         if (error() != NativeError::none) throw std::runtime_error("texture-copy backend violated native GX boundary");
     } catch (...) { --impl_->registry->reading; impl_->dispatching = false; fail(NativeError::processing_exception); throw; }
     --impl_->registry->reading;
@@ -610,11 +619,20 @@ void NativeGx::write(ByteView bytes) noexcept {
     impl_->dispatching = false;
 }
 
+void NativeGx::release_writable() {
+    auto& released = impl_->registry->released_writable;
+    if (released.empty()) return;
+    if (impl_->texture_copy) for (const auto& range : released) impl_->texture_copy->release_resident(range.first, range.second);
+    released.clear();
+}
+
 bool NativeGx::finish() {
     galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return false;
     if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return false; }
     if (recording()) { fail(NativeError::recording_state); return false; }
+    try { std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex); release_writable(); }
+    catch (...) { fail(NativeError::processing_exception); return false; }
     try { impl_->decoder.finish(); }
     catch (...) { fail(NativeError::processing_exception); }
     return error() == NativeError::none;

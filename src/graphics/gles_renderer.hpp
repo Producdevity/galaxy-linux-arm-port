@@ -6,6 +6,7 @@
 #include "graphics/efb_depth.hpp"
 #include "graphics/display_copy.hpp"
 #include "graphics/texture_copy.hpp"
+#include "graphics/gles_direct.hpp"
 
 namespace galaxy::gx {
 
@@ -14,6 +15,7 @@ struct GlesLimits {
     std::size_t programs = 128;
     std::size_t textures = 128;
     VertexCacheLimits geometry;
+    GlesDirectLimits direct;
 };
 struct GlesStats {
     std::uint64_t draws = 0, submissions = 0, shader_compiles = 0, texture_uploads = 0;
@@ -21,6 +23,7 @@ struct GlesStats {
     std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0;
     TextureCacheStats capture_cache;
     VertexCacheStats geometry_cache;
+    GlesDirectStats direct;
 };
 // Requires a current GLES3.1 context owned by the constructing thread, kept
 // alive through destruction. SDL window/events/swap belong to the frontend.
@@ -44,11 +47,20 @@ public:
     // the entire batch before GL mutation; only fully compatible neighbors merge.
     void draw_batch(const DrawPacket*, std::size_t count);
     void draw(const State&, const Draw&, MemoryReader&, TextureCmprModel = TextureCmprModel::reject_unverified);
+    // Direct path (gles_direct.hpp): reads all draw inputs before returning and defers
+    // GL submission until the next EFB access, presentation or idle boundary.
+    void draw_direct(const State&, const Draw&, MemoryReader&, TextureCmprModel = TextureCmprModel::reject_unverified);
     void clear_efb(const EfbClear&) override;
     std::uint32_t peek_depth(int x, int y) override;
     void present(int drawable_width, int drawable_height);
     void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override;
     void copy_texture(const TextureCopy&, std::uint8_t*, std::size_t) override;
+    // With the direct path active, copies stay GPU-resident (gles_direct.hpp),
+    // display copies are presented from the GPU without writing XFB memory, and
+    // wait_until_idle only submits pending draws: no CPU-visible GX result is
+    // pending, and presentation waits for the previous frame.
+    void copy_texture_resident(const TextureCopy&, std::uint8_t*, std::size_t, std::uint32_t token) override;
+    void release_resident(std::uint32_t token, std::size_t bytes) override;
     void present_framebuffer(const FramebufferView&, int drawable_width, int drawable_height, bool black = false);
     void wait_until_idle() override;
     // RGBA8 rows from the lower-left, for bounded development validation.

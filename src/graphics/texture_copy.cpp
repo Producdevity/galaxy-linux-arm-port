@@ -82,4 +82,72 @@ void encode_texture_copy(const TextureCopy& p, ByteView rgba, std::uint8_t* dest
         }
     }
 }
+unsigned texture_copy_sample_format(const TextureCopy& p) {
+    return p.format == 4 || p.format == 5 || p.format == 6 ? p.format : 1;
+}
+namespace {
+unsigned expand(unsigned value, unsigned bits) { return bits == 4 ? value * 17 : bits == 5 ? (value << 3) | (value >> 2) : (value << 2) | (value >> 4); }
+std::size_t tile_offset(const TextureCopy& p, int x, int y, unsigned& pixel) {
+    const auto tile_bytes = p.format == 6 ? 64u : 32u;
+    const auto tile_width = p.format == 1 || p.format >= 7 ? 8u : 4u;
+    pixel = (y & 3) * tile_width + (x % tile_width);
+    return std::size_t(y / 4) * p.stride + std::size_t(x / tile_width) * tile_bytes;
+}
+}
+std::vector<std::uint8_t> decode_texture_copy(const TextureCopy& p, ByteView rgba) {
+    texture_copy_bytes(p);
+    if (!rgba.data || rgba.size != std::size_t(p.width) * p.height * 4) throw std::invalid_argument("invalid texture-copy source");
+    const auto width = p.destination_width(), height = p.destination_height();
+    const unsigned step = p.half_scale ? 2 : 1;
+    std::vector<std::uint8_t> out(std::size_t(width) * height * 4);
+    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+        const auto* source = rgba.data + (std::size_t(p.height - 1 - y * step) * p.width + x * step) * 4;
+        std::array<unsigned, 4> c{{source[0], source[1], source[2], source[3]}};
+        if (p.half_scale) {
+            const auto* next = source - std::size_t(p.width) * 4;
+            for (unsigned channel = 0; channel < 4; ++channel)
+                c[channel] = (c[channel] + source[4 + channel] + next[channel] + next[4 + channel]) / 4;
+        }
+        const unsigned alpha = p.rgba6 ? c[3] : 255;
+        std::array<unsigned, 4> d{};
+        if (p.format == 1 || p.format >= 7) {
+            const unsigned v = p.format == 7 ? alpha : p.luminance ? (257 * c[0] + 504 * c[1] + 98 * c[2] + 16000) / 1000
+                             : c[p.depth ? 0 : p.format - 8];
+            d = {{v, v, v, v}};
+        } else if (p.format == 4) {
+            d = {{expand(c[0] >> 3, 5), expand(c[1] >> 2, 6), expand(c[2] >> 3, 5), 255}};
+        } else if (p.format == 5) {
+            if (alpha >= 224) d = {{expand(c[0] >> 3, 5), expand(c[1] >> 3, 5), expand(c[2] >> 3, 5), 255}};
+            else {
+                const unsigned a = alpha >> 5;
+                d = {{expand(c[0] >> 4, 4), expand(c[1] >> 4, 4), expand(c[2] >> 4, 4), (a << 5) | (a << 2) | (a >> 1)}};
+            }
+        } else d = {{c[0], c[1], c[2], alpha}};
+        for (unsigned k = 0; k < 4; ++k) out[(std::size_t(y) * width + x) * 4 + k] = static_cast<std::uint8_t>(d[k]);
+    }
+    return out;
+}
+void store_texture_copy(const TextureCopy& p, ByteView decoded, std::uint8_t* destination, std::size_t capacity) {
+    const auto required = texture_copy_bytes(p);
+    const auto width = p.destination_width(), height = p.destination_height();
+    const auto address = reinterpret_cast<std::uintptr_t>(destination);
+    if (!destination || (address & 31) || capacity < required || !decoded.data ||
+        decoded.size != std::size_t(width) * height * 4)
+        throw std::invalid_argument("invalid texture-copy storage");
+    for (int y = 0; y < height; ++y) for (int x = 0; x < width; ++x) {
+        const auto* d = decoded.data + (std::size_t(y) * width + x) * 4;
+        unsigned pixel = 0;
+        auto* tile = destination + tile_offset(p, x, y, pixel);
+        if (p.format == 1 || p.format >= 7) tile[pixel] = d[0];
+        else if (p.format == 6) {
+            tile[pixel * 2] = d[3]; tile[pixel * 2 + 1] = d[0];
+            tile[32 + pixel * 2] = d[1]; tile[33 + pixel * 2] = d[2];
+        } else {
+            const unsigned word = p.format == 4 ? (unsigned(d[0]) >> 3) << 11 | (unsigned(d[1]) >> 2) << 5 | (unsigned(d[2]) >> 3) :
+                d[3] == 255 ? 0x8000 | (unsigned(d[0]) >> 3) << 10 | (unsigned(d[1]) >> 3) << 5 | (unsigned(d[2]) >> 3) :
+                (unsigned(d[3]) >> 5) << 12 | (unsigned(d[0]) >> 4) << 8 | (unsigned(d[1]) >> 4) << 4 | (unsigned(d[2]) >> 4);
+            tile[pixel * 2] = static_cast<std::uint8_t>(word >> 8); tile[pixel * 2 + 1] = static_cast<std::uint8_t>(word);
+        }
+    }
+}
 } // namespace galaxy::gx

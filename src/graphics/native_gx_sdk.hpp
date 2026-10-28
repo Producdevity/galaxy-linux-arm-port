@@ -109,6 +109,8 @@ public:
     void set_poke_register(unsigned, std::uint16_t);
 private:
     friend class NativeGxBinding;
+    // Reports unregistered writable ranges to the texture-copy backend.
+    void release_writable();
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

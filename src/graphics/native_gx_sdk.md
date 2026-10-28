@@ -152,3 +152,8 @@ absent backend or failed wait never reports completion. Display-list recording
 cannot invoke these direct synchronization services. Native GL submission has no
 memory-mapped console FIFO: GXGetCPUFifo returns false, and FIFO pointer/breakpoint
 queries reject. Breakpoints cannot be enabled; disabling one is idempotent.
+
+GXCopyTex passes the destination's GX token to `copy_texture_resident`; the
+default backend implementation keeps CPU semantics. Unregistering a writable
+lease queues its token range, which the next `finish` reports through
+`release_resident` so backends can drop GPU-resident copies of dead memory.

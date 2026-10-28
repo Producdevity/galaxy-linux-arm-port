@@ -1,0 +1,78 @@
+#pragma once
+
+#include "graphics/gx_direct.hpp"
+#include "graphics/texture_copy.hpp"
+
+#include <functional>
+
+namespace galaxy::gx {
+
+struct GlesDirectLimits {
+    std::size_t texture_bytes = 32 * 1024 * 1024;
+    std::size_t textures = 256;
+    std::size_t programs = 256;
+    // Pending segment payload before an implicit submission.
+    std::size_t segment_bytes = 16 * 1024 * 1024;
+    // Converted indexed geometry reused while its FIFO bytes and consumed array
+    // spans are unchanged; both are compared on every use.
+    std::size_t geometry_bytes = 48 * 1024 * 1024;
+    std::size_t geometries = 8192;
+    // Hash texture sources on every use instead of once per frame.
+    bool verify_textures = false;
+};
+// An EFB texture copy held only on the GPU: texture holds the texels the copy's
+// sample format decodes, so memory at destination is stale until materialized.
+struct GlesResidentCopy {
+    std::uint32_t token = 0;
+    std::size_t bytes = 0;
+    unsigned texture = 0;
+    TextureCopy plan;
+    std::uint8_t* destination = nullptr;
+    std::size_t capacity = 0;
+};
+struct GlesDirectStats {
+    std::uint64_t draws = 0, zero_area = 0, submissions = 0, segments = 0, vertex_bytes = 0;
+    std::uint64_t resident_copies = 0, resident_hits = 0, materialized = 0;
+    std::uint64_t geometry_hits = 0, geometry_misses = 0, geometry_validated_bytes = 0;
+    std::size_t geometry_bytes = 0, geometries = 0;
+    std::uint64_t program_misses = 0, state_plans = 0, uniform_blocks = 0;
+    std::uint64_t texture_uploads = 0, texture_validations = 0, texture_hash_bytes = 0, texture_mutations = 0;
+    std::size_t texture_bytes = 0, textures = 0, programs = 0;
+};
+
+// Owner-thread direct draw path. Each draw is fully read from State and source
+// memory before returning; GL submission is deferred to flush(), which callers
+// invoke before any other EFB access. Texture sources are content-hashed once
+// per frame (or on every use when verifying) and on overlap with CPU writes
+// reported through invalidate(). Requires the renderer's current context.
+class GlesDirect {
+public:
+    struct Target {
+        unsigned framebuffer = 0; // GLuint of the EFB.
+        // Converts the EFB backing to the requested pixel format; true if GL state changed.
+        std::function<bool(bool rgba6)> format;
+        // Writes a resident copy's exact bytes to its destination memory.
+        std::function<void(const GlesResidentCopy&)> materialize;
+    };
+    GlesDirect(GlesDirectLimits, FramebufferFetch, Target);
+    ~GlesDirect();
+    GlesDirect(const GlesDirect&) = delete;
+    GlesDirect& operator=(const GlesDirect&) = delete;
+    void draw(const State&, const Draw&, MemoryReader&, TextureCmprModel);
+    void flush();
+    void next_frame();
+    // CPU bytes in [data, data+size) changed; textures decoded from them are stale.
+    void invalidate(const void* data, std::size_t size);
+    // Registers the copy at token as GPU-resident and returns its destination-sized
+    // RGBA8 texture for the caller to render into. Overlapped resident copies are
+    // replaced, or materialized first when only partly covered. Call after flush().
+    unsigned resident_copy(const TextureCopy&, std::uint32_t token, std::uint8_t* destination, std::size_t capacity);
+    // The token range no longer names memory; its resident copies are dropped.
+    void release(std::uint32_t token, std::size_t bytes);
+    GlesDirectStats stats() const;
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace galaxy::gx

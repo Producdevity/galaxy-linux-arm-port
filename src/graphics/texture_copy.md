@@ -26,8 +26,11 @@ packing. Source rectangles and clear masks retain their original EFB dimensions;
 only destination storage uses the reduced dimensions. This does not lower the
 game EFB resolution or change which effects run. Original-Wii rounding identity
 for reduced copies has not been established.
-This is a synchronous correctness path, not a performance claim: frequent
-copies will need GPU-resident texture handling. Temporary CPU storage is bounded
+This is the synchronous CPU path. With the direct renderer, copies instead stay
+GPU-resident (gles_direct.md): `decode_texture_copy` defines the texels the
+copy's sample format (I8, RGB565, RGB5A3 or RGBA8) decodes, and
+`store_texture_copy` writes them back as exactly the encoder's bytes when a copy
+must be materialized. Host tests cover 96 format, reduction and RGBA6 cases. Temporary CPU storage is bounded
 by one 640x456 RGBA8 rectangle (1,167,360 bytes).
 
 An EFB format change preserves the physical 24 color bits while reinterpreting

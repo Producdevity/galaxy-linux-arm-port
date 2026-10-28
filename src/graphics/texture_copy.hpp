@@ -2,6 +2,7 @@
 
 #include "graphics/efb_clear.hpp"
 #include <optional>
+#include <vector>
 
 namespace galaxy::gx {
 struct TextureCopyRegisters {
@@ -22,9 +23,24 @@ std::size_t texture_copy_bytes(const TextureCopy&);
 // Input is the copied rectangle's RGBA8 pixels, with bottom-to-top rows.
 // Output is canonical GX tiled storage. Tile-row padding is preserved.
 void encode_texture_copy(const TextureCopy&, ByteView rgba, std::uint8_t*, std::size_t capacity);
+// GX texture format code the copy is sampled as: I8 (1) for one-byte outputs,
+// otherwise RGB565 (4), RGB5A3 (5) or RGBA8 (6).
+unsigned texture_copy_sample_format(const TextureCopy&);
+// RGBA8 texels the sampled format decodes from encode_texture_copy's bytes, top row
+// first, at destination dimensions. Same input as encode_texture_copy.
+std::vector<std::uint8_t> decode_texture_copy(const TextureCopy&, ByteView rgba);
+// Inverse of decode_texture_copy: writes the exact encode_texture_copy bytes.
+void store_texture_copy(const TextureCopy&, ByteView decoded, std::uint8_t*, std::size_t capacity);
 class TextureCopyBackend {
 public:
     virtual ~TextureCopyBackend() = default;
     virtual void copy_texture(const TextureCopy&, std::uint8_t*, std::size_t capacity) = 0;
+    // token is the destination's GX address. Backends may keep the result
+    // GPU-resident; they then own making the bytes visible to later readers.
+    virtual void copy_texture_resident(const TextureCopy& copy, std::uint8_t* destination, std::size_t capacity, std::uint32_t) {
+        copy_texture(copy, destination, capacity);
+    }
+    // A writable destination range was unregistered; resident copies of it are dead.
+    virtual void release_resident(std::uint32_t, std::size_t) {}
 };
 } // namespace galaxy::gx

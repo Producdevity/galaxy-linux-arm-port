@@ -18,6 +18,8 @@ extern std::map<GLint,std::array<double,4>> uniform_values;
 extern GLenum error, wait_result;
 extern unsigned clears, uploads, draws, draw_first, sampler_seen, pack_seen, unpack_seen, pack_pbo_seen, unpack_pbo_seen;
 extern std::size_t pack_required, unpack_required;
+extern unsigned uniform_ranges, read_pixels;
+extern GLsizeiptr element_bytes;
 } // namespace fake
 using namespace galaxy::gx;
 using namespace galaxy::gx::test;
@@ -367,6 +369,115 @@ void explicit_completion() {
     rejects([&] { renderer.clear({{0,0,0}}); }, "failed completion latches renderer failure");
     fake::wait_result = GL_ALREADY_SIGNALED;
 }
+void direct_draw_path() {
+    GlesRenderer renderer; Fixture f; const auto command=f.command();
+    const auto before=fake::draws;
+    renderer.draw_direct(f.decoder.state(),command,f.memory);
+    renderer.draw_direct(f.decoder.state(),command,f.memory);
+    check(fake::draws==before,"direct draws defer GL submission");
+    renderer.wait_until_idle();
+    auto s=renderer.stats().direct;
+    check(fake::draws==before+1 && fake::element_bytes==12*4 && fake::draw_first==0xa5,
+          "identical adjacent direct draws merge into one submission of both quads");
+    check(s.draws==2 && s.submissions==1 && s.segments==1 && s.texture_uploads==1 && s.program_misses==1 &&
+          s.uniform_blocks==1 && s.state_plans==1,"direct path plans program, state, uniforms and texture once");
+    std::fill(f.memory.bytes.begin(),f.memory.bytes.end(),0x42);
+    renderer.draw_direct(f.decoder.state(),command,f.memory); renderer.wait_until_idle();
+    s=renderer.stats().direct;
+    check(s.texture_uploads==1 && s.texture_validations==0,"sources are validated once per frame");
+    renderer.present(640,480);
+    renderer.draw_direct(f.decoder.state(),command,f.memory); renderer.wait_until_idle();
+    s=renderer.stats().direct;
+    check(s.texture_uploads==2 && s.texture_mutations==1 && fake::draw_first==0x42,"next frame detects same-address source mutation");
+    f.f(0,2.0f);
+    renderer.draw_direct(f.decoder.state(),command,f.memory);
+    f.f(0,1.0f);
+    renderer.draw_direct(f.decoder.state(),command,f.memory); renderer.wait_until_idle();
+    s=renderer.stats().direct;
+    check(s.uniform_blocks==5 && s.submissions==5 && s.program_misses==1,"matrix changes are uniform blocks, not programs");
+    f.bp(0xf3,0x3f0011);
+    renderer.draw_direct(f.decoder.state(),command,f.memory); renderer.wait_until_idle();
+    s=renderer.stats().direct;
+    check(s.program_misses==1 && s.state_plans==5,"alpha reference is per-draw state");
+    f.bp(0x43,2);
+    const auto draws=fake::draws;
+    rejects([&]{renderer.draw_direct(f.decoder.state(),command,f.memory);},"unsupported pixel format rejected before submission");
+    check(fake::draws==draws,"rejected direct draw issues no GL draw");
+    f.bp(0x43,0);
+    GlesLimits limits; limits.direct.verify_textures=true; GlesRenderer verified(limits); Fixture g; const auto other=g.command();
+    verified.draw_direct(g.decoder.state(),other,g.memory);
+    std::fill(g.memory.bytes.begin(),g.memory.bytes.end(),0x17);
+    verified.draw_direct(g.decoder.state(),other,g.memory); verified.wait_until_idle();
+    check(verified.stats().direct.texture_mutations==1 && verified.stats().direct.submissions==2 && fake::draw_first==0x17,
+          "verification hashes every use and splits submissions on new content");
+}
+void resident_copies() {
+    GlesRenderer renderer; Fixture f; f.memory.bytes.resize(64,0xa5);
+    renderer.draw_direct(f.decoder.state(),f.command(),f.memory); renderer.wait_until_idle();
+    TextureCopy p; p.width=8; p.height=4; p.format=1; p.luminance=true; p.stride=32;
+    alignas(32) std::array<std::uint8_t,64> bytes{};
+    const auto reads=fake::read_pixels;
+    renderer.copy_texture_resident(p,bytes.data(),bytes.size(),0x8000);
+    check(fake::read_pixels==reads && bytes==std::array<std::uint8_t,64>{},"resident copy neither reads back nor writes memory");
+    renderer.draw_direct(f.decoder.state(),f.command(),f.memory); renderer.wait_until_idle();
+    auto s=renderer.stats().direct;
+    check(s.resident_copies==1 && s.resident_hits==1 && s.materialized==0,"matching I8 lookup samples the resident copy");
+    f.bp(0x8b,0x400c07);
+    renderer.draw_direct(f.decoder.state(),f.command(),f.memory); renderer.wait_until_idle();
+    s=renderer.stats().direct;
+    check(s.materialized==1 && fake::read_pixels==reads+1,"incompatible sample format materializes the copy once");
+    renderer.draw_direct(f.decoder.state(),f.command(),f.memory); renderer.wait_until_idle();
+    check(renderer.stats().direct.materialized==1,"materialized copy is ordinary memory afterwards");
+    f.bp(0x8b,0x100c07);
+    renderer.copy_texture_resident(p,bytes.data(),bytes.size(),0x8000);
+    renderer.release_resident(0x8000,32);
+    renderer.draw_direct(f.decoder.state(),f.command(),f.memory); renderer.wait_until_idle();
+    s=renderer.stats().direct;
+    check(s.resident_hits==1 && s.materialized==1,"released copies are neither sampled nor materialized");
+    GlesRenderer packet; const auto before=fake::read_pixels;
+    packet.copy_texture_resident(p,bytes.data(),bytes.size(),0x8000);
+    check(fake::read_pixels==before+1,"without the direct path copies keep CPU memory semantics");
+    std::vector<std::uint8_t> identical(f.vertices.size());
+    for(std::size_t i=0;i<identical.size();++i) identical[i]=f.vertices[i%32];
+    auto flat=f.command(); flat.vertices={identical.data(),identical.size()};
+    const auto zero=renderer.stats().direct.zero_area;
+    renderer.draw_direct(f.decoder.state(),flat,f.memory);
+    check(renderer.stats().direct.zero_area==zero+1,"byte-identical vertices are zero-area draws");
+}
+void direct_geometry_cache() {
+    struct Indexed : test::Memory {
+        std::vector<std::uint8_t> positions;
+        MemoryArrayView array_view(std::uint32_t address) override {
+            if (address != 0x9000) return {};
+            return {{positions.data(), positions.size()}, 0};
+        }
+    };
+    Fixture f; Indexed memory; memory.bytes = f.memory.bytes;
+    for (unsigned i = 0; i < 8; ++i) for (float c : {100.0f + 25 * i, 100.0f + 10 * i, -0.5f}) append_float(memory.positions, c);
+    f.cp(0x50, (2u << 9) | (1u << 13)); f.cp(0xa0, 0x9000); f.cp(0xb0, 12);
+    std::vector<std::uint8_t> fifo;
+    for (unsigned i = 0; i < 8; ++i) {
+        fifo.push_back(static_cast<std::uint8_t>(i));
+        fifo.insert(fifo.end(), {255, 32, 64, 255});
+        append_float(fifo, .25f); append_float(fifo, .75f); append_float(fifo, i & 1 ? 1 : 0); append_float(fifo, i & 2 ? 1 : 0);
+    }
+    Draw draw; draw.primitive = 0x80; draw.vertex_count = 8;
+    std::string error; check(f.decoder.state().vertex_layout(0, draw.layout, error), error.c_str());
+    draw.vertices = {fifo.data(), fifo.size()};
+    GlesRenderer renderer;
+    renderer.draw_direct(f.decoder.state(), draw, memory);
+    renderer.draw_direct(f.decoder.state(), draw, memory); renderer.wait_until_idle();
+    auto s = renderer.stats().direct;
+    check(s.geometry_misses == 1 && s.geometry_hits == 1 && s.geometries == 1, "unchanged indexed geometry is reused");
+    check(fake::element_bytes == 24 * 4, "reused geometry contributes its indices");
+    memory.positions[0] ^= 1;
+    renderer.draw_direct(f.decoder.state(), draw, memory); renderer.wait_until_idle();
+    s = renderer.stats().direct;
+    check(s.geometry_misses == 2 && s.geometry_hits == 1, "a changed consumed array span forces reconversion");
+    fifo[0] = 1;
+    renderer.draw_direct(f.decoder.state(), draw, memory); renderer.wait_until_idle();
+    check(renderer.stats().direct.geometry_misses == 3, "changed FIFO bytes never hit");
+}
 int main() {
     explicit_completion();
     try {
@@ -377,6 +488,9 @@ int main() {
         validation_precedes_mutation();
         warm_shader_validation(); rgb8_replacement_boundary(); clear_boundary();
         display_copy_boundary();
+        direct_draw_path();
+        resident_copies();
+        direct_geometry_cache();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

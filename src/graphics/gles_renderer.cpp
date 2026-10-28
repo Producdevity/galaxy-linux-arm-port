@@ -266,10 +266,19 @@ struct GlesRenderer::Impl {
     TransformUniforms uploaded_transform{};
     bool transform_uploaded = false;
     std::unique_ptr<DrawPreparation> preparation;
+    std::unique_ptr<GlesDirect> direct;
+    GLuint resident_program = 0, resident_framebuffer = 0;
+    GLint resident_rect = -1, resident_mode = -1;
+    struct Xfb { const std::uint8_t* data; GLuint texture; int width, height; };
+    std::vector<Xfb> xfbs;
     explicit Impl(GlesLimits budget) : limits(budget), capture_cache({budget.texture_bytes, std::min<std::size_t>(budget.textures, 256)}), geometry_cache(budget.geometry) {}
     ~Impl() {
         if (owner != std::this_thread::get_id()) std::terminate();
         if (!context_valid) return;
+        direct.reset();
+        if (resident_program) glDeleteProgram(resident_program);
+        if (resident_framebuffer) glDeleteFramebuffers(1, &resident_framebuffer);
+        for (const auto& x : xfbs) glDeleteTextures(1, &x.texture);
         if (clear_program) glDeleteProgram(clear_program);
         if (format_program) glDeleteProgram(format_program);
         if (copy_program) glDeleteProgram(copy_program);
@@ -288,12 +297,17 @@ struct GlesRenderer::Impl {
         if (color) glDeleteTextures(1, &color);
         if (framebuffer) glDeleteFramebuffers(1, &framebuffer);
     }
+    void flush_direct() {
+        if (!direct) return;
+        try { direct->flush(); } catch (...) { failed = true; throw; }
+    }
     void check_owner() const {
         if (owner != std::this_thread::get_id()) throw std::logic_error("GLES renderer called from non-owner thread");
     }
-    void require_ready() const {
+    void require_ready() {
         check_owner();
         if (failed) throw std::runtime_error("GLES renderer failed; destroy it before further rendering");
+        flush_direct();
     }
     void submit(const DrawPacket&,const GlesDrawPipeline&,const std::vector<GpuVertex>&,
                 const std::vector<std::uint16_t>&,std::size_t logical_draws);
@@ -566,6 +580,75 @@ void main(){
         }
         gl_check("native display-copy/presentation shader");
     }
+    void resident_pass(const TextureCopy& p, GLuint texture) {
+        if (!resident_program) {
+            GlesDrawPipeline pipeline;
+            pipeline.vertex = "#version 310 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
+            // Mirrors decode_texture_copy: copy encoding followed by its sample-format decode.
+            pipeline.fragment = R"GLSL(#version 310 es
+precision highp float;
+precision highp int;
+uniform highp sampler2D uImage;
+uniform ivec4 uRect;
+uniform ivec3 uMode;
+layout(location=0) out vec4 color;
+ivec4 efb(int x,int y){
+ vec4 t=texelFetch(uImage,ivec2(x,455-y),0);
+ if(uMode.z!=0){uint z=uint(roundEven(t.r*16777215.0));return ivec4(int(z>>16u),int((z>>8u)&255u),int(z&255u),255);}
+ return ivec4(floor(t*255.0+0.5));
+}
+int e4(int v){return v*17;}
+int e5(int v){return (v<<3)|(v>>2);}
+int e6(int v){return (v<<2)|(v>>4);}
+void main(){
+ ivec2 o=ivec2(gl_FragCoord.xy);int s=uRect.z;int x=uRect.x+o.x*s;int y=uRect.y+o.y*s;
+ ivec4 c=efb(x,y);
+ if(s==2)c=(c+efb(x+1,y)+efb(x,y+1)+efb(x+1,y+1))/4;
+ int alpha=uMode.x!=0?c.a:255;int f=uRect.w;ivec4 d;
+ if(f==1||f>=7){int v=f==7?alpha:(uMode.y!=0?(257*c.r+504*c.g+98*c.b+16000)/1000:(uMode.z!=0?c.r:c[f-8]));d=ivec4(v);}
+ else if(f==4)d=ivec4(e5(c.r>>3),e6(c.g>>2),e5(c.b>>3),255);
+ else if(f==5){if(alpha>=224)d=ivec4(e5(c.r>>3),e5(c.g>>3),e5(c.b>>3),255);else{int a=alpha>>5;d=ivec4(e4(c.r>>4),e4(c.g>>4),e4(c.b>>4),(a<<5)|(a<<2)|(a>>1));}}
+ else d=ivec4(c.rgb,alpha);
+ color=vec4(d)/255.0;
+})GLSL";
+            resident_program = link_program(pipeline);
+            ++stats.shader_compiles;
+            glUseProgram(resident_program);
+            glUniform1i(glGetUniformLocation(resident_program, "uImage"), 0);
+            resident_rect = glGetUniformLocation(resident_program, "uRect");
+            resident_mode = glGetUniformLocation(resident_program, "uMode");
+        }
+        fullscreen_state();
+        glBindFramebuffer(GL_FRAMEBUFFER, resident_framebuffer_for_xfb());
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            throw std::runtime_error("resident texture-copy framebuffer is incomplete");
+        glViewport(0, 0, p.destination_width(), p.destination_height());
+        glBindVertexArray(vao);
+        glUseProgram(resident_program);
+        glActiveTexture(GL_TEXTURE0); glBindSampler(0, 0);
+        glBindTexture(GL_TEXTURE_2D, p.depth ? depth : color);
+        glUniform4i(resident_rect, p.x, p.y, p.half_scale ? 2 : 1, int(p.format));
+        glUniform3i(resident_mode, p.rgba6, p.luminance, p.depth);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        gl_check("resident EFB texture copy");
+    }
+    GLuint resident_framebuffer_for_xfb() {
+        if (!resident_framebuffer) glGenFramebuffers(1, &resident_framebuffer);
+        return resident_framebuffer;
+    }
+    void materialize(const GlesResidentCopy& c) {
+        const auto width = c.plan.destination_width(), height = c.plan.destination_height();
+        std::vector<std::uint8_t> pixels(std::size_t(width) * height * 4);
+        glBindFramebuffer(GL_FRAMEBUFFER, resident_framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, c.texture, 0);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1); glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+        glPixelStorei(GL_PACK_SKIP_ROWS, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        gl_check("resident texture-copy materialization");
+        store_texture_copy(c.plan, {pixels.data(), pixels.size()}, c.destination, c.capacity);
+    }
     void bound_frames() {
         if (!frames.empty()) {
             const auto wait = glClientWaitSync(frames.front(), GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000);
@@ -653,6 +736,17 @@ void GlesRenderer::clear_efb(const EfbClear& operation) {
         }
         glDrawArrays(GL_TRIANGLES,0,3); gl_check("MainLoop EFB clear"); g.rgba6=operation.rgba6;
     } catch (...) { g.failed = true; throw; }
+}
+void GlesRenderer::draw_direct(const State& state, const Draw& command, MemoryReader& memory, TextureCmprModel cmpr) {
+    auto& g = *impl_; g.check_owner();
+    if (g.failed) throw std::runtime_error("GLES renderer failed; destroy it before further rendering");
+    if (!g.direct) {
+        g.direct = std::make_unique<GlesDirect>(g.limits.direct, g.fetch, GlesDirect::Target{g.framebuffer, [&g](bool rgba6) {
+            if (rgba6 == g.rgba6) return false;
+            g.reinterpret_format(rgba6); return true;
+        }, [&g](const GlesResidentCopy& copy) { g.materialize(copy); }});
+    }
+    g.direct->draw(state, command, memory, cmpr);
 }
 void GlesRenderer::draw(const State& state, const Draw& command, MemoryReader& memory, TextureCmprModel cmpr) {
     auto& g = *impl_; g.require_ready();
@@ -791,6 +885,7 @@ void GlesRenderer::present(int width, int height) {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, g.framebuffer); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         glBlitFramebuffer(0, 0, efb_width, efb_height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         g.bound_frames(); gl_check("EFB presentation");
+        if (g.direct) g.direct->next_frame();
     } catch (...) { g.failed = true; throw; }
 }
 void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination, std::size_t capacity) {
@@ -809,7 +904,22 @@ void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination,
         g.copy_surface();
         g.display_programs(true);
         g.fullscreen_state();
-        glBindFramebuffer(GL_FRAMEBUFFER, g.copy_framebuffer);
+        auto xfb = std::find_if(g.xfbs.begin(), g.xfbs.end(), [&](const auto& x) { return x.data == destination; });
+        if (g.direct) {
+            if (xfb == g.xfbs.end() || xfb->width != p.width / 2 || xfb->height != p.height) {
+                if (xfb != g.xfbs.end()) { glDeleteTextures(1, &xfb->texture); g.xfbs.erase(xfb); }
+                Impl::Xfb created{destination, 0, p.width / 2, p.height};
+                glGenTextures(1, &created.texture); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, created.texture);
+                glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, created.width, created.height);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                g.xfbs.push_back(created); xfb = g.xfbs.end() - 1;
+            }
+            glBindFramebuffer(GL_FRAMEBUFFER, g.resident_framebuffer_for_xfb());
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, xfb->texture, 0);
+        } else {
+            if (xfb != g.xfbs.end()) { glDeleteTextures(1, &xfb->texture); g.xfbs.erase(xfb); }
+            glBindFramebuffer(GL_FRAMEBUFFER, g.copy_framebuffer);
+        }
         glViewport(0, 0, p.width / 2, p.height);
         glBindVertexArray(g.vao);
         glUseProgram(g.copy_program);
@@ -820,12 +930,14 @@ void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination,
         glUniform4i(g.copy_filter, p.filter[0], p.filter[1], p.filter[2],
                     int(p.clamp_top) | (int(p.clamp_bottom) << 1));
         glDrawArrays(GL_TRIANGLES, 0, 3);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glPixelStorei(GL_PACK_ROW_LENGTH, p.stride / 4);
-        glPixelStorei(GL_PACK_SKIP_ROWS, 0);
-        glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
-        glReadPixels(0, 0, p.width / 2, p.height, GL_RGBA, GL_UNSIGNED_BYTE, destination);
+        if (!g.direct) {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1);
+            glPixelStorei(GL_PACK_ROW_LENGTH, p.stride / 4);
+            glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+            glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+            glReadPixels(0, 0, p.width / 2, p.height, GL_RGBA, GL_UNSIGNED_BYTE, destination);
+        }
         gl_check("native EFB to canonical YUYV copy");
         if (p.clear)
             clear_efb(*p.clear);
@@ -859,9 +971,32 @@ void GlesRenderer::copy_texture(const TextureCopy& p, std::uint8_t* destination,
             gl_check("native EFB texture-copy readback");
         }
         encode_texture_copy(p,{pixels.data(),pixels.size()},destination,capacity);
+        if (g.direct) g.direct->invalidate(destination, required);
         if (p.clear) clear_efb(*p.clear);
         ++g.stats.texture_copies;
     } catch (...) { g.failed = true; throw; }
+}
+void GlesRenderer::copy_texture_resident(const TextureCopy& p, std::uint8_t* destination, std::size_t capacity, std::uint32_t token) {
+    auto& g = *impl_; g.require_ready();
+    if (!g.direct) { copy_texture(p, destination, capacity); return; }
+    const auto required = texture_copy_bytes(p);
+    const auto address = reinterpret_cast<std::uintptr_t>(destination);
+    if (!destination || (address & 31) || capacity < required || capacity > UINTPTR_MAX-address)
+        throw std::invalid_argument("invalid native texture-copy destination span");
+    if (p.clear && (p.clear->rgba6 != p.rgba6 || p.clear->depth > 0xffffff ||
+        p.clear->rectangle.x != p.x || p.clear->rectangle.y != efb_height-p.y-p.height ||
+        p.clear->rectangle.width != p.width || p.clear->rectangle.height != p.height))
+        throw std::invalid_argument("invalid texture-copy clear operation");
+    try {
+        if (!p.depth) g.reinterpret_format(p.rgba6);
+        g.resident_pass(p, g.direct->resident_copy(p, token, destination, capacity));
+        if (p.clear) clear_efb(*p.clear);
+        ++g.stats.texture_copies;
+    } catch (...) { g.failed = true; throw; }
+}
+void GlesRenderer::release_resident(std::uint32_t token, std::size_t bytes) {
+    auto& g = *impl_; g.check_owner();
+    if (g.direct) g.direct->release(token, bytes);
 }
 void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int height, bool black) {
     auto &g = *impl_;
@@ -884,14 +1019,20 @@ void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
             g.display_programs(false);
             glActiveTexture(GL_TEXTURE0);
             glBindSampler(0, 0);
-            glBindTexture(GL_TEXTURE_2D, g.copy_texture);
-            glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            glPixelStorei(GL_UNPACK_ROW_LENGTH, f.stride / 4);
-            glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
-            glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, f.width / 2, f.height, GL_RGBA, GL_UNSIGNED_BYTE,
-                            f.bytes.data);
+            const auto xfb = std::find_if(g.xfbs.begin(), g.xfbs.end(), [&](const auto& x) {
+                return x.data == f.bytes.data && x.width == int(f.width / 2) && x.height == int(f.height);
+            });
+            if (xfb != g.xfbs.end()) glBindTexture(GL_TEXTURE_2D, xfb->texture);
+            else {
+                glBindTexture(GL_TEXTURE_2D, g.copy_texture);
+                glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+                glPixelStorei(GL_UNPACK_ROW_LENGTH, f.stride / 4);
+                glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+                glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, f.width / 2, f.height, GL_RGBA, GL_UNSIGNED_BYTE,
+                                f.bytes.data);
+            }
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             glViewport(left, bottom, w, h);
             glBindVertexArray(g.vao);
@@ -902,6 +1043,7 @@ void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
         }
         g.bound_frames();
         gl_check("native VI YUYV presentation");
+        if (g.direct) g.direct->next_frame();
         ++g.stats.presentations;
     } catch (...) {
         g.failed = true;
@@ -910,6 +1052,9 @@ void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
 }
 void GlesRenderer::wait_until_idle() {
     auto& g = *impl_; g.require_ready();
+    // Direct draws consume their inputs when recorded and keep copies GPU-resident,
+    // so completion needs only GL command order; presentation bounds the queue.
+    if (g.direct) return;
     GLsync fence = nullptr;
     try {
         fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
@@ -954,6 +1099,7 @@ GlesStats GlesRenderer::stats() const {
     auto result = impl_->stats;
     result.capture_cache = impl_->capture_cache.stats();
     result.geometry_cache = impl_->geometry_cache.stats();
+    if (impl_->direct) result.direct = impl_->direct->stats();
     return result;
 }
 
