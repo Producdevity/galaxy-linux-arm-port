@@ -1,0 +1,87 @@
+--- a/include/Game/Camera/CameraAnim.hpp
++++ b/include/Game/Camera/CameraAnim.hpp
+@@ -54,6 +54,7 @@
+ public:
+     CameraAnim(const char* pName = "アニメーションカメラ");
+ 
++    ~CameraAnim() override;
+     virtual void reset();
+     virtual CameraTargetObj* calc();
+     virtual bool isInterpolationOff() const {
+@@ -85,6 +86,7 @@
+     /* 0x74 */ s32 _74;
+     /* 0x78 */ u8* mFileData;
+     /* 0x7C */ bool mIsPaused;
++    u8* mNativeFile = nullptr;
+ };
+ 
+ class BaseCamAnmDataAccessor {
+--- a/src/Game/Camera/CameraAnim.cpp
++++ b/src/Game/Camera/CameraAnim.cpp
+@@ -1,4 +1,7 @@
+ #include "Game/Camera/CameraAnim.hpp"
++#include "compat/native_camera_animation.hpp"
++#include "compat/native_archive.hpp"
++#include <JSystem/JKernel/JKRHeap.hpp>
+ #include "Game/Camera/CamTranslatorAnim.hpp"
+ #include "Game/Camera/CameraLocalUtil.hpp"
+ #include "Game/Camera/CameraTargetObj.hpp"
+@@ -108,7 +111,7 @@
+         }
+     }
+ 
+-    return low - 1;
++    return low == 0 ? 0 : (low >= count ? count - 2 : low - 1);
+ }
+ 
+ f32 KeyCamAnmDataAccessor::get3f(f32 key, u32 offset, u32 count) const {
+@@ -132,6 +135,12 @@
+ CameraAnim::CameraAnim(const char* pName)
+     : Camera(pName), _4C(), _50(1), mNrFrames(), mIsKey(), mSpeed(1.0f), mFileDataAccessor(), mDataAccessor(new CamAnmDataAccessor()),
+       mKeyDataAccessor(new KeyCamAnmDataAccessor()), mNrValues(), _74(), mFileData(), mIsPaused() {
++}
++
++CameraAnim::~CameraAnim() {
++    JKRHeap::free(mNativeFile, nullptr);
++    delete mDataAccessor;
++    delete mKeyDataAccessor;
+ }
+ 
+ void CameraAnim::reset() {
+@@ -197,22 +206,8 @@
+         return 0;
+     }
+ 
+-    CanmFileHeader* pHeader = reinterpret_cast< CanmFileHeader* >(pFile);
+-
+-    if (pHeader->mMagic[0] != 'A' || pHeader->mMagic[1] != 'N' || pHeader->mMagic[2] != 'D' || pHeader->mMagic[3] != 'O') {
+-        return 0;
+-    }
+-
+-    if ((pHeader->mType[0] != 'C' || pHeader->mType[1] != 'A' || pHeader->mType[2] != 'N' || pHeader->mType[3] != 'M') &&
+-        (pHeader->mType[0] != 'C' || pHeader->mType[1] != 'K' || pHeader->mType[2] != 'A' || pHeader->mType[3] != 'N')) {
+-        return 0;
+-    }
+-
+-    if (pHeader->_8 == 0) {
+-        return 0;
+-    }
+-
+-    return pHeader->mNrFrames;
++    return galaxy::compat::native_camera_animation_frames(
++        {pFile, galaxy::compat::resolve_native_resource_size(pFile)});
+ }
+ 
+ CamTranslatorBase* CameraAnim::createTranslator() {
+@@ -220,6 +215,11 @@
+ }
+ 
+ bool CameraAnim::loadBin(u8* pFile) {
++    auto* native = galaxy::compat::load_native_camera_animation(
++        {pFile, galaxy::compat::resolve_native_resource_size(pFile)}, JKRHeap::findFromRoot(this));
++    JKRHeap::free(mNativeFile, nullptr);
++    mNativeFile = native;
++    pFile = native;
+     CanmFileHeader* pHeader = reinterpret_cast< CanmFileHeader* >(pFile);
+ 
+     if (pHeader->mMagic[0] != 'A' || pHeader->mMagic[1] != 'N' || pHeader->mMagic[2] != 'D' || pHeader->mMagic[3] != 'O') {
