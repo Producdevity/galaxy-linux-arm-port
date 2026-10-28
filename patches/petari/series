@@ -155,3 +155,4 @@
 0155-native-j3d-matrix-services.patch
 0156-native-game-vector-arithmetic.patch
 0157-native-camera-animation.patch
+0158-coalesce-native-shape-primitives.patch

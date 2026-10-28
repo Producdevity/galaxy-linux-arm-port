@@ -258,3 +258,17 @@ native targets. Later compatibility patches and actual gameplay still need an
 update/rollback acceptance run.
 
 Private input, binary hashes, logs and captures remain outside version control.
+
+## Primitive preparation checkpoint
+
+The garden terrain contains 24,172 short strips in 29 matrix groups. Native
+submission now combines each group's triangles without changing their order or
+attributes. Original command streams remain available to CPU readers. Boundary
+and heap-disposal tests pass; a separate comparison preserves every terrain
+triangle attribute byte. Mali color/depth comparisons also pass. Actual-game
+testing has reached the opening storybook with the compact streams; a current
+continuous-gameplay FPS measurement is still pending.
+
+Mario's eye detail in the file menu is under investigation. Original open-eye
+textures contain the iris and pupil; native binding and sampling traces are
+pending. This visual issue appeared before primitive coalescing.

@@ -1,5 +1,7 @@
 #include "compat/native_j3d_shape.hpp"
 #include "compat/native_heap.hpp"
+#include <JSystem/J3DGraphBase/J3DShape.hpp>
+#include <JSystem/J3DGraphBase/J3DShapeDraw.hpp>
 #include "graphics/native_gx_writer.h"
 #include <algorithm>
 #include <cstring>
@@ -51,6 +53,63 @@ ShapeLayout inspect(assets::ByteView input, std::uint32_t stride) {
     return result;
 }
 } // namespace
+std::shared_ptr<ShapeCommands> coalesce_shape_commands(assets::ByteView input, std::uint32_t stride) {
+    if (!stride || input.size() > byte_limit)
+        throw assets::AssetError("invalid shape command stride/size");
+    std::size_t commands=0, vertices=0;
+    for(std::size_t at=0;at<input.size();){
+        const auto opcode=input.u8(at++);if(!opcode)continue;
+        if((opcode&7) || (opcode!=0x80 && opcode!=0x90 && opcode!=0x98 && opcode!=0xa0))return {};
+        const auto count=input.be16(at);at+=2;
+        input.check(at,std::size_t(count)*stride);
+        if(count<3 || (opcode==0x80 && count%4) || (opcode==0x90 && count%3))return {};
+        const std::size_t triangles=opcode==0x80 ? count/4*2 : opcode==0x90 ? count/3 : count-2;
+        if(triangles>(byte_limit-vertices)/3)throw assets::AssetError("coalesced shape exceeds vertex budget");
+        vertices+=triangles*3;++commands;at+=std::size_t(count)*stride;
+    }
+    const auto runs=(vertices+65534)/65535;
+    if(commands<2 || runs>=commands)return {};
+    if(vertices>(byte_limit-31-runs*3)/stride)throw assets::AssetError("coalesced shape exceeds command budget");
+    auto result=std::make_shared<ShapeCommands>();
+    HostAllocationScope payload;
+    result->bytes.reserve((vertices*stride+runs*3+31)&~std::size_t{31});
+    std::size_t header=0;unsigned used=0;
+    const auto emit=[&](const std::uint8_t* base,unsigned a,unsigned b,unsigned c){
+        if(!used || used==65535){header=result->bytes.size();result->bytes.insert(result->bytes.end(),{0x90,0,0});used=0;}
+        for(auto index:{a,b,c})result->bytes.insert(result->bytes.end(),base+std::size_t(index)*stride,base+std::size_t(index+1)*stride);
+        used+=3;result->bytes[header+1]=used>>8;result->bytes[header+2]=used;
+    };
+    for(std::size_t at=0;at<input.size();){
+        const auto opcode=input.u8(at++);if(!opcode)continue;
+        const auto count=input.be16(at);at+=2;const auto* base=input.data()+at;
+        if(opcode==0x80)for(unsigned i=0;i<count;i+=4){emit(base,i,i+1,i+2);emit(base,i,i+2,i+3);}
+        else if(opcode==0x90)for(unsigned i=0;i<count;i+=3)emit(base,i,i+1,i+2);
+        else for(unsigned i=2;i<count;++i){
+            if(opcode==0xa0)emit(base,0,i-1,i);
+            else if(i%2)emit(base,i-2,i,i-1);
+            else emit(base,i-2,i-1,i);
+        }
+        at+=std::size_t(count)*stride;
+    }
+    result->bytes.resize((result->bytes.size()+31)&~std::size_t{31});
+    result->source=gx::register_bound_source(result->bytes.data(),result->bytes.size(),gx::SourceEncoding::canonical_big_endian);
+    if(!result->source)throw assets::AssetError("coalesced shape GPU registration failed");
+    return result;
+}
+void coalesce_j3d_shape(J3DShape& shape) {
+    struct Descriptor:gx::MemoryReader,gx::CommandSink {
+        bool copy(std::uint32_t,std::uint8_t*,std::size_t)override{return false;}
+        bool draw(const gx::State&,const gx::Draw&,gx::MemoryReader&)override{return false;}
+        bool bp_write(const gx::State&,std::uint8_t,std::uint32_t)override{return true;}
+        bool invalidate_vertices()override{return true;}
+    } descriptor;
+    gx::Decoder decoder(descriptor,descriptor);
+    if(!decoder.feed({shape.mVcdVatCmd,J3DShape::kVcdVatDLSize}) || !decoder.finish())
+        throw assets::AssetError("invalid J3D shape vertex descriptor");
+    gx::VertexLayout layout;std::string error;
+    if(!decoder.state().vertex_layout(0,layout,error))throw assets::AssetError(error);
+    for(unsigned i=0;i<shape.mMtxGroupNum;++i)if(shape.mShapeDraw[i])shape.mShapeDraw[i]->coalesce(layout.stride);
+}
 std::uint32_t shape_vertex_count(assets::ByteView input, std::uint32_t stride) {
     return inspect(input, stride).vertices;
 }

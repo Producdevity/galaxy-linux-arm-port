@@ -130,6 +130,70 @@ void rewrite() {
                 compat::shape_vertex_count({nop->bytes.data(), nop->bytes.size()}, 2) == 0,
             "empty shape padding");
 }
+void coalescing() {
+    Sink sink;gx::NativeGx context(sink);gx::NativeGxBinding binding(context);
+    std::vector<std::uint8_t> input;
+    const auto command=[&](unsigned opcode,std::initializer_list<unsigned> values){
+        input.push_back(opcode);input.push_back(values.size()>>8);input.push_back(values.size());
+        for(auto v:values){input.push_back(v>>8);input.push_back(v);}
+    };
+    command(0x80,{10,11,12,13});input.push_back(0);
+    command(0x90,{20,21,22,23,24,25});command(0x98,{30,31,32,33,34});command(0xa0,{40,41,42,43,44});
+    const auto original=input;
+    const std::vector<unsigned> expected{10,11,12,10,12,13,20,21,22,23,24,25,
+        30,31,32,31,33,32,32,33,34,40,41,42,40,42,43,40,43,44};
+    auto result=compat::coalesce_shape_commands({input.data(),input.size()},2);
+    require(bool(result)&&input==original,"coalescing retains the canonical source");
+    require(result->bytes[0]==0x90 && result->bytes[1]==0 && result->bytes[2]==expected.size(),"coalesced triangle command/count");
+    for(std::size_t i=0;i<expected.size();++i)
+        require(result->bytes[3+i*2]==expected[i]>>8 && result->bytes[4+i*2]==(expected[i]&255),"coalescing changes triangle winding/order/attributes");
+    auto second=compat::coalesce_shape_commands({result->bytes.data(),result->bytes.size()},2);
+    require(!second,"already compact commands need no duplicate allocation");
+    input[0]|=1;
+    require(!compat::coalesce_shape_commands({input.data(),input.size()},2),"nonzero VAT retains its original command stream");
+    input=original;input.pop_back();bool truncated=false;
+    try{compat::coalesce_shape_commands({input.data(),input.size()},2);}catch(const assets::AssetError&){truncated=true;}
+    require(truncated,"coalescing accepts truncated vertex data");
+    input.clear();
+    for(unsigned i=0;i<21846;++i)command(0x90,{i*3,i*3+1,i*3+2});
+    auto split=compat::coalesce_shape_commands({input.data(),input.size()},2);
+    require(bool(split)&&compat::shape_vertex_count({split->bytes.data(),split->bytes.size()},2)==65538,"coalescing retains vertices across the u16 run boundary");
+    require(split->bytes[1]==255 && split->bytes[2]==255 && split->bytes[3+65535*2]==0x90 && split->bytes[5+65535*2]==3,"large runs split at a complete triangle");
+    require(context.error()==gx::NativeError::none,"coalesced source ownership");
+}
+void coalesced_dispatch() {
+    struct Triangles:gx::CommandSink {
+        std::vector<std::array<float,3>> positions;
+        unsigned draws=0;
+        bool draw(const gx::State& state,const gx::Draw& draw,gx::MemoryReader& memory)override{
+            auto value=gx::capture_vertices(state,draw,memory);require(bool(value),"coalesced dispatch vertex capture");
+            if(!value.snapshot->indices().empty())++draws;
+            for(auto i:value.snapshot->indices())positions.push_back(value.snapshot->vertices()[i].position);
+            return true;
+        }
+        bool bp_write(const gx::State&,std::uint8_t,std::uint32_t)override{return true;}
+        bool invalidate_vertices()override{return true;}
+    } sink;
+    gx::NativeGx context(sink);gx::NativeGxBinding binding(context);
+    GXClearVtxDesc();GXSetVtxDesc(GX_VA_POS,GX_DIRECT);
+    GXSetVtxAttrFmt(GX_VTXFMT0,GX_VA_POS,GX_POS_XYZ,GX_F32,0);
+    std::vector<std::uint8_t> input;
+    const auto word=[&](float f){std::uint32_t bits;std::memcpy(&bits,&f,4);for(int shift:{24,16,8,0})input.push_back(bits>>shift);};
+    for(unsigned primitive=0;primitive<2;++primitive){
+        input.insert(input.end(),{std::uint8_t(primitive?0xa0:0x98),0,4});
+        for(unsigned i=0;i<4;++i){word(float(primitive*5+i));word(float(i%2));word(-.5f);}
+    }
+    const auto original=input;
+    auto source=context.register_source(input.data(),input.size(),gx::SourceEncoding::canonical_big_endian);
+    J3DShapeDraw shape(input.data(),input.size());shape.draw();GXFlush();require(context.finish(),"original shape dispatch");
+    const auto expected=sink.positions;require(sink.draws==2 && expected.size()==12,"original primitive sequence");
+    sink.positions.clear();sink.draws=0;
+    shape.coalesce(12);shape.draw();GXFlush();require(context.finish(),"coalesced shape dispatch");
+    require(sink.draws==1 && sink.positions==expected && input==original && shape.getDisplayList()==input.data(),"actual J3D draw selects compact commands while CPU readers retain original vertices");
+    sink.positions.clear();sink.draws=0;
+    shape.setDisplayListSize(input.size());shape.draw();GXFlush();require(context.finish(),"invalidated coalesced dispatch");
+    require(sink.draws==2 && sink.positions==expected,"shape extent edits invalidate compact commands");
+}
 void heap_disposal() {
     alignas(64) static std::array<u8, 1024 * 1024> arena;
     require(compat::configure_heap_arena(arena.data(), arena.size()), "shape heap arena");
@@ -142,12 +206,16 @@ void heap_disposal() {
     for (unsigned pass = 0; pass < 3; ++pass) {
         {
             compat::HeapAllocationScope game(root);
-            const std::array<u8, 4> input{0x98, 0, 1, 3};
+            const std::array<u8, 12> input{0x98,0,3,0,1,2,0x98,0,3,3,4,5};
             auto *shape = new J3DShapeDraw(input.data(), input.size());
             shape->addTexMtxIndexInDL(1, 1, 30);
+            const auto original_pointer=shape->getDisplayList();
+            const auto original_size=shape->getDisplayListSize();
+            shape->coalesce(2);
+            require(shape->getDisplayList()==original_pointer && shape->getDisplayListSize()==original_size,"CPU shape inspectors retain the original stream");
             require(!JKRHeap::findFromRoot(shape->getDisplayList()),
                     "expanded command payload must not consume the fixed Wii scene heap");
-            require(context.source_count() == 1, "arena-owned expanded shape source");
+            require(context.source_count() == 2, "arena-owned original and coalesced shape sources");
         }
         root->freeAll();
         require(context.source_count() == 0 && root->getTotalFreeSize() == before,
@@ -178,6 +246,8 @@ int main() {
     try {
         array_rebinding();
         rewrite();
+        coalescing();
+        coalesced_dispatch();
         failed_registration();
         heap_disposal();
         std::cout << "native actual J3D shape command tests passed\n";
