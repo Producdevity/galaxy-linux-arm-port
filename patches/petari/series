@@ -151,3 +151,5 @@
 0151-native-flag-graphics.patch
 0152-native-thp-audio-arithmetic.patch
 0153-native-thp-player.patch
+0154-native-j3d-normal-copy.patch
+0155-native-j3d-matrix-services.patch

@@ -1,4 +1,7 @@
 #include <JSystem/J3DGraphBase/J3DTransform.hpp>
+#include <JSystem/J3DGraphBase/J3DDrawBuffer.hpp>
+#include <JSystem/J3DGraphBase/J3DStruct.hpp>
+void J3DPSMtx33Copy(Mtx3P, Mtx3P);
 
 #include <algorithm>
 #include <array>
@@ -15,6 +18,29 @@ void require(bool value, const char* message) {
 }
 void near(f32 value, long double expected, long double tolerance, const char* message) {
     require(std::isfinite(value) && std::fabs(value - expected) <= tolerance, message);
+}
+void matrix_service_paths() {
+    struct Guarded { u32 before;Mtx33 matrix;u32 after; } out{0x12345678,{},0x90abcdef};
+    Mtx source={{1,2,3,100},{4,5,6,200},{7,8,9,300}};
+    const Mtx33 expected={{1,2,3},{4,5,6},{7,8,9}};
+    J3DPSMtx33CopyFrom34(source,out.matrix);
+    require(!std::memcmp(out.matrix,expected,sizeof(expected)),"actual shape normal matrix 3x4-to-3x3 copy");
+    Mtx33 other={{-1,-2,-3},{-4,-5,-6},{-7,-8,-9}};
+    J3DPSMtx33Copy(other,out.matrix);
+    require(!std::memcmp(other,out.matrix,sizeof(other)),"actual shape compact normal matrix copy");
+    require(out.before==0x12345678&&out.after==0x90abcdef,"shape matrix copy canaries");
+    Mtx overlapping;std::memcpy(overlapping,source,sizeof(source));
+    J3DPSMtx33CopyFrom34(overlapping,reinterpret_cast<Mtx3P>(overlapping));
+    require(!std::memcmp(overlapping,expected,sizeof(expected)),"shape normal copy source/destination overlap");
+    std::array<float,12> compact{1,2,3,4,5,6,7,8,9,10,11,12};
+    J3DPSMtx33Copy(reinterpret_cast<Mtx3P>(compact.data()),reinterpret_cast<Mtx3P>(compact.data()+1));
+    for(unsigned i=0;i<9;++i)require(compact[i+1]==float(i+1),"compact normal copy overlapping store order");
+    J3DTexMtxInfo info{};for(auto& row:info.mEffectMtx)for(auto& x:row)x=12345;
+    info.setEffectMtx(source);
+    require(!std::memcmp(info.mEffectMtx,source,sizeof(source)),"effect matrix must copy all affine rows");
+    require(info.mEffectMtx[3][0]==0&&info.mEffectMtx[3][1]==0&&info.mEffectMtx[3][2]==0&&info.mEffectMtx[3][3]==1,"effect matrix homogeneous row");
+    Vec point={3,-2,5};require(J3DCalcZValue(source,point)==350,"draw sorting depth uses matrix Z row");
+    point={0,0,0};require(J3DCalcZValue(source,point)==300,"draw sorting includes translation");
 }
 void inverse_transpose() {
     std::uint32_t random = 0x31415926;
@@ -111,7 +137,7 @@ void projection_concat() {
 }
 }
 int main() {
-    inverse_transpose(); normal_scaling(); projection_concat();
+    matrix_service_paths(); inverse_transpose(); normal_scaling(); projection_concat();
     Mtx result; J3DGetTranslateRotateMtx(0, 0, 0, 3, -5, 7, result);
     require(result[0][0] == 1 && result[1][1] == 1 && result[2][2] == 1 && result[0][3] == 3 && result[1][3] == -5 && result[2][3] == 7,
             "retained Petari transform translation unit must link and execute");

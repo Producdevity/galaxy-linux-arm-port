@@ -16,3 +16,10 @@ Host sanitizer and SP CPU tests use actual J3D allocation/indexed-load functions
 two views/two slots, matrix mutation, shared fallback owners and three complete
 scene disposal cycles. This establishes source ownership and upload behavior;
 it does not establish full 3D rendering or transition safety for the whole game.
+
+Native normal copies preserve all nine components, compact 3x4 inputs without
+translation, and load sources before overlapping stores. Actual calcNrmMtx
+coverage includes unscaled joint/envelope copies and scaled inverse transposes.
+Shape-matrix copies and effect matrices retain the primary PPC data layout;
+depth sorting computes the view matrix's Z row instead of falling through a
+PowerPC-only function without returning a value.

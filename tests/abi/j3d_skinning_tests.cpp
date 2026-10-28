@@ -162,6 +162,36 @@ void matrix_sources() {
     }
     scene->destroy();root->destroy();std::free(arena);
 }
+void normal_matrix_paths() {
+    J3DJointTree tree;
+    J3DMtxBuffer buffer;
+    std::array<u8,4> flags{0,1,0,1};
+    std::array<u16,4> indices{0,0,1,1};
+    std::array<u8,2> scales{1,0}, envelope_scales{1,0};
+    tree.mDrawMtxData.mEntryNum=4;
+    tree.mDrawMtxData.mDrawMtxFlag=flags.data();
+    tree.mDrawMtxData.mDrawMtxIndex=indices.data();
+    std::array<Mtx,4> draw{};
+    for(unsigned i=0;i<2;++i)for(unsigned row=0;row<3;++row)for(unsigned col=0;col<4;++col)
+        draw[i][row][col]=float(100*i+10*row+col+1);
+    for(unsigned i=2;i<4;++i){PSMTXIdentity(draw[i]);draw[i][0][0]=2;draw[i][1][1]=4;draw[i][2][2]=8;}
+    struct Guarded { u32 before; Mtx33 normal[4];u32 after; } output{};
+    output.before=0x12345678;output.after=0x90abcdef;
+    for(auto& m:output.normal)for(auto& row:m)for(auto& x:row)x=12345;
+    Mtx* draw_views[1]{draw.data()};Mtx33* normal_views[1]{output.normal};
+    buffer.mJointTree=&tree;buffer.mpScaleFlagArr=scales.data();buffer.mpEvlpScaleFlagArr=envelope_scales.data();
+    buffer.mpDrawMtxArr[1]=draw_views;buffer.mpNrmMtxArr[1]=normal_views;
+    buffer.calcNrmMtx();
+    for(unsigned i=0;i<4;++i)for(unsigned row=0;row<3;++row)for(unsigned col=0;col<3;++col){
+        const float expected=i<2?draw[i][row][col]:row==col?1.0f/draw[i][row][col]:0.0f;
+        require(output.normal[i][row][col]==expected,"actual J3D unscaled joint/envelope and inverse normal paths");
+    }
+    require(output.before==0x12345678&&output.after==0x90abcdef,"compact normal copy bounds");
+    Mtx alias={{1,2,3,4},{5,6,7,8},{9,10,11,12}};
+    const Mtx33 expected={{1,2,3},{5,6,7},{9,10,11}};
+    normal_views[0]=reinterpret_cast<Mtx33*>(&alias);buffer.setNrmMtx(0,alias);
+    require(!std::memcmp(&alias,expected,sizeof(expected)),"normal copy loads all source rows before overlapping stores");
+}
 void weighted_envelopes() {
     Fixture fixture; fixture.check();
     fixture.scale_flags = {3, 2, 0xff}; fixture.check();
@@ -225,6 +255,6 @@ void array_concat() {
 }
 }
 int main() {
-    texture_command_indices(); default_texture();matrix_sources(); weighted_envelopes(); envelope_alias(); array_concat();
+    texture_command_indices(); default_texture();matrix_sources();normal_matrix_paths(); weighted_envelopes(); envelope_alias(); array_concat();
     std::puts("J3D actual-buffer weighted envelopes, scale flags and matrix-array concatenation passed");
 }
