@@ -269,6 +269,11 @@ triangle attribute byte. Mali color/depth comparisons also pass. Actual-game
 testing has reached the opening storybook with the compact streams; a current
 continuous-gameplay FPS measurement is still pending.
 
-Mario's eye detail in the file menu is under investigation. Original open-eye
-textures contain the iris and pupil; native binding and sampling traces are
-pending. This visual issue appeared before primitive coalescing.
+Mario's file-menu irises and pupils now render on the SP. The primary material
+accessor rejected valid 64-bit animation pointers using a Wii address limit;
+the native patch returns the animation pointer directly. Actual-game traces now
+resolve the normal action to the original open-eye texture. A separate SP
+regression covers high native pointers, texture-frame changes, detach and null
+bindings using the primary SDK consumers. All 111 host sanitizer tests pass.
+No texture pixels, animation timings or shaders changed. This issue appeared
+before primitive coalescing; other characters and gameplay still need coverage.
