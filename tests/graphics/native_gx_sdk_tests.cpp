@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstring>
 #include <functional>
 #include <iostream>
@@ -23,7 +25,7 @@ void require(bool value, const char* message) { if (!value) throw std::runtime_e
 struct Sink : CommandSink {
     std::vector<std::shared_ptr<const VertexSnapshot>> draws;
     std::vector<std::uint32_t> events;
-    std::function<void()> on_draw;
+    std::function<void()> on_draw, on_bp;
     bool reject = false;
     bool draw(const State& state, const Draw& draw, MemoryReader& memory) override {
         const auto result = capture_vertices(state, draw, memory);
@@ -34,7 +36,7 @@ struct Sink : CommandSink {
         return !reject;
     }
     bool bp_write(const State&, std::uint8_t address, std::uint32_t value) override {
-        events.push_back((std::uint32_t{address} << 24) | value); return !reject;
+        events.push_back((std::uint32_t{address} << 24) | value);if(on_bp)on_bp(); return !reject;
     }
     bool invalidate_vertices() override { events.push_back(0x48000000); return !reject; }
 };
@@ -366,6 +368,55 @@ void cache_only_entry_guards_and_first_error() {
       require(context.error()==NativeError::decoder_failure && context.decoder_status().error==Error::unknown_opcode,
               "native error overwrote first decoder failure"); }
 }
+void worker_source_retirement() {
+    { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);GXFlush();
+      std::uint8_t bytes=7;auto lease=context.register_source(&bytes,1,SourceEncoding::canonical_big_endian);
+      sink.on_bp=[&]{std::thread worker([&]{lease.reset();});worker.join();};
+      native_gx_c_bp(0x41000099);
+      require(context.finish()&&context.source_count()==0,"worker retirement during unrelated commands is not owner reentry"); }
+    for(unsigned trial=0;trial<16;++trial){
+        struct CaptureSink:CommandSink{
+            std::atomic<bool> begin{false},attempted{false},finished{false},stop{false};
+            std::shared_ptr<const VertexSnapshot> captured;
+            bool draw(const State& state,const Draw& command,MemoryReader& memory)override{
+                begin=true;while(!attempted.load())std::this_thread::yield();
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                const auto result=capture_vertices(state,command,memory);
+                if(!result||finished.load())return false;captured=result.snapshot;return true;
+            }
+            bool bp_write(const State&,std::uint8_t,std::uint32_t)override{return true;}
+            bool invalidate_vertices()override{return true;}
+        } sink;
+        NativeGx context(sink);NativeGxBinding binding(context);indexed();
+        const float expected=1.25f+trial;
+        auto storage=std::make_unique<std::array<float,3>>(std::array<float,3>{{expected,2,3}});
+        auto lease=context.register_source(storage->data(),sizeof(*storage),SourceEncoding::native_f32);
+        const auto token=lease.token();GXSetArray(GX_VA_POS,storage->data(),12);
+        std::thread worker([&,lease=std::move(lease),storage=std::move(storage)]()mutable{
+            while(!sink.begin.load()&&!sink.stop.load())std::this_thread::yield();
+            if(!sink.begin.load())return;sink.attempted=true;lease.reset();storage.reset();sink.finished=true;
+        });
+        index_point(0);sink.stop=true;worker.join();
+        require(context.finish()&&sink.finished&&sink.captured&&sink.captured->vertices()[0].position[0]==expected,
+                "worker destruction preserves the source through synchronous owned capture");
+        std::uint8_t byte=0;require(context.source_count()==0&&!context.copy(token,&byte,1),"retired worker token is unavailable");
+    }
+    { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
+      alignas(32)std::array<std::uint8_t,32> stable{};stable[0]=0x91;
+      auto owner=context.share_source(stable.data(),stable.size(),SourceEncoding::canonical_big_endian);
+      std::array<std::array<std::uint8_t,32>,128> others{};std::vector<NativeSource> leases;
+      for(auto& item:others)leases.push_back(context.register_source(item.data(),item.size(),SourceEncoding::canonical_big_endian));
+      std::atomic<bool> begin{false};std::thread worker([&]{while(!begin.load())std::this_thread::yield();for(auto& lease:leases){lease.reset();std::this_thread::yield();}});
+      bool correct=true;begin=true;
+      for(unsigned i=0;i<2048;++i){std::uint8_t byte=0;const auto view=context.view(owner->token(),1);
+        correct=correct&&context.copy(owner->token(),&byte,1)&&byte==0x91&&view.data==stable.data()&&
+            context.canonical_address(stable.data(),32)==owner->token()&&context.canonical_pointer(owner->token(),32)==stable.data()&&
+            context.array_address(0,stable.data())==owner->token()&&context.share_source(stable.data(),32,SourceEncoding::canonical_big_endian)==owner;
+        (void)context.source_count();(void)context.source_bytes();
+      }
+      worker.join();require(correct&&context.error()==NativeError::none&&context.source_count()==1,
+              "concurrent retirement cannot race stable source lookup, shared cache or accounting"); }
+}
 void callbacks_latch_errors() {
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct();
       sink.on_draw=[] { throw std::runtime_error("callback"); };
@@ -391,7 +442,7 @@ int main() {
         display_recording_and_context(); recording_without_save_and_signed_writers(); end_flush_and_recording_policy();
         nested_lists_and_borrow_snapshot();
         immediate_list_snapshot(); errors_and_bounds(); list_budgets_and_empty_calls();
-        source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); callbacks_latch_errors();
+        source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); worker_source_retirement(); callbacks_latch_errors();
         std::cout << "native GX SDK contracts passed\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

@@ -112,8 +112,9 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-// Exactly one binding in the process. All SDK calls, sources and callbacks stay
-// on its thread. Unbound SDK writers are programming errors and terminate.
+// Exactly one binding in the process. SDK calls, source registration and callbacks
+// stay on its thread. A worker may retire a lease before freeing its backing bytes.
+// Unbound SDK writers are programming errors and terminate.
 // Destroy the binding before its NativeGx. Call finish at submission boundaries.
 class NativeGxBinding {
 public:

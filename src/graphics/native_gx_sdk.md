@@ -46,7 +46,12 @@ base/extent/encoding match. The registry retains weak cache entries; the last
 owner removes both the range and cache entry. Ordinary overlapping registrations
 remain rejected. No allocation header
 or arbitrary pointer is probed to infer a length. Keep the memory alive until the
-handle is released, and release on the owning thread outside callbacks.
+handle is released. SDK calls remain on the GX owner. A worker may retire a
+lease: registry access is synchronized, and retirement waits until active draw
+capture or a texture-copy write releases its source lock. Draw sinks must use
+host allocation while holding that capture boundary. A reentrant release on the
+owner during a command callback still latches an error; worker retirement of an
+unrelated source does not invalidate the command stream.
 
 - `canonical_big_endian`: original GX array, palette, tiled texture or display-list
   bytes. Byte colors and byte arrays use this representation too.

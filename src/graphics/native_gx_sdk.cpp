@@ -43,6 +43,8 @@ NativeSource register_bound_texture_storage(void* data, std::size_t bytes) { ret
 FramebufferView bound_framebuffer(const void* data) { return current().framebuffer(data); }
 void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_order_release); }
 struct SourceRegistry {
+    std::recursive_mutex mutex;
+    const std::thread::id owner = std::this_thread::get_id();
     struct Region {
         const std::uint8_t* data;
         std::size_t size;
@@ -73,7 +75,9 @@ NativeSource& NativeSource::operator=(NativeSource&& other) noexcept {
 }
 void NativeSource::reset() noexcept {
     if (auto registry = registry_.lock()) {
-        if (registry->reading) registry->mutation_error = NativeError::reentrant_call;
+        std::lock_guard<std::recursive_mutex> lock(registry->mutex);
+        if (registry->owner == std::this_thread::get_id() && registry->reading)
+            registry->mutation_error = NativeError::reentrant_call;
         const auto found = registry->regions.find(token_);
         if (found != registry->regions.end()) {
             registry->shared.erase(reinterpret_cast<std::uintptr_t>(found->second.data));
@@ -102,6 +106,7 @@ struct NativeGx::Impl {
         CommandSink& destination;
         ForwardSink(NativeGx& value, CommandSink& sink) : context(value), destination(sink) {}
         bool draw(const State& state, const Draw& command, MemoryReader& memory) override {
+            std::lock_guard<std::recursive_mutex> lock(context.impl_->registry->mutex);
             return destination.draw(state, command, memory) && context.error() == NativeError::none;
         }
         bool bp_write(const State& state, std::uint8_t address, std::uint32_t value) override {
@@ -240,6 +245,7 @@ void NativeGx::copy_display(void *destination, bool clear) {
     found->stride = plan.stride;
 }
 void NativeGx::copy_texture(void* destination, bool clear) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     if (!impl_->bound || !enter_sdk() || recording())
         throw std::logic_error("invalid native texture-copy boundary");
     if (!impl_->texture_copy) throw std::logic_error("native texture-copy backend required");
@@ -320,11 +326,18 @@ NativeError NativeGx::error() const {
 }
 const Status& NativeGx::decoder_status() const { return impl_->decoder.status(); }
 const State& NativeGx::state() const { return impl_->decoder.state(); }
-std::size_t NativeGx::source_count() const { return impl_->registry->regions.size(); }
-std::size_t NativeGx::source_bytes() const { return impl_->registry->bytes; }
+std::size_t NativeGx::source_count() const {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    return impl_->registry->regions.size();
+}
+std::size_t NativeGx::source_bytes() const {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    return impl_->registry->bytes;
+}
 bool NativeGx::recording() const { return impl_->recording != nullptr; }
 
 NativeSource NativeGx::register_source(const void* source, std::size_t bytes, SourceEncoding encoding) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return {};
     auto& registry = *impl_->registry;
@@ -363,6 +376,7 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
 }
 
 NativeSource NativeGx::register_texture_storage(void* data, std::size_t bytes) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     if (!pointer_range(data,bytes) || (reinterpret_cast<std::uintptr_t>(data) & 31) || (bytes & 31)) {
         fail(NativeError::invalid_source); return {};
     }
@@ -372,6 +386,7 @@ NativeSource NativeGx::register_texture_storage(void* data, std::size_t bytes) {
 }
 
 std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std::size_t bytes, SourceEncoding encoding) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope allocations;
     if (error() != NativeError::none) return {};
     if (impl_->dispatching || impl_->registry->reading) { fail(NativeError::reentrant_call); return {}; }
@@ -390,6 +405,7 @@ std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std
     return result;
 }
 ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return {};
     const auto& regions = impl_->registry->regions;
     auto found = regions.upper_bound(address);
@@ -403,6 +419,7 @@ ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
 }
 
 bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none || (bytes && !output)) return false;
     auto& registry = *impl_->registry;
     auto found = registry.regions.upper_bound(address);
@@ -482,6 +499,7 @@ bool NativeGx::end_resource_callback() noexcept {
     return error() == NativeError::none;
 }
 std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes) noexcept {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     if (!enter_sdk()) return 0;
     if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
@@ -499,6 +517,7 @@ std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes)
     return 0;
 }
 void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return nullptr;
     if (impl_->dispatching) { fail(NativeError::reentrant_call); return nullptr; }
     auto found = impl_->registry->regions.upper_bound(token);
@@ -541,6 +560,7 @@ bool NativeGx::finish() {
 }
 
 std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) noexcept {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return 0;
     if (attribute > 15 || impl_->dispatching || impl_->resource_callback) {
         fail(attribute > 15 ? NativeError::invalid_source : NativeError::reentrant_call); return 0;
@@ -598,6 +618,7 @@ std::uint32_t NativeGx::end_list() noexcept {
 }
 
 void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return;
     if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
