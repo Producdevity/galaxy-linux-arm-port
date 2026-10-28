@@ -9,17 +9,27 @@ PortMaster release installation have not passed end-to-end validation.
 The native title and file menus render at 640x480 and accept the existing save.
 Play reaches GameScene initialization. Movie-player startup now passes; full
 movie playback and controllable gameplay remain unverified. The last stopped
-run passed the opening camera-animation read, then stopped on clip-disabled
-particles behind the camera. Conservative viewport rejection is undergoing
-device validation; visible and mixed-W geometry retain their existing guards.
+run passed camera-animation loading and conservative rejection of offscreen
+particles, then reached opening-stage drawing. It timed out amid repeated shader
+compilation while the displayed wipe remained black. Visible and mixed-W
+geometry retain their existing guards.
 
-All 111 host sanitizer tests pass. H700 component tests cover native THP video,
+The current host sanitizer run passes 110 of 111 tests; the SDL virtual-controller
+test times out, including an isolated rerun. The changed renderer tests pass.
+H700 component tests cover native THP video,
 audio, J3D matrix/vector helpers and both opening camera resources. The original
 camera corpus contains 190 animations; first, middle and final samples pass.
 Eight Mali clip-disabled X/Y cases retain identical pixels. These component
 checks do not establish gameplay speed or full rendering fidelity. The latest
-stopped run peaked at 349,120 KiB RSS without swap; this is not whole-device
+stopped run peaked at 349,428 KiB RSS without swap; this is not whole-device
 1 GB memory acceptance. Audio remained muted throughout.
+
+The default program cache now retains 128 programs instead of 32. A Mali test
+cycles 40 distinct shaders three times: draw-program compilations fall from
+120 to 40, with identical 3,502,080 color bytes and 27 depth samples. Both paths
+also compile one depth-read helper. This proves working-set retention, not
+whole-game FPS or a completed opening scene. The larger cache is undergoing
+actual-game validation with GPU timing queries disabled.
 
 ## Verified on 2026-10-27
 

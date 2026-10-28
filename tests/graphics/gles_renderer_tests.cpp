@@ -145,6 +145,21 @@ void program_uniform_values() {
     check(fake::negative_uniform_updates==0,"inactive uniform locations issue no driver calls");
     fake::track_uniforms=false;
 }
+void program_working_set() {
+    Fixture fixture;auto captured=fixture.capture();const auto first=packet(captured);
+    std::vector<DrawPacket> packets;
+    for(unsigned i=0;i<40;++i){
+        auto pipeline=first.tev->pipeline;
+        pipeline.alpha_compare={TevCompare(i%8),TevCompare(i/8)};
+        auto next=first;
+        next.tev=std::make_shared<const TevMaterial>(TevMaterial{pipeline,first.tev->uniforms,first.tev->state_revision});
+        packets.push_back(std::move(next));
+    }
+    GlesLimits small;small.programs=32;GlesRenderer evicting(small),retained;
+    for(unsigned pass=0;pass<3;++pass)for(const auto& p:packets){evicting.draw(p);retained.draw(p);}
+    check(evicting.stats().shader_compiles==120,"a working set larger than the small cache recompiles each pass");
+    check(retained.stats().shader_compiles==40,"default cache retains a multi-material working set across passes");
+}
 void failed_upload_poison() {
     GlesRenderer renderer;
     Fixture fixture;
@@ -355,7 +370,7 @@ void explicit_completion() {
 int main() {
     explicit_completion();
     try {
-        adjacent_draw_batches(); batch_geometry_bound(); parallel_batch_preparation(); program_uniform_values(); depth_query_transfer_bounds(); captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
+        adjacent_draw_batches(); batch_geometry_bound(); parallel_batch_preparation(); program_uniform_values(); program_working_set(); depth_query_transfer_bounds(); captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
         failed_upload_poison();
         inherited_transfer_state();
         fence_failure_and_thread_owner();
