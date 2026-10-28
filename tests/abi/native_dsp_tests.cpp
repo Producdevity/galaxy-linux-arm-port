@@ -103,6 +103,18 @@ int main(){
     for(unsigned i=0;i<80;++i){const int value=i<20?(i+81)*101:0;require(left[i+1]==value/2&&right[i+1]==-(value+1)/2,"finite PCM finishes with bounded zero tail");}
     require(JASDsp::CH_BUF[0].isFinish()&&JASDsp::CH_BUF[0]._74==0&&JASDsp::CH_BUF[0]._70==s32(pcm_offset+200),"finite voice exposes real completion");
     JASDsp::CH_BUF[0].replyFinishRequest(); require(!JASDsp::CH_BUF[0].isActive()&&!JASDsp::CH_BUF[0].isFinish(),"primary completion acknowledgement");
+    for(s16 coefficient:{s16(0x4000),s16(-0x4000),s16(0x7fff)}){
+        prepare(0,pcm_offset,3,100);
+        std::array<s16,8> filter{};filter[0]=coefficient;
+        JASDsp::CH_BUF[0].setIIRFilterParam(filter.data());JASDsp::CH_BUF[0].setFilterMode(0x20);subframe();
+        for(unsigned i=0;i<80;++i){
+            const int value=(i+1)*101;
+            const int filtered=coefficient==0x4000 ? value/2 : coefficient==-0x4000 ? -(value+1)/2 : value-1;
+            const auto half=[](int v){return v/2-(v<0&&v%2!=0);};
+            require(left[i+1]==half(filtered)&&right[i+1]==half(-filtered),"zero-feedback IIR gain preserves signed PCM and bus rounding");
+        }
+        require(JASDsp::CH_BUF[0]._74==20,"scalar filter retains sample consumption");
+    }
     const auto afc_offset=ARAlloc(32); std::array<u8,18> afc; afc.fill(0x11);afc[0]=afc[9]=1;
     ARStartDMA(0,reinterpret_cast<uintptr_t>(afc.data()),afc_offset,afc.size());
     prepare(0,afc_offset,0,100,true,5,21); subframe();
@@ -206,7 +218,7 @@ int main(){
     galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
     JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
     rejected=false;try{JASDsp::releaseHalt(1);}catch(const std::runtime_error&){rejected=true;}require(rejected&&completions==baseline,"voice-group ordering enforced");
-    for(unsigned unsupported=0;unsupported<11;++unsupported){
+    for(unsigned unsupported=0;unsupported<13;++unsupported){
         galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
         if(unsupported>=8)prepare(0,pcm_offset,3,100,true,0,100,200);else prepare(0,pcm_offset,3,100);
         if(unsupported==0)JASDsp::CH_BUF[1].mIsActive=1;
@@ -221,6 +233,7 @@ int main(){
         if(unsupported==8)JASDsp::CH_BUF[0]._74=101;
         if(unsupported==9)JASDsp::CH_BUF[0]._70=1;
         if(unsupported==10)JASDsp::CH_BUF[0]._64=1;
+        if(unsupported>=11){JASDsp::CH_BUF[0].setFilterMode(0x20);JASDsp::CH_BUF[0].iir_filter_params[unsupported==11?1:4]=1;}
         std::array<u8,sizeof(JASDsp::TChannel)> before_channel;std::memcpy(before_channel.data(),&JASDsp::CH_BUF[0],before_channel.size());
         left.fill(1234);right.fill(-1234);
         JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));

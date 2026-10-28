@@ -32,9 +32,17 @@ encoded ARAM offset are published to the CPU-visible fields. Tests cover impulse
 response, phase/progress, pan endpoints, ramps and saturation. Bit-exact DSP
 microcode equivalence has not been established.
 
+Enabled IIR mode 0x20 supports the zero-feedback scalar case: coefficient zero
+applies a signed Q15 gain after resampling, with wide multiplication and s16
+saturation. Nonzero feedback or distortion coefficients remain unsupported.
+Patch0159 bounds JASTrack::setIIR to the four coefficients supplied by both
+primary callers and clears the remaining slots; it previously read past those
+inputs. Tests cover positive, negative and near-unity gains, signed rounding,
+source consumption and rejection before output or voice progress.
+
 Enabled mode-1 effect lines are admitted only with registered live zero
 histories and no nonzero input routing. Their zero fixed point produces no tail.
-Nonzero effects, auxiliary routing, surround, filters, invalid stop flags, work-token commands
+Nonzero effects, auxiliary routing, surround, general filters, invalid stop flags, work-token commands
 and four-channel output remain explicit failures. These limits are incomplete
 integration, not optional gameplay settings or successful silent fallbacks.
 No wave-ready flags are fabricated. Tests prove supported output and rejection

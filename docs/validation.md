@@ -13,6 +13,16 @@ offscreen-particle rejection pass this route. Movie-player startup passes;
 full movie playback and controllable gameplay remain unverified. Visible and
 mixed-W geometry retain their existing guards.
 
+The opening now reaches the visible letter and accepts its A-button input on
+the SP without the former DSP filter abort. The DSP supports the observed
+zero-feedback IIR gain, and the primary coefficient setter no longer reads
+eight values from four-element inputs. General filters remain explicit
+failures. Digital processing tests pass; audible output remains unverified
+because the device stayed muted.
+After the letter input, the arrival transition stops at an unsupported native
+texture-copy option. Controllable gameplay remains unverified. This run peaked
+at 366,288 KiB process RSS without swap; whole-device memory acceptance is pending.
+
 All 111 host sanitizer tests pass. The installed Mac SDL compatibility library
 requires its SDL3 directory in the test process library path; without it, a
 loader error dialog blocks the input test before main. No system files changed.

@@ -90,8 +90,11 @@ void validate_voice(unsigned index) {
     if (!channel.mIsActive || channel.mIsFinished) return;
     const auto& voice = voice_state[index];
     if (!voice.cursor) fail("native DSP active voice has no prepared sample source");
-    if (channel.mPitch > 0x7fff || channel.mFilterMode || channel.mForcedStop > 1)
-        fail("native DSP voice filter, invalid stop flag or invalid pitch is unsupported");
+    if (channel.mPitch > 0x7fff || channel.mForcedStop > 1)
+        fail("native DSP invalid stop flag or invalid pitch");
+    if (channel.mFilterMode && (channel.mFilterMode != 0x20 ||
+        std::any_of(channel.iir_filter_params + 1, channel.iir_filter_params + 8, [](s16 value) { return value != 0; })))
+        fail("native DSP recursive, FIR or distortion filtering is unsupported");
     if (channel._58 && ((channel._50 >> 8) > 127 || (channel._50 & 255) || channel._52 || channel._54 > 32767 || channel._56 > 32767))
         fail("native DSP automatic surround/effect routing or gain is unsupported");
     if (cursor_changed(channel,voice)) {
@@ -158,7 +161,9 @@ void render_voices(s16* left, s16* right) {
         const unsigned right_gain = channel._58 ? pan_gain(pan) : 0;
         if (!channel.mPauseFlag) {
             for (unsigned sample_index = 0; sample_index < 80; ++sample_index) {
-                const auto sample = next_voice_sample(voice,channel.mPitch);
+                auto sample = next_voice_sample(voice,channel.mPitch);
+                if (channel.mFilterMode == 0x20)
+                    sample = std::clamp<std::int64_t>(floor_shift(std::int64_t(sample) * channel.iir_filter_params[0],15),-32768,32767);
                 if (channel._58) {
                     const auto target = stopping ? 0 : s32(channel._56);
                     const auto volume = s32(channel._54) + (target - channel._54) * s32(sample_index + 1) / 80;
