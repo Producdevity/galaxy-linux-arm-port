@@ -1,0 +1,56 @@
+#pragma once
+
+#include "graphics/gx_vertex.hpp"
+
+namespace galaxy::gx {
+
+// Interleaved vertex record holding only the attributes present in a layout, in
+// the transform shader's input units: float position (XY layouts store Z=0),
+// float normal or NBT, normalized RGBA8 colors, float ST (S-only layouts store
+// T=0) and, when any matrix index is explicit, the three packed effective-row
+// words PN|TEX0|TEX1, TEX2..4, TEX5..7. Attributes are laid out in that order.
+struct StreamFormat {
+    std::uint8_t normal_vectors = 0; // 0, 1 (N) or 3 (NBT).
+    std::uint8_t colors = 0;         // Bit per color channel.
+    std::uint8_t texcoords = 0;      // Bit per texture coordinate.
+    bool matrices = false;
+    std::uint16_t stride = 12;
+    std::uint16_t normal_offset() const { return 12; }
+    std::uint16_t color_offset(unsigned channel) const;
+    std::uint16_t texcoord_offset(unsigned coordinate) const;
+    std::uint16_t matrix_offset() const { return static_cast<std::uint16_t>(stride - (matrices ? 12 : 0)); }
+    bool operator==(const StreamFormat& o) const {
+        return normal_vectors == o.normal_vectors && colors == o.colors && texcoords == o.texcoords &&
+               matrices == o.matrices;
+    }
+    bool operator!=(const StreamFormat& o) const { return !(*this == o); }
+};
+StreamFormat stream_format(const VertexLayout&);
+// Effective PN/TEX matrix rows packed like the per-vertex words, for draws
+// whose layout carries no explicit matrix index.
+std::array<std::uint32_t, 3> stream_matrix_latches(const State&);
+
+struct StreamResult {
+    VertexError error = VertexError::none;
+    const char* message = "";
+    Topology topology = Topology::triangles;
+    std::uint32_t vertices = 0, indices = 0;
+    explicit operator bool() const { return error == VertexError::none; }
+};
+// Byte ranges of each indexed array a load consumed, relative to its CP base.
+struct StreamArraySpans {
+    struct Span { std::size_t first = 0, end = 0; std::uint8_t native_unit = 0; };
+    std::array<Span, 12> arrays{};
+    // False when an element was read through MemoryReader::copy instead of a view.
+    bool viewed = true;
+};
+// Synchronous inside CommandSink::draw, with the same source contract as
+// capture_vertices and bit-identical attribute values. Appends draw.vertex_count
+// records (disabled vertices keep zeroed slots) and triangle-list indices offset
+// by first_index. Fully disabled primitives are dropped; partially disabled ones,
+// lines and points are rejected. On failure both outputs are restored.
+StreamResult append_stream_vertices(const State&, const Draw&, MemoryReader&, const StreamFormat&,
+                                    std::vector<std::uint8_t>& vertices, std::vector<std::uint32_t>& indices,
+                                    std::uint32_t first_index, StreamArraySpans* spans = nullptr);
+
+} // namespace galaxy::gx
