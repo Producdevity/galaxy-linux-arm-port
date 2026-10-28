@@ -43,3 +43,12 @@ if(BUILD_TESTING)
     add_test(NAME petari_sequence_collection COMMAND petari_sequence_collection_test)
     set_tests_properties(petari_sequence_collection PROPERTIES TIMEOUT 15)
 endif()
+
+if(BUILD_TESTING)
+    add_executable(petari_track_list_test
+        "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/track_list_tests.cpp"
+        "${PETARI_SOURCE_DIR}/src/JSystem/JGadget/linklist.cpp")
+    target_link_libraries(petari_track_list_test PRIVATE petari_headers)
+    add_test(NAME petari_track_list COMMAND petari_track_list_test)
+    set_tests_properties(petari_track_list PROPERTIES TIMEOUT 15)
+endif()
