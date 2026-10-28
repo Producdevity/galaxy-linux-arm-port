@@ -110,6 +110,19 @@ struct TransformEvaluation {
 };
 TransformEvaluation evaluate_transform(const TransformPipeline&, const TransformUniforms&,
                                        const ExpandedVertex&, TransformArithmetic);
+// Scoped evaluator for one immutable draw snapshot. The snapshot must outlive
+// this object. Pipeline checks and lighting dependencies are prepared once;
+// every vertex retains the same value-dependent arithmetic checks.
+class TransformEvaluator {
+public:
+    TransformEvaluator(const TransformSnapshot&, TransformArithmetic);
+    const TransformStatus& status() const { return status_; }
+    TransformEvaluation evaluate(const ExpandedVertex&) const;
+private:
+    const TransformSnapshot& snapshot_;
+    TransformStatus status_;
+    bool lighting_normal_ = false;
+};
 // Clip-disabled draws retain positive W and the GLES depth range. X/Y clipping
 // preserves viewport pixels when scissor lies inside viewport; the GLES raster
 // planner enforces that condition. Guard-band rasterization outside it is unsupported.

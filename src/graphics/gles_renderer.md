@@ -23,7 +23,10 @@ The renderer retains textures by owned RGBA content, dimensions and admitted sam
 state, so changing map slots does not force another upload. LRU eviction protects
 every texture used by the current draw. Texture bytes and object counts are bounded
 separately; program retention is also capped. Every draw validates its current
-vertices, uniforms and canonical shader key. GLSL source is generated only on a
+vertices, uniforms and canonical shader key. Immutable CPU transform controls are
+prepared once per draw; per-vertex arithmetic checks remain. Identical lighting
+functions reuse their per-vertex factors across RGB/alpha channels, retaining
+independent light masks and color inputs. GLSL source is generated only on a
 compiled-program cache miss; a warm cache never bypasses input validation. Projective
 coordinates first use the original-vertex proof. If that is inconclusive, a
 bounded homogeneous clipper checks the surviving polygons; offscreen singularities

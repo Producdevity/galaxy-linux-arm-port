@@ -112,7 +112,14 @@ ExpandedVertex vertex() {
 }
 TransformOutput evaluate(const TransformCapture& c,const ExpandedVertex& v) {
     ok(c); const auto r=evaluate_transform(c.snapshot->pipeline,c.snapshot->uniforms,v,TransformArithmetic::float32_candidate_v1);
-    ok(r); return r.output;
+    ok(r);
+    const TransformEvaluator prepared(*c.snapshot,TransformArithmetic::float32_candidate_v1);
+    ok(prepared.status());const auto fast=prepared.evaluate(v);ok(fast);
+    require(fast.output.eye_position==r.output.eye_position && fast.output.normal==r.output.normal &&
+            fast.output.gx_clip==r.output.gx_clip && fast.output.gles_clip==r.output.gles_clip &&
+            fast.output.colors==r.output.colors && fast.output.texcoords==r.output.texcoords,
+            "prepared evaluator preserves every transform output");
+    return r.output;
 }
 void projection_and_aliases() {
     Fixture f; auto v=vertex();
@@ -200,6 +207,33 @@ void lighting() {
     o=evaluate(f.capture(v),v); close(o.colors[0][0],60.0f/255,"specular half-angle polynomial");
     f.light(0,{0,0,-1e18f,0},{0,0,1,0},{0,0,1,0},{1,0,0,0},0x64646464);
     o=evaluate(f.capture(v),v); close(o.colors[0][0],20.0f/255,"specular back-facing rejection");
+}
+void prepared_lighting_channels() {
+    Fixture f;auto v=vertex();v.position={0,0,0};
+    f.xf(0x1009,2);f.xf(0x100a,0);f.xf(0x100b,0);
+    f.xf(0x100c,0xffffffff);f.xf(0x100d,0xffffffff);
+    f.light(0,{0,0,2,0},{0,0,1,0},{1,0,0,0},{1,0,0,0},0x64281414);
+    f.light(7,{0,0,-2,0},{0,0,1,0},{1,0,0,0},{1,0,0,0},0x28140a64);
+    f.channel(0,true,false,false,1,2,0);f.channel(1,true,false,false,128,1,0);
+    f.channel(2,true,false,false,1,2,0);f.channel(3,true,false,false,1,1,0);
+    const auto captured=f.capture(v);ok(captured);
+    const TransformEvaluator prepared(*captured.snapshot,TransformArithmetic::float32_candidate_v1);
+    const auto first=prepared.evaluate(v);ok(first);
+    close(first.output.colors[0][0],100.0f/255,"shared RGB/alpha function retains RGB light color");
+    close(first.output.colors[0][3],20.0f/255,"shared RGB/alpha function retains alpha light color");
+    close(first.output.colors[1][0],0,"different light mask and signed diffuse remain separate");
+    close(first.output.colors[1][3],20.0f/255,"signed diffuse computes independent positive light");
+    v.position[2]=4;const auto second=prepared.evaluate(v);ok(second);
+    require(second.output.colors[0]==TransformVector{},"light factors are recomputed for each vertex");
+    close(second.output.colors[1][3],0,"function cache does not retain previous vertex factor");
+    v.position[0]=std::numeric_limits<float>::infinity();
+    require(prepared.evaluate(v).status.error==TransformError::invalid_input,"prepared draws still reject non-finite vertices");
+    const TransformEvaluator unsupported(*captured.snapshot,static_cast<TransformArithmetic>(0));
+    require(unsupported.evaluate(vertex()).status.error==TransformError::unsupported_arithmetic,"prepared evaluator rejects unsupported arithmetic");
+    auto pipeline=captured.snapshot->pipeline;pipeline.texgen_count=9;
+    const TransformSnapshot invalid{pipeline,captured.snapshot->uniforms,captured.snapshot->state_revision};
+    const TransformEvaluator rejected(invalid,TransformArithmetic::float32_candidate_v1);
+    require(rejected.evaluate(vertex()).status.error==TransformError::unsupported_state,"invalid pipeline cannot enter prepared evaluation");
 }
 void failures_and_keys() {
     Fixture f; auto v=vertex();
@@ -403,7 +437,7 @@ void unused_raster_colors() {
 }
 int main(int argc,char** argv) {
     try {
-        clip_disabled_domain(); unused_raster_colors(); projection_and_aliases(); texture_coordinates(); lighting(); failures_and_keys();
+        clip_disabled_domain(); unused_raster_colors(); projection_and_aliases(); texture_coordinates(); lighting(); prepared_lighting_channels(); failures_and_keys();
         if(argc==3 && std::string(argv[1])=="--fixtures") fixtures(argv[2]);
         else require(argc==1,"usage: galaxy_gx_transform_tests [--fixtures EXISTING_DIRECTORY]");
         std::cout << "GX transform tests passed\n";

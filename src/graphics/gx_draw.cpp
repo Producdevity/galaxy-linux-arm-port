@@ -301,10 +301,11 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
     if (maps != packet.texture_mask) return reject("packet texture mask does not match consumed maps");
     // Only indirect integer conversion requires continuous, bounded projected coordinates.
     bool projection_proven = true;
+    const TransformEvaluator evaluator(*packet.transform, TransformArithmetic::float32_candidate_v1);
+    if (!evaluator.status()) return reject(evaluator.status().message);
     for (const auto& v : packet.vertices->vertices()) {
         if (v.disabled) continue;
-        const auto evaluated = evaluate_transform(packet.transform->pipeline, packet.transform->uniforms,
-                                                   v, TransformArithmetic::float32_candidate_v1);
+        const auto evaluated = evaluator.evaluate(v);
         if (!evaluated) return reject(evaluated.status.message);
         const auto clipping = validate_transform_clipping(packet.transform->pipeline, evaluated.output);
         if (!clipping) {

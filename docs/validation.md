@@ -41,6 +41,22 @@ projective texture coordinates, registered bloom matrix arrays, and matrix-off
 indirect stages with unused format/bias bits. Mali fixtures cover 100,000
 projective pixels and four inactive-indirect cases with exact expected output.
 
+The CPU transform evaluator now checks immutable pipeline configuration once per
+snapshot and shares identical per-light functions between color channels. The
+per-vertex arithmetic, clipping and texture-projection checks remain; shader
+code and visual settings are unchanged. All 112 sanitizer tests pass. Eight
+actual garden meshes match the previous evaluator in every output and error;
+same-input ABBA trials reduce that component from 120.56 ms to 99.50 ms (17.5%).
+This is not a whole-game FPS improvement claim. The latest moving 60-frame
+interval took 61.40 seconds (0.98 FPS); the port remains unplayable. Captures
+show movement and the HUD, while lighting/sky/flicker fidelity remains open.
+
+Arm's official libGPUCounters reader successfully samples the SP's existing
+Mali driver without kernel or firmware changes. A separate development sampler
+recorded device-wide GPU activity, shader activity and memory traffic during
+gameplay. These are profiling runs, not normal performance acceptance. The
+profiler is not linked or bundled with the game.
+
 ## Verified on 2026-10-27
 
 The actual Petari game sources compile for AArch64. The last strict-link audit

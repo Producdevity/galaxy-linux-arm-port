@@ -131,18 +131,14 @@ std::string index(unsigned i) { return std::to_string(i); }
 static_assert(sizeof(TransformLight) == 80 && sizeof(TransformUniforms) == 3328, "std140 uniform layout");
 static_assert(std::is_standard_layout<TransformUniforms>::value, "uniforms must be standard layout");
 
-TransformEvaluation evaluate_transform(const TransformPipeline& p, const TransformUniforms& u,
-                                       const ExpandedVertex& v, TransformArithmetic model) {
+namespace {
+TransformEvaluation evaluate_prepared(const TransformPipeline& p, const TransformUniforms& u,
+                                      const ExpandedVertex& v, bool transform_normal) {
     TransformEvaluation r;
-    if (model != TransformArithmetic::float32_candidate_v1) {
-        r.status = fail(TransformError::unsupported_arithmetic, "unsupported transform arithmetic model"); return r;
-    }
-    r.status = validate(p); if (!r.status) return r;
     if (v.disabled || !finite(v.position)) {
         r.status = fail(TransformError::invalid_input, "disabled or non-finite vertex"); return r;
     }
     const unsigned row = v.matrix_indices[0];
-    const bool transform_normal = uses_lighting_normal(p);
     if (row > 61 || (transform_normal && (row%32) > 29)) {
         r.status = fail(TransformError::invalid_matrix, "position/normal matrix crosses memory end"); return r;
     }
@@ -165,6 +161,8 @@ TransformEvaluation evaluate_transform(const TransformPipeline& p, const Transfo
     if (!finite(o.eye_position) || !finite(o.gx_clip) || !finite(o.gles_clip)) {
         r.status = fail(TransformError::unsupported_arithmetic, "non-finite transformed position"); return r;
     }
+    std::array<std::array<float,8>,9> factors;
+    std::array<std::uint8_t,9> evaluated_lights{};
     for (unsigned i = 0; i < 4; ++i) {
         const unsigned channel = i%2;
         if (!(p.computed_colors & (1u << channel)) || (i >= 2 && channel >= p.color_count)) continue;
@@ -172,9 +170,13 @@ TransformEvaluation evaluate_transform(const TransformPipeline& p, const Transfo
         TransformVector sum{};
         if (c.enabled) for (unsigned light = 0; light < 8; ++light) {
             if (!(c.light_mask & (1u << light))) continue;
-            float factor = 0;
-            r.status = lighting_factor(c, u.lights[light], e, o.normal, factor);
-            if (!r.status) return r;
+            const unsigned function = unsigned(c.diffuse)*3 + unsigned(c.attenuation);
+            if (!(evaluated_lights[function] & (1u << light))) {
+                r.status = lighting_factor(c, u.lights[light], e, o.normal, factors[function][light]);
+                if (!r.status) return r;
+                evaluated_lights[function] |= 1u << light;
+            }
+            const float factor = factors[function][light];
             for (unsigned k = 0; k < 4; ++k) sum[k] += factor*u.lights[light].color[k];
         }
         for (unsigned k = (i < 2 ? 0 : 3); k < (i < 2 ? 3 : 4); ++k) {
@@ -218,6 +220,30 @@ TransformEvaluation evaluate_transform(const TransformPipeline& p, const Transfo
         }
     }
     return r;
+}
+
+
+} // namespace
+
+TransformEvaluator::TransformEvaluator(const TransformSnapshot& snapshot, TransformArithmetic model)
+    : snapshot_(snapshot) {
+    if (model != TransformArithmetic::float32_candidate_v1)
+        status_ = fail(TransformError::unsupported_arithmetic, "unsupported transform arithmetic model");
+    else
+        status_ = validate(snapshot.pipeline);
+    if (status_) lighting_normal_ = uses_lighting_normal(snapshot.pipeline);
+}
+TransformEvaluation TransformEvaluator::evaluate(const ExpandedVertex& vertex) const {
+    if (!status_) return {status_, {}};
+    return evaluate_prepared(snapshot_.pipeline, snapshot_.uniforms, vertex, lighting_normal_);
+}
+TransformEvaluation evaluate_transform(const TransformPipeline& p, const TransformUniforms& u,
+                                       const ExpandedVertex& v, TransformArithmetic model) {
+    if (model != TransformArithmetic::float32_candidate_v1)
+        return {fail(TransformError::unsupported_arithmetic, "unsupported transform arithmetic model"), {}};
+    const auto status = validate(p);
+    if (!status) return {status, {}};
+    return evaluate_prepared(p, u, v, uses_lighting_normal(p));
 }
 
 TransformCapture capture_transform(const State& s, const VertexSnapshot& vertices, std::uint8_t raster_colors) {
@@ -364,11 +390,11 @@ TransformStatus validate_transform_vertices(const TransformSnapshot& snapshot, c
         return fail(TransformError::state_mismatch, "vertex and transform state revisions differ");
     if (model != TransformArithmetic::float32_candidate_v1)
         return fail(TransformError::unsupported_arithmetic, "unsupported transform arithmetic model");
-    const auto pipeline_status = validate(snapshot.pipeline);
-    if (!pipeline_status) return pipeline_status;
+    const TransformEvaluator evaluator(snapshot, model);
+    if (!evaluator.status()) return evaluator.status();
     for (const auto& vertex : vertices.vertices()) {
         if (vertex.disabled) continue;
-        const auto result = evaluate_transform(snapshot.pipeline, snapshot.uniforms, vertex, model);
+        const auto result = evaluator.evaluate(vertex);
         if (!result) return result.status;
         const auto clipping = validate_transform_clipping(snapshot.pipeline, result.output);
         if (!clipping) return clipping;
