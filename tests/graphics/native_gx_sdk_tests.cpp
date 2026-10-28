@@ -394,6 +394,42 @@ void cache_only_entry_guards_and_first_error() {
       require(context.error()==NativeError::decoder_failure && context.decoder_status().error==Error::unknown_opcode,
               "native error overwrote first decoder failure"); }
 }
+void native_address_index() {
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+      alignas(32) std::array<std::array<std::uint8_t,64>,128> storage{};
+      std::vector<NativeSource> leases(storage.size());
+      for(unsigned i=storage.size();i-->0;) leases[i]=context.register_source(storage[i].data(),storage[i].size(),SourceEncoding::canonical_big_endian);
+      for(unsigned repeat=0;repeat<4;++repeat)for(unsigned i=0;i<storage.size();++i){
+          require(context.array_address(0,storage[i].data()+5)==leases[i].token()+5,"native index finds an interior byte despite reverse token order");
+          require(context.canonical_address(storage[i].data()+32,32)==leases[i].token()+32,"canonical index preserves interior alignment and extent");
+          if(i+1<storage.size())require(context.array_address(0,storage[i].data()+64)==leases[i+1].token(),"adjacent native ranges select the correct source");
+      }
+      for(unsigned i=0;i<storage.size();i+=3){
+          const auto previous=leases[i].token();leases[i].reset();std::uint8_t byte=0;
+          require(!context.copy(previous,&byte,1),"retired token is unavailable");
+          leases[i]=context.register_source(storage[i].data(),storage[i].size(),SourceEncoding::canonical_big_endian);
+          require(leases[i]&&leases[i].token()!=previous&&context.array_address(0,storage[i].data())==leases[i].token(),"same native address publishes only its new source token");
+      }
+      require(context.error()==NativeError::none&&context.source_count()==storage.size(),"native index remains consistent after interior retire/rebind"); }
+    { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);alignas(32)std::array<std::uint8_t,96> bytes{};
+      auto low=context.register_source(bytes.data(),32,SourceEncoding::canonical_big_endian);
+      auto high=context.register_source(bytes.data()+64,32,SourceEncoding::canonical_big_endian);
+      auto middle=context.register_source(bytes.data()+32,32,SourceEncoding::canonical_big_endian);
+      require(low&&high&&middle&&context.array_address(0,bytes.data()+63)==middle.token()+31&&context.array_address(0,bytes.data()+64)==high.token(),"gap insertion permits exact adjacency without overlap"); }
+    for(unsigned start:{16u,48u}){
+      Sink sink;NativeGx context(sink);NativeGxBinding binding(context);std::array<std::uint8_t,96> bytes{};
+      auto lease=context.register_source(bytes.data()+32,32,SourceEncoding::canonical_big_endian);
+      context.call_list(bytes.data(),32);require(context.finish(),"unregistered list touching a source boundary remains valid");
+      context.call_list(bytes.data()+start,32);
+      require(context.error()==NativeError::invalid_source,"partial prefix/suffix source overlap remains invalid");
+    }
+    { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);std::array<std::uint32_t,4> bytes{};
+      auto lease=context.register_source(bytes.data(),sizeof(bytes),SourceEncoding::native_u32);
+      context.call_list(bytes.data(),0);require(context.finish(),"empty list at a registered start preserves its original boundary behavior");
+      context.call_list(reinterpret_cast<const std::uint8_t*>(bytes.data())+1,0);
+      require(context.error()==NativeError::wrong_encoding,"empty list strictly inside typed storage preserves encoding validation"); }
+}
+
 void worker_source_retirement() {
     { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);GXFlush();
       std::uint8_t bytes=7;auto lease=context.register_source(&bytes,1,SourceEncoding::canonical_big_endian);
@@ -470,7 +506,7 @@ int main() {
         typed_source_copy_spans(); display_recording_and_context(); recording_without_save_and_signed_writers(); end_flush_and_recording_policy();
         nested_lists_and_borrow_snapshot();
         immediate_list_snapshot(); errors_and_bounds(); list_budgets_and_empty_calls();
-        source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); worker_source_retirement(); callbacks_latch_errors();
+        source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); native_address_index(); worker_source_retirement(); callbacks_latch_errors();
         std::cout << "native GX SDK contracts passed\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

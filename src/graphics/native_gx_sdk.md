@@ -72,6 +72,10 @@ Mixed structs cannot be declared once as bytes and again as floats: callers need
 separate typed arrays/canonical scratch storage, or a future explicit field-view
 API. Neither VAT state nor pointer origin establishes byte order.
 
+A native-address range index resolves registered interiors and overlaps without
+scanning the token map. Registration and retirement update both indexes under
+the same source lock; native addresses never replace the decoder tokens.
+
 Retain stable registrations across frames. Same-address mutations become visible
 to later synchronous draws; a sink must own its vertex/state/texture snapshots
 before returning. Retaining a raw callback view or a source address is insufficient.

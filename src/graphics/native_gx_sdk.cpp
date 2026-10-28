@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <stdexcept>
@@ -51,8 +52,25 @@ struct SourceRegistry {
         SourceEncoding encoding;
         std::uint8_t* writable = nullptr;
     };
-    std::map<std::uint32_t, Region> regions;
+    using Regions = std::map<std::uint32_t, Region>;
+    Regions regions;
+    std::map<std::uintptr_t, Regions::iterator> by_pointer;
     std::map<std::uintptr_t, std::weak_ptr<const NativeSource>> shared;
+    Regions::iterator native_region(std::uintptr_t pointer) {
+        auto next = by_pointer.upper_bound(pointer);
+        if (next == by_pointer.begin()) return regions.end();
+        const auto found = std::prev(next);
+        return pointer - found->first < found->second->second.size ? found->second : regions.end();
+    }
+    Regions::iterator native_overlap(std::uintptr_t pointer, std::size_t bytes) {
+        const auto next = by_pointer.lower_bound(pointer);
+        if (next != by_pointer.begin()) {
+            const auto previous = std::prev(next);
+            if (pointer < previous->first + previous->second->second.size && previous->first < pointer + bytes)
+                return previous->second;
+        }
+        return next != by_pointer.end() && next->first < pointer + bytes ? next->second : regions.end();
+    }
     std::size_t bytes = 0;
     std::uint64_t next = 32;
     NativeError mutation_error = NativeError::none;
@@ -80,7 +98,9 @@ void NativeSource::reset() noexcept {
             registry->mutation_error = NativeError::reentrant_call;
         const auto found = registry->regions.find(token_);
         if (found != registry->regions.end()) {
-            registry->shared.erase(reinterpret_cast<std::uintptr_t>(found->second.data));
+            const auto pointer = reinterpret_cast<std::uintptr_t>(found->second.data);
+            registry->shared.erase(pointer);
+            registry->by_pointer.erase(pointer);
             registry->bytes -= found->second.size;
             registry->regions.erase(found);
         }
@@ -353,11 +373,9 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
         fail(NativeError::invalid_source); return {};
     }
     const auto begin = reinterpret_cast<std::uintptr_t>(source);
-    for (const auto& entry : registry.regions) {
-        const auto other = reinterpret_cast<std::uintptr_t>(entry.second.data);
-        if (begin < other + entry.second.size && other < begin + bytes) {
-            fail(NativeError::overlapping_source); return {};
-        }
+    const auto overlap = registry.native_overlap(begin, bytes);
+    if (overlap != registry.regions.end()) {
+        fail(NativeError::overlapping_source); return {};
     }
     if (registry.regions.size() >= impl_->limits.max_sources ||
         bytes > impl_->limits.max_source_bytes - registry.bytes) {
@@ -370,8 +388,12 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
     }
     const auto token = static_cast<std::uint32_t>(registry.next);
     try {
-        registry.regions.emplace(token, SourceRegistry::Region{
-            static_cast<const std::uint8_t*>(source), bytes, encoding});
+        const auto region = registry.regions.emplace(token, SourceRegistry::Region{
+            static_cast<const std::uint8_t*>(source), bytes, encoding}).first;
+        try {
+            if (!registry.by_pointer.emplace(begin, region).second)
+                throw std::logic_error("duplicate native source index");
+        } catch (...) { registry.regions.erase(region); throw; }
     } catch (...) { fail(NativeError::processing_exception); throw; }
     registry.next += reserved;
     registry.bytes += bytes;
@@ -543,15 +565,14 @@ std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes)
     if (!enter_sdk()) return 0;
     if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
-    for (const auto& entry : impl_->registry->regions) {
-        const auto begin = reinterpret_cast<std::uintptr_t>(entry.second.data);
-        if (pointer >= begin && pointer - begin < entry.second.size) {
-            if (entry.second.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return 0; }
-            if (bytes > entry.second.size - (pointer - begin)) { fail(NativeError::invalid_source); return 0; }
-            const auto token = entry.first + static_cast<std::uint32_t>(pointer - begin);
-            if ((token & 31) || token >= 0x20000000) { fail(NativeError::invalid_source); return 0; }
-            return token;
-        }
+    const auto found = impl_->registry->native_region(pointer);
+    if (found != impl_->registry->regions.end()) {
+        const auto offset = pointer - reinterpret_cast<std::uintptr_t>(found->second.data);
+        if (found->second.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return 0; }
+        if (bytes > found->second.size - offset) { fail(NativeError::invalid_source); return 0; }
+        const auto token = found->first + static_cast<std::uint32_t>(offset);
+        if ((token & 31) || token >= 0x20000000) { fail(NativeError::invalid_source); return 0; }
+        return token;
     }
     fail(NativeError::missing_source);
     return 0;
@@ -606,16 +627,14 @@ std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) no
         fail(attribute > 15 ? NativeError::invalid_source : NativeError::reentrant_call); return 0;
     }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
-    for (const auto& entry : impl_->registry->regions) {
-        const auto base = reinterpret_cast<std::uintptr_t>(entry.second.data);
-        if (pointer >= base && pointer - base < entry.second.size) {
-            const auto offset = pointer - base;
-            const auto encoding = entry.second.encoding;
-            const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
-                (encoding == SourceEncoding::canonical_big_endian ? 1u : 4u);
-            if (offset % unit) { fail(NativeError::invalid_source); return 0; }
-            return entry.first + static_cast<std::uint32_t>(offset);
-        }
+    const auto found = impl_->registry->native_region(pointer);
+    if (found != impl_->registry->regions.end()) {
+        const auto offset = pointer - reinterpret_cast<std::uintptr_t>(found->second.data);
+        const auto encoding = found->second.encoding;
+        const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
+            (encoding == SourceEncoding::canonical_big_endian ? 1u : 4u);
+        if (offset % unit) { fail(NativeError::invalid_source); return 0; }
+        return found->first + static_cast<std::uint32_t>(offset);
     }
     fail(NativeError::missing_source);
     return 0;
@@ -668,18 +687,16 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
     std::uint32_t token = 0;
-    for (const auto& entry : impl_->registry->regions) {
-        const auto base = reinterpret_cast<std::uintptr_t>(entry.second.data);
-        if (pointer < base + entry.second.size && base < pointer + bytes) {
-            if (pointer < base || pointer - base > entry.second.size || bytes > entry.second.size - (pointer - base)) {
-                fail(NativeError::invalid_source); return;
-            }
-            if (entry.second.encoding != SourceEncoding::canonical_big_endian) {
-                fail(NativeError::wrong_encoding); return;
-            }
-            token = entry.first + static_cast<std::uint32_t>(pointer - base);
-            break;
+    const auto found = impl_->registry->native_overlap(pointer, bytes);
+    if (found != impl_->registry->regions.end()) {
+        const auto base = reinterpret_cast<std::uintptr_t>(found->second.data);
+        if (pointer < base || pointer - base > found->second.size || bytes > found->second.size - (pointer - base)) {
+            fail(NativeError::invalid_source); return;
         }
+        if (found->second.encoding != SourceEncoding::canonical_big_endian) {
+            fail(NativeError::wrong_encoding); return;
+        }
+        token = found->first + static_cast<std::uint32_t>(pointer - base);
     }
     if (recording() && bytes && !token) { fail(NativeError::missing_source); return; }
     if (!recording() && !finish()) return;
