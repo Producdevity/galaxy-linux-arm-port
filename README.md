@@ -15,7 +15,11 @@ will be required; earlier ports' converted data is not the input contract.
 
 ## Build the foundation tests
 
-Requirements: CMake 3.24+, Ninja, Python 3.9+, Git and a C++17 compiler.
+Requirements: CMake 3.24+, Ninja, Python 3.9+, Git, a C++17 compiler, pkg-config
+and FFmpeg development headers (`libavcodec` and `libavutil`). Native movie
+playback loads the matching installed FFmpeg runtime; it is not bundled.
+Cross builds set `GALAXY_THP_HEADERS` to public FFmpeg headers configured for the
+target architecture and matching its codec/util major ABI versions.
 
 ```sh
 git submodule update --init

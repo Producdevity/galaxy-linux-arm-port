@@ -10,3 +10,10 @@ notices remain intact. The exact source revision is recorded in the submodule
 and `third_party/petari.lock.json`.
 
 Game data is user supplied and is not covered by Petari's source license.
+
+## FFmpeg runtime
+
+Native movie video decoding uses FFmpeg's public libavcodec/libavutil API:
+https://ffmpeg.org/. The build uses external development headers and loads the
+matching installed runtime. FFmpeg is not vendored or redistributed here; its
+license and build options must be accounted for if a runtime is later bundled.
