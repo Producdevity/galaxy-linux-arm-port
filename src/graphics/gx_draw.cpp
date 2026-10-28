@@ -132,6 +132,10 @@ std::string validate_visible_projection(const DrawPacket& packet, const GlesDraw
 
 DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& memory,
                          DrawLimits limits, TextureCmprModel cmpr, TextureCache* cache) {
+    return capture_draw(state,draw,memory,limits,cmpr,cache,nullptr);
+}
+DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& memory,
+                         DrawLimits limits, TextureCmprModel cmpr, TextureCache* cache, VertexCache* vertex_cache) {
     auto packet = std::make_shared<DrawPacket>();
     packet->retained_bytes = sizeof(DrawPacket) + sizeof(TransformSnapshot) + sizeof(TevMaterial) + sizeof(RasterSnapshot) + sizeof(IndirectSnapshot);
     auto add_bytes = [&](std::size_t bytes) {
@@ -141,7 +145,7 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
         return true;
     };
     if (!add_bytes(0)) return failure(DrawError::storage_limit, "draw fixed-state storage exceeds limit");
-    const auto vertices = capture_vertices(state, draw, memory, limits.vertices);
+    const auto vertices = capture_vertices(state, draw, memory, limits.vertices, vertex_cache);
     if (!vertices) return failure(DrawError::vertices, vertices.message);
     if (!add_bytes(vertices.snapshot->storage_bytes())) return failure(DrawError::storage_limit, "draw vertices exceed retained limit");
     packet->vertices = vertices.snapshot;

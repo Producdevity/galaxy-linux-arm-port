@@ -241,6 +241,7 @@ struct GlesRenderer::Impl {
     GlesLimits limits;
     GlesStats stats;
     TextureCache capture_cache;
+    VertexCache geometry_cache;
     bool context_valid = false;
     bool failed = false, rgba6 = false;
     FramebufferFetch fetch = FramebufferFetch::none;
@@ -265,7 +266,7 @@ struct GlesRenderer::Impl {
     TransformUniforms uploaded_transform{};
     bool transform_uploaded = false;
     std::unique_ptr<DrawPreparation> preparation;
-    explicit Impl(GlesLimits budget) : limits(budget), capture_cache({budget.texture_bytes, std::min<std::size_t>(budget.textures, 256)}) {}
+    explicit Impl(GlesLimits budget) : limits(budget), capture_cache({budget.texture_bytes, std::min<std::size_t>(budget.textures, 256)}), geometry_cache(budget.geometry) {}
     ~Impl() {
         if (owner != std::this_thread::get_id()) std::terminate();
         if (!context_valid) return;
@@ -655,7 +656,7 @@ void GlesRenderer::clear_efb(const EfbClear& operation) {
 }
 void GlesRenderer::draw(const State& state, const Draw& command, MemoryReader& memory, TextureCmprModel cmpr) {
     auto& g = *impl_; g.require_ready();
-    auto captured = capture_draw(state, command, memory, {}, cmpr, &g.capture_cache);
+    auto captured = capture_draw(state, command, memory, {}, cmpr, &g.capture_cache, &g.geometry_cache);
     if (!captured) throw std::runtime_error(captured.status.message);
     draw(*captured.packet);
 }
@@ -952,6 +953,7 @@ GlesStats GlesRenderer::stats() const {
     impl_->check_owner();
     auto result = impl_->stats;
     result.capture_cache = impl_->capture_cache.stats();
+    result.geometry_cache = impl_->geometry_cache.stats();
     return result;
 }
 

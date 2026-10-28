@@ -1,89 +1,45 @@
 # Validation status
 
-This is a platform foundation, not a playable build. Game boot, full-speed
-simulation/rendering, audio, saves, motion routes, sustained memory use and
-PortMaster release installation have not passed end-to-end validation.
+A frontend-launched diagnostic loads an existing save into Peach Castle garden
+on muos_35-sp. This is still a platform foundation, not a playable release.
+Full-speed simulation/rendering, complete visual fidelity, audible output,
+save/reload, motion routes and release installation remain unverified.
 
 ## H700/SP checkpoint, 2026-10-28
 
-Scoped native vertex-array views now avoid per-index registry lookups and
-canonical/native endian round trips. Views exist only during the synchronous
-locked draw callback; retained snapshots still own their values. Short or
-unavailable views fall back to bounded copies, and logical read limits remain.
-All 112 host sanitizer tests pass, including native U16/S16/F32 values, NBT3,
-mutations, partial views and concurrent source retirement.
+The renderer reuses immutable expanded geometry after verifying the current
+FIFO, VCD/VAT, matrix latches, indexed bases/strides, encoding and consumed array
+spans. Each draw gets current revision metadata. Native source pointers never
+enter retained snapshots; mutation, retirement, short views, eviction and
+per-capture limits retain explicit checks. The default cache bounds payload at
+64 MiB and 4096 entries; retained draw packets have a separate budget.
 
-On muos_35-sp, eight actual garden meshes match the previous implementation's
-expanded attributes, indices and logical byte counts. Four scoped views per
-mesh replace 8,424–122,496 copy calls. Same-input ABBA trials total 495.3 ms for
-the previous decoder and 232.1 ms for the new path: 2.13x component speedup.
-Garden rendering and normal movement/jump input continue without a GX failure.
-Observed full-frame cadence is only 0.60–0.67 FPS; this is still unplayable and
-is not a controlled whole-game speedup claim. Lighting/sky fidelity remains
-unverified. Neither resolution nor shader/texture arithmetic was reduced.
+All 112 ASan/UBSan host tests pass, including U16/S16/F32 views, NBT3, same-address
+mutation/reuse, logical limits and eviction. The installed Mac SDL2 compatibility
+library needs `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib` to find its existing
+SDL3 dependency; without it, the loader opens an error dialog before test main.
+No host package, firmware library, clock or affinity setting was changed.
 
-The existing Yoshi save now reaches the fully rendered Peach Castle garden on
-muos_35-sp. Normal D-pad and A inputs move Mario and trigger a visible jump.
-The former projective-coordinate abort is resolved: ordinary floating-point
-lookups admit signed Q and isolated zero-Q endpoints; indirect integer-coordinate
-bounds remain enforced. A Mali fixture checks 100,000 nearest/clamp pixels
-across five projective cases, including sign crossings, with exact expected
-colors. This is candidate-model consistency, not original-Wii numerical proof.
-The 112-test host sanitizer suite passes. Full moving-render fidelity, including
-reported flickering effects, still requires verification.
+Eight actual garden meshes match uncached decoding in every attribute, index
+and logical byte count. Same-input ABBA trials show about 10x faster cached
+mesh capture. Whole-frame measurements are much smaller: the 32 MiB cache runs
+at 0.72–0.84 FPS while evicting large meshes; 64 MiB runs at about 0.9–1.1 FPS.
+In the same process, returning to 32 MiB restores roughly 24 seconds of vertex
+work per 60 frames, versus 2.7–3.1 seconds at 64 MiB. This remains unplayable.
+Full CPU draw planning and synchronous EFB transfers are substantial costs.
 
-Continuous garden rendering is approximately 0.5 FPS in the current diagnostic:
-60 updates/presentations took 121.5 seconds after the opening iris. Vertex capture
-consumed 43.4 seconds of that interval; preparation and driver costs remain
-substantial. This is far below the performance requirement. The run peaked at
-434,588 KiB process RSS with no swap; whole-device memory acceptance is pending.
-The device stayed muted, both save files remained byte-identical, and the
-frontend resumed after intentional diagnostic termination.
+The test keeps the original 640x456 EFB and 640x480 presentation. It changes no
+shader arithmetic, textures, filtering or geometry values. Captures and normal
+movement/jump checks pass; reported lighting, sky and temporal effects still
+need original-game comparisons. CPU/GPU model agreement does not establish
+original-Wii numerical precision. Device tests stay muted and preserve both
+save profiles. The run peaked at 464,032 KiB process RSS without swap;
+sustained whole-device 1 GB acceptance remains open.
 
-Bloom matrix arrays now have native-float source registrations owned by the
-effect heap. The actual garden blur path passes seven observed 48-byte-stride
-array bindings and continues rendering without the former missing-source error.
-Bloom brightness and temporal fidelity still need reference comparisons.
-
-The native title and file menus render at 640x480 and accept the existing save.
-Play reaches GameScene and the opening storybook visibly renders, including
-its comet illustration and text. Camera-animation loading and conservative
-offscreen-particle rejection pass this route. Movie-player startup passes;
-full movie playback and controllable gameplay remain unverified. Visible and
-mixed-W geometry retain their existing guards.
-
-The opening now reaches the visible letter and accepts its A-button input on
-the SP without the former DSP filter abort. The DSP supports the observed
-zero-feedback IIR gain, and the primary coefficient setter no longer reads
-eight values from four-element inputs. General filters remain explicit
-failures. Digital processing tests pass; audible output remains unverified
-because the device stayed muted.
-After the letter input, the arrival transition stops at an unsupported native
-texture-copy option. Controllable gameplay remains unverified. This run peaked
-at 366,288 KiB process RSS without swap; whole-device memory acceptance is pending.
-
-All 111 host sanitizer tests pass. The installed Mac SDL compatibility library
-requires its SDL3 directory in the test process library path; without it, a
-loader error dialog blocks the input test before main. No system files changed.
-H700 component tests cover native THP video,
-audio, J3D matrix/vector helpers and both opening camera resources. The original
-camera corpus contains 190 animations; first, middle and final samples pass.
-Eight Mali clip-disabled X/Y cases retain identical pixels. These component
-checks do not establish gameplay speed or full rendering fidelity. The latest
-stopped run peaked at 351,324 KiB RSS without swap; this is not whole-device
-1 GB memory acceptance. Audio remained muted throughout.
-
-The default program cache now retains 128 programs instead of 32. A Mali test
-cycles 40 distinct shaders three times: draw-program compilations fall from
-120 to 40, with identical 3,502,080 color bytes and 27 depth samples. Both paths
-also compile one depth-read helper. This proves working-set retention, not
-whole-game FPS or a completed opening scene. In the actual opening
-scene, shader compilation stops after warm-up. The storybook still runs at
-approximately 0.3 FPS: 60 updates/presentations take 200–203 seconds, with about
-30,000 logical primitive packets per frame. That is a diagnostic result with
-GPU queries disabled; the game remains unplayable. The next private diagnostic
-will omit intermediate intro captures to reach gameplay sooner; it cannot
-certify the complete intro rendering path.
+Other verified fixes include indexed native source-range lookup, ordinary signed
+projective texture coordinates, registered bloom matrix arrays, and matrix-off
+indirect stages with unused format/bias bits. Mali fixtures cover 100,000
+projective pixels and four inactive-indirect cases with exact expected output.
 
 ## Verified on 2026-10-27
 

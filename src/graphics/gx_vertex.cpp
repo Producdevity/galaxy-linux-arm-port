@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <list>
+#include <map>
 
 namespace galaxy::gx {
 namespace {
@@ -105,7 +107,12 @@ struct ArrayReader {
     std::size_t remaining;
     VertexError error = VertexError::none;
     std::array<std::uint8_t, 36> buffer{};
-    struct Array { MemoryArrayView view; bool initialized = false; };
+    struct Array {
+        MemoryArrayView view;
+        bool initialized = false;
+        std::size_t first = std::numeric_limits<std::size_t>::max(), end = 0;
+    };
+    bool cacheable = true;
     std::array<Array, 12> arrays{};
     struct Data { const std::uint8_t* bytes = nullptr; bool native_endian = false; };
 
@@ -127,9 +134,12 @@ struct ArrayReader {
         const auto& view = cached.view;
         if (view.bytes.data && relative <= view.bytes.size && size <= view.bytes.size - relative &&
             (!view.native_unit || (view.native_unit == native_unit && relative % native_unit == 0 && size % native_unit == 0))) {
+            cached.first = std::min(cached.first, static_cast<std::size_t>(relative));
+            cached.end = std::max(cached.end, static_cast<std::size_t>(relative + size));
             remaining -= size;
             return {view.bytes.data + relative, view.native_unit != 0};
         }
+        cacheable = false;
         if (!memory.copy(static_cast<std::uint32_t>(address), buffer.data(), size)) {
             error = VertexError::memory_read;
             return {};
@@ -176,7 +186,111 @@ bool primitive_size(std::uint8_t primitive, std::size_t n, Topology& topology, s
 }
 }
 
+struct VertexCache::Impl {
+    using Key = std::array<std::uint32_t,39>;
+    struct Span {
+        std::uint32_t base = 0;
+        std::size_t offset = 0;
+        std::uint8_t native_unit = 0;
+        std::vector<std::uint8_t> bytes;
+    };
+    struct Entry {
+        Key key;
+        std::uint64_t hash;
+        std::vector<std::uint8_t> fifo;
+        std::array<Span,12> arrays;
+        std::shared_ptr<const VertexSnapshot> snapshot;
+        std::size_t bytes = 0;
+    };
+    using Entries = std::list<Entry>;
+    VertexCacheLimits limits;
+    VertexCacheStats stats;
+    Entries entries;
+    std::multimap<std::uint64_t, Entries::iterator> index;
+    explicit Impl(VertexCacheLimits value):limits(value) {}
+    static Key key(const State& state,const Draw& draw) {
+        Key result{};
+        unsigned n=0;
+        result[n++]=draw.primitive | (std::uint32_t{draw.vat}<<8) | (std::uint32_t{draw.vertex_count}<<16);
+        for(unsigned address:{0x50u,0x60u,0x70u+draw.vat,0x80u+draw.vat,0x90u+draw.vat})
+            result[n++]=state.cp(static_cast<std::uint8_t>(address));
+        for(unsigned i=0;i<9;++i)result[n++]=draw.layout.matrix_indices[i]?0:state.matrix_index(static_cast<std::uint8_t>(i));
+        const auto& l=draw.layout;
+        const std::array<const Attribute*,12> attributes{{&l.position,&l.normal,&l.colors[0],&l.colors[1],
+            &l.texcoords[0],&l.texcoords[1],&l.texcoords[2],&l.texcoords[3],&l.texcoords[4],&l.texcoords[5],&l.texcoords[6],&l.texcoords[7]}};
+        for(unsigned i=0;i<12;++i) {
+            result[n++]=indexed(*attributes[i])?state.cp(static_cast<std::uint8_t>(0xa0+i)):0;
+            result[n++]=indexed(*attributes[i])?state.cp(static_cast<std::uint8_t>(0xb0+i))&255:0;
+        }
+        return result;
+    }
+    static std::uint64_t hash(const Key& key, ByteView fifo) {
+        std::uint64_t result=14695981039346656037ull;
+        const auto add=[&](const std::uint8_t* p,std::size_t bytes){
+            for(std::size_t i=0;i<bytes;++i){result^=p[i];result*=1099511628211ull;}
+        };
+        add(reinterpret_cast<const std::uint8_t*>(key.data()),sizeof(key));add(fifo.data,fifo.size);
+        return result;
+    }
+    void erase(Entries::iterator entry) {
+        const auto range=index.equal_range(entry->hash);
+        for(auto it=range.first;it!=range.second;++it)if(it->second==entry){index.erase(it);break;}
+        stats.bytes-=entry->bytes;entries.erase(entry);stats.entries=entries.size();
+    }
+    std::shared_ptr<const VertexSnapshot> find(const Key& key,std::uint64_t hash,ByteView fifo,MemoryReader& memory) {
+        const auto range=index.equal_range(hash);
+        for(auto it=range.first;it!=range.second;++it) {
+            const auto entry=it->second;
+            if(entry->key!=key || entry->fifo.size()!=fifo.size ||
+               (fifo.size && std::memcmp(entry->fifo.data(),fifo.data,fifo.size)))continue;
+            bool matches=true;
+            for(const auto& span:entry->arrays)if(!span.bytes.empty()) {
+                const auto view=memory.array_view(span.base);
+                if(!view.bytes.data || view.native_unit!=span.native_unit || span.offset>view.bytes.size ||
+                   span.bytes.size()>view.bytes.size-span.offset ||
+                   std::memcmp(span.bytes.data(),view.bytes.data+span.offset,span.bytes.size())){matches=false;break;}
+            }
+            if(matches){entries.splice(entries.begin(),entries,entry);++stats.hits;return entry->snapshot;}
+            ++stats.invalidations;erase(entry);break;
+        }
+        ++stats.misses;return {};
+    }
+    void insert(const Key& key,std::uint64_t hash,const Draw& draw,const ArrayReader& arrays,
+                std::shared_ptr<const VertexSnapshot> snapshot) {
+        if(!arrays.cacheable || !limits.entries)return;
+        const auto fixed=sizeof(Entry)+sizeof(decltype(index)::value_type)+snapshot->storage_bytes();
+        if(fixed>limits.bytes || draw.vertices.size>limits.bytes-fixed)return;
+        std::size_t bytes=fixed+draw.vertices.size;
+        for(const auto& array:arrays.arrays)if(array.end) {
+            const auto size=array.end-array.first;
+            if(size>limits.bytes-bytes)return;
+            bytes+=size;
+        }
+        Entry entry;entry.key=key;entry.hash=hash;entry.snapshot=std::move(snapshot);
+        if(draw.vertices.size)entry.fifo.assign(draw.vertices.data,draw.vertices.data+draw.vertices.size);
+        for(unsigned i=0;i<12;++i)if(arrays.arrays[i].end) {
+            const auto& source=arrays.arrays[i];auto& span=entry.arrays[i];
+            span.base=arrays.state.cp(static_cast<std::uint8_t>(0xa0+i));span.offset=source.first;span.native_unit=source.view.native_unit;
+            span.bytes.assign(source.view.bytes.data+source.first,source.view.bytes.data+source.end);
+        }
+        entry.bytes=fixed+entry.fifo.capacity();
+        for(const auto& span:entry.arrays)entry.bytes+=span.bytes.capacity();
+        if(entry.bytes>limits.bytes)return;
+        while(!entries.empty() && (entries.size()>=limits.entries || stats.bytes>limits.bytes-entry.bytes)){++stats.evictions;erase(std::prev(entries.end()));}
+        entries.push_front(std::move(entry));
+        try{index.emplace(hash,entries.begin());}catch(...){entries.pop_front();throw;}
+        stats.bytes+=entries.front().bytes;stats.entries=entries.size();
+    }
+};
+VertexCache::VertexCache(VertexCacheLimits limits):impl_(std::make_unique<Impl>(limits)) {}
+VertexCache::~VertexCache() = default;
+VertexCacheStats VertexCache::stats() const { return impl_->stats; }
+
 VertexResult capture_vertices(const State& state, const Draw& draw, MemoryReader& memory, VertexLimits limits) {
+    return capture_vertices(state,draw,memory,limits,nullptr);
+}
+
+VertexResult capture_vertices(const State& state, const Draw& draw, MemoryReader& memory, VertexLimits limits, VertexCache* cache) {
     VertexLayout layout;
     std::string error;
     if (!state.vertex_layout(draw.vat, layout, error)) {
@@ -202,23 +316,39 @@ VertexResult capture_vertices(const State& state, const Draw& draw, MemoryReader
     if (!primitive_size(draw.primitive, draw.vertex_count, topology, index_count)) {
         return failure(VertexError::partial_primitive, "GX draw has an incomplete primitive");
     }
-    const auto storage = sizeof(VertexSnapshot) + std::size_t{draw.vertex_count} * sizeof(ExpandedVertex) +
+    const auto storage = sizeof(VertexSnapshot) + sizeof(VertexSnapshot::Geometry) + std::size_t{draw.vertex_count} * sizeof(ExpandedVertex) +
                          index_count * sizeof(std::uint16_t);
     if (draw.vertex_count > limits.max_vertices || index_count > limits.max_indices || storage > limits.max_storage_bytes) {
         return failure(VertexError::storage_limit, "GX vertex snapshot exceeds storage limit");
     }
+    VertexCache::Impl::Key key{};
+    std::uint64_t hash=0;
+    if(cache) {
+        key=VertexCache::Impl::key(state,draw);hash=VertexCache::Impl::hash(key,draw.vertices);
+        if(auto found=cache->impl_->find(key,hash,draw.vertices,memory)) {
+            if(found->storage_bytes()>limits.max_storage_bytes)
+                return failure(VertexError::storage_limit,"GX vertex snapshot exceeds storage limit");
+            if(found->array_bytes_read()>limits.max_array_bytes)
+                return failure(VertexError::read_limit,"GX indexed vertex data unavailable or read limit exceeded");
+            auto result=std::shared_ptr<VertexSnapshot>(new VertexSnapshot(*found));
+            result->state_revision_=state.revision();
+            return {VertexError::none,{},std::move(result)};
+        }
+    }
+    auto geometry=std::make_shared<VertexSnapshot::Geometry>();
     auto snapshot = std::unique_ptr<VertexSnapshot>(new VertexSnapshot);
+    snapshot->geometry_=geometry;
     snapshot->layout_ = layout;
     snapshot->primitive_ = draw.primitive;
     snapshot->vat_ = draw.vat;
     snapshot->topology_ = topology;
     snapshot->state_revision_ = state.revision();
-    snapshot->vertices_.resize(draw.vertex_count);
-    snapshot->indices_.reserve(index_count);
+    geometry->vertices.resize(draw.vertex_count);
+    geometry->indices.reserve(index_count);
     snapshot->storage_bytes_ = storage;
     ArrayReader arrays{state, memory, limits.max_array_bytes};
     for (std::size_t i = 0; i < draw.vertex_count; ++i) {
-        auto& vertex = snapshot->vertices_[i];
+        auto& vertex = geometry->vertices[i];
         const auto* cursor = draw.vertices.data + i * layout.stride;
         for (unsigned m = 0; m < layout.matrix_indices.size(); ++m) {
             vertex.matrix_indices[m] = layout.matrix_indices[m] ? (*cursor++ & 63)
@@ -252,10 +382,10 @@ VertexResult capture_vertices(const State& state, const Draw& draw, MemoryReader
     bool partial_disable = false;
     auto emit = [&](std::initializer_list<std::size_t> vertices) {
         const auto disabled = std::count_if(vertices.begin(), vertices.end(), [&](std::size_t i) {
-            return snapshot->vertices_[i].disabled;
+            return geometry->vertices[i].disabled;
         });
         if (disabled == 0) {
-            for (auto i : vertices) snapshot->indices_.push_back(static_cast<std::uint16_t>(i));
+            for (auto i : vertices) geometry->indices.push_back(static_cast<std::uint16_t>(i));
         } else if (static_cast<std::size_t>(disabled) != vertices.size()) {
             partial_disable = true;
         }
@@ -290,8 +420,14 @@ VertexResult capture_vertices(const State& state, const Draw& draw, MemoryReader
     if (partial_disable) {
         return failure(VertexError::partially_disabled_primitive, "GX partially disabled primitive has undefined behavior");
     }
+    snapshot->storage_bytes_=sizeof(VertexSnapshot)+sizeof(VertexSnapshot::Geometry)+
+        geometry->vertices.capacity()*sizeof(ExpandedVertex)+geometry->indices.capacity()*sizeof(std::uint16_t);
+    if(snapshot->storage_bytes_>limits.max_storage_bytes)
+        return failure(VertexError::storage_limit,"GX vertex snapshot exceeds storage limit");
     snapshot->array_bytes_read_ = limits.max_array_bytes - arrays.remaining;
-    return {VertexError::none, {}, std::shared_ptr<const VertexSnapshot>(std::move(snapshot))};
+    std::shared_ptr<const VertexSnapshot> result(std::move(snapshot));
+    if(cache)cache->impl_->insert(key,hash,draw,arrays,result);
+    return {VertexError::none, {}, std::move(result)};
 }
 
 } // namespace galaxy::gx

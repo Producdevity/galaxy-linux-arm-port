@@ -91,12 +91,12 @@ struct Fixture {
         memory.regions[base] = std::move(bytes);
     }
     VertexResult capture(const std::vector<std::uint8_t>& bytes, std::uint8_t primitive = 0xb8,
-                         std::uint16_t count = 1, VertexLimits limits = {}) {
+                         std::uint16_t count = 1, VertexLimits limits = {}, VertexCache* cache = nullptr) {
         Draw draw; draw.primitive = primitive; draw.vertex_count = count;
         std::string error;
         require(decoder.state().vertex_layout(0, draw.layout, error), error.c_str());
         draw.vertices = {bytes.data(), bytes.size()};
-        return capture_vertices(decoder.state(), draw, memory, limits);
+        return capture_vertices(decoder.state(), draw, memory, limits, cache);
     }
     void draw(std::vector<std::uint8_t> bytes, std::uint16_t count = 1, std::uint8_t primitive = 0xb8) {
         bytes.insert(bytes.begin(), {primitive, static_cast<std::uint8_t>(count >> 8), static_cast<std::uint8_t>(count)});
@@ -357,6 +357,81 @@ void scoped_array_views() {
     require(!std::memcmp(special.snapshot->vertices()[0].position.data(),payload.data(),sizeof(payload)),"native float view preserves signed zero infinity and NaN payload bits");
 }
 
+void verified_geometry_cache() {
+    Fixture f;f.configure(0x400,0,0);f.array(0,0x1000,2,{1,2,3,4});f.memory.array_views=true;
+    VertexCache cache;
+    const auto capture=[&](std::vector<std::uint8_t> fifo,VertexLimits limits=VertexLimits{}) {
+        return f.capture(fifo,0xb8,static_cast<std::uint16_t>(fifo.size()),limits,&cache);
+    };
+    const auto first=capture({0,1,0});ok(first);
+    const auto again=capture({0,1,0});ok(again);
+    require(&first.snapshot->vertices()==&again.snapshot->vertices() && first.snapshot!=again.snapshot &&
+            cache.stats().hits==1 && cache.stats().entries==1,"verified hit shares immutable geometry through a fresh snapshot");
+    f.xf(0x1009,1);
+    const auto revised=capture({0,1,0});ok(revised);
+    require(revised.snapshot->state_revision()==f.decoder.state().revision() &&
+            revised.snapshot->state_revision()!=first.snapshot->state_revision() &&
+            &revised.snapshot->vertices()==&first.snapshot->vertices(),"unrelated state revisions reuse geometry with current revision");
+    VertexLimits limit;limit.max_array_bytes=5;
+    require(capture({0,1,0},limit).error==VertexError::read_limit,"hit preserves repeated logical read budget");
+    limit={};limit.max_vertices=2;require(capture({0,1,0},limit).error==VertexError::storage_limit,"hit enforces vertex limit");
+    limit={};limit.max_indices=2;require(capture({0,1,0},limit).error==VertexError::storage_limit,"hit enforces index limit");
+    limit={};limit.max_storage_bytes=first.snapshot->storage_bytes()-1;
+    require(capture({0,1,0},limit).error==VertexError::storage_limit,"hit enforces storage limit");
+    f.memory.regions[0x1000][0]=9;
+    const auto mutated=capture({0,1,0});ok(mutated);
+    require(mutated.snapshot->vertices()[0].position[0]==9 && first.snapshot->vertices()[0].position[0]==1 &&
+            &mutated.snapshot->vertices()!=&first.snapshot->vertices() && cache.stats().entries==1 && cache.stats().invalidations==1,"same-address changes replace stale content without altering retained snapshots");
+    const auto fifo=capture({1,0,1});ok(fifo);require(fifo.snapshot->vertices()[0].position[0]==3,"FIFO changes invalidate geometry");
+    f.xf(0x1018,6);const auto matrix=capture({0,1,0});ok(matrix);
+    require(matrix.snapshot->vertices()[0].matrix_indices[0]==6,"implicit matrix latches participate in the key");
+    f.cp(0xb0,0);const auto stride=capture({0,1,0});ok(stride);
+    require(stride.snapshot->vertices()[1].position[0]==9,"array stride changes participate in the key");
+    f.memory.regions.clear();require(capture({0,1,0}).error==VertexError::memory_read,"retired arrays cannot hit retained geometry");
+    f.array(0,0x1000,2,{7,8,3,4});const auto rebound=capture({0,1,0});ok(rebound);
+    require(rebound.snapshot->vertices()[0].position[0]==7,"reused source address observes its new bytes");
+    f.memory.array_views=false;VertexCache fallback;
+    ok(f.capture({0},0xb8,1,{},&fallback));ok(f.capture({0},0xb8,1,{},&fallback));
+    require(fallback.stats().entries==0 && fallback.stats().hits==0,"fallback copies do not create unverifiable cache entries");
+    f.memory.array_views=true;f.memory.view_limit=1;VertexCache partial;
+    ok(f.capture({0},0xb8,1,{},&partial));require(partial.stats().entries==0,"partial views cannot hide fallback dependencies");
+    std::shared_ptr<const VertexSnapshot> retained;
+    { VertexCache tiny({4096,1});f.memory.view_limit=100;
+      const auto a=f.capture({0},0xb8,1,{},&tiny);ok(a);retained=a.snapshot;
+      const auto b=f.capture({1},0xb8,1,{},&tiny);ok(b);
+      require(tiny.stats().entries==1 && tiny.stats().bytes<=4096 && tiny.stats().evictions==1,"LRU entry and byte budgets remain bounded"); }
+    require(retained->vertices()[0].position[0]==7,"cache eviction and destruction preserve caller-owned geometry");
+    for(VertexCacheLimits bounds: {VertexCacheLimits{0,0},VertexCacheLimits{1,1}}) {
+        VertexCache disabled(bounds);ok(f.capture({0},0xb8,1,{},&disabled));
+        require(disabled.stats().entries==0 && disabled.stats().bytes==0,"undersized or disabled caches retain no payload");
+    }
+    Fixture native;native.configure(0x400,0,1|(4u<<1));native.memory.array_views=true;
+    const std::array<float,3> values{{1,2,3}};std::vector<std::uint8_t> data(sizeof(values));std::memcpy(data.data(),values.data(),data.size());
+    native.array(0,0x2000,12,data);native.memory.native_units[0x2000]=4;VertexCache native_cache;
+    const auto n=native.capture({0},0xb8,1,{},&native_cache);ok(n);
+    const auto h=native.capture({0},0xb8,1,{},&native_cache);ok(h);
+    require(&n.snapshot->vertices()==&h.snapshot->vertices(),"native F32 sources can hit without canonical conversion");
+    native.memory.native_units[0x2000]=0;const auto encoding=native.capture({0},0xb8,1,{},&native_cache);ok(encoding);
+    require(&encoding.snapshot->vertices()!=&n.snapshot->vertices() && encoding.snapshot->vertices()[0].position[0]!=1,"source encoding changes invalidate equal raw bytes");
+    for(unsigned mode:{2u,3u}) {
+        Fixture nbt;nbt.configure(0x200|(mode<<11),0,0x80000600);nbt.memory.array_views=true;
+        nbt.array(1,0x4000,12,std::vector<std::uint8_t>(48,0x7e));
+        auto& a=nbt.memory.regions[0x4000];a[24]=64;a[25]=0;a[26]=0;a[3]=0;a[4]=64;a[5]=0;a[18]=0;a[19]=0;a[20]=64;
+        const auto fifo=mode==2?std::vector<std::uint8_t>{1,2,2,0,1}:std::vector<std::uint8_t>{1,2,0,2,0,0,0,1};
+        VertexCache cache;const auto first=nbt.capture(fifo,0xb8,1,{},&cache);ok(first);
+        const auto hit=nbt.capture(fifo,0xb8,1,{},&cache);ok(hit);
+        require(&first.snapshot->vertices()==&hit.snapshot->vertices() && hit.snapshot->vertices()[0].normal==std::array<float,9>{1,0,0,0,1,0,0,0,1},"NBT3 cache preserves separate indices and vector offsets");
+        a[19]=32;const auto changed=nbt.capture(fifo,0xb8,1,{},&cache);ok(changed);
+        require(changed.snapshot->vertices()[0].normal[7]==.5f && first.snapshot->vertices()[0].normal[7]==0,"NBT3 dependencies include the third indexed vector");
+    }
+    Fixture direct;direct.configure(0x200,0,0);VertexCache direct_cache;
+    const auto d=direct.capture({1,2,3,4},0xa8,2,{},&direct_cache);ok(d);
+    const auto e=direct.capture({1,2,3,4},0xa8,2,{},&direct_cache);ok(e);
+    require(direct_cache.stats().hits==1 && &d.snapshot->indices()==&e.snapshot->indices(),"direct geometry needs no array source");
+    const auto points=direct.capture({1,2,3,4},0xb8,2,{},&direct_cache);ok(points);
+    require(points.snapshot->topology()==Topology::points && d.snapshot->topology()==Topology::lines,"primitive topology participates in identity");
+}
+
 void limits_and_failures() {
     Fixture f; f.configure(0x400,0,0); f.array(0,0xfffffff0,255,{1,2});
     auto overflow=f.capture({1}); require(overflow.error==VertexError::memory_read && f.memory.reads.empty(),"address overflow before read");
@@ -425,7 +500,7 @@ void matrix_latches() {
 }
 int main() {
     try {
-        numeric_formats(); normals(); colors(); all_attributes_and_lifetime(); primitive_indices(); scoped_array_views(); limits_and_failures(); matrix_latches();
+        numeric_formats(); normals(); colors(); all_attributes_and_lifetime(); primitive_indices(); scoped_array_views(); verified_geometry_cache(); limits_and_failures(); matrix_latches();
         std::cout << "GX vertex expansion and immutable geometry snapshots passed\n";
         return 0;
     } catch (const std::exception& error) {

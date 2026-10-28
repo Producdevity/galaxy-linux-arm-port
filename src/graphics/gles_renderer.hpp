@@ -13,12 +13,14 @@ struct GlesLimits {
     std::size_t texture_bytes = 32 * 1024 * 1024;
     std::size_t programs = 128;
     std::size_t textures = 128;
+    VertexCacheLimits geometry;
 };
 struct GlesStats {
     std::uint64_t draws = 0, submissions = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
     std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0;
     TextureCacheStats capture_cache;
+    VertexCacheStats geometry_cache;
 };
 // Requires a current GLES3.1 context owned by the constructing thread, kept
 // alive through destruction. SDL window/events/swap belong to the frontend.

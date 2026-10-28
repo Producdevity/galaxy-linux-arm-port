@@ -29,6 +29,26 @@ struct VertexLimits {
 };
 
 class VertexSnapshot;
+struct VertexResult;
+struct VertexCacheLimits { std::size_t bytes = 64 * 1024 * 1024, entries = 4096; };
+struct VertexCacheStats { std::uint64_t hits = 0, misses = 0, evictions = 0, invalidations = 0; std::size_t bytes = 0, entries = 0; };
+// Owner-thread cache. Hits verify current FIFO, layout, matrix latches, encoding
+// and consumed array spans. Entries own bytes and immutable geometry, never source
+// pointers. Payload/entry limits exclude allocator bookkeeping; callers separately
+// bound retained snapshots, which can outlive eviction. Unavailable views bypass
+// caching; all per-capture limits still apply on hits.
+class VertexCache {
+public:
+    explicit VertexCache(VertexCacheLimits = {});
+    ~VertexCache();
+    VertexCache(const VertexCache&) = delete;
+    VertexCache& operator=(const VertexCache&) = delete;
+    VertexCacheStats stats() const;
+private:
+    friend VertexResult capture_vertices(const State&, const Draw&, MemoryReader&, VertexLimits, VertexCache*);
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 struct VertexResult {
     VertexError error = VertexError::none;
     std::string message;
@@ -39,8 +59,8 @@ struct VertexResult {
 class VertexSnapshot {
 public:
     const VertexLayout& layout() const { return layout_; }
-    const std::vector<ExpandedVertex>& vertices() const { return vertices_; }
-    const std::vector<std::uint16_t>& indices() const { return indices_; }
+    const std::vector<ExpandedVertex>& vertices() const { return geometry_->vertices; }
+    const std::vector<std::uint16_t>& indices() const { return geometry_->indices; }
     Topology topology() const { return topology_; }
     std::uint8_t primitive() const { return primitive_; }
     std::uint8_t vat() const { return vat_; }
@@ -49,11 +69,14 @@ public:
     std::size_t array_bytes_read() const { return array_bytes_read_; }
 
 private:
-    friend VertexResult capture_vertices(const State&, const Draw&, MemoryReader&, VertexLimits);
+    friend VertexResult capture_vertices(const State&, const Draw&, MemoryReader&, VertexLimits, VertexCache*);
     VertexSnapshot() = default;
     VertexLayout layout_;
-    std::vector<ExpandedVertex> vertices_;
-    std::vector<std::uint16_t> indices_;
+    struct Geometry {
+        std::vector<ExpandedVertex> vertices;
+        std::vector<std::uint16_t> indices;
+    };
+    std::shared_ptr<const Geometry> geometry_;
     Topology topology_ = Topology::triangles;
     std::uint8_t primitive_ = 0;
     std::uint8_t vat_ = 0;
@@ -66,7 +89,7 @@ private:
 // memory must remain stable throughout this call. MemoryReader returns canonical
 // big-endian GX bytes; native typed arrays require the platform's explicit conversion.
 // Scoped array views avoid per-index reader calls; only decoded values are retained.
-// This geometry-only snapshot owns all expanded attributes and primitive indices.
+// This geometry-only snapshot retains immutable expanded attributes and indices.
 // It captures effective matrix indices, but no BP/XF registers, matrix floats,
 // lighting or texture data.
 // Absent attributes are zero placeholders, not emulated hardware defaults. The
@@ -75,5 +98,6 @@ private:
 // Limits apply per snapshot; a retaining caller must separately bound aggregate storage.
 VertexResult capture_vertices(const State& state, const Draw& draw, MemoryReader& memory,
                               VertexLimits limits = {});
+VertexResult capture_vertices(const State&, const Draw&, MemoryReader&, VertexLimits, VertexCache*);
 
 } // namespace galaxy::gx

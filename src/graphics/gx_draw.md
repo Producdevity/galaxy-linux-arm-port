@@ -6,6 +6,12 @@ transform, TEV, texture, raster and pixel snapshots at the same state revision.
 Unsupported texture-derived depth, fog, sampling and logic cases fail
 explicitly; this is not complete game rendering support.
 
+The renderer's bounded vertex cache shares immutable geometry across captures.
+Hits compare current command and array bytes, including source encoding and
+implicit matrix selections; per-draw revisions and state remain separate.
+Unavailable scoped array views bypass caching. Caller-owned snapshots can outlive
+eviction, so cache payload and queued-packet retention have separate budgets.
+
 GX front faces are clockwise on screen. The SDK swaps its public cull-mode
 bits into BP hardware encoding; the renderer maps that encoding to GLES face
 rejection with clockwise front faces. Culling disables the full-replacement
