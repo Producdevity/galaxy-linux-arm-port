@@ -110,7 +110,9 @@ struct TransformEvaluation {
 };
 TransformEvaluation evaluate_transform(const TransformPipeline&, const TransformUniforms&,
                                        const ExpandedVertex&, TransformArithmetic);
-// Clip-disabled draws are equivalent to GLES only while no vertex needs clipping.
+// Clip-disabled draws retain positive W and the GLES depth range. X/Y clipping
+// preserves viewport pixels when scissor lies inside viewport; the GLES raster
+// planner enforces that condition. Guard-band rasterization outside it is unsupported.
 TransformStatus validate_transform_clipping(const TransformPipeline&, const TransformOutput&);
 // Optional diagnostic pass over the same vertices used for capture. Executes
 // the complete oracle and rejects degenerate/overflowing arithmetic. Not part

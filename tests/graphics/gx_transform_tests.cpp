@@ -376,7 +376,10 @@ void clip_disabled_domain() {
         output.gles_clip = {0,0,0,1}; output.gles_clip[axis] = sign;
         ok(validate_transform_clipping(pipeline,output));
         output.gles_clip[axis] = sign * 1.001f;
-        require(!validate_transform_clipping(pipeline,output), "clip-disabled crossing remains unsupported");
+        if (axis == 2)
+            require(!validate_transform_clipping(pipeline,output), "clip-disabled depth crossing remains unsupported");
+        else
+            ok(validate_transform_clipping(pipeline,output));
     }
     for (float w : {0.0f,-1.0f,std::numeric_limits<float>::infinity()}) {
         output.gles_clip = {0,0,0,w};

@@ -67,10 +67,14 @@ void clip_disabled_draws() {
     auto uniforms = draw.transform->uniforms; uniforms.position[0][3] = 1280;
     auto outside = draw;
     outside.transform = std::make_shared<TransformSnapshot>(TransformSnapshot{draw.transform->pipeline,uniforms,draw.transform->state_revision});
+    check(bool(plan_gles_draw(outside)) && bool(plan_gles_draw(outside,FramebufferFetch::none,false)),
+          "full and warm plans admit clip-disabled XY outside the scissored viewport");
+    check(bool(validate_transform_vertices(*outside.transform,*outside.vertices,TransformArithmetic::float32_candidate_v1)),
+          "diagnostic validator admits finite clip-disabled XY");
+    uniforms.position[2][3] = 1280;
+    outside.transform = std::make_shared<TransformSnapshot>(TransformSnapshot{draw.transform->pipeline,uniforms,draw.transform->state_revision});
     check(!plan_gles_draw(outside) && !plan_gles_draw(outside,FramebufferFetch::none,false),
-          "full and warm plans reject clip-disabled vertices outside the supported domain");
-    check(!validate_transform_vertices(*outside.transform,*outside.vertices,TransformArithmetic::float32_candidate_v1),
-          "diagnostic validator retains same clip-disabled boundary");
+          "clip-disabled near/far crossing still rejects");
 }
 void deferred_shader_source() {
     for (unsigned variant = 0; variant < 6; ++variant) {

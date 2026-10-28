@@ -348,8 +348,13 @@ TransformStatus validate_transform_clipping(const TransformPipeline& pipeline, c
     if (!std::isfinite(c[3]) || c[3] <= 0)
         return fail(TransformError::unsupported_state, "clip-disabled vertex requires positive finite W");
     for (unsigned i = 0; i < 3; ++i)
-        if (!std::isfinite(c[i]) || std::abs(c[i]) > c[3])
-            return fail(TransformError::unsupported_state, "clip-disabled vertex crosses the GLES clip volume");
+        if (!std::isfinite(c[i]))
+            return fail(TransformError::unsupported_state, "non-finite clip-disabled vertex");
+    if (std::abs(c[2]) > c[3])
+        return fail(TransformError::unsupported_state, "clip-disabled vertex crosses the GLES depth volume");
+    for (unsigned i = 0; i < 2; ++i)
+        if (!std::isfinite(c[i] / c[3]))
+            return fail(TransformError::unsupported_state, "clip-disabled viewport projection overflows");
     return {};
 }
 
