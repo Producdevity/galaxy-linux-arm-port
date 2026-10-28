@@ -161,6 +161,9 @@ struct NativeGx::Impl {
     bool resource_callback = false;
     bool texture_initialized = false;
     bool bound = false;
+    struct DeferredSync { std::uint16_t token; int snapshot; GXDrawSyncCallback callback; };
+    std::vector<DeferredSync> deferred_syncs;
+    bool running_syncs = false;
     std::thread::id thread = std::this_thread::get_id();
     Impl(NativeGx& memory, CommandSink& sink, NativeLimits value, GpuCompletionBackend* gpu)
         : limits(value), completion(gpu), forward(memory, sink), decoder(memory, forward, value.decoder) {
@@ -244,6 +247,7 @@ void NativeGx::peek_depth(std::uint16_t x, std::uint16_t y, std::uint32_t* outpu
 void NativeGx::copy_display(void *destination, bool clear) {
     if (!impl_->bound || !enter_sdk() || recording())
         throw std::logic_error("invalid native display-copy boundary");
+    run_deferred_syncs();
     if (!impl_->display_copy)
         throw std::logic_error("native display-copy backend required");
     galaxy::compat::HostAllocationScope host;
@@ -335,8 +339,37 @@ void NativeGx::wait_until_gpu_idle() {
     }
     catch (...) { impl_->dispatching = false; fail(NativeError::processing_exception); throw; }
     impl_->dispatching = false;
+    run_deferred_syncs();
+}
+void NativeGx::run_deferred_syncs() {
+    if (impl_->running_syncs || impl_->deferred_syncs.empty()) return;
+    impl_->running_syncs = true;
+    struct Scope { NativeGx& gx; ~Scope() {
+        gx.impl_->running_syncs = false;
+        if (gx.impl_->depth) { gx.impl_->depth->select_depth_snapshot(-1); gx.impl_->depth->release_depth_snapshots(); }
+    } } scope{*this};
+    // Hardware delivers every draw-sync interrupt before a later completion wait
+    // returns; the callbacks see the EFB depth as of their token.
+    for (std::size_t i = 0; i < impl_->deferred_syncs.size(); ++i) {
+        const auto sync = impl_->deferred_syncs[i];
+        impl_->depth->select_depth_snapshot(sync.snapshot);
+        if (sync.callback) sync.callback(sync.token);
+    }
+    impl_->deferred_syncs.clear();
 }
 void NativeGx::signal_draw_sync(std::uint16_t token) {
+    if (impl_->draw_sync && impl_->depth && !impl_->running_syncs) {
+        if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid native draw-sync boundary");
+        galaxy::compat::HostAllocationScope host;
+        GXFlush();
+        if (!finish()) throw std::runtime_error("native GX command stream failed before draw sync");
+        impl_->dispatching = true;
+        int snapshot = -1;
+        try { snapshot = impl_->depth->snapshot_depth(); }
+        catch (...) { impl_->dispatching = false; fail(NativeError::processing_exception); throw; }
+        impl_->dispatching = false;
+        if (snapshot >= 0) { impl_->deferred_syncs.push_back({token, snapshot, impl_->draw_sync}); return; }
+    }
     wait_until_gpu_idle();
     if (impl_->draw_sync) impl_->draw_sync(token);
 }
@@ -611,6 +644,8 @@ void NativeGx::write(ByteView bytes) noexcept {
         impl_->recorded += bytes.size;
         return;
     }
+    try { if (impl_->decoder.extend_pending(bytes)) return; }
+    catch (...) { fail(NativeError::processing_exception); return; }
     impl_->dispatching = true;
     ++impl_->registry->reading;
     try { impl_->decoder.feed(bytes); }

@@ -54,6 +54,9 @@ void glBindBuffer(GLenum target, GLuint buffer) {
         fake::unpack_buffer = buffer;
 }
 void glBindBufferBase(GLenum target, GLuint index, GLuint buffer) {}
+void* glMapBufferRange(GLenum, GLintptr, GLsizeiptr length, GLbitfield) { static std::vector<unsigned char> mapped; mapped.assign(length, 0); return mapped.data(); }
+GLboolean glUnmapBuffer(GLenum) { return GL_TRUE; }
+void glFlush() {}
 void glBindBufferRange(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size) { ++fake::uniform_ranges; }
 void glDisableVertexAttribArray(GLuint index) {}
 void glVertexAttrib4f(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {}

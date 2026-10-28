@@ -111,6 +111,8 @@ private:
     friend class NativeGxBinding;
     // Reports unregistered writable ranges to the texture-copy backend.
     void release_writable();
+    // Runs draw-sync callbacks deferred against depth snapshots, in token order.
+    void run_deferred_syncs();
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

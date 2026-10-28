@@ -20,7 +20,7 @@ struct GlesLimits {
 struct GlesStats {
     std::uint64_t draws = 0, submissions = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
-    std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0;
+    std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0, format_conversions = 0;
     TextureCacheStats capture_cache;
     VertexCacheStats geometry_cache;
     GlesDirectStats direct;
@@ -52,6 +52,11 @@ public:
     void draw_direct(const State&, const Draw&, MemoryReader&, TextureCmprModel = TextureCmprModel::reject_unverified);
     void clear_efb(const EfbClear&) override;
     std::uint32_t peek_depth(int x, int y) override;
+    // With the direct path active, draw-sync callbacks are deferred against packed
+    // D24 snapshots of the EFB; otherwise snapshot_depth declines.
+    int snapshot_depth() override;
+    void select_depth_snapshot(int) override;
+    void release_depth_snapshots() override;
     void present(int drawable_width, int drawable_height);
     void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override;
     void copy_texture(const TextureCopy&, std::uint8_t*, std::size_t) override;

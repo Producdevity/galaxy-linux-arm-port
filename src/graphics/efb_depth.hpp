@@ -8,5 +8,12 @@ public:
     virtual ~EfbDepthBackend() = default;
     // Synchronous D24 read after prior draws; native EFB coordinates start at top-left.
     virtual std::uint32_t peek_depth(int x, int y) = 0;
+    // Optional: retain the EFB depth as of all prior draws and return its index, so
+    // draw-sync callbacks can run later against it. -1 keeps callbacks synchronous.
+    virtual int snapshot_depth() { return -1; }
+    // Directs later peek_depth calls to a retained snapshot; -1 restores the live EFB.
+    virtual void select_depth_snapshot(int) {}
+    // Every snapshot taken so far may be reused.
+    virtual void release_depth_snapshots() {}
 };
 } // namespace galaxy::gx

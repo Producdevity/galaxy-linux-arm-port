@@ -49,6 +49,32 @@ void depth_queries() {
      try{GXPeekZ(0,0,&output);}catch(const std::logic_error&){rejected=true;}
      require(rejected&&output==0x123456,"missing depth backend cannot fabricate a result");}
 }
+void deferred_draw_syncs() {
+    struct Snapshots : GpuCompletionBackend, EfbDepthBackend {
+        int taken=0,selected=-1,released=0;
+        void wait_until_idle() override { events.push_back(2); }
+        std::uint32_t peek_depth(int,int) override { return selected<0?0xffffff:0x100000u+unsigned(selected); }
+        int snapshot_depth() override { events.push_back(3); return taken++; }
+        void select_depth_snapshot(int index) override { selected=index; }
+        void release_depth_snapshots() override { ++released; taken=0; }
+    } backend;
+    Sink sink; events.clear();
+    std::vector<std::uint32_t> depths;
+    static std::vector<std::uint32_t>* seen; seen=&depths;
+    {
+        NativeGx context(sink,{},&backend,nullptr,nullptr,nullptr,&backend);NativeGxBinding binding(context);
+        GXSetDrawSyncCallback([](u16 token){ u32 z=0; GXPeekZ(1,2,&z); seen->push_back(z); events.push_back(0x10000+token); });
+        GXSetDrawSync(5); GXSetDrawSync(6);
+        require(events==std::vector<unsigned>{3,3} && depths.empty(),"callbacks wait for a later completion boundary");
+        u32 live=0; GXPeekZ(1,2,&live); require(live==0xffffff,"peeks outside callbacks read the live EFB");
+        GXDrawDone();
+        require(events==std::vector<unsigned>{3,3,2,0x10005,0x10006} && depths==std::vector<std::uint32_t>{0x100000,0x100001},
+                "completion runs callbacks in token order against their own snapshots");
+        require(backend.released==1 && backend.selected==-1,"snapshots are released and live reads restored");
+        GXDrawDone();
+        require(events.size()==6,"callbacks run once");
+    }
+}
 void driver_allocations() {
     void* arena = nullptr;
     require(!posix_memalign(&arena,64,2*1024*1024),"heap arena");
@@ -108,6 +134,6 @@ int main() {
         bool rejected=false;try{GXDrawDone();}catch(const std::logic_error&){rejected=true;}
         require(rejected&&events.empty(),"missing backend cannot report successful GPU completion");
     }
-    depth_queries(); driver_allocations();
+    depth_queries(); driver_allocations(); deferred_draw_syncs();
     std::puts("actual GX SDK completion ordering, callback ownership and backend failure passed");
 }

@@ -5,7 +5,8 @@ void request_gpu_abort() noexcept;
 class GpuCompletionBackend {
 public:
     virtual ~GpuCompletionBackend() = default;
-    // Return only after all previously submitted GPU work has completed.
+    // Return once no CPU-visible result of previously submitted work is pending:
+    // a backend keeping every result GPU-resident may return after submission.
     virtual void wait_until_idle() = 0;
 };
 }
