@@ -3,6 +3,10 @@
 
 #include <GLES3/gl31.h>
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <exception>
+#include <mutex>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -137,6 +141,77 @@ bool batch_compatible(const DrawPacket& a,const GlesDrawPipeline& x,const DrawPa
     return true;
 }
 
+class DrawPreparation {
+    struct Job {
+        const DrawPacket* packets;
+        FramebufferFetch fetch;
+        std::vector<GlesDrawPipeline>& plans;
+        std::vector<std::exception_ptr>& errors;
+        std::atomic<std::size_t> next{0};
+    };
+    std::mutex mutex_;
+    std::condition_variable changed_, completed_;
+    std::vector<std::thread> workers_;
+    Job* job_ = nullptr;
+    std::uint64_t generation_ = 0;
+    unsigned remaining_ = 0;
+    bool stopping_ = false;
+    static void run(Job& job) noexcept {
+        for (;;) {
+            const auto index = job.next.fetch_add(1, std::memory_order_relaxed);
+            if (index >= job.plans.size()) return;
+            try {
+                auto result = plan_gles_draw(job.packets[index], job.fetch, false);
+                if (!result) throw std::runtime_error(result.status.message);
+                job.plans[index] = std::move(result.pipeline);
+            } catch (...) { job.errors[index] = std::current_exception(); }
+        }
+    }
+    void stop() noexcept {
+        { std::lock_guard<std::mutex> lock(mutex_); stopping_ = true; }
+        changed_.notify_all();
+        for (auto& worker : workers_) if (worker.joinable()) worker.join();
+    }
+public:
+    DrawPreparation() {
+        const auto cores = std::thread::hardware_concurrency();
+        const auto count = cores > 1 ? std::min(2u, cores - 1) : 0;
+        try {
+            for (unsigned i = 0; i < count; ++i) workers_.emplace_back([this] {
+                std::uint64_t seen = 0;
+                std::unique_lock<std::mutex> lock(mutex_);
+                for (;;) {
+                    changed_.wait(lock, [&] { return stopping_ || generation_ != seen; });
+                    if (stopping_) return;
+                    seen = generation_;
+                    auto* job = job_;
+                    lock.unlock(); run(*job); lock.lock();
+                    if (!--remaining_) completed_.notify_one();
+                }
+            });
+        } catch (...) { stop(); throw; }
+    }
+    ~DrawPreparation() { stop(); }
+    std::vector<GlesDrawPipeline> plan(const DrawPacket* packets, std::size_t count, FramebufferFetch fetch) {
+        std::vector<GlesDrawPipeline> plans(count);
+        std::vector<std::exception_ptr> errors(count);
+        Job job{packets, fetch, plans, errors};
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            job_ = &job; remaining_ = static_cast<unsigned>(workers_.size()); ++generation_;
+        }
+        changed_.notify_all();
+        run(job);
+        {
+            std::unique_lock<std::mutex> lock(mutex_);
+            completed_.wait(lock, [&] { return remaining_ == 0; });
+            job_ = nullptr;
+        }
+        for (const auto& error : errors) if (error) std::rethrow_exception(error);
+        return plans;
+    }
+};
+
 template<class T> struct UniformValue {
     GLint location = -1;
     T value{};
@@ -189,6 +264,7 @@ struct GlesRenderer::Impl {
     std::uint64_t sequence = 0;
     TransformUniforms uploaded_transform{};
     bool transform_uploaded = false;
+    std::unique_ptr<DrawPreparation> preparation;
     explicit Impl(GlesLimits budget) : limits(budget), capture_cache({budget.texture_bytes, std::min<std::size_t>(budget.textures, 256)}) {}
     ~Impl() {
         if (owner != std::this_thread::get_id()) std::terminate();
@@ -644,15 +720,23 @@ void GlesRenderer::draw(const DrawPacket& packet) {
 void GlesRenderer::draw_batch(const DrawPacket* packets,std::size_t count) {
     auto& g=*impl_;g.require_ready();
     if(count>4096 || (!packets && count)) throw std::invalid_argument("invalid GLES draw batch span");
-    std::vector<GlesDrawPipeline> plans;plans.reserve(count);
+    std::vector<GlesDrawPipeline> plans;
+    if (count >= 64) {
+        if (!g.preparation) g.preparation = std::make_unique<DrawPreparation>();
+        plans = g.preparation->plan(packets, count, g.fetch);
+    } else {
+        plans.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            auto planned = plan_gles_draw(packets[i], g.fetch, false);
+            if (!planned) throw std::runtime_error(planned.status.message);
+            plans.push_back(std::move(planned.pipeline));
+        }
+    }
     for(std::size_t i=0;i<count;++i) {
-        auto planned=plan_gles_draw(packets[i],g.fetch,false);
-        if(!planned) throw std::runtime_error(planned.status.message);
         if(packets[i].vertices->vertices().size()>65535 || packets[i].vertices->indices().size()>3*65535)
             throw std::length_error("GLES draw exceeds batch geometry bounds");
-        if(planned.pipeline.raster.viewport.width>g.max_viewport[0] || planned.pipeline.raster.viewport.height>g.max_viewport[1])
+        if(plans[i].raster.viewport.width>g.max_viewport[0] || plans[i].raster.viewport.height>g.max_viewport[1])
             throw std::runtime_error("GX viewport exceeds driver limit");
-        plans.push_back(std::move(planned.pipeline));
     }
     for(std::size_t first=0;first<count;) {
         if(packets[first].vertices->indices().empty()) {++first;continue;}

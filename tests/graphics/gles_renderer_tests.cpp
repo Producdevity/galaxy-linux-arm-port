@@ -83,6 +83,24 @@ void batch_geometry_bound() {
     rejects([&]{renderer.draw_batch(draws.data(),1);},"driver error during batch propagates");
     rejects([&]{renderer.draw_batch(nullptr,0);},"failed batch latches context");
 }
+void parallel_batch_preparation() {
+    Fixture fixture; auto captured = fixture.capture(); const auto first = packet(captured);
+    std::vector<DrawPacket> draws(256, first);
+    GlesRenderer renderer;
+    for (unsigned repeat = 0; repeat < 4; ++repeat) renderer.draw_batch(draws.data(), draws.size());
+    check(renderer.stats().draws == 1024 && renderer.stats().submissions == 4,
+          "parallel preparation keeps all packets ordered and merges the same compatible geometry");
+    const auto submitted = fake::draws;
+    for (unsigned index : {0u, 127u, 255u}) {
+        draws[index] = {};
+        rejects([&] { renderer.draw_batch(draws.data(), draws.size()); },
+                "invalid packet at any position rejects parallel preparation");
+        check(fake::draws == submitted, "parallel failure submits no partial geometry");
+        draws[index] = first;
+    }
+    renderer.draw_batch(draws.data(), draws.size());
+    check(renderer.stats().submissions == 5, "preparation workers remain reusable after validation failures");
+}
 void program_uniform_values() {
     fake::track_uniforms=true;
     fake::uniform_updates=0;fake::negative_uniform_updates=0;
@@ -337,7 +355,7 @@ void explicit_completion() {
 int main() {
     explicit_completion();
     try {
-        adjacent_draw_batches(); batch_geometry_bound(); program_uniform_values(); depth_query_transfer_bounds(); captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
+        adjacent_draw_batches(); batch_geometry_bound(); parallel_batch_preparation(); program_uniform_values(); depth_query_transfer_bounds(); captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
         failed_upload_poison();
         inherited_transfer_state();
         fence_failure_and_thread_owner();

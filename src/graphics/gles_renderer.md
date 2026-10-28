@@ -35,7 +35,12 @@ acceptance. A previous-frame fence is retired at presentation; the frontend must
 present regularly and bound submitted work per frame.
 
 The synchronous `draw_batch` entry accepts up to 4096 owned packets. Every
-packet is validated before driver mutation. Only adjacent packets with identical
+packet is validated before driver mutation. Batches of at least 64 packets prepare
+CPU plans on the owner plus at most two persistent workers, bounded by reported
+CPU concurrency. Workers read owned immutable snapshots and issue no GLES
+commands. All results and exceptions are joined before driver mutation; invalid
+packets reject the entire batch, and later valid batches can reuse the workers.
+Small batches retain serial preparation. Only adjacent packets with identical
 shader, raster, uniform and sampled image state share a submission. Geometry
 keeps its original values and triangle order; indices are offset into at most
 65,535 vertices and 196,605 indices per submission. State changes or these bounds
@@ -50,6 +55,13 @@ samples). A recorded file-menu segment also produced identical replayed color
 bytes: 188 compatible packets became one submission. This replay starts from a
 controlled clear and excludes capture, copies and simulation; it is not a full
 frame or gameplay benchmark.
+
+Parallel preparation also passed the same Mali color/depth cases with 160-packet
+batches. Eight alternating trials of the same 188-packet menu segment produced
+identical color bytes and one driver submission in both modes. Median warm
+preparation/submission/completion time was 22.17 ms serial and 16.25 ms parallel
+(about 27% less). Capture, simulation and readback are excluded; this establishes
+that segment's improvement, not a whole-frame or gameplay FPS result.
 
 Scalar uniforms are owned by each cached program. Only active locations with
 changed byte values are uploaded; program changes retain their own values and
