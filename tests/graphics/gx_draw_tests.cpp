@@ -4,6 +4,7 @@
 #include <cstring>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <iostream>
 #include <stdexcept>
 
@@ -45,11 +46,14 @@ void clipped_texture_projection() {
     check(bool(plan_gles_draw(packet(negative))), "consistent negative visible Q remains nonsingular");
     f.f(62u*4,1); f.f(62u*4+3,0);
     const auto crossing = f.capture();
-    check(!plan_gles_draw(packet(crossing)), "opposite-sign visible Q cannot bypass the singularity guard");
+    check(bool(plan_gles_draw(packet(crossing))), "ordinary texture projection permits opposite-sign visible Q");
     f.f(62u*4,0); f.f(62u*4+3,1e-21f);
     const auto tiny = f.capture();
-    check(!plan_gles_draw(packet(tiny)), "visible near-zero Q remains outside the arithmetic domain");
+    check(bool(plan_gles_draw(packet(tiny))), "finite projected coordinates are not rejected by an arbitrary Q threshold");
+    f.f(62u*4+3,std::numeric_limits<float>::denorm_min());
+    check(!plan_gles_draw(packet(f.capture())), "projective division overflow still rejects");
     f.f(62u*4+3,0);
+    check(!plan_gles_draw(packet(f.capture())), "a fully zero-Q visible lookup is degenerate");
     for (unsigned i=0;i<4;++i) std::fill_n(f.vertices.begin()+i*32+8,4,0);
     const auto invisible = f.capture();
     check(bool(plan_gles_draw(packet(invisible))), "fully clipped geometry has no texture projection to divide");
@@ -213,6 +217,10 @@ void indirect_lookup_and_offsets() {
     f.bp(0x10,0xa70); check(!f.capture(),"dynamic matrices remain explicit");
     f.bp(0x10,0x670); const auto matrix2=f.capture();
     pipeline(plan_gles_draw(packet(matrix2)));
+    f.xf(0x1041,(6u<<7)|2u);
+    f.f(62u*4,1); f.f(62u*4+1,0); f.f(62u*4+2,0); f.f(62u*4+3,-.5f);
+    check(!plan_gles_draw(packet(f.capture())), "indirect integer coordinates still reject a visible Q sign crossing");
+    f.xf(0x1041,6u<<7);
     f.bp(0x10,0x270); f.memory.fail=true; check(!f.capture(),"indirect resource failures publish no draw");
 }
 void rgb8_full_replacement() {

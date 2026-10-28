@@ -92,25 +92,32 @@ std::string validate_visible_projection(const DrawPacket& packet, const GlesDraw
             if (!(input[i].clip[3] > 0)) return "visible projective vertex requires positive W";
         const auto coordinate_valid = [&](unsigned coordinate, double scale_s, double scale_t, bool indirect) {
             int sign = 0;
+            bool nonzero = false;
             constexpr double maximum = std::numeric_limits<float>::max();
             for (std::size_t i = 0; i < count; ++i) {
                 const auto& stq = input[i].texcoords[coordinate];
-                if (!std::isfinite(stq[2]) || std::abs(stq[2]) <= 1e-20) return false;
+                if (!std::isfinite(stq[2])) return false;
+                if (stq[2] == 0) {
+                    if (indirect) return false;
+                    continue;
+                }
+                if (indirect && std::abs(stq[2]) <= 1e-20) return false;
+                nonzero = true;
                 const int current_sign = stq[2] > 0 ? 1 : -1;
-                if (sign && sign != current_sign) return false;
+                if (indirect && sign && sign != current_sign) return false;
                 sign = current_sign;
                 const auto s = stq[0]/stq[2], t = stq[1]/stq[2];
                 if (!std::isfinite(s) || !std::isfinite(t) || std::abs(s) > maximum || std::abs(t) > maximum ||
                     std::abs(s*scale_s) > maximum || std::abs(t*scale_t) > maximum ||
                     (indirect && (std::abs(s*scale_s) >= 65536 || std::abs(t*scale_t) >= 65536))) return false;
             }
-            return true;
+            return nonzero;
         };
         for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
             const auto& stage = packet.tev->pipeline.stages[i];
             if (tev_input_use(stage).texture && !coordinate_valid(stage.texture_coord,
                 pipeline.coordinate_scale[i][0], pipeline.coordinate_scale[i][1], false))
-                return "visible triangle crosses projective Q=0 or exceeds the UV domain";
+                return "visible texture coordinate exceeds the floating-point domain";
         }
         if (packet.indirect->lookup_mask)
             for (unsigned i = 0; i < packet.transform->pipeline.texgen_count; ++i) {
@@ -288,8 +295,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
         p.key.insert(p.key.end(), {lookup.map, lookup.coordinate, lookup.shift_s, lookup.shift_t});
     }
     if (maps != packet.texture_mask) return reject("packet texture mask does not match consumed maps");
-    // The initial GPU checkpoint validates the arithmetic domain on the CPU.
-    // Later batching can replace this only with an equivalent input guarantee.
+    // Only indirect integer conversion requires continuous, bounded projected coordinates.
     bool projection_proven = true;
     for (const auto& v : packet.vertices->vertices()) {
         if (v.disabled) continue;
@@ -309,7 +315,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
             const auto& stage = packet.tev->pipeline.stages[i];
             if (!tev_input_use(stage).texture) continue;
             const auto& stq = evaluated.output.texcoords[stage.texture_coord];
-            if (stq[2] <= 1e-20f || !std::isfinite(stq[0] / stq[2] * p.coordinate_scale[i][0]) ||
+            if (stq[2] == 0 || !std::isfinite(stq[0] / stq[2] * p.coordinate_scale[i][0]) ||
                 !std::isfinite(stq[1] / stq[2] * p.coordinate_scale[i][1]))
                 projection_proven = false;
         }

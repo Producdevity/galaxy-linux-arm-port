@@ -6,6 +6,24 @@ PortMaster release installation have not passed end-to-end validation.
 
 ## H700/SP checkpoint, 2026-10-28
 
+The existing Yoshi save now reaches the fully rendered Peach Castle garden on
+muos_35-sp. Normal D-pad and A inputs move Mario and trigger a visible jump.
+The former projective-coordinate abort is resolved: ordinary floating-point
+lookups admit signed Q and isolated zero-Q endpoints; indirect integer-coordinate
+bounds remain enforced. A Mali fixture checks 100,000 nearest/clamp pixels
+across five projective cases, including sign crossings, with exact expected
+colors. This is candidate-model consistency, not original-Wii numerical proof.
+The 112-test host sanitizer suite passes. Full moving-render fidelity, including
+reported flickering effects, still requires verification.
+
+Continuous garden rendering is approximately 0.5 FPS in the current diagnostic:
+60 updates/presentations took 121.5 seconds after the opening iris. Vertex capture
+consumed 43.4 seconds of that interval; preparation and driver costs remain
+substantial. This is far below the performance requirement. The run peaked at
+434,588 KiB process RSS with no swap; whole-device memory acceptance is pending.
+The device stayed muted, both save files remained byte-identical, and the
+frontend resumed after intentional diagnostic termination.
+
 The native title and file menus render at 640x480 and accept the existing save.
 Play reaches GameScene and the opening storybook visibly renders, including
 its comet illustration and text. Camera-animation loading and conservative
