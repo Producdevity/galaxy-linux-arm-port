@@ -4,10 +4,14 @@
 #include <array>
 #include <string>
 #include <cstring>
+#include <vector>
 namespace fake {
 bool track_uniforms=false;
 unsigned uniform_updates=0, negative_uniform_updates=0, transform_uploads=0;
 galaxy::gx::TransformUniforms uploaded_transform{};
+std::vector<unsigned char> submitted_vertices;
+std::vector<std::uint16_t> submitted_indices;
+unsigned submitted_index_count=0;
 GLuint current_program=0;
 std::map<std::pair<GLuint,std::string>,GLint> uniform_locations;
 std::map<GLint,std::array<double,4>> uniform_values;
@@ -62,6 +66,8 @@ void glBlendFuncSeparate(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlp
 void glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1,
                        GLint dstY1, GLbitfield mask, GLenum filter) {}
 void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage) {
+    if(data && target==GL_ARRAY_BUFFER) fake::submitted_vertices.assign(static_cast<const unsigned char*>(data),static_cast<const unsigned char*>(data)+size);
+    if(data && target==GL_ELEMENT_ARRAY_BUFFER) fake::submitted_indices.assign(static_cast<const std::uint16_t*>(data),static_cast<const std::uint16_t*>(data)+size/2);
     if(target==GL_UNIFORM_BUFFER && size==sizeof(fake::uploaded_transform)){
         ++fake::transform_uploads;std::memcpy(&fake::uploaded_transform,data,size);
     }
@@ -86,7 +92,7 @@ void glDeleteVertexArrays(GLsizei n, const GLuint *arrays) {}
 void glDepthMask(GLboolean flag) {}
 void glDisable(GLenum cap) {}
 void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices) {
-    ++fake::draws;
+    ++fake::draws;fake::submitted_index_count=count;
     fake::draw_first = fake::first[fake::bound[3]];
     fake::sampler_seen = fake::samplers[3];
 }

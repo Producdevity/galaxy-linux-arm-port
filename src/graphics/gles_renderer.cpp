@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
+#include <tuple>
 
 namespace galaxy::gx {
 namespace {
@@ -101,6 +102,41 @@ bool same_texture(const TextureSnapshot& a, const TextureSnapshot& b) {
            x.linear_magnification==y.linear_magnification && same_image(a,b);
 }
 
+void append_vertices(std::vector<GpuVertex>& destination, const VertexSnapshot& source) {
+    for (const auto& v : source.vertices()) {
+        GpuVertex gpu{v.position, v.normal, v.colors, v.texcoords, {}};
+        for (unsigned i=0;i<9;++i) gpu.matrices[i/3] |= std::uint32_t(v.matrix_indices[i]) << ((i%3)*8);
+        destination.push_back(gpu);
+    }
+}
+bool same_rect(const RasterRect& a,const RasterRect& b) {
+    return std::tie(a.x,a.y,a.width,a.height)==std::tie(b.x,b.y,b.width,b.height);
+}
+bool same_raster(const GlesRasterPlan& a,const GlesRasterPlan& b) {
+    return same_rect(a.viewport,b.viewport) && same_rect(a.scissor,b.scissor) &&
+        !std::memcmp(a.depth_range.data(),b.depth_range.data(),sizeof(a.depth_range)) &&
+        std::tie(a.blend,a.color_write,a.depth_test,a.depth_write,a.early_depth,a.depth_compare,a.source_factor,a.destination_factor,a.cull)==
+        std::tie(b.blend,b.color_write,b.depth_test,b.depth_write,b.early_depth,b.depth_compare,b.source_factor,b.destination_factor,b.cull);
+}
+bool batch_compatible(const DrawPacket& a,const GlesDrawPipeline& x,const DrawPacket& b,const GlesDrawPipeline& y) {
+    if (x.key!=y.key || !same_raster(x.raster,y.raster) ||
+        std::tie(x.rgba6_copy,x.full_replacement,x.alpha_write)!=std::tie(y.rgba6_copy,y.full_replacement,y.alpha_write) ||
+        x.pixel_controls!=y.pixel_controls ||
+        std::memcmp(x.coordinate_scale.data(),y.coordinate_scale.data(),sizeof(x.coordinate_scale)) ||
+        std::memcmp(x.image_size.data(),y.image_size.data(),sizeof(x.image_size)) ||
+        std::memcmp(x.indirect_scale.data(),y.indirect_scale.data(),sizeof(x.indirect_scale)) ||
+        std::memcmp(x.sampler_lod.data(),y.sampler_lod.data(),sizeof(x.sampler_lod)) ||
+        std::memcmp(&a.transform->uniforms,&b.transform->uniforms,sizeof(TransformUniforms)) ||
+        a.tev->uniforms.registers!=b.tev->uniforms.registers || a.tev->uniforms.konst!=b.tev->uniforms.konst ||
+        a.tev->uniforms.alpha_reference!=b.tev->uniforms.alpha_reference) return false;
+    for (unsigned i=0;i<3;++i) if(a.indirect->matrices[i].rows!=b.indirect->matrices[i].rows) return false;
+    for (unsigned i=0;i<8;++i) {
+        if(bool(a.textures[i])!=bool(b.textures[i])) return false;
+        if(a.textures[i] && !same_texture(*a.textures[i],*b.textures[i])) return false;
+    }
+    return true;
+}
+
 template<class T> struct UniformValue {
     GLint location = -1;
     T value{};
@@ -182,6 +218,8 @@ struct GlesRenderer::Impl {
         check_owner();
         if (failed) throw std::runtime_error("GLES renderer failed; destroy it before further rendering");
     }
+    void submit(const DrawPacket&,const GlesDrawPipeline&,const std::vector<GpuVertex>&,
+                const std::vector<std::uint16_t>&,std::size_t logical_draws);
     void initialize() {
         if (!limits.programs || limits.programs > 256 || !limits.texture_bytes || !limits.textures || limits.textures > 256)
             throw std::invalid_argument("invalid GLES cache budget");
@@ -521,27 +559,16 @@ void GlesRenderer::draw(const State& state, const Draw& command, MemoryReader& m
     if (!captured) throw std::runtime_error(captured.status.message);
     draw(*captured.packet);
 }
-void GlesRenderer::draw(const DrawPacket& packet) {
-    auto& g = *impl_; g.require_ready();
-    const auto planned = plan_gles_draw(packet,g.fetch,false);
-    if (!planned) throw std::runtime_error(planned.status.message);
-    const auto& p = planned.pipeline;
-    if (p.raster.viewport.width > g.max_viewport[0] || p.raster.viewport.height > g.max_viewport[1])
-        throw std::runtime_error("GX viewport exceeds driver limit");
-    if (packet.vertices->indices().empty()) return;
+void GlesRenderer::Impl::submit(const DrawPacket& packet,const GlesDrawPipeline& p,
+                                const std::vector<GpuVertex>& vertices,
+                                const std::vector<std::uint16_t>& indices,std::size_t logical_draws) {
+    auto& g=*this;
     try {
         if (!p.full_replacement) g.reinterpret_format(p.rgba6_copy);
         auto& program = g.program(p,packet);
         glUseProgram(program.name); glBindFramebuffer(GL_FRAMEBUFFER, g.framebuffer);
         glBindVertexArray(g.vao);
-        std::vector<GpuVertex> vertices; vertices.reserve(packet.vertices->vertices().size());
-        for (const auto& v : packet.vertices->vertices()) {
-            GpuVertex gpu{v.position, v.normal, v.colors, v.texcoords, {}};
-            for (unsigned i = 0; i < 9; ++i) gpu.matrices[i / 3] |= std::uint32_t(v.matrix_indices[i]) << ((i % 3) * 8);
-            vertices.push_back(gpu);
-        }
         glBindBuffer(GL_ARRAY_BUFFER, g.vbo); glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(GpuVertex), vertices.data(), GL_STREAM_DRAW);
-        const auto& indices = packet.vertices->indices();
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ibo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(std::uint16_t), indices.data(), GL_STREAM_DRAW);
         if (!g.transform_uploaded || std::memcmp(&g.uploaded_transform, &packet.transform->uniforms, sizeof(TransformUniforms))) {
             glBindBuffer(GL_UNIFORM_BUFFER, g.ubo);
@@ -599,9 +626,54 @@ void GlesRenderer::draw(const DrawPacket& packet) {
             glBlendFuncSeparate(factor(p.raster.source_factor, true), factor(p.raster.destination_factor, false), GL_ONE, GL_ZERO);
         } else glDisable(GL_BLEND);
         glDrawElements(GL_TRIANGLES, indices.size(), GL_UNSIGNED_SHORT, nullptr);
-        gl_check("GX draw"); g.rgba6=p.rgba6_copy; ++g.stats.draws;
+        gl_check("GX draw"); g.rgba6=p.rgba6_copy; g.stats.draws+=logical_draws; ++g.stats.submissions;
     } catch (...) { g.failed = true; throw; }
 }
+void GlesRenderer::draw(const DrawPacket& packet) {
+    auto& g=*impl_;g.require_ready();
+    const auto planned=plan_gles_draw(packet,g.fetch,false);
+    if(!planned) throw std::runtime_error(planned.status.message);
+    const auto& p=planned.pipeline;
+    if(p.raster.viewport.width>g.max_viewport[0] || p.raster.viewport.height>g.max_viewport[1])
+        throw std::runtime_error("GX viewport exceeds driver limit");
+    if(packet.vertices->indices().empty()) return;
+    std::vector<GpuVertex> vertices;vertices.reserve(packet.vertices->vertices().size());
+    append_vertices(vertices,*packet.vertices);
+    g.submit(packet,p,vertices,packet.vertices->indices(),1);
+}
+void GlesRenderer::draw_batch(const DrawPacket* packets,std::size_t count) {
+    auto& g=*impl_;g.require_ready();
+    if(count>4096 || (!packets && count)) throw std::invalid_argument("invalid GLES draw batch span");
+    std::vector<GlesDrawPipeline> plans;plans.reserve(count);
+    for(std::size_t i=0;i<count;++i) {
+        auto planned=plan_gles_draw(packets[i],g.fetch,false);
+        if(!planned) throw std::runtime_error(planned.status.message);
+        if(packets[i].vertices->vertices().size()>65535 || packets[i].vertices->indices().size()>3*65535)
+            throw std::length_error("GLES draw exceeds batch geometry bounds");
+        if(planned.pipeline.raster.viewport.width>g.max_viewport[0] || planned.pipeline.raster.viewport.height>g.max_viewport[1])
+            throw std::runtime_error("GX viewport exceeds driver limit");
+        plans.push_back(std::move(planned.pipeline));
+    }
+    for(std::size_t first=0;first<count;) {
+        if(packets[first].vertices->indices().empty()) {++first;continue;}
+        std::size_t end=first+1,vertex_count=packets[first].vertices->vertices().size(),index_count=packets[first].vertices->indices().size();
+        while(end<count && !packets[end].vertices->indices().empty() &&
+              packets[end].vertices->vertices().size()<=65535-vertex_count &&
+              packets[end].vertices->indices().size()<=3*65535-index_count &&
+              batch_compatible(packets[first],plans[first],packets[end],plans[end])) {
+            vertex_count+=packets[end].vertices->vertices().size();
+            index_count+=packets[end].vertices->indices().size();++end;
+        }
+        std::vector<GpuVertex> vertices;vertices.reserve(vertex_count);
+        std::vector<std::uint16_t> indices;indices.reserve(index_count);
+        for(std::size_t i=first;i<end;++i) {
+            const auto base=vertices.size();append_vertices(vertices,*packets[i].vertices);
+            for(auto index:packets[i].vertices->indices()) indices.push_back(static_cast<std::uint16_t>(base+index));
+        }
+        g.submit(packets[first],plans[first],vertices,indices,end-first);first=end;
+    }
+}
+
 void GlesRenderer::present(int width, int height) {
     auto& g = *impl_; g.require_ready();
     if (width <= 0 || height <= 0) throw std::invalid_argument("invalid drawable extent");

@@ -15,7 +15,7 @@ struct GlesLimits {
     std::size_t textures = 128;
 };
 struct GlesStats {
-    std::uint64_t draws = 0, shader_compiles = 0, texture_uploads = 0;
+    std::uint64_t draws = 0, submissions = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
     std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0;
     TextureCacheStats capture_cache;
@@ -38,6 +38,9 @@ public:
     GlesRenderer& operator=(const GlesRenderer&) = delete;
     void clear(std::array<std::uint8_t, 3> color);
     void draw(const DrawPacket&);
+    // Synchronous, ordered submission of at most 4096 owned snapshots. Validates
+    // the entire batch before GL mutation; only fully compatible neighbors merge.
+    void draw_batch(const DrawPacket*, std::size_t count);
     void draw(const State&, const Draw&, MemoryReader&, TextureCmprModel = TextureCmprModel::reject_unverified);
     void clear_efb(const EfbClear&) override;
     std::uint32_t peek_depth(int x, int y) override;

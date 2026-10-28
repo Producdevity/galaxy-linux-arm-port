@@ -29,6 +29,23 @@ in-flight allocations and CPU packet storage, so they are not whole-device RAM
 acceptance. A previous-frame fence is retired at presentation; the frontend must
 present regularly and bound submitted work per frame.
 
+The synchronous `draw_batch` entry accepts up to 4096 owned packets. Every
+packet is validated before driver mutation. Only adjacent packets with identical
+shader, raster, uniform and sampled image state share a submission. Geometry
+keeps its original values and triangle order; indices are offset into at most
+65,535 vertices and 196,605 indices per submission. State changes or these bounds
+start another submission. No work remains queued after return, so callers keep
+copy, clear, completion and presentation boundaries explicit. `draws` counts
+nonempty input packets and `submissions` counts actual indexed driver draws.
+Temporary merged geometry is at most 9,043,830 bytes plus bounded planning data;
+caller-owned snapshots and driver allocations have separate lifetimes/budgets.
+Mali-G31 comparisons cover RGB8 blending, RGBA6 coherent fetch, depth rejection,
+source mutation and state restoration (14,008,320 color bytes and 108 depth
+samples). A recorded file-menu segment also produced identical replayed color
+bytes: 188 compatible packets became one submission. This replay starts from a
+controlled clear and excludes capture, copies and simulation; it is not a full
+frame or gameplay benchmark.
+
 Scalar uniforms are owned by each cached program. Only active locations with
 changed byte values are uploaded; program changes retain their own values and
 eviction discards the cache with the program. The owned transform buffer is

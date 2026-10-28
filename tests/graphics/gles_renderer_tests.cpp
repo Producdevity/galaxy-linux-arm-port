@@ -9,6 +9,9 @@ namespace fake {
 extern bool track_uniforms;
 extern unsigned uniform_updates, negative_uniform_updates, transform_uploads;
 extern galaxy::gx::TransformUniforms uploaded_transform;
+extern std::vector<unsigned char> submitted_vertices;
+extern std::vector<std::uint16_t> submitted_indices;
+extern unsigned submitted_index_count;
 extern GLuint current_program;
 extern std::map<std::pair<GLuint,std::string>,GLint> uniform_locations;
 extern std::map<GLint,std::array<double,4>> uniform_values;
@@ -27,6 +30,58 @@ template <class Function> void rejects(Function action, const char *message) {
         threw = true;
     }
     check(threw, message);
+}
+void adjacent_draw_batches() {
+    Fixture f;auto captured=f.capture();const auto first=packet(captured);
+    std::array<DrawPacket,3> draws{{first,first,first}};
+    GlesRenderer renderer;const auto before=fake::draws;
+    renderer.draw_batch(draws.data(),2);
+    check(renderer.stats().draws==2 && renderer.stats().submissions==1 && fake::draws==before+1,"compatible adjacent triangles share one submission");
+    const std::vector<std::uint16_t> expected{0,1,2,0,2,3,4,5,6,4,6,7};
+    check(fake::submitted_indices==expected && fake::submitted_index_count==12,"batched indices preserve primitive order and vertex offsets");
+    const auto& vertices=fake::submitted_vertices;
+    check(vertices.size()==8*132 && std::equal(vertices.begin(),vertices.begin()+4*132,vertices.begin()+4*132),"original vertex bytes are duplicated exactly, without transform approximation");
+    auto uniforms=first.tev->uniforms;uniforms.alpha_reference[0]=47;
+    draws[1].tev=std::make_shared<const TevMaterial>(TevMaterial{first.tev->pipeline,uniforms,first.tev->state_revision});
+    renderer.draw_batch(draws.data(),3);
+    check(renderer.stats().draws==5 && renderer.stats().submissions==4,"uniform change and restoration split groups without sorting");
+    std::fill(f.memory.bytes.begin(),f.memory.bytes.end(),0x42);auto changed=f.capture();
+    draws={first,packet(changed),first};renderer.draw_batch(draws.data(),3);
+    check(renderer.stats().submissions==7,"changed image and restored owned snapshot cannot merge");
+    f.bp(0x83,1);auto sampler=f.capture();draws={packet(changed),packet(sampler),packet(changed)};
+    renderer.draw_batch(draws.data(),3);check(renderer.stats().submissions==10,"sampler changes preserve sampling boundaries");
+    auto transform=first.transform->uniforms;transform.position[0][3]+=1;
+    auto moved=first;moved.transform=std::make_shared<const TransformSnapshot>(TransformSnapshot{first.transform->pipeline,transform,first.transform->state_revision});
+    draws={first,moved,first};renderer.draw_batch(draws.data(),3);
+    check(renderer.stats().submissions==13,"matrix changes cannot merge");
+    Fixture scissor;scissor.bp(0x20,(492u<<12)|467u);scissor.bp(0x21,(591u<<12)|516u);auto clipped=scissor.capture();
+    draws={first,packet(clipped),first};renderer.draw_batch(draws.data(),3);
+    check(renderer.stats().submissions==16,"raster rectangles preserve boundaries");
+    Fixture equal;equal.bp(0xfe,0xffffff);auto same=equal.capture();
+    draws={first,packet(same),first};renderer.draw_batch(draws.data(),3);
+    check(renderer.stats().submissions==17,"equal owned state can merge across distinct decoder revisions");
+    renderer.draw_batch(nullptr,0);
+    const auto submitted=fake::draws;
+    rejects([&]{renderer.draw_batch(nullptr,1);},"null nonempty batch rejects");
+    rejects([&]{renderer.draw_batch(draws.data(),4097);},"batch bound checked before array access");
+    draws[1]={};rejects([&]{renderer.draw_batch(draws.data(),2);},"invalid later packet rejects entire batch before driver mutation");
+    check(fake::draws==submitted,"failed batch validation submits no partial geometry");
+    renderer.draw(first);
+    check(renderer.stats().submissions==18,"validation rejection preserves renderer usability");
+    std::thread foreign([&]{rejects([&]{renderer.draw_batch(draws.data(),1);},"batch obeys owner thread");});foreign.join();
+}
+void batch_geometry_bound() {
+    Fixture f;const auto original=f.vertices;f.vertices.clear();f.vertices.reserve(40000*32);
+    for(unsigned i=0;i<10000;++i)f.vertices.insert(f.vertices.end(),original.begin(),original.end());
+    auto command=f.command();command.vertex_count=40000;command.vertices={f.vertices.data(),f.vertices.size()};
+    const auto captured=capture_draw(f.decoder.state(),command,f.memory);const auto first=packet(captured);
+    const std::array<DrawPacket,2> draws{{first,first}};
+    GlesRenderer renderer;renderer.draw_batch(draws.data(),draws.size());
+    check(renderer.stats().draws==2&&renderer.stats().submissions==2,"16-bit vertex bound splits compatible groups without wrapping indices");
+    check(fake::submitted_vertices.size()==40000*132 && *std::max_element(fake::submitted_indices.begin(),fake::submitted_indices.end())==39999,"large group retains its full vertex/index range");
+    fake::error=GL_INVALID_OPERATION;
+    rejects([&]{renderer.draw_batch(draws.data(),1);},"driver error during batch propagates");
+    rejects([&]{renderer.draw_batch(nullptr,0);},"failed batch latches context");
 }
 void program_uniform_values() {
     fake::track_uniforms=true;
@@ -282,7 +337,7 @@ void explicit_completion() {
 int main() {
     explicit_completion();
     try {
-        program_uniform_values(); depth_query_transfer_bounds(); captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
+        adjacent_draw_batches(); batch_geometry_bound(); program_uniform_values(); depth_query_transfer_bounds(); captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
         failed_upload_poison();
         inherited_transfer_state();
         fence_failure_and_thread_owner();
