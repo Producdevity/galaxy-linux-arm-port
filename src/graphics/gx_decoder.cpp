@@ -351,6 +351,12 @@ Status Decoder::feed(ByteView bytes) try {
     throw;
 }
 
+bool Decoder::extend_pending(ByteView bytes) {
+    if (!status_ || feeding_ || pending_.empty() || !bytes.data || pending_required_ <= pending_.size() + bytes.size) return false;
+    pending_.insert(pending_.end(), bytes.data, bytes.data + bytes.size);
+    return true;
+}
+
 Status Decoder::finish() try {
     if (feeding_) {
         fail(Error::reentrant_call, "GX decoder cannot be finished from its callbacks");

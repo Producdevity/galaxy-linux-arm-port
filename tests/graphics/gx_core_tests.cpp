@@ -164,6 +164,18 @@ void layouts_and_streaming() {
     require(sink.draws.size() == 1 && sink.draws[0].primitive == 0xb8 && sink.draws[0].vat == 2, "draw opcode and VAT");
     const std::vector<std::uint8_t> expected = {6, 0x3f,0x80,0,0, 0xc0,0,0,0, 0x3f,0,0,0, 0x10,0x20,0x30,0x40, 0x12,0x34,0xff,0xfe};
     require(sink.draws[0].vertices == expected, "typed FIFO writes encode big endian floats and integers");
+    {
+        Sink other; Decoder e(memory, other);
+        cp(e, 0x50, 0x2201); cp(e, 0x60, 1); cp(e, 0x72, 0x18e16009);
+        const std::uint8_t header[] = {0xba, 0, 1};
+        require(!e.extend_pending({header, 1}), "nothing buffered yet");
+        ok(e.feed({header, sizeof(header)}));
+        for (std::size_t i = 0; i + 1 < expected.size(); ++i)
+            require(e.extend_pending({expected.data() + i, 1}), "payload byte extends the buffered draw");
+        require(!e.extend_pending({expected.data() + expected.size() - 1, 1}) && other.draws.empty(), "completing byte is left to feed");
+        ok(e.feed({expected.data() + expected.size() - 1, 1}));
+        require(other.draws.size() == 1 && other.draws[0].vertices == expected, "extended payload publishes the same draw");
+    }
     // XY indexed16 position + three indexed8 NBT vectors.
     cp(d, 0x50, 0x1600); cp(d, 0x60, 0); cp(d, 0x77, 0x80001200);
     require(d.state().vertex_layout(7, layout, error) && layout.stride == 5 && layout.normal.indices == 3, "NBT3 indexed byte count");

@@ -75,6 +75,9 @@ public:
     // Errors latch; discard this decoder after failure. Earlier commands remain applied.
     // Processing exceptions latch failure and propagate without changing their type.
     Status feed(ByteView bytes);
+    // Appends bytes that only extend a buffered command which they cannot complete;
+    // false leaves the decoder unchanged and the caller uses feed.
+    bool extend_pending(ByteView bytes);
     Status finish();
     // Synchronous canonical span with the same outer-call, nesting and work
     // budgets as opcode 0x40. Owns a snapshot before invoking the first callback.
