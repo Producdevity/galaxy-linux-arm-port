@@ -535,7 +535,9 @@ void main() {
     g << ",gx_eye.y*u_projection[0].z+";
     g << (p.orthographic ? "u_projection[0].w" : "gx_eye.z*u_projection[0].w");
     g << ",gx_eye.z*u_projection[1].x+u_projection[1].y," << (p.orthographic ? "1.0" : "-gx_eye.z") << ");\n";
-    g << "    gx_gles_clip = vec4(gx_clip.xy,2.0*gx_clip.z+gx_clip.w,gx_clip.w);\n    gl_Position = gx_gles_clip;\n    gl_PointSize = 1.0;\n";
+    // No gl_PointSize: only triangles are rasterized, and Mali r20 makes every triangle
+    // draw of a point-size-writing stage cost ~3x the CPU time in the driver.
+    g << "    gx_gles_clip = vec4(gx_clip.xy,2.0*gx_clip.z+gx_clip.w,gx_clip.w);\n    gl_Position = gx_gles_clip;\n";
     for (unsigned i = 0; i < 4; ++i) {
         const unsigned channel = i%2;
         if (!(p.computed_colors & (1u << channel)) || (i >= 2 && channel >= p.color_count)) continue;
