@@ -3,8 +3,15 @@
 #include <GLES3/gl31.h>
 #include <iostream>
 #include <thread>
+#include <map>
 
 namespace fake {
+extern bool track_uniforms;
+extern unsigned uniform_updates, negative_uniform_updates, transform_uploads;
+extern galaxy::gx::TransformUniforms uploaded_transform;
+extern GLuint current_program;
+extern std::map<std::pair<GLuint,std::string>,GLint> uniform_locations;
+extern std::map<GLint,std::array<double,4>> uniform_values;
 extern GLenum error, wait_result;
 extern unsigned clears, uploads, draws, draw_first, sampler_seen, pack_seen, unpack_seen, pack_pbo_seen, unpack_pbo_seen;
 extern std::size_t pack_required, unpack_required;
@@ -20,6 +27,50 @@ template <class Function> void rejects(Function action, const char *message) {
         threw = true;
     }
     check(threw, message);
+}
+void program_uniform_values() {
+    fake::track_uniforms=true;
+    fake::uniform_updates=0;fake::negative_uniform_updates=0;
+    Fixture fixture;auto captured=fixture.capture();
+    auto first=packet(captured);
+    GlesRenderer renderer;
+    renderer.draw(first);
+    const auto initial=fake::uniform_updates;
+    check(initial>0,"a new program uploads its initial uniform values");
+    const auto original_program=fake::current_program;
+    const auto transform_uploads=fake::transform_uploads;
+    renderer.draw(first);
+    check(fake::uniform_updates==initial,"unchanged draws retain the same driver uniform state");
+    check(fake::transform_uploads==transform_uploads,"unchanged transforms retain the same buffer storage");
+    auto transform=first.transform->uniforms;transform.position[0][3]+=1;
+    auto moved=first;moved.transform=std::make_shared<const TransformSnapshot>(TransformSnapshot{first.transform->pipeline,transform,first.transform->state_revision});
+    renderer.draw(moved);
+    check(fake::transform_uploads==transform_uploads+1 && fake::uploaded_transform.position[0][3]==transform.position[0][3],"changed transform uploads its new buffer bytes");
+    renderer.draw(first);
+    check(fake::transform_uploads==transform_uploads+2 && fake::uploaded_transform.position==first.transform->uniforms.position,"restoring a transform restores the buffer contents");
+    auto uniforms=first.tev->uniforms;uniforms.registers[1]={17,31,63,127};
+    auto changed=first;changed.tev=std::make_shared<const TevMaterial>(TevMaterial{first.tev->pipeline,uniforms,first.tev->state_revision});
+    renderer.draw(changed);
+    auto location=fake::uniform_locations.at({original_program,"uGxTevRegisters[1]"});
+    check(fake::uniform_updates==initial+1 && fake::uniform_values.at(location)==std::array<double,4>{17,31,63,127},"changing one register updates exactly that register in the driver");
+    renderer.draw(first);
+    check(fake::uniform_values.at(location)==std::array<double,4>{0,0,0,0},"restoring a prior packet restores its register values");
+    auto other_pipeline=first.tev->pipeline;other_pipeline.alpha_compare[0]=TevCompare::less;
+    auto other=first;other.tev=std::make_shared<const TevMaterial>(TevMaterial{other_pipeline,uniforms,first.tev->state_revision});
+    renderer.draw(other);
+    const auto other_program=fake::current_program, before=fake::uniform_updates;
+    check(other_program!=original_program,"different shader keys use distinct program state");
+    const auto retained_transform_uploads=fake::transform_uploads;
+    renderer.draw(first);
+    check(fake::transform_uploads==retained_transform_uploads,"program switches share the existing matching transform buffer");
+    check(fake::current_program==original_program && fake::uniform_updates==before,"switching programs retains each program's own values");
+    GlesLimits limits;limits.programs=1;GlesRenderer evicting(limits);
+    evicting.draw(first);evicting.draw(other);const auto evicted=fake::current_program;
+    const auto previous_updates=fake::uniform_updates;
+    evicting.draw(first);
+    check(fake::current_program!=evicted && fake::uniform_updates>previous_updates,"a recreated program uploads fresh values after eviction");
+    check(fake::negative_uniform_updates==0,"inactive uniform locations issue no driver calls");
+    fake::track_uniforms=false;
 }
 void failed_upload_poison() {
     GlesRenderer renderer;
@@ -231,7 +282,7 @@ void explicit_completion() {
 int main() {
     explicit_completion();
     try {
-        depth_query_transfer_bounds(); captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
+        program_uniform_values(); depth_query_transfer_bounds(); captured_texture_cache(); complete_mip_cache_budget(); resident_texture_cache();
         failed_upload_poison();
         inherited_transfer_state();
         fence_failure_and_thread_owner();

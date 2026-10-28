@@ -100,18 +100,30 @@ bool same_texture(const TextureSnapshot& a, const TextureSnapshot& b) {
     return x.wrap_s==y.wrap_s && x.wrap_t==y.wrap_t && x.min_filter==y.min_filter &&
            x.linear_magnification==y.linear_magnification && same_image(a,b);
 }
+
+template<class T> struct UniformValue {
+    GLint location = -1;
+    T value{};
+    bool initialized = false;
+    bool update(const T& next) {
+        if (location < 0 || (initialized && !std::memcmp(value.data(), next.data(), sizeof(T)))) return false;
+        value = next; initialized = true; return true;
+    }
+};
 }
 
 struct GlesRenderer::Impl {
     struct Program {
         GLuint name = 0;
         std::vector<std::uint8_t> key;
-        std::array<GLint, 4> registers{}, konst{};
-        std::array<GLint, 16> scales{}, image_sizes{};
-        std::array<GLint, 4> indirect_scales{};
-        std::array<GLint, 6> indirect_rows{};
-        std::array<GLint, 8> sampler_lod{};
-        GLint alpha = -1, pixel = -1;
+        std::array<UniformValue<TevSignedColor>, 4> registers{};
+        std::array<UniformValue<TevColor>, 4> konst{};
+        std::array<UniformValue<std::array<float,2>>, 16> scales{}, image_sizes{};
+        std::array<UniformValue<std::array<float,4>>, 4> indirect_scales{};
+        std::array<UniformValue<std::array<std::int32_t,4>>, 6> indirect_rows{};
+        std::array<UniformValue<std::array<float,4>>, 8> sampler_lod{};
+        UniformValue<std::array<std::uint8_t,2>> alpha;
+        UniformValue<std::array<std::uint32_t,4>> pixel;
         std::uint64_t used = 0;
     };
     std::thread::id owner = std::this_thread::get_id();
@@ -139,6 +151,8 @@ struct GlesRenderer::Impl {
     std::vector<GLsync> frames;
     std::array<GLint, 2> max_viewport{};
     std::uint64_t sequence = 0;
+    TransformUniforms uploaded_transform{};
+    bool transform_uploaded = false;
     explicit Impl(GlesLimits budget) : limits(budget), capture_cache({budget.texture_bytes, std::min<std::size_t>(budget.textures, 256)}) {}
     ~Impl() {
         if (owner != std::this_thread::get_id()) std::terminate();
@@ -234,16 +248,16 @@ struct GlesRenderer::Impl {
             glUniformBlockBinding(p.name, block, 0); glUseProgram(p.name);
             auto location = [&](const std::string& name) { return glGetUniformLocation(p.name, name.c_str()); };
             for (unsigned i = 0; i < 4; ++i) {
-                p.registers[i] = location("uGxTevRegisters[" + std::to_string(i) + "]");
-                p.konst[i] = location("uGxTevKonst[" + std::to_string(i) + "]");
+                p.registers[i].location = location("uGxTevRegisters[" + std::to_string(i) + "]");
+                p.konst[i].location = location("uGxTevKonst[" + std::to_string(i) + "]");
             }
-            for (unsigned i = 0; i < 16; ++i) p.scales[i] = location("uGxCoordinateScale[" + std::to_string(i) + "]");
-            for (unsigned i = 0; i < 16; ++i) p.image_sizes[i] = location("uGxImageSize[" + std::to_string(i) + "]");
-            for (unsigned i = 0; i < 4; ++i) p.indirect_scales[i] = location("uGxIndirectScale[" + std::to_string(i) + "]");
-            for (unsigned i = 0; i < 6; ++i) p.indirect_rows[i] = location("uGxIndirectRows[" + std::to_string(i) + "]");
-            for (unsigned i = 0; i < 8; ++i) p.sampler_lod[i] = location("uGxSamplerLod[" + std::to_string(i) + "]");
-            p.alpha = location("uGxTevAlphaRef");
-            p.pixel = location("uGxPixel");
+            for (unsigned i = 0; i < 16; ++i) p.scales[i].location = location("uGxCoordinateScale[" + std::to_string(i) + "]");
+            for (unsigned i = 0; i < 16; ++i) p.image_sizes[i].location = location("uGxImageSize[" + std::to_string(i) + "]");
+            for (unsigned i = 0; i < 4; ++i) p.indirect_scales[i].location = location("uGxIndirectScale[" + std::to_string(i) + "]");
+            for (unsigned i = 0; i < 6; ++i) p.indirect_rows[i].location = location("uGxIndirectRows[" + std::to_string(i) + "]");
+            for (unsigned i = 0; i < 8; ++i) p.sampler_lod[i].location = location("uGxSamplerLod[" + std::to_string(i) + "]");
+            p.alpha.location = location("uGxTevAlphaRef");
+            p.pixel.location = location("uGxPixel");
             for (unsigned i = 0; i < 8; ++i) glUniform1i(location("uGxTexture" + std::to_string(i)), i);
             gl_check("GX program uniforms");
             p.used = ++sequence;
@@ -529,30 +543,40 @@ void GlesRenderer::draw(const DrawPacket& packet) {
         glBindBuffer(GL_ARRAY_BUFFER, g.vbo); glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(GpuVertex), vertices.data(), GL_STREAM_DRAW);
         const auto& indices = packet.vertices->indices();
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ibo); glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * sizeof(std::uint16_t), indices.data(), GL_STREAM_DRAW);
-        glBindBuffer(GL_UNIFORM_BUFFER, g.ubo); glBufferData(GL_UNIFORM_BUFFER, sizeof(TransformUniforms), &packet.transform->uniforms, GL_STREAM_DRAW);
+        if (!g.transform_uploaded || std::memcmp(&g.uploaded_transform, &packet.transform->uniforms, sizeof(TransformUniforms))) {
+            glBindBuffer(GL_UNIFORM_BUFFER, g.ubo);
+            glBufferData(GL_UNIFORM_BUFFER, sizeof(TransformUniforms), &packet.transform->uniforms, GL_STREAM_DRAW);
+            g.uploaded_transform = packet.transform->uniforms; g.transform_uploaded = true;
+        }
         glBindBufferBase(GL_UNIFORM_BUFFER, 0, g.ubo);
         for (unsigned i = 0; i < 4; ++i) {
             const auto& r = packet.tev->uniforms.registers[i]; const auto& k = packet.tev->uniforms.konst[i];
-            glUniform4i(program.registers[i], r[0], r[1], r[2], r[3]);
-            glUniform4i(program.konst[i], k[0], k[1], k[2], k[3]);
+            if (program.registers[i].update(r)) glUniform4i(program.registers[i].location, r[0], r[1], r[2], r[3]);
+            if (program.konst[i].update(k)) glUniform4i(program.konst[i].location, k[0], k[1], k[2], k[3]);
         }
-        if (p.rgba6_copy) glUniform4ui(program.pixel,p.pixel_controls[0],p.pixel_controls[1],p.pixel_controls[2],p.pixel_controls[3]);
-        glUniform2i(program.alpha, packet.tev->uniforms.alpha_reference[0], packet.tev->uniforms.alpha_reference[1]);
-        for (unsigned i = 0; i < 16; ++i) glUniform2f(program.scales[i], p.coordinate_scale[i][0], p.coordinate_scale[i][1]);
+        if (p.rgba6_copy && program.pixel.update(p.pixel_controls)) glUniform4ui(program.pixel.location,p.pixel_controls[0],p.pixel_controls[1],p.pixel_controls[2],p.pixel_controls[3]);
+        if (program.alpha.update(packet.tev->uniforms.alpha_reference))
+            glUniform2i(program.alpha.location, packet.tev->uniforms.alpha_reference[0], packet.tev->uniforms.alpha_reference[1]);
+        for (unsigned i = 0; i < 16; ++i) if (program.scales[i].update(p.coordinate_scale[i]))
+            glUniform2f(program.scales[i].location, p.coordinate_scale[i][0], p.coordinate_scale[i][1]);
         if (packet.indirect->lookup_mask) {
-            for (unsigned i = 0; i < 16; ++i) glUniform2f(program.image_sizes[i],p.image_size[i][0],p.image_size[i][1]);
+            for (unsigned i = 0; i < 16; ++i) if (program.image_sizes[i].update(p.image_size[i]))
+                glUniform2f(program.image_sizes[i].location,p.image_size[i][0],p.image_size[i][1]);
             for (unsigned i = 0; i < 4; ++i) {
                 const auto& scale = p.indirect_scale[i];
-                glUniform4f(program.indirect_scales[i],scale[0],scale[1],scale[2],scale[3]);
+                if (program.indirect_scales[i].update(scale))
+                    glUniform4f(program.indirect_scales[i].location,scale[0],scale[1],scale[2],scale[3]);
             }
             for (unsigned i = 0; i < 6; ++i) {
                 const auto& row = packet.indirect->matrices[i/2].rows[i%2];
-                glUniform4i(program.indirect_rows[i],row[0],row[1],row[2],row[3]);
+                if (program.indirect_rows[i].update(row))
+                    glUniform4i(program.indirect_rows[i].location,row[0],row[1],row[2],row[3]);
             }
         }
         for (unsigned i=0;i<8;++i) if (packet.textures[i]) {
             const auto& lod=p.sampler_lod[i];
-            glUniform4f(program.sampler_lod[i],lod[0],lod[1],lod[2],lod[3]);
+            if (program.sampler_lod[i].update(lod))
+                glUniform4f(program.sampler_lod[i].location,lod[0],lod[1],lod[2],lod[3]);
         }
         g.bind_textures(packet);
         const auto& vp = p.raster.viewport; const auto& sc = p.raster.scissor;

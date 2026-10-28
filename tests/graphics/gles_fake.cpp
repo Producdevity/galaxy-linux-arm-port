@@ -1,7 +1,16 @@
 #include "graphics/gx_transform.hpp"
 #include <GLES3/gl31.h>
 #include <map>
+#include <array>
+#include <string>
+#include <cstring>
 namespace fake {
+bool track_uniforms=false;
+unsigned uniform_updates=0, negative_uniform_updates=0, transform_uploads=0;
+galaxy::gx::TransformUniforms uploaded_transform{};
+GLuint current_program=0;
+std::map<std::pair<GLuint,std::string>,GLint> uniform_locations;
+std::map<GLint,std::array<double,4>> uniform_values;
 GLenum error = GL_NO_ERROR;
 GLenum wait_result = GL_ALREADY_SIGNALED;
 GLuint next = 0, active = 0, bound[16]{}, samplers[16]{}, pack_buffer = 0, unpack_buffer = 0;
@@ -22,6 +31,11 @@ std::size_t transfer_bytes(GLsizei width, GLsizei height, bool pack) {
     const std::size_t a = alignment ? alignment : 4;
     const auto stride = (row_bytes + a - 1) / a * a;
     return std::size_t(rows + height - 1) * stride + std::size_t(pixels + width) * 4;
+}
+void uniform(GLint location,std::array<double,4> values) {
+    if(!fake::track_uniforms)return;
+    if(location<0){++fake::negative_uniform_updates;return;}
+    ++fake::uniform_updates;fake::uniform_values[location]=values;
 }
 } // namespace
 extern "C" {
@@ -47,7 +61,11 @@ void glCullFace(GLenum) {}
 void glBlendFuncSeparate(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha) {}
 void glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1,
                        GLint dstY1, GLbitfield mask, GLenum filter) {}
-void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage) {}
+void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage) {
+    if(target==GL_UNIFORM_BUFFER && size==sizeof(fake::uploaded_transform)){
+        ++fake::transform_uploads;std::memcpy(&fake::uploaded_transform,data,size);
+    }
+}
 GLenum glCheckFramebufferStatus(GLenum target) { return GL_FRAMEBUFFER_COMPLETE; }
 void glClear(GLbitfield mask) { ++fake::clears; }
 void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha) {}
@@ -142,8 +160,14 @@ const GLubyte *glGetString(GLenum name) {
     return reinterpret_cast<const GLubyte *>("OpenGL ES 3.1 private dispatch fixture");
 }
 GLuint glGetUniformBlockIndex(GLuint program, const GLchar *uniformBlockName) { return 0; }
-GLint glGetUniformLocation(GLuint program, const GLchar *name) { return -1; }
-void glUniform4f(GLint, GLfloat, GLfloat, GLfloat, GLfloat) {}
+GLint glGetUniformLocation(GLuint program, const GLchar *name) {
+    if(!fake::track_uniforms || std::strcmp(name,"uGxCoordinateScale[15]")==0) return -1;
+    auto key=std::make_pair(program,std::string(name));
+    auto found=fake::uniform_locations.find(key);
+    if(found!=fake::uniform_locations.end())return found->second;
+    const auto location=GLint(++fake::next);fake::uniform_locations[key]=location;return location;
+}
+void glUniform4f(GLint l, GLfloat a, GLfloat b, GLfloat c, GLfloat d) { uniform(l,{a,b,c,d}); }
 void glLinkProgram(GLuint program) {}
 void glPixelStorei(GLenum pname, GLint param) {
     if (pname == 0xffffffffu)
@@ -179,12 +203,12 @@ void glTexParameterf(GLenum target, GLenum pname, GLfloat param) {}
 void glTexParameteri(GLenum target, GLenum pname, GLint param) {}
 void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height) {}
 void glUniform1i(GLint location, GLint v0) {}
-void glUniform2f(GLint location, GLfloat v0, GLfloat v1) {}
-void glUniform2i(GLint location, GLint v0, GLint v1) {}
-void glUniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3) {}
-void glUniform4ui(GLint,GLuint,GLuint,GLuint,GLuint) {}
+void glUniform2f(GLint location, GLfloat v0, GLfloat v1) { uniform(location,{v0,v1,0,0}); }
+void glUniform2i(GLint location, GLint v0, GLint v1) { uniform(location,{double(v0),double(v1),0,0}); }
+void glUniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3) { uniform(location,{double(v0),double(v1),double(v2),double(v3)}); }
+void glUniform4ui(GLint l,GLuint a,GLuint b,GLuint c,GLuint d) { uniform(l,{double(a),double(b),double(c),double(d)}); }
 void glUniformBlockBinding(GLuint program, GLuint uniformBlockIndex, GLuint uniformBlockBinding) {}
-void glUseProgram(GLuint program) {}
+void glUseProgram(GLuint program) { fake::current_program=program; }
 void glVertexAttribIPointer(GLuint index, GLint size, GLenum type, GLsizei stride, const void *pointer) {}
 void glVertexAttribPointer(GLuint index, GLint size, GLenum type, GLboolean normalized, GLsizei stride,
                            const void *pointer) {}

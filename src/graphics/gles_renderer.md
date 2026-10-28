@@ -29,6 +29,17 @@ in-flight allocations and CPU packet storage, so they are not whole-device RAM
 acceptance. A previous-frame fence is retired at presentation; the frontend must
 present regularly and bound submitted work per frame.
 
+Scalar uniforms are owned by each cached program. Only active locations with
+changed byte values are uploaded; program changes retain their own values and
+eviction discards the cache with the program. The owned transform buffer is
+reuploaded only when its complete bytes change; it is rebound for every draw.
+Geometry remains per draw. No shader arithmetic or ordering changes.
+Host/SP dispatch checks cover changed/restored values and eviction. A muted
+Mali-G31 comparison found identical pixels for 18 cached/forced-upload cases
+(21,012,480 RGBA bytes), including visible color/transform changes. A repeated
+256-draw fixture reduced buffer uploads from 768 to 512; this is not gameplay
+FPS evidence.
+
 Pixel transfers reset row/skip/PBO state; consumed units unbind sampler objects.
 Any failure after GL mutation permanently disables further renderer operations
 except stats/destruction. The driver state cannot reliably be rolled back.
