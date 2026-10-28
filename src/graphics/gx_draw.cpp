@@ -14,6 +14,31 @@ void key_part(std::vector<std::uint8_t>& key, const std::vector<std::uint8_t>& p
     key.insert(key.end(), part.begin(), part.end());
 }
 
+bool outside_viewport(const DrawPacket& packet) {
+    const auto& indices = packet.vertices->indices();
+    if (indices.empty()) return false;
+    for (std::size_t triangle = 0; triangle < indices.size(); triangle += 3) {
+        unsigned outside = 15;
+        int w_sign = 0;
+        for (unsigned i = 0; i < 3; ++i) {
+            const auto value = evaluate_transform(packet.transform->pipeline, packet.transform->uniforms,
+                packet.vertices->vertices()[indices[triangle + i]], TransformArithmetic::float32_candidate_v1);
+            if (!value) return false;
+            const auto& clip = value.output.gles_clip;
+            if (!std::isfinite(clip[3]) || clip[3] == 0) return false;
+            const int sign = clip[3] > 0 ? 1 : -1;
+            if (w_sign && sign != w_sign) return false;
+            w_sign = sign;
+            const double x = double(clip[0]) / clip[3], y = double(clip[1]) / clip[3];
+            if (!std::isfinite(x) || !std::isfinite(y)) return false;
+            outside &= (x < -1 ? 1u : 0u) | (x > 1 ? 2u : 0u) |
+                       (y < -1 ? 4u : 0u) | (y > 1 ? 8u : 0u);
+        }
+        if (!outside) return false;
+    }
+    return true;
+}
+
 struct ProjectionVertex {
     std::array<double,4> clip{};
     std::array<std::array<double,3>,8> texcoords{};
@@ -262,6 +287,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
                                1.0f/(128*desc.width), 1.0f/(128*desc.height)}};
         p.key.insert(p.key.end(), {lookup.map, lookup.coordinate, lookup.shift_s, lookup.shift_t});
     }
+    if (maps != packet.texture_mask) return reject("packet texture mask does not match consumed maps");
     // The initial GPU checkpoint validates the arithmetic domain on the CPU.
     // Later batching can replace this only with an equivalent input guarantee.
     bool projection_proven = true;
@@ -271,7 +297,14 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
                                                    v, TransformArithmetic::float32_candidate_v1);
         if (!evaluated) return reject(evaluated.status.message);
         const auto clipping = validate_transform_clipping(packet.transform->pipeline, evaluated.output);
-        if (!clipping) return reject(clipping.message);
+        if (!clipping) {
+            // The raster plan already restricts the scissor to the viewport.
+            if (outside_viewport(packet)) {
+                p.discarded = true;
+                return {{}, std::move(p)};
+            }
+            return reject(clipping.message);
+        }
         for (unsigned i = 0; i < packet.tev->pipeline.stage_count; ++i) {
             const auto& stage = packet.tev->pipeline.stages[i];
             if (!tev_input_use(stage).texture) continue;
@@ -295,7 +328,6 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
         const auto error = validate_visible_projection(packet,p);
         if (!error.empty()) return reject(error);
     }
-    if (maps != packet.texture_mask) return reject("packet texture mask does not match consumed maps");
     p.key.push_back(mip_maps);
     if (include_source) {
         const auto vertex = generate_transform_glsl(packet.transform->pipeline, TransformArithmetic::float32_candidate_v1);

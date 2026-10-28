@@ -71,10 +71,42 @@ void clip_disabled_draws() {
           "full and warm plans admit clip-disabled XY outside the scissored viewport");
     check(bool(validate_transform_vertices(*outside.transform,*outside.vertices,TransformArithmetic::float32_candidate_v1)),
           "diagnostic validator admits finite clip-disabled XY");
+    uniforms.position[0][3] = 0;
     uniforms.position[2][3] = 1280;
     outside.transform = std::make_shared<TransformSnapshot>(TransformSnapshot{draw.transform->pipeline,uniforms,draw.transform->state_revision});
     check(!plan_gles_draw(outside) && !plan_gles_draw(outside,FramebufferFetch::none,false),
           "clip-disabled near/far crossing still rejects");
+}
+void offscreen_clip_disabled_draws() {
+    Fixture f;
+    auto base = packet(f.capture());
+    auto transform = base.transform->pipeline;
+    transform.clipping_disabled = true; transform.orthographic = false;
+    auto uniforms = base.transform->uniforms;
+    uniforms.projection[0] = {1,0,1,0}; uniforms.projection[1] = {0,0,0,0};
+    uniforms.position[2][3] = 10; uniforms.position[0][3] = 1000;
+    auto outside = base;
+    outside.transform = std::make_shared<TransformSnapshot>(TransformSnapshot{transform,uniforms,base.transform->state_revision});
+    const auto full = plan_gles_draw(outside), warm = plan_gles_draw(outside,FramebufferFetch::none,false);
+    check(full && warm && full.pipeline.discarded && warm.pipeline.discarded,
+          "same-sign negative-W triangles wholly outside viewport have no fragments");
+    uniforms.position[0] = {.001f,0,0,-.2f}; uniforms.position[1] = {0,.001f,0,-.15f};
+    outside.transform = std::make_shared<TransformSnapshot>(TransformSnapshot{transform,uniforms,base.transform->state_revision});
+    check(!plan_gles_draw(outside), "negative-W geometry projecting inside viewport retains guard");
+    uniforms.position[0] = {1,0,0,1000}; uniforms.position[1] = {0,1,0,0};
+    uniforms.position[2] = {0,0,0,0};
+    outside.transform = std::make_shared<TransformSnapshot>(TransformSnapshot{transform,uniforms,base.transform->state_revision});
+    check(!plan_gles_draw(outside), "W=0 cannot use projected offscreen rejection");
+    f.vertices.clear();
+    for (unsigned i=0;i<4;++i) {
+        append_float(f.vertices, i==1||i==2 ? 300 : 100); append_float(f.vertices,i>=2 ? 200 : 100);
+        append_float(f.vertices,i<2 ? -2 : 2);
+        for(unsigned j=0;j<4;++j)f.vertices.push_back(255);
+        for(unsigned j=0;j<4;++j)append_float(f.vertices,1);
+    }
+    auto crossing = packet(f.capture());uniforms.position[2] = {0,0,1,0};
+    crossing.transform = std::make_shared<TransformSnapshot>(TransformSnapshot{transform,uniforms,crossing.transform->state_revision});
+    check(!plan_gles_draw(crossing), "triangles crossing W=0 cannot use divided-coordinate culling");
 }
 void deferred_shader_source() {
     for (unsigned variant = 0; variant < 6; ++variant) {
@@ -304,7 +336,7 @@ void rejection_and_limits() {
 }
 int main(int argc, char** argv) {
     try {
-        clipped_texture_projection(); clip_disabled_draws(); deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
+        clipped_texture_projection(); clip_disabled_draws(); offscreen_clip_disabled_draws(); deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));
             std::ofstream(std::string(argv[1]) + ".vert") << pipeline(p).vertex;

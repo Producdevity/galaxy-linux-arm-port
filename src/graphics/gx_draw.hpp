@@ -55,6 +55,8 @@ struct GlesDrawPipeline {
     std::string vertex, fragment;
     std::array<std::uint32_t,4> pixel_controls{};
     bool rgba6_copy = false, full_replacement = false, alpha_write = false;
+    // Every triangle lies outside the scissored viewport; submit no GPU work.
+    bool discarded = false;
 };
 struct GlesDrawResult {
     DrawStatus status;

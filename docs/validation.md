@@ -4,6 +4,23 @@ This is a platform foundation, not a playable build. Game boot, full-speed
 simulation/rendering, audio, saves, motion routes, sustained memory use and
 PortMaster release installation have not passed end-to-end validation.
 
+## H700/SP checkpoint, 2026-10-28
+
+The native title and file menus render at 640x480 and accept the existing save.
+Play reaches GameScene initialization. Movie-player startup now passes; full
+movie playback and controllable gameplay remain unverified. The last stopped
+run passed the opening camera-animation read, then stopped on clip-disabled
+particles behind the camera. Conservative viewport rejection is undergoing
+device validation; visible and mixed-W geometry retain their existing guards.
+
+All 111 host sanitizer tests pass. H700 component tests cover native THP video,
+audio, J3D matrix/vector helpers and both opening camera resources. The original
+camera corpus contains 190 animations; first, middle and final samples pass.
+Eight Mali clip-disabled X/Y cases retain identical pixels. These component
+checks do not establish gameplay speed or full rendering fidelity. The latest
+stopped run peaked at 349,120 KiB RSS without swap; this is not whole-device
+1 GB memory acceptance. Audio remained muted throughout.
+
 ## Verified on 2026-10-27
 
 The actual Petari game sources compile for AArch64. The last strict-link audit

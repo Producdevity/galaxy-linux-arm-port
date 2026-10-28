@@ -712,7 +712,7 @@ void GlesRenderer::draw(const DrawPacket& packet) {
     const auto& p=planned.pipeline;
     if(p.raster.viewport.width>g.max_viewport[0] || p.raster.viewport.height>g.max_viewport[1])
         throw std::runtime_error("GX viewport exceeds driver limit");
-    if(packet.vertices->indices().empty()) return;
+    if(packet.vertices->indices().empty() || p.discarded) return;
     std::vector<GpuVertex> vertices;vertices.reserve(packet.vertices->vertices().size());
     append_vertices(vertices,*packet.vertices);
     g.submit(packet,p,vertices,packet.vertices->indices(),1);
@@ -739,9 +739,9 @@ void GlesRenderer::draw_batch(const DrawPacket* packets,std::size_t count) {
             throw std::runtime_error("GX viewport exceeds driver limit");
     }
     for(std::size_t first=0;first<count;) {
-        if(packets[first].vertices->indices().empty()) {++first;continue;}
+        if(packets[first].vertices->indices().empty() || plans[first].discarded) {++first;continue;}
         std::size_t end=first+1,vertex_count=packets[first].vertices->vertices().size(),index_count=packets[first].vertices->indices().size();
-        while(end<count && !packets[end].vertices->indices().empty() &&
+        while(end<count && !packets[end].vertices->indices().empty() && !plans[end].discarded &&
               packets[end].vertices->vertices().size()<=65535-vertex_count &&
               packets[end].vertices->indices().size()<=3*65535-index_count &&
               batch_compatible(packets[first],plans[first],packets[end],plans[end])) {
