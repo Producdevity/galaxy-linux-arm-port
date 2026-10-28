@@ -143,6 +143,28 @@ int main(){
     automatic.setAutoMixer(16384,0,0,0,0);automatic.setPitch(4092);subframe();
     for(unsigned i=8;i<=80;++i)require(left[i]>=4090&&left[i]<=4100&&right[i]==0,"actual title ratio retains DC gain and stereo routing");
     require(automatic._60==3776,"actual title ratio keeps precise Q12 phase");
+    for (bool auto_mix : {false,true}) {
+        prepare(0,constant_offset,3,1,true,0,1);
+        auto& stopped=JASDsp::CH_BUF[0];
+        if (auto_mix) { stopped.initAutoMixer();stopped.setAutoMixer(16384,0,0,0,0);subframe(); }
+        stopped.forceStop();subframe();
+        require(stopped.isActive()&&stopped.isFinish()&&stopped.mForcedStop==1,
+                "forced completion waits for primary JAS acknowledgement");
+        require(left[1]>4000&&left[1]<4096&&left[80]==0&&right[80]==0,
+                "forced stop has a bounded nonzero start and exact silent endpoint");
+        for(unsigned i=2;i<=80;++i)require(left[i]<=left[i-1],"forced-stop envelope fades monotonically");
+        const auto stopped_offset=stopped._70;subframe();
+        for(unsigned i=1;i<=80;++i)require(left[i]==0&&right[i]==0,"finished forced voice stays silent");
+        require(stopped._70==stopped_offset,"finished forced voice no longer consumes source");
+        stopped.replyFinishRequest();require(!stopped.isActive()&&!stopped.isFinish(),"primary acknowledges forced completion");
+        prepare(0,pcm_offset,3,100);subframe();
+        require(!stopped.mForcedStop&&!stopped.isFinish()&&stopped._74==20&&left[1]==50,
+                "primary reset safely reuses a forced-stop channel");
+        prepare(0,pcm_offset,3,100);stopped.setPauseFlag(1);stopped.forceStop();subframe();
+        require(stopped.isFinish()&&stopped._74==100&&stopped._70==s32(pcm_offset),
+                "paused force stop completes without reading samples");
+        for(unsigned i=1;i<=80;++i)require(left[i]==0&&right[i]==0,"paused forced voice emits no signal");
+    }
     automatic.init();
     prepare(0,pcm_offset,3,80,false,0,0,200);subframe();
     require(JASDsp::CH_BUF[0].isFinish()&&JASDsp::CH_BUF[0]._74==0&&JASDsp::CH_BUF[0]._114==80,"finite stream respects declared prefix inside larger allocation");
@@ -193,7 +215,7 @@ int main(){
         if(unsupported==3)JASDsp::CH_BUF[0].setFilterMode(1);
         if(unsupported==4)JASDsp::CH_BUF[0]._10[0][3]=0x100;
         if(unsupported==5)JASDsp::CH_BUF[0].setBusConnect(0,3);
-        if(unsupported==6)JASDsp::CH_BUF[0].forceStop();
+        if(unsupported==6)JASDsp::CH_BUF[0].mForcedStop=2;
         if(unsupported==7)JASDsp::CH_BUF[0]._8=0;
         if(unsupported>=8){JASDsp::CH_BUF[0]._8=0;JASDsp::CH_BUF[0]._64=0;JASDsp::CH_BUF[0]._74=100;}
         if(unsupported==8)JASDsp::CH_BUF[0]._74=101;

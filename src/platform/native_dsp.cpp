@@ -90,8 +90,8 @@ void validate_voice(unsigned index) {
     if (!channel.mIsActive || channel.mIsFinished) return;
     const auto& voice = voice_state[index];
     if (!voice.cursor) fail("native DSP active voice has no prepared sample source");
-    if (channel.mPitch > 0x7fff || channel.mFilterMode || channel.mForcedStop)
-        fail("native DSP voice filter, forced stop or invalid pitch is unsupported");
+    if (channel.mPitch > 0x7fff || channel.mFilterMode || channel.mForcedStop > 1)
+        fail("native DSP voice filter, invalid stop flag or invalid pitch is unsupported");
     if (channel._58 && ((channel._50 >> 8) > 127 || (channel._50 & 255) || channel._52 || channel._54 > 32767 || channel._56 > 32767))
         fail("native DSP automatic surround/effect routing or gain is unsupported");
     if (cursor_changed(channel,voice)) {
@@ -152,6 +152,7 @@ void render_voices(s16* left, s16* right) {
         if (!channel.mIsActive || channel.mIsFinished) continue;
         auto& voice = voice_state[index];
         if (cursor_changed(channel,voice)) apply_stream_window(voice,channel);
+        const bool stopping = channel.mForcedStop != 0;
         const auto pan = channel._50 >> 8;
         const unsigned left_gain = channel._58 ? pan_gain(127 - pan) : 0;
         const unsigned right_gain = channel._58 ? pan_gain(pan) : 0;
@@ -159,21 +160,22 @@ void render_voices(s16* left, s16* right) {
             for (unsigned sample_index = 0; sample_index < 80; ++sample_index) {
                 const auto sample = next_voice_sample(voice,channel.mPitch);
                 if (channel._58) {
-                    const auto volume = s32(channel._54) + (s32(channel._56) - channel._54) * s32(sample_index + 1) / 80;
+                    const auto target = stopping ? 0 : s32(channel._56);
+                    const auto volume = s32(channel._54) + (target - channel._54) * s32(sample_index + 1) / 80;
                     const auto scaled = std::int64_t(sample) * volume;
                     mixed[0][sample_index] += floor_shift(scaled * left_gain,15);
                     mixed[1][sample_index] += floor_shift(scaled * right_gain,15);
                 } else for (const auto& bus : channel._10) {
                     if (!bus[0] || (!bus[1] && !bus[2])) continue;
                     const auto output = bus[0] == 0x0d00 ? 0 : 1;
-                    const auto initial = signed16(bus[2]), target = signed16(bus[1]);
+                    const auto initial = signed16(bus[2]), target = stopping ? 0 : signed16(bus[1]);
                     const auto volume = initial + (target - initial) * s32(sample_index + 1) / 80;
                     mixed[output][sample_index] += std::int64_t(sample) * volume;
                 }
             }
         }
-        if (channel._58) channel._54 = channel._56;
-        else for (auto& bus : channel._10) bus[2] = bus[1];
+        if (channel._58) channel._54 = stopping ? 0 : channel._56;
+        else for (auto& bus : channel._10) bus[2] = stopping ? 0 : bus[1];
         channel._60 = voice.fraction;
         channel._8 = 0;
         channel._64 = voice.cached = voice.cursor->decoded_remaining();
@@ -181,7 +183,7 @@ void render_voices(s16* left, s16* right) {
         channel._70 = voice.read_offset = voice.aram_offset + voice.cursor->encoded_offset();
         channel._110 = voice.playback.loop_start;
         channel._114 = voice.control_end;
-        if (voice.converted ? voice.exhausted : voice.cursor->finished()) channel.mIsFinished = 1;
+        if (stopping || (voice.converted ? voice.exhausted : voice.cursor->finished())) channel.mIsFinished = 1;
     }
     const auto level = mixer_level.load();
     for (unsigned i = 0; i < 80; ++i) {

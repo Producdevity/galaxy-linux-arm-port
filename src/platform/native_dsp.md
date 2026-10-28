@@ -22,7 +22,11 @@ to s16. Direct gain changes ramp over eighty samples. Automatic stereo panning
 uses the primary quarter-sine table and a separate volume ramp; direct-mode
 fields are ignored in that mode. Surround and effect sends remain unsupported.
 
-Pause retains source position. Finite completion sets the actual JAS finish
+Pause retains source position. A forced stop ramps current direct/automatic gains
+to zero over one80-sample subframe and sets the finish flag; paused voices finish
+without consuming source. Primary JAS acknowledges completion and resets the
+voice before reuse. This envelope is a native policy, not verified DSP-microcode
+rounding or timing. Finite completion sets the actual JAS finish
 flag; acknowledgement remains in primary code. Unread/cache counts and the next
 encoded ARAM offset are published to the CPU-visible fields. Tests cover impulse
 response, phase/progress, pan endpoints, ramps and saturation. Bit-exact DSP
@@ -30,8 +34,7 @@ microcode equivalence has not been established.
 
 Enabled mode-1 effect lines are admitted only with registered live zero
 histories and no nonzero input routing. Their zero fixed point produces no tail.
-Nonzero effects, auxiliary routing, surround, filters, forced-stop processing,
-work-token commands
+Nonzero effects, auxiliary routing, surround, filters, invalid stop flags, work-token commands
 and four-channel output remain explicit failures. These limits are incomplete
 integration, not optional gameplay settings or successful silent fallbacks.
 No wave-ready flags are fabricated. Tests prove supported output and rejection
