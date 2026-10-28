@@ -98,6 +98,8 @@ struct TevCapture {
 // are rejected here. Capture/allocation failures propagate
 // as documented status or exceptions; callers bound aggregate retained materials.
 TevCapture capture_tev(const State& state);
+// capture_tev's register banks and alpha references, without pipeline validation.
+TevUniforms capture_tev_uniforms(const State& state);
 
 // Explicit provisional model, NOT proof of original-GX precision. The fixed8
 // policy (coefficient, quantization, clamp and final conversion) is centralized

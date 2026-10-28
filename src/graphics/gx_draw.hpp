@@ -76,5 +76,10 @@ struct GlesDrawResult {
 // colors are rounded to RGBA8. This is not original-hardware precision proof.
 // Key-only planning retains all current draw/uniform/vertex validation.
 GlesDrawResult plan_gles_draw(const DrawPacket&, FramebufferFetch = FramebufferFetch::none, bool include_source = true);
+// The fragment stage both planners emit: TEV, regular/indirect lookups, alpha
+// test and RGB8 or RGBA6 pixel output, consuming the transform stage outputs.
+std::string gles_fragment_source(const TevPipeline&, const std::string& tev_functions, const IndirectSnapshot&,
+                                 std::uint8_t maps, std::uint8_t mip_maps, bool rgba6, bool needs_fetch,
+                                 FramebufferFetch, bool early_depth);
 
 } // namespace galaxy::gx

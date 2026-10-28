@@ -1,4 +1,5 @@
 #include "gx_draw_fixture.hpp"
+#include "graphics/gx_direct.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -360,8 +361,72 @@ void rejection_and_limits() {
     const auto c = linear.capture(); pipeline(plan_gles_draw(packet(c)));
 }
 }
+void direct_parity(Fixture& f, FramebufferFetch fetch, const char* name) {
+    const auto captured = f.capture(); const auto& draw = packet(captured);
+    const auto planned = plan_gles_draw(draw, fetch); const auto& gpu = pipeline(planned);
+    const auto command = f.command();
+    const auto program = plan_direct_program(f.decoder.state(), command.layout, fetch);
+    check(bool(program), program.status.message.c_str());
+    check(program.program->vertex == gpu.vertex && program.program->fragment == gpu.fragment, (std::string(name)+" #1").c_str());
+    check(program.program->maps == draw.texture_mask && program.program->rgba6 == gpu.rgba6_copy, (std::string(name)+" #2").c_str());
+    DirectDrawState state;
+    const auto status = plan_direct_state(f.decoder.state(), *program.program, TextureCmprModel::reject_unverified, state);
+    check(bool(status), status.message.c_str());
+    const auto& a = state.raster; const auto& b = gpu.raster;
+    check(a.viewport.x == b.viewport.x && a.viewport.y == b.viewport.y && a.viewport.width == b.viewport.width &&
+          a.viewport.height == b.viewport.height && a.scissor.x == b.scissor.x && a.scissor.y == b.scissor.y &&
+          a.scissor.width == b.scissor.width && a.scissor.height == b.scissor.height && a.blend == b.blend &&
+          a.color_write == b.color_write && a.depth_test == b.depth_test && a.depth_write == b.depth_write &&
+          a.early_depth == b.early_depth && a.depth_range == b.depth_range && a.depth_compare == b.depth_compare &&
+          a.source_factor == b.source_factor && a.destination_factor == b.destination_factor && a.cull == b.cull, (std::string(name)+" #3").c_str());
+    check(state.coordinate_scale == gpu.coordinate_scale && state.image_size == gpu.image_size &&
+          state.indirect_scale == gpu.indirect_scale && state.pixel_controls == gpu.pixel_controls &&
+          state.alpha_write == gpu.alpha_write, (std::string(name)+" #4").c_str());
+    for (unsigned map = 0; map < 8; ++map)
+        if (draw.textures[map]) check(state.sampler_lod[map] == gpu.sampler_lod[map], (std::string(name)+" #5").c_str());
+    check(state.tev.registers == draw.tev->uniforms.registers && state.tev.konst == draw.tev->uniforms.konst &&
+          state.tev.alpha_reference == draw.tev->uniforms.alpha_reference, (std::string(name)+" #6").c_str());
+    if (draw.indirect->lookup_mask) for (unsigned i = 0; i < 6; ++i) check(state.indirect_rows[i] == draw.indirect->matrices[i / 2].rows[i % 2], (std::string(name)+" #7").c_str());
+    std::vector<std::uint32_t> words, changed;
+    direct_program_words(f.decoder.state(), command.layout, fetch, words);
+    TransformUniforms uniforms; direct_transform_uniforms(f.decoder.state(), uniforms);
+    for (const auto& v : draw.vertices->vertices()) {
+        const unsigned row = v.matrix_indices[0];
+        for (unsigned k = 0; k < 3; ++k)
+            check(uniforms.position[row + k] == draw.transform->uniforms.position[row + k], "direct position rows");
+    }
+    check(uniforms.projection == draw.transform->uniforms.projection && uniforms.viewport == draw.transform->uniforms.viewport,
+          "direct projection and viewport");
+    f.bp(0xf3, (f.decoder.state().bp(0xf3) & 0xff0000) | 0x1234);
+    f.xf(0, 0x3f800000);
+    direct_program_words(f.decoder.state(), command.layout, fetch, changed);
+    check(words == changed, "alpha references and matrices are not program words");
+}
+void direct_parity_cases() {
+    { Fixture f; direct_parity(f, FramebufferFetch::none, "direct default orthographic"); }
+    { Fixture f; f.memory.bytes.resize(96); f.bp(0x83,0x1e1d5); f.bp(0x87,0x2000); direct_parity(f, FramebufferFetch::none, "direct mipmap"); }
+    { Fixture f; f.xf(0x1026,0); f.f(0x1020,1); f.f(0x1021,0); f.f(0x1022,1); f.f(0x1023,0);
+      f.f(0x1024,-1.0f/3); f.f(0x1025,-4.0f/3); direct_parity(f, FramebufferFetch::none, "direct perspective"); }
+    { Fixture f; f.bp(0,0x10012); f.bp(0x10,0x270); f.bp(0x27,1);
+      f.bp(6,0xc00200); f.bp(7,0xd00000); f.bp(8,0);
+      f.bp(0x81,0); f.bp(0x85,0); f.bp(0x89,0x100c07); f.bp(0x95,0x8000>>5);
+      direct_parity(f, FramebufferFetch::none, "direct indirect"); }
+    { Fixture f; f.full_opaque_quad(); f.bp(0x43,1); f.bp(0x41,0xf7d9); direct_parity(f, FramebufferFetch::arm, "direct rgba6 fetch"); }
+    { Fixture f; f.full_opaque_quad(); direct_parity(f, FramebufferFetch::none, "direct full quad"); }
+    Fixture f; f.bp(0x41, 0xf4a9 & ~1u);
+    std::vector<std::uint32_t> before, after;
+    direct_program_words(f.decoder.state(), f.command().layout, FramebufferFetch::none, before);
+    f.bp(0x41, 0xf4a9);
+    direct_program_words(f.decoder.state(), f.command().layout, FramebufferFetch::none, after);
+    check(before == after, "RGB8 blending is raster state, not program identity");
+    f.bp(0x43, 1);
+    direct_program_words(f.decoder.state(), f.command().layout, FramebufferFetch::none, after);
+    check(before != after, "pixel format is program identity");
+}
+
 int main(int argc, char** argv) {
     try {
+        direct_parity_cases();
         clipped_texture_projection(); clip_disabled_draws(); offscreen_clip_disabled_draws(); deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); inactive_indirect_inputs(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));

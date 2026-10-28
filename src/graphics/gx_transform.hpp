@@ -88,6 +88,13 @@ struct TransformCapture {
 // No last-vertex latch emulation: required absent attributes are rejected.
 // raster_colors selects TEV consumers; color texgens retain their own dependencies.
 TransformCapture capture_transform(const State&, const VertexSnapshot&, std::uint8_t raster_colors = 3);
+// The pipeline half of capture_transform: XF registers and layout presence only,
+// with the same rejection rules and no vertex, matrix or light value checks.
+TransformStatus capture_transform_pipeline(const State&, const VertexLayout&, std::uint8_t raster_colors,
+                                           TransformPipeline&);
+// Every XF matrix row, light and register value in the uniform layout, unvalidated.
+// Rows a draw consumes equal capture_transform's; the GPU evaluates the values as given.
+void direct_transform_uniforms(const State&, TransformUniforms&);
 
 // Float32 numerical model derived from GX equations, not original-hardware
 // precision proof. Normals are normalized for lighting; texgen uses raw input.

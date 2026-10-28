@@ -118,15 +118,14 @@ struct Fixed8Candidate {
     static const char* glsl() {
         return R"glsl(
 // fixed8_candidate_v1; original-GX quantization remains unverified.
-int gxTevFloorDiv(int n, int d) { return n >= 0 ? n / d : -((-n + d - 1) / d); }
+// Signed >> sign-extends (GLSL ES 3.00 5.9), so it is floor division by 256 or 512.
 int gxTevLinear(int a, int b, int c, int d, bool sub, int bias, int scale) {
     int factor = c + (c >> 7);
     int mixValue = a * (256 - factor) + b * factor;
     int offset = bias == 1 ? 128 : (bias == 2 ? -128 : 0);
     int n = (d + offset) * 256 + (sub ? -mixValue : mixValue);
-    int den = scale == 3 ? 512 : 256;
-    if (scale != 3) n *= 1 << scale;
-    return gxTevFloorDiv(n + den / 2, den);
+    if (scale == 3) return (n + 256) >> 9;
+    return (n * (1 << scale) + 128) >> 8;
 }
 ivec4 gxTevOutput(ivec4 value) { return value & ivec4(255); }
 )glsl";
@@ -286,18 +285,25 @@ TevInputUse tev_input_use(const TevStage& stage) {
         ? 1u << static_cast<unsigned>(stage.raster) : 0)};
 }
 
-TevCapture capture_tev(const State& state) {
-    TevPipeline pipeline;
+TevUniforms capture_tev_uniforms(const State& state) {
     TevUniforms uniforms;
-    pipeline.stage_count = field(state.bp(0x00), 10, 4) + 1;
-    if (field(state.bp(0xf5), 2, 2) != 0)
-        return {failure(TevError::unsupported_state, "Z-texture stages are not supported"), {}};
     for (unsigned i = 0; i < 4; ++i) {
         const auto low = state.tev_register(false, i * 2), high = state.tev_register(false, i * 2 + 1);
         uniforms.registers[i] = {{signed11(low), signed11(high >> 12), signed11(high), signed11(low >> 12)}};
         const auto klow = state.tev_register(true, i * 2), khigh = state.tev_register(true, i * 2 + 1);
         uniforms.konst[i] = {{field(klow, 0, 8), field(khigh, 12, 8), field(khigh, 0, 8), field(klow, 12, 8)}};
     }
+    const auto test = state.bp(0xf3);
+    uniforms.alpha_reference = {{field(test, 0, 8), field(test, 8, 8)}};
+    return uniforms;
+}
+
+TevCapture capture_tev(const State& state) {
+    TevPipeline pipeline;
+    auto uniforms = capture_tev_uniforms(state);
+    pipeline.stage_count = field(state.bp(0x00), 10, 4) + 1;
+    if (field(state.bp(0xf5), 2, 2) != 0)
+        return {failure(TevError::unsupported_state, "Z-texture stages are not supported"), {}};
     for (unsigned i = 0; i < pipeline.stage_count; ++i) {
         auto& stage = pipeline.stages[i];
         const auto color = state.bp(0xc0 + i * 2), alpha = state.bp(0xc1 + i * 2);
@@ -325,7 +331,6 @@ TevCapture capture_tev(const State& state) {
         stage.texture_swap = swap(field(alpha, 2, 2));
     }
     const auto test = state.bp(0xf3);
-    uniforms.alpha_reference = {{field(test, 0, 8), field(test, 8, 8)}};
     pipeline.alpha_compare = {{static_cast<TevCompare>(field(test, 16, 3)), static_cast<TevCompare>(field(test, 19, 3))}};
     pipeline.alpha_logic = static_cast<TevAlphaLogic>(field(test, 22, 2));
     const auto status = validate(pipeline, TevArithmeticModel::fixed8_candidate_v1);

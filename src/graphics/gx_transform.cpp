@@ -246,16 +246,11 @@ TransformEvaluation evaluate_transform(const TransformPipeline& p, const Transfo
     return evaluate_prepared(p, u, v, uses_lighting_normal(p));
 }
 
-TransformCapture capture_transform(const State& s, const VertexSnapshot& vertices, std::uint8_t raster_colors) {
-    TransformCapture r;
-    if (vertices.state_revision() != s.revision()) {
-        r.status = fail(TransformError::state_mismatch, "vertex and transform state revisions differ"); return r;
-    }
-    if (s.xf(0x1005) > 1 || s.xf(0x1009) > 2 || s.xf(0x103f) > 8 || s.xf(0x1026) > 1 || s.xf(0x1012) > 1) {
-        r.status = fail(TransformError::unsupported_state, "unsupported clipping/projection/channel/texgen state"); return r;
-    }
-    TransformPipeline p;
-    TransformUniforms u;
+TransformStatus capture_transform_pipeline(const State& s, const VertexLayout& layout, std::uint8_t raster_colors,
+                                           TransformPipeline& p) {
+    p = {};
+    if (s.xf(0x1005) > 1 || s.xf(0x1009) > 2 || s.xf(0x103f) > 8 || s.xf(0x1026) > 1 || s.xf(0x1012) > 1)
+        return fail(TransformError::unsupported_state, "unsupported clipping/projection/channel/texgen state");
     p.color_count = static_cast<std::uint8_t>(s.xf(0x1009));
     p.texgen_count = static_cast<std::uint8_t>(s.xf(0x103f));
     p.raster_colors = raster_colors;
@@ -263,39 +258,73 @@ TransformCapture capture_transform(const State& s, const VertexSnapshot& vertice
     p.orthographic = s.xf(0x1026) != 0;
     p.dual_texture = s.xf(0x1012) != 0;
     p.clipping_disabled = s.xf(0x1005) != 0;
-    const auto& layout = vertices.layout();
     p.normal_components = present(layout.normal) ? layout.normal.components : 0;
     for (unsigned i = 0; i < 2; ++i) if (present(layout.colors[i])) p.vertex_colors |= 1u << i;
     for (unsigned i = 0; i < 8; ++i) if (present(layout.texcoords[i])) p.vertex_texcoords |= 1u << i;
     for (unsigned i = 0; i < p.texgen_count; ++i) {
         const auto t = s.texgen(static_cast<std::uint8_t>(i));
         const auto post = s.xf(static_cast<std::uint16_t>(0x1050+i));
-        if ((s.xf(static_cast<std::uint16_t>(0x1040+i)) & ~0x3fff6u) || (post & ~0x13fu)) {
-            r.status = fail(TransformError::unsupported_state, "reserved texgen bits"); return r;
-        }
+        if ((s.xf(static_cast<std::uint16_t>(0x1040+i)) & ~0x3fff6u) || (post & ~0x13fu))
+            return fail(TransformError::unsupported_state, "reserved texgen bits");
         p.texgens[i] = {t.type, t.source_row, t.input_abc1, t.projected,
                        (post & 256u) != 0, static_cast<std::uint8_t>(post & 63u)};
         if (t.type == 2 || t.type == 3) p.computed_colors |= 1u << (t.type-2);
     }
-    unsigned lights = 0, light_positions = 0, light_attenuation = 0;
     for (unsigned i = 0; i < 4; ++i) {
         if (!(p.computed_colors & (1u << (i%2))) || (i >= 2 && i%2 >= p.color_count)) continue;
         const auto bits = s.xf(static_cast<std::uint16_t>(0x100e + i));
-        if (bits & ~0x7fffu) { r.status = fail(TransformError::unsupported_state, "reserved channel bits"); return r; }
+        if (bits & ~0x7fffu) return fail(TransformError::unsupported_state, "reserved channel bits");
         auto& c = p.channels[i];
         c.material_vertex = bits & 1; c.enabled = bits & 2; c.ambient_vertex = bits & 64;
         c.light_mask = static_cast<std::uint8_t>(((bits >> 2)&15) | ((bits >> 7)&240));
         c.diffuse = static_cast<TransformDiffuse>((bits >> 7)&3);
         c.attenuation = !(bits & 512) ? TransformAttenuation::none :
             (bits & 1024 ? TransformAttenuation::spot : TransformAttenuation::specular);
-        if (c.enabled) {
-            lights |= c.light_mask;
-            if (c.diffuse != TransformDiffuse::none || c.attenuation != TransformAttenuation::none)
-                light_positions |= c.light_mask;
-            if (c.attenuation != TransformAttenuation::none) light_attenuation |= c.light_mask;
-        }
     }
-    r.status = validate(p); if (!r.status) return r;
+    return validate(p);
+}
+
+void direct_transform_uniforms(const State& s, TransformUniforms& u) {
+    const auto* xf = s.xf_data();
+    auto row = [xf](std::uint16_t base, unsigned width, TransformVector& v) { std::memcpy(v.data(), xf + base, width * 4); };
+    static_assert(sizeof(u.position) == 256 * 4 && sizeof(u.post) == 256 * 4, "XF matrix memory layout");
+    std::memcpy(u.position.data(), xf, sizeof u.position);
+    std::memcpy(u.post.data(), xf + 0x500, sizeof u.post);
+    for (unsigned i = 0; i < 32; ++i) row(static_cast<std::uint16_t>(0x400+i*3), 3, u.normal[i]);
+    for (unsigned i = 0; i < 6; ++i) {
+        u.projection[i/4][i%4] = as_float(s.xf(static_cast<std::uint16_t>(0x1020+i)));
+        u.viewport[i/4][i%4] = as_float(s.xf(static_cast<std::uint16_t>(0x101a+i)));
+    }
+    for (unsigned i = 0; i < 2; ++i) {
+        u.ambient[i] = color(s.xf(static_cast<std::uint16_t>(0x100a+i)));
+        u.material[i] = color(s.xf(static_cast<std::uint16_t>(0x100c+i)));
+    }
+    for (unsigned i = 0; i < 8; ++i) {
+        auto& l = u.lights[i]; const auto base = static_cast<std::uint16_t>(0x600+i*16);
+        l.color = color(s.xf(base+3));
+        row(base+4, 3, l.angle); row(base+7, 3, l.distance);
+        row(base+10, 3, l.position); row(base+13, 3, l.direction);
+    }
+}
+
+TransformCapture capture_transform(const State& s, const VertexSnapshot& vertices, std::uint8_t raster_colors) {
+    TransformCapture r;
+    if (vertices.state_revision() != s.revision()) {
+        r.status = fail(TransformError::state_mismatch, "vertex and transform state revisions differ"); return r;
+    }
+    TransformPipeline p;
+    TransformUniforms u;
+    r.status = capture_transform_pipeline(s, vertices.layout(), raster_colors, p);
+    if (!r.status) return r;
+    unsigned lights = 0, light_positions = 0, light_attenuation = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        const auto& c = p.channels[i];
+        if (!c.enabled) continue;
+        lights |= c.light_mask;
+        if (c.diffuse != TransformDiffuse::none || c.attenuation != TransformAttenuation::none)
+            light_positions |= c.light_mask;
+        if (c.attenuation != TransformAttenuation::none) light_attenuation |= c.light_mask;
+    }
     auto read_row = [&s](std::uint16_t base, unsigned row, unsigned width) {
         TransformVector v{};
         for (unsigned k = 0; k < width; ++k) v[k] = as_float(s.xf(static_cast<std::uint16_t>(base+row*width+k)));

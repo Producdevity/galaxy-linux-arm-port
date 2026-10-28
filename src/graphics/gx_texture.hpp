@@ -127,6 +127,10 @@ private:
 // TEV routing, SU coordinate scales, texgen/projection, filtering precision and
 // GX cache-invalidation/coherence are external. A GLES upload must preserve
 // each supplied level and sampler field or explicitly reject unsupported ones.
+// capture_texture's register decoding and rejection rules, without reading texels.
+TextureResult describe_texture(const State&, std::uint8_t map, TextureCmprModel, TextureLimits, TextureDescriptor&);
+// Tiled source bytes of the first levels mip levels, as capture_texture reads them.
+std::size_t texture_source_bytes(const TextureDescriptor&, unsigned levels);
 TextureResult capture_texture(const State&, std::uint8_t map, MemoryReader&,
                               TextureCmprModel = TextureCmprModel::reject_unverified,
                               TextureLimits = {}, TextureCache* = nullptr);

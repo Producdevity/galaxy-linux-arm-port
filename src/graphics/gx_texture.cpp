@@ -171,13 +171,13 @@ TextureCache::TextureCache(TextureCacheLimits limits):impl_(std::make_unique<Imp
 TextureCache::~TextureCache() = default;
 TextureCacheStats TextureCache::stats() const { return impl_->stats; }
 
-TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader& memory,
-                              TextureCmprModel model, TextureLimits limits, TextureCache* cache) {
+TextureResult describe_texture(const State& state, std::uint8_t map, TextureCmprModel model,
+                               TextureLimits limits, TextureDescriptor& d) {
     if (map >= 8) return failure(TextureError::invalid_map, "GX texture map exceeds seven");
     if (model != TextureCmprModel::reject_unverified && model != TextureCmprModel::s3tc_candidate_v1 &&
         model != TextureCmprModel::gx_candidate_v1)
         return failure(TextureError::unsupported_cmpr_model, "unknown CMPR arithmetic model");
-    TextureDescriptor d;
+    d = {};
     d.map = map;
     const unsigned base = (map < 4 ? 0x80 : 0xa0) + map % 4;
     for (unsigned i = 0; i < d.bp_words.size(); ++i)
@@ -221,6 +221,30 @@ TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader
         d.palette_format = static_cast<TexturePaletteFormat>((d.bp_words[6] >> 10) & 3);
         d.palette_offset = (d.bp_words[6] & 1023) * std::size_t{512};
     }
+    return {};
+}
+
+std::size_t texture_source_bytes(const TextureDescriptor& d, unsigned levels) {
+    Tile tile{};
+    if (!tile_for(d.format, tile)) return 0;
+    std::size_t bytes = 0;
+    unsigned width = d.width, height = d.height;
+    for (unsigned lod = 0; lod < levels; ++lod) {
+        bytes += std::size_t{(width + tile.width - 1) / tile.width} * ((height + tile.height - 1) / tile.height) * tile.bytes;
+        width = std::max(1u, width / 2); height = std::max(1u, height / 2);
+    }
+    return bytes;
+}
+
+TextureResult capture_texture(const State& state, std::uint8_t map, MemoryReader& memory,
+                              TextureCmprModel model, TextureLimits limits, TextureCache* cache) {
+    TextureDescriptor d;
+    auto described = describe_texture(state, map, model, limits, d);
+    if (!described) return described;
+    Tile tile{};
+    tile_for(d.format, tile);
+    const auto filter = static_cast<unsigned>(d.sampler.min_filter);
+    const bool mipmapped = filter != 0 && filter != 4;
     std::array<TextureLevel, 11> layout;
     std::size_t count = 0, source_bytes = 0, rgba_bytes = 0;
     unsigned width = d.width, height = d.height;

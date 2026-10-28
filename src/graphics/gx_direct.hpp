@@ -1,0 +1,46 @@
+#pragma once
+
+#include "graphics/gx_draw.hpp"
+#include "graphics/gx_vertex_stream.hpp"
+
+namespace galaxy::gx {
+
+// Direct draw domain: the program and per-draw state of plan_gles_draw, derived
+// from registers instead of owned snapshots. Only per-vertex arithmetic proofs,
+// the offscreen-discard shortcut and full-replacement format detection are
+// omitted; vertex values are submitted to the GPU as captured. Every register
+// rejection rule of the capture and planning stages still applies.
+
+// Registers and layout presence that define the program. Equal words always
+// plan to the same program; other registers reach the GPU as uniforms/state.
+void direct_program_words(const State&, const VertexLayout&, FramebufferFetch, std::vector<std::uint32_t>&);
+
+struct DirectProgram {
+    TransformPipeline transform;
+    TevPipeline tev;
+    IndirectSnapshot indirect; // Routing and stage selections; matrices are per draw.
+    std::uint8_t maps = 0, mip_maps = 0;
+    bool rgba6 = false, needs_fetch = false, early_depth = false;
+    std::string vertex, fragment;
+};
+struct DirectProgramResult {
+    DrawStatus status;
+    std::shared_ptr<const DirectProgram> program;
+    explicit operator bool() const { return static_cast<bool>(status); }
+};
+DirectProgramResult plan_direct_program(const State&, const VertexLayout&, FramebufferFetch);
+
+struct DirectDrawState {
+    GlesRasterPlan raster;
+    TevUniforms tev;
+    std::array<std::array<float, 2>, 16> coordinate_scale{}, image_size{};
+    std::array<std::array<float, 4>, 4> indirect_scale{};
+    std::array<std::array<float, 4>, 8> sampler_lod{};
+    std::array<std::array<std::int32_t, 4>, 6> indirect_rows{};
+    std::array<std::uint32_t, 4> pixel_controls{};
+    std::array<TextureDescriptor, 8> textures{}; // Valid for program.maps.
+    bool alpha_write = false;
+};
+DrawStatus plan_direct_state(const State&, const DirectProgram&, TextureCmprModel, DirectDrawState&);
+
+} // namespace galaxy::gx
