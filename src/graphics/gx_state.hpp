@@ -60,6 +60,7 @@ public:
     // E0..E7 select separate regular/konst banks with BP bit23. half is 0..7.
     std::uint32_t tev_register(bool konst, std::uint8_t half) const;
     std::uint32_t xf(std::uint16_t address) const;
+    const std::uint32_t* xf_data() const { return xf_.data(); } // xf_words entries.
     TexGen texgen(std::uint8_t index) const;
     // Effective XF row index: PN=0, TEX0..7=1..8; distinct from raw CP/XF writes.
     std::uint8_t matrix_index(std::uint8_t attribute) const;
@@ -68,6 +69,12 @@ public:
     bool read_palette(std::size_t offset, std::uint8_t* destination, std::size_t size) const;
     bool palette_generation(std::size_t offset, std::size_t size, std::uint64_t& generation) const;
     std::uint64_t revision() const { return revision_; }
+    // Per-category change counters; each change also advances revision().
+    std::uint64_t bp_revision() const { return bp_revision_; }
+    std::uint64_t cp_revision() const { return cp_revision_; }
+    std::uint64_t xf_memory_revision() const { return xf_memory_revision_; } // XF below 0x1000.
+    std::uint64_t xf_register_revision() const { return xf_register_revision_; }
+    std::uint64_t matrix_index_revision() const { return matrix_index_revision_; }
 
 private:
     friend class Decoder;
@@ -80,6 +87,8 @@ private:
     std::uint32_t bp_mask_ = 0x00ffffff;
     std::uint64_t palette_generation_ = 0;
     std::uint64_t revision_ = 0;
+    std::uint64_t bp_revision_ = 0, cp_revision_ = 0, xf_memory_revision_ = 0, xf_register_revision_ = 0;
+    std::uint64_t matrix_index_revision_ = 0;
 };
 
 } // namespace galaxy::gx

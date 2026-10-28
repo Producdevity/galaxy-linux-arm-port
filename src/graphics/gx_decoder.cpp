@@ -105,6 +105,7 @@ bool Decoder::apply_bp(std::uint32_t word) {
         state_.bp_[0xfe] = state_.bp_mask_;
     }
     ++state_.revision_;
+    ++state_.bp_revision_;
     if (!sink_.bp_write(state_, address, state_.bp_[address])) {
         return fail(Error::sink_rejected, "GX sink rejected BP operation");
     }
@@ -213,6 +214,7 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
         } else {
             state_.cp_[address] = be32(input.data + 2);
             ++state_.revision_;
+            ++state_.cp_revision_;
         }
     } else if (opcode == 0x10) {
         const auto address = be16(input.data + 3);
@@ -229,9 +231,12 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
                     for (unsigned m = 0; m < count; ++m) {
                         state_.matrix_indices_[first + m] = (word >> (6 * m)) & 63;
                     }
+                    ++state_.matrix_index_revision_;
                 }
             }
             ++state_.revision_;
+            if (address < 0x1000) ++state_.xf_memory_revision_;
+            if (address + count > 0x1000) ++state_.xf_register_revision_;
         }
     } else if (opcode == 0x20 || opcode == 0x28 || opcode == 0x30 || opcode == 0x38) {
         const auto word = be32(input.data + 1);
@@ -250,6 +255,7 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
                 state_.xf_[destination + i] = be32(bytes.data() + i * 4);
             }
             ++state_.revision_;
+            ++state_.xf_memory_revision_;
         }
     } else if (opcode == 0x61) {
         ok = apply_bp(be32(input.data + 1));
@@ -281,7 +287,7 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
                         state_.matrix_indices_[m] = value;
                     }
                 }
-                if (changed) ++state_.revision_;
+                if (changed) { ++state_.revision_; ++state_.matrix_index_revision_; }
                 break;
             }
         }
@@ -306,6 +312,11 @@ Status Decoder::feed(ByteView bytes) try {
     Budget budget;
     std::size_t offset = 0;
     while (offset < bytes.size || !pending_.empty()) {
+        // A buffered command's size is fixed by bytes already received; parse once it can be complete.
+        if (!pending_.empty() && pending_required_ > pending_.size() + (bytes.size - offset)) {
+            pending_.insert(pending_.end(), bytes.data + offset, bytes.data + bytes.size);
+            break;
+        }
         std::size_t consumed = 0;
         const bool buffered = !pending_.empty();
         const auto input = buffered ? ByteView{pending_.data(), pending_.size()}
@@ -321,6 +332,7 @@ Status Decoder::feed(ByteView bytes) try {
                 offset += consumed;
             }
         } else if (buffered) {
+            pending_required_ = consumed;
             const auto count = std::min(consumed - pending_.size(), bytes.size - offset);
             if (!count) {
                 break;
@@ -328,6 +340,7 @@ Status Decoder::feed(ByteView bytes) try {
             pending_.insert(pending_.end(), bytes.data + offset, bytes.data + offset + count);
             offset += count;
         } else {
+            pending_required_ = consumed;
             pending_.assign(bytes.data + offset, bytes.data + bytes.size);
             break;
         }

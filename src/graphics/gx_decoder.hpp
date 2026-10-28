@@ -102,6 +102,7 @@ private:
     Limits limits_;
     Status status_;
     std::vector<std::uint8_t> pending_;
+    std::size_t pending_required_ = 0; // Lower bound on the buffered command size.
     bool feeding_ = false;
 };
 
