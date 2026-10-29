@@ -51,8 +51,11 @@ cost a driver draw each.
 Draws are dropped when all corners of their object-space bounds, under the
 draw's position matrix and the XF projection, lie beyond one clip plane (with
 a small relative margin); resident single-matrix geometry keeps its bounds, so
-such draws also skip state, uniform and texture work. Clip-disabled draws and
-per-vertex-matrix geometry are never culled.
+such draws also skip state, uniform and texture work. Resident meshes of at
+least 1024 triangles also keep bounds per 256-triangle run of their index
+buffer, and draw only the runs that are not beyond a clip plane (bridging
+single culled runs). Clip-disabled draws and per-vertex-matrix geometry are
+never culled.
 
 EFB texture copies stay GPU-resident: a shader writes the texels the copy's
 sample format decodes (`decode_texture_copy`); in fast shading, copies other

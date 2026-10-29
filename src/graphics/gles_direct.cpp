@@ -190,6 +190,10 @@ struct GlesDirect::Impl {
         // Object-space position bounds (min xyz, max xyz) of single-matrix geometry.
         bool boxed = false;
         std::array<float, 6> box{};
+        // Large meshes also keep bounds per run of consecutive triangles, so draws
+        // submit only the runs inside the clip volume.
+        struct Cluster { std::uint32_t first, count; std::array<float, 6> box; };
+        std::vector<Cluster> clusters;
     };
     // Mali drivers pay per draw for every live buffer object, and writing into a
     // buffer that submitted draws use makes them copy it whole. New geometry gets
@@ -942,7 +946,22 @@ struct GlesDirect::Impl {
             g.volatile_data |= !view.generation || volatile_bases.count(base) != 0;
         }
         g.phase = static_cast<std::uint8_t>(hash & 15);
-        if (!format.matrices) { g.box = bounds(geometry_vertices.data(), g.vertex_count, format.stride); g.boxed = true; }
+        if (!format.matrices) {
+            g.box = bounds(geometry_vertices.data(), g.vertex_count, format.stride); g.boxed = true;
+            constexpr std::uint32_t cluster_indices = 3 * 256;
+            if (g.index_count >= 4 * cluster_indices) {
+                for (std::uint32_t first = 0; first < g.index_count; first += cluster_indices) {
+                    const auto count = std::min(cluster_indices, g.index_count - first);
+                    std::array<float, 6> box{{INFINITY, INFINITY, INFINITY, -INFINITY, -INFINITY, -INFINITY}};
+                    for (std::uint32_t i = first; i < first + count; ++i) {
+                        float position[3];
+                        std::memcpy(position, geometry_vertices.data() + std::size_t{geometry_indices[i]} * format.stride, sizeof position);
+                        for (unsigned k = 0; k < 3; ++k) { box[k] = std::min(box[k], position[k]); box[3 + k] = std::max(box[3 + k], position[k]); }
+                    }
+                    g.clusters.push_back({first, count, box});
+                }
+            }
+        }
         std::size_t span_bytes = 0;
         for (const auto& span : g.spans) span_bytes += span.bytes.size();
         g.short_indices = g.vertex_count <= 65536;
@@ -1202,9 +1221,31 @@ struct GlesDirect::Impl {
                 }
             }
             ++stats.draws;
-            records.push_back({&p, true, {g->buffer, g->format, g->base_vertex, g->index_offset, g->short_indices},
-                               last_state.index, last_uniform.offset, 0, 0, g->index_count, 0, g->vertex_count - 1,
-                               last_textures.textures, last_textures.samplers, latches});
+            GeometryDraw resident{g->buffer, g->format, g->base_vertex, g->index_offset, g->short_indices};
+            auto push = [&](std::uint32_t first, std::uint32_t count) {
+                auto part = resident;
+                part.index_offset += first * (g->short_indices ? 2 : 4);
+                records.push_back({&p, true, part, last_state.index, last_uniform.offset, 0, 0, count, 0, g->vertex_count - 1,
+                                   last_textures.textures, last_textures.samplers, latches});
+            };
+            if (g->clusters.empty()) push(0, g->index_count);
+            else {
+                // Visible runs of clusters; gaps of one cluster are drawn rather than split.
+                const unsigned row = state.matrix_index(0);
+                std::uint32_t begin = 0, end = 0, gap = 0;
+                bool open = false;
+                for (const auto& cluster : g->clusters) {
+                    if (!outside_clip(state, row, cluster.box)) {
+                        if (open && gap > 1) { push(begin, end - begin); open = false; }
+                        if (!open) begin = cluster.first;
+                        open = true; end = cluster.first + cluster.count; gap = 0;
+                    } else {
+                        ++stats.culled_clusters;
+                        if (open) ++gap;
+                    }
+                }
+                if (open) push(begin, end - begin);
+            }
             return check_segment();
         }
         auto& run = runs.back();
