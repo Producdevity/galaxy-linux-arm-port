@@ -810,17 +810,23 @@ void main(){
     }
     void resident_pass(const TextureCopy& p, GlesDirect::ResidentTarget target) {
         const bool fast = fast_copy(p);
-        // Fast RGB copies are blits: the EFB colour already is the texel the copy decodes
-        // to, and alpha reads as one where the copy format or EFB has none.
-        if (fast && (p.format == 4 || p.format == 6)) {
+        // Fast copies other than luminance are blits: the EFB colour already holds the
+        // texel the copy decodes to, and the target's swizzle selects the copied channel
+        // (one where the copy format or EFB has none).
+        if (fast && !(p.format == 1 && p.luminance)) {
             fullscreen_state();
             glBindFramebuffer(GL_READ_FRAMEBUFFER, color_framebuffer ? color_framebuffer : framebuffer);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target.framebuffer);
             glBlitFramebuffer(p.x, efb_height - p.y - p.height, p.x + p.width, efb_height - p.y,
                               0, p.destination_height(), p.destination_width(), 0, GL_COLOR_BUFFER_BIT,
                               p.half_scale ? GL_LINEAR : GL_NEAREST);
+            const GLint alpha = p.rgba6 ? GL_ALPHA : GL_ONE;
+            GLint swizzle[4] = {GL_RED, GL_GREEN, GL_BLUE, p.format == 4 ? GL_ONE : alpha};
+            if (p.format == 7) std::fill(swizzle, swizzle + 4, alpha);
+            else if (p.format == 1 || p.format >= 8) std::fill(swizzle, swizzle + 4, p.format == 9 ? GL_GREEN : p.format == 10 ? GL_BLUE : GL_RED);
             glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, target.texture);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, p.format == 4 || !p.rgba6 ? GL_ONE : GL_ALPHA);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, swizzle[0]); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, swizzle[1]);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, swizzle[2]); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, swizzle[3]);
             glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
             gl_check("resident EFB texture blit");
             return;
@@ -880,8 +886,9 @@ void main(){
         glBindVertexArray(vao);
         glUseProgram(found->name);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, target.texture);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ALPHA); // Targets are reused across formats.
+        glBindTexture(GL_TEXTURE_2D, target.texture); // Targets are reused across formats.
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_RED); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_GREEN);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_BLUE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ALPHA);
         glBindTexture(GL_TEXTURE_2D, p.depth ? depth : color);
         if (fast) {
             glBindSampler(0, copy_sampler(p.half_scale));

@@ -55,7 +55,9 @@ such draws also skip state, uniform and texture work. Clip-disabled draws and
 per-vertex-matrix geometry are never culled.
 
 EFB texture copies stay GPU-resident: a shader writes the texels the copy's
-sample format decodes (`decode_texture_copy`). A later lookup at the same
+sample format decodes (`decode_texture_copy`); in fast shading, copies other
+than luminance and RGB5A3 are framebuffer blits whose target swizzle selects
+the decoded channels, without the 4/5/6-bit quantization. A later lookup at the same
 address with that format, size, one level and natural tile stride samples the
 copy directly; any other overlapping lookup first materializes it with a
 readback and `store_texture_copy`, reproducing the CPU encoder's bytes.
