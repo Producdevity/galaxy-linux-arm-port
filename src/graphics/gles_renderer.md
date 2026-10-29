@@ -27,7 +27,14 @@ vertices, uniforms and canonical shader key. Immutable CPU transform controls ar
 prepared once per draw; per-vertex arithmetic checks remain. Identical lighting
 functions reuse their per-vertex factors across RGB/alpha channels, retaining
 independent light masks and color inputs. GLSL source is generated only on a
-compiled-program cache miss; a warm cache never bypasses input validation. Projective
+compiled-program cache miss; a warm cache never bypasses input validation. With
+`GlesDirectLimits::program_cache` set, the direct path also keeps linked program
+binaries on disk (`GlesProgramCache`), one file per program keyed by the driver's
+vendor, renderer and version strings and the exact GLSL sources, which the file
+stores and compares byte for byte. A checksum rejects torn writes before the
+driver sees them; a binary the driver refuses is deleted and the program is
+compiled again. Entries are written to a temporary name and renamed, and the
+directory is cleared when it holds more than 4096 entries. Projective
 coordinates first use the original-vertex proof. If that is inconclusive, a
 bounded homogeneous clipper checks the surviving polygons; offscreen singularities
 cannot reject a valid visible projection. Visible zero-Q crossings and overflow

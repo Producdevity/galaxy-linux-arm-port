@@ -1,5 +1,6 @@
 #include "graphics/gx_transform.hpp"
 #include <GLES3/gl32.h>
+#include <algorithm>
 #include <map>
 #include <array>
 #include <string>
@@ -28,6 +29,12 @@ GLsizeiptr element_bytes = 0;
 unsigned uploads = 0, draws = 0, draw_first = 0, sampler_seen = 0, pack_seen = 0, unpack_seen = 0, pack_pbo_seen = 0,
          unpack_pbo_seen = 0;
 std::size_t pack_required = 0, unpack_required = 0;
+GLint program_binary_formats = 0;
+GLboolean binary_links = GL_TRUE, last_link = GL_TRUE;
+GLenum binary_format = 0x1234;
+std::vector<unsigned char> program_binary{1, 2, 3, 4, 5}, loaded_binary;
+unsigned retrievable_hints = 0;
+const char* renderer_name = "private dispatch fixture";
 } // namespace fake
 namespace {
 std::size_t transfer_bytes(GLsizei width, GLsizei height, bool pack) {
@@ -168,6 +175,9 @@ void glGetIntegerv(GLenum pname, GLint *data) {
     case GL_MAX_UNIFORM_BLOCK_SIZE:
         *data = 16384;
         break;
+    case GL_NUM_PROGRAM_BINARY_FORMATS:
+        *data = fake::program_binary_formats;
+        break;
     case GL_MAX_VIEWPORT_DIMS:
         data[0] = 16384;
         data[1] = 16384;
@@ -177,11 +187,30 @@ void glGetIntegerv(GLenum pname, GLint *data) {
     }
 }
 void glGetProgramInfoLog(GLuint program, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {}
-void glGetProgramiv(GLuint program, GLenum pname, GLint *params) { *params = GL_TRUE; }
+void glGetProgramiv(GLuint program, GLenum pname, GLint *params) {
+    if (pname == GL_PROGRAM_BINARY_LENGTH) *params = GLint(fake::program_binary.size());
+    else if (pname == GL_LINK_STATUS) *params = fake::last_link;
+    else *params = GL_TRUE;
+}
+void glProgramParameteri(GLuint, GLenum pname, GLint value) {
+    if (pname == GL_PROGRAM_BINARY_RETRIEVABLE_HINT && value == GL_TRUE) ++fake::retrievable_hints;
+}
+void glGetProgramBinary(GLuint, GLsizei size, GLsizei *length, GLenum *format, void *binary) {
+    const auto n = std::min<std::size_t>(std::size_t(size), fake::program_binary.size());
+    std::memcpy(binary, fake::program_binary.data(), n);
+    *length = GLsizei(n);
+    *format = fake::binary_format;
+}
+void glProgramBinary(GLuint, GLenum format, const void *binary, GLsizei length) {
+    const auto* bytes = static_cast<const unsigned char*>(binary);
+    fake::loaded_binary.assign(bytes, bytes + length);
+    fake::last_link = format == fake::binary_format ? fake::binary_links : GL_FALSE;
+}
 void glGetShaderInfoLog(GLuint shader, GLsizei bufSize, GLsizei *length, GLchar *infoLog) {}
 void glGetShaderiv(GLuint shader, GLenum pname, GLint *params) { *params = GL_TRUE; }
 const GLubyte *glGetStringi(GLenum,GLuint) { return nullptr; }
 const GLubyte *glGetString(GLenum name) {
+    if (name == GL_RENDERER) return reinterpret_cast<const GLubyte *>(fake::renderer_name);
     return reinterpret_cast<const GLubyte *>("OpenGL ES 3.1 private dispatch fixture");
 }
 GLuint glGetUniformBlockIndex(GLuint program, const GLchar *uniformBlockName) { return 0; }
@@ -194,7 +223,7 @@ GLint glGetUniformLocation(GLuint program, const GLchar *name) {
 }
 void glUniform4f(GLint l, GLfloat a, GLfloat b, GLfloat c, GLfloat d) { uniform(l,{a,b,c,d}); }
 void glUniform1f(GLint l, GLfloat a) { uniform(l,{a,0,0,0}); }
-void glLinkProgram(GLuint program) {}
+void glLinkProgram(GLuint program) { fake::last_link = GL_TRUE; }
 void glPixelStorei(GLenum pname, GLint param) {
     if (pname == 0xffffffffu)
         fake::error = GL_INVALID_ENUM;

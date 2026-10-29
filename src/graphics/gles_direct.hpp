@@ -1,9 +1,11 @@
 #pragma once
 
+#include "graphics/gles_program_cache.hpp"
 #include "graphics/gx_direct.hpp"
 #include "graphics/texture_copy.hpp"
 
 #include <functional>
+#include <string>
 
 namespace galaxy::gx {
 
@@ -20,6 +22,8 @@ struct GlesDirectLimits {
     // Hash texture sources on every use instead of once per frame.
     bool verify_textures = false;
     DirectShading shading = DirectShading::exact;
+    // Directory for linked program binaries kept across runs; empty disables it.
+    std::string program_cache;
 };
 // An EFB texture copy held only on the GPU: texture holds the texels the copy's
 // sample format decodes, so memory at destination is stale until materialized.
@@ -40,6 +44,9 @@ struct GlesDirectStats {
     std::uint64_t program_misses = 0, state_plans = 0, uniform_blocks = 0, batched_draws = 0, culled_draws = 0, culled_clusters = 0;
     std::uint64_t texture_uploads = 0, texture_validations = 0, texture_hash_bytes = 0, texture_mutations = 0;
     std::size_t texture_bytes = 0, textures = 0, programs = 0;
+    // Time the GL thread spent compiling, linking or loading programs.
+    std::uint64_t program_link_us = 0;
+    GlesProgramCacheStats program_cache;
 };
 
 // Owner-thread direct draw path. Each draw is fully read from State and source

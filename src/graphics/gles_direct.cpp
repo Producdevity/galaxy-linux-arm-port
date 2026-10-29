@@ -1,7 +1,10 @@
 #include "graphics/gles_direct.hpp"
+#include "graphics/gles_program_cache.hpp"
 
 #include <GLES3/gl32.h>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -29,20 +32,23 @@ GLuint compile(GLenum kind, const std::string& source) {
     }
     return shader;
 }
-GLuint link(const std::string& vertex_source, const std::string& fragment_source) {
+GLuint link(const std::string& vertex_source, const std::string& fragment_source, GlesProgramCache& cache) {
+    if (const auto cached = cache.load(vertex_source, fragment_source)) return cached;
     GLuint vertex = 0, fragment = 0, program = 0;
     try {
         vertex = compile(GL_VERTEX_SHADER, vertex_source);
         fragment = compile(GL_FRAGMENT_SHADER, fragment_source);
         program = glCreateProgram();
         if (!program) throw std::runtime_error("GLES program allocation failed");
-        glAttachShader(program, vertex); glAttachShader(program, fragment); glLinkProgram(program);
+        glAttachShader(program, vertex); glAttachShader(program, fragment);
+        cache.prepare(program); glLinkProgram(program);
         GLint ok = 0; glGetProgramiv(program, GL_LINK_STATUS, &ok);
         if (!ok) {
             char log[4096]{}; glGetProgramInfoLog(program, sizeof log, nullptr, log);
             throw std::runtime_error(std::string("GLES link: ") + log);
         }
         glDeleteShader(vertex); glDeleteShader(fragment);
+        cache.store(program, vertex_source, fragment_source);
         return program;
     } catch (...) {
         if (vertex) glDeleteShader(vertex);
@@ -267,6 +273,9 @@ struct GlesDirect::Impl {
     Target target;
     GlesDirectStats stats;
     std::vector<std::unique_ptr<Program>> programs;
+    // GL thread.
+    std::unique_ptr<GlesProgramCache> program_cache;
+    std::atomic<std::uint64_t> link_us{0};
     std::unordered_multimap<std::uint64_t, Program*> program_index;
     std::vector<std::unique_ptr<Texture>> textures;
     std::unordered_multimap<std::uint64_t, Texture*> texture_index;
@@ -307,6 +316,7 @@ struct GlesDirect::Impl {
             if (uniform_alignment <= 0) uniform_alignment = 256;
             glGenVertexArrays(1, &vao); glGenBuffers(1, &vbo); glGenBuffers(1, &ibo); glGenBuffers(1, &ubo);
             glBindVertexArray(vao); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo); glBindVertexArray(0);
+            program_cache = std::make_unique<GlesProgramCache>(limits.program_cache);
             gl_check("direct renderer initialization");
         }, true);
     }
@@ -449,8 +459,10 @@ struct GlesDirect::Impl {
         return *found;
     }
     // GL thread.
-    static void link_program(Program& p) {
-        p.name = link(p.plan->vertex, p.plan->fragment);
+    void link_program(Program& p) {
+        const auto start = std::chrono::steady_clock::now();
+        p.name = link(p.plan->vertex, p.plan->fragment, *program_cache);
+        link_us += std::uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count());
         const auto block = glGetUniformBlockIndex(p.name, "GXTransform");
         if (block == GL_INVALID_INDEX) throw std::runtime_error("missing GX transform uniform block");
         glUniformBlockBinding(p.name, block, 0); glUseProgram(p.name);
@@ -1548,6 +1560,8 @@ GlesDirectStats GlesDirect::stats() const {
     result.textures = impl_->textures.size();
     result.geometries = impl_->geometries.size();
     result.programs = impl_->programs.size();
+    result.program_link_us = impl_->link_us.load();
+    if (impl_->program_cache) result.program_cache = impl_->program_cache->stats();
     return result;
 }
 
