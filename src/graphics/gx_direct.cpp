@@ -1,10 +1,30 @@
 #include "graphics/gx_direct.hpp"
 
+#include <cstring>
+
 namespace galaxy::gx {
 namespace {
 DrawStatus reject(DrawError error, const std::string& message) { return {error, message}; }
 unsigned texture_filter(const State& state, unsigned map) {
     return (state.bp(static_cast<std::uint8_t>((map < 4 ? 0x80 : 0xa0) + map % 4)) >> 5) & 7;
+}
+}
+
+namespace {
+// GX_PTIDENTITY (post-transform rows 61-63) holds the identity, as GXInit loads it.
+bool identity_post(const State& state) {
+    static constexpr std::uint32_t identity[12] = {0x3f800000, 0, 0, 0, 0, 0x3f800000, 0, 0, 0, 0, 0x3f800000, 0};
+    return !std::memcmp(state.xf_data() + 0x5f4, identity, sizeof identity);
+}
+// Texgens whose q stays 1: 2x4 or colour sources whose post transform, if any, is the identity.
+std::uint8_t affine_coordinates(const State& state, const TransformPipeline& p) {
+    const bool identity = identity_post(state);
+    std::uint8_t mask = 0;
+    for (unsigned i = 0; i < p.texgen_count; ++i) {
+        const auto& t = p.texgens[i];
+        if (t.type >= 2 || (!t.projected && (!p.dual_texture || (identity && t.post_row == 61 && !t.normalize)))) mask |= 1u << i;
+    }
+    return mask;
 }
 }
 
@@ -29,6 +49,7 @@ void direct_program_words(const State& state, const VertexLayout& layout, Frameb
     if (fast) {
         // Blending is GL state; only the forced-alpha enable shapes the program.
         words.push_back((state.bp(0x40) & 1u) | ((pixel & 7) == 1 ? (state.bp(0x42) & 0x100u) : 0u));
+        words.push_back(identity_post(state));
         return;
     }
     // RGBA6 programs fix blend/subtract, factors, masks, dither and the forced-alpha enable.
@@ -88,10 +109,11 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
     p->batched = batched;
     if (p->fast) {
         p->constant_alpha = p->rgba6 && (state.bp(0x42) & 0x100);
-        const auto vertex = generate_transform_glsl(p->transform, TransformArithmetic::float32_candidate_v1, true, batched);
+        p->affine = affine_coordinates(state, p->transform);
+        const auto vertex = generate_transform_glsl(p->transform, TransformArithmetic::float32_candidate_v1, true, batched, p->affine, true);
         if (!vertex) return fail(DrawError::transform, vertex.status.message);
         p->vertex = vertex.source;
-        p->fragment = fast_fragment_source(p->tev, p->indirect, p->maps, p->early_depth, p->constant_alpha, batched);
+        p->fragment = fast_fragment_source(p->tev, p->indirect, p->maps, p->early_depth, p->constant_alpha, batched, p->affine);
         return {{}, std::move(p)};
     }
     if (p->rgba6) {

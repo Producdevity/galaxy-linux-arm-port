@@ -431,7 +431,8 @@ TransformStatus validate_transform_vertices(const TransformSnapshot& snapshot, c
     return {};
 }
 
-TransformShader generate_transform_glsl(const TransformPipeline& p, TransformArithmetic model, bool include_source, bool batched) {
+TransformShader generate_transform_glsl(const TransformPipeline& p, TransformArithmetic model, bool include_source, bool batched,
+                                        std::uint8_t affine, bool compact) {
     TransformShader r;
     if (model != TransformArithmetic::float32_candidate_v1) {
         r.status = fail(TransformError::unsupported_arithmetic, "unsupported transform arithmetic model"); return r;
@@ -439,7 +440,7 @@ TransformShader generate_transform_glsl(const TransformPipeline& p, TransformAri
     r.status = validate(p); if (!r.status) return r;
     r.key = {'G','X','X','F',1,static_cast<std::uint8_t>(model),p.color_count,p.texgen_count,
              p.computed_colors,p.normal_components,static_cast<std::uint8_t>(p.orthographic),
-             static_cast<std::uint8_t>(p.dual_texture), static_cast<std::uint8_t>(batched)};
+             static_cast<std::uint8_t>(p.dual_texture), static_cast<std::uint8_t>(batched), affine, static_cast<std::uint8_t>(compact)};
     if (batched) {
         bool object_space = uses_lighting_normal(p);
         for (unsigned i = 0; i < p.texgen_count; ++i) object_space |= p.texgens[i].type < 2 && p.texgens[i].source_row < 5;
@@ -494,10 +495,9 @@ out vec3 gx_eye;
 out vec3 gx_normal;
 out vec4 gx_clip;
 out vec4 gx_gles_clip;
-out vec4 gx_color0;
-out vec4 gx_color1;
 )GLSL";
-    for (unsigned i = 0; i < 8; ++i) g << "out vec3 gx_tex" << i << ";\n";
+    g << (compact ? "out mediump vec4 gx_color0;\nout mediump vec4 gx_color1;\n" : "out vec4 gx_color0;\nout vec4 gx_color1;\n");
+    for (unsigned i = 0; i < 8; ++i) g << "out " << ((affine >> i) & 1 ? "vec2" : "vec3") << " gx_tex" << i << ";\n";
     g << R"GLSL(int matrixIndex(int indexSlot) {
     return int((a_matrix[indexSlot/3] >> uint((indexSlot%3)*8)) & 63u);
 }
@@ -537,7 +537,7 @@ void main() {
     gx_color0 = vec4(0.0);
     gx_color1 = vec4(0.0);
 )GLSL";
-    for (unsigned i = 0; i < 8; ++i) g << "    gx_tex" << i << " = vec3(0.0);\n";
+    for (unsigned i = 0; i < 8; ++i) g << "    gx_tex" << i << " = " << ((affine >> i) & 1 ? "vec2" : "vec3") << "(0.0);\n";
     if (uses_lighting_normal(p)) g << R"GLSL(    int nr = pn % 32;
     gx_normal = unitVector(vec3(dot(u_normal[nr].xyz,a_normal),dot(u_normal[nr+1].xyz,a_normal),dot(u_normal[nr+2].xyz,a_normal)));
 )GLSL";
@@ -565,7 +565,11 @@ void main() {
     }
     for (unsigned i = 0; i < p.texgen_count; ++i) {
         const auto& t = p.texgens[i];
-        if (t.type >= 2) { g << "    gx_tex" << i << " = vec3(gx_color" << unsigned(t.type-2) << ".rg,1.0);\n"; continue; }
+        const bool flat = (affine >> i) & 1;
+        if (t.type >= 2) {
+            g << "    gx_tex" << i << " = " << (flat ? "" : "vec3(") << "gx_color" << unsigned(t.type-2) << ".rg" << (flat ? "" : ",1.0)") << ";\n";
+            continue;
+        }
         g << "    {\n        vec4 source = ";
         switch (t.source_row) {
         case 0: g << "position"; break;
@@ -574,7 +578,9 @@ void main() {
         case 4: g << "vec4(a_tangent,1.0)"; break;
         default: g << "vec4(a_tex" << unsigned(t.source_row-5) << ",1.0,1.0)"; break;
         }
-        g << ";\n        int tr = matrixIndex(" << i+1 << ");\n        vec3 stq = vec3(dot(u_position[tr],source),dot(u_position[tr+1],source),";
+        g << ";\n        int tr = matrixIndex(" << i+1 << ");\n";
+        if (flat) { g << "        gx_tex" << i << " = vec2(dot(u_position[tr],source),dot(u_position[tr+1],source));\n    }\n"; continue; }
+        g << "        vec3 stq = vec3(dot(u_position[tr],source),dot(u_position[tr+1],source),";
         g << (t.projected ? "dot(u_position[tr+2],source)" : "1.0") << ");\n";
         if (p.dual_texture) {
             if (t.normalize) g << "        stq = unitVector(stq);\n";

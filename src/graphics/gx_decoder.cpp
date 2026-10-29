@@ -260,6 +260,8 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
                     ++state_.matrix_index_revision_;
                 }
             }
+            // Programs key on the GX_PTIDENTITY rows, so writes there act on registers too.
+            if (memory_changed && address < 0x600 && address + count > 0x5f4) register_changed = true;
             if (memory_changed || register_changed) ++state_.revision_;
             if (memory_changed) {
                 ++state_.xf_memory_revision_;
@@ -290,6 +292,7 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
             if (changed) {
                 ++state_.revision_;
                 ++state_.xf_memory_revision_;
+                if (destination < 0x600 && destination + count > 0x5f4) ++state_.xf_register_revision_;
                 state_.last_xf_memory_write_ = {state_.xf_memory_revision_, static_cast<std::uint16_t>(destination),
                                                 static_cast<std::uint16_t>(destination + count)};
             }

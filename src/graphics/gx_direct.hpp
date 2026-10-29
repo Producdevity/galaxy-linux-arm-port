@@ -28,6 +28,7 @@ struct DirectProgram {
     bool rgba6 = false, needs_fetch = false, early_depth = false, fast = false, constant_alpha = false;
     // Fast program for eye-space positions and per-vertex TEV registers; see generate_transform_glsl.
     bool batched = false;
+    std::uint8_t affine = 0; // Fast coordinates with q == 1.
     PixelPlan pixel; // RGBA6 only.
     std::string vertex, fragment;
 };

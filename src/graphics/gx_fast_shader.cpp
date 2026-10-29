@@ -1,5 +1,6 @@
 #include "graphics/gx_fast_shader.hpp"
 
+#include <array>
 #include <sstream>
 
 namespace galaxy::gx {
@@ -77,7 +78,7 @@ std::string alpha_test(TevCompare op, unsigned index) {
 }
 
 std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot& indirect, std::uint8_t maps,
-                                 bool early_depth, bool constant_alpha, bool batched) {
+                                 bool early_depth, bool constant_alpha, bool batched, std::uint8_t affine) {
     std::ostringstream f;
     f << "#version 310 es\n";
     if (early_depth) f << "layout(early_fragment_tests) in;\n";
@@ -87,7 +88,13 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
     for (unsigned i = 0; i < tev.stage_count; ++i)
         if (tev_input_use(tev.stages[i]).texture) coordinates |= 1u << tev.stages[i].texture_coord;
     for (unsigned i = 0; i < 4; ++i) if (indirect.lookup_mask & (1u << i)) coordinates |= 1u << indirect.lookups[i].coordinate;
-    for (unsigned i = 0; i < 8; ++i) if (coordinates & (1u << i)) f << "in highp vec3 gx_tex" << i << ";\n";
+    for (unsigned i = 0; i < 8; ++i)
+        if (coordinates & (1u << i)) f << "in highp " << ((affine >> i) & 1 ? "vec2" : "vec3") << " gx_tex" << i << ";\n";
+    // The coordinate in texel-independent units: divided by q unless it is affine.
+    const auto uv_of = [&](unsigned c) {
+        const auto t = "gx_tex" + std::to_string(c);
+        return (affine >> c) & 1 ? t : "(" + t + ".xy/" + t + ".z)";
+    };
     for (unsigned map = 0; map < 8; ++map) if (maps & (1u << map)) f << "uniform mediump sampler2D uGxTexture" << map << ";\n";
     if (batched) for (unsigned i = 0; i < 4; ++i) f << "flat in mediump vec4 gx_register" << i << ";\n";
     else f << "uniform vec4 uGxTevRegisters[4];\n";
@@ -103,13 +110,16 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
     for (unsigned i = 0; i < 4; ++i) if (indirect.lookup_mask & (1u << i)) {
         const auto& lookup = indirect.lookups[i];
         const auto c = std::to_string(unsigned(lookup.coordinate));
-        f << "    ivec2 indirectUV" << i << "=ivec2((gx_tex" << c << ".xy/gx_tex" << c << ".z)*uGxIndirectScale[" << i << "].xy)>>ivec2("
+        f << "    ivec2 indirectUV" << i << "=ivec2(" << uv_of(lookup.coordinate) << "*uGxIndirectScale[" << i << "].xy)>>ivec2("
           << unsigned(lookup.shift_s) << "," << unsigned(lookup.shift_t) << ");\n"
           << "    ivec4 indirectSample" << i << "=ivec4(" << sample(lookup.map, "vec2(indirectUV" + std::to_string(i) + ")*uGxIndirectScale[" +
              std::to_string(i) + "].zw") << "*255.0+0.5);\n";
     }
     for (unsigned i = 0; i < 4; ++i)
         f << "    vec4 r" << i << "=" << (batched ? "gx_register" + std::to_string(i) : "uGxTevRegisters[" + std::to_string(i) + "]") << ";\n";
+    // Registers written by a clamping stage hold [0,1], as textures, rasterized colours
+    // and constants always do; only other operands need the 8-bit input clamp.
+    std::array<bool, 4> unit_color{}, unit_alpha{};
     for (unsigned i = 0; i < tev.stage_count; ++i) {
         const auto& stage = tev.stages[i];
         f << "    { // stage " << i << "\n";
@@ -118,14 +128,14 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
             const auto& s = indirect.stages[i];
             std::string uv;
             if (s.matrix) {
-                f << "        ivec2 base=ivec2((gx_tex" << c << ".xy/gx_tex" << c << ".z)*uGxCoordinateScale[" << i << "]*uGxImageSize[" << i << "]*128.0);\n"
+                f << "        ivec2 base=ivec2(" << uv_of(stage.texture_coord) << "*uGxCoordinateScale[" << i << "]*uGxImageSize[" << i << "]*128.0);\n"
                   << "        ivec2 offset=gxIndirectOffset(indirectSample" << unsigned(s.lookup) << ",uGxIndirectRows[" << (s.matrix - 1) * 2
                   << "],uGxIndirectRows[" << (s.matrix - 1) * 2 + 1 << "],ivec3(" << ((s.bias & 1) ? 128 : 0) << ","
                   << ((s.bias & 2) ? 128 : 0) << "," << ((s.bias & 4) ? 128 : 0) << "));\n"
                   << "        ivec2 fixedUV=(base+offset)&ivec2(0xffffff);\n"
                   << "        fixedUV=(fixedUV&ivec2(0x7fffff))-(fixedUV&ivec2(0x800000));\n";
                 uv = "vec2(fixedUV)/(128.0*uGxImageSize[" + std::to_string(i) + "])";
-            } else uv = "(gx_tex" + c + ".xy/gx_tex" + c + ".z)*uGxCoordinateScale[" + std::to_string(i) + "]";
+            } else uv = uv_of(stage.texture_coord) + "*uGxCoordinateScale[" + std::to_string(i) + "]";
             f << "        vec4 tex=" << sample(stage.texture_map, uv) << "." << swizzle(stage.texture_swap) << ";\n";
         } else f << "        vec4 tex=vec4(0.0);\n";
         f << "        vec4 ras=" << (stage.raster == TevRaster::zero ? std::string("vec4(0.0)")
@@ -136,8 +146,11 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
             const char n = "abcd"[input];
             const auto ce = color_input(stage.color.inputs[input]);
             const auto ae = alpha_input(stage.alpha.inputs[input]);
-            f << "        vec3 c" << n << "=" << (input < 3 ? "clamp(" + ce + ",0.0,1.0)" : ce) << ";\n"
-              << "        float a" << n << "=" << (input < 3 ? "clamp(" + ae + ",0.0,1.0)" : ae) << ";\n";
+            const unsigned cv = code(stage.color.inputs[input]), av = code(stage.alpha.inputs[input]);
+            const bool color_unit = cv >= 8 || ((cv & 1) ? unit_alpha[cv / 2] : unit_color[cv / 2]);
+            const bool alpha_unit = av >= 4 || unit_alpha[av];
+            f << "        vec3 c" << n << "=" << (input < 3 && !color_unit ? "clamp(" + ce + ",0.0,1.0)" : ce) << ";\n"
+              << "        float a" << n << "=" << (input < 3 && !alpha_unit ? "clamp(" + ae + ",0.0,1.0)" : ae) << ";\n";
         }
         const auto& ce = stage.color;
         const std::string cmin = ce.clamp ? "0.0" : number(-1024.0f / 255.0f), cmax = ce.clamp ? "1.0" : number(1023.0f / 255.0f);
@@ -164,11 +177,13 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
         } else
             f << "        float nextAlpha=clamp(" << linear("aa", "ab", "ac", "ad", ae.operation, ae.bias, ae.scale) << "," << amin << "," << amax << ");\n";
         f << "        r" << code(ce.destination) << ".rgb=nextColor;\n        r" << code(ae.destination) << ".a=nextAlpha;\n    }\n";
+        unit_color[code(ce.destination)] = ce.clamp;
+        unit_alpha[code(ae.destination)] = ae.clamp;
     }
     const char* logic[] = {" && ", " || ", " != ", " == "};
     const bool test = !(tev.alpha_compare[0] == TevCompare::always && tev.alpha_compare[1] == TevCompare::always &&
                         tev.alpha_logic == TevAlphaLogic::and_);
-    f << "    vec4 color=clamp(r0,0.0,1.0);\n";
+    f << "    vec4 color=" << (unit_color[0] && unit_alpha[0] ? "r0" : "clamp(r0,0.0,1.0)") << ";\n";
     if (test)
         f << "    int alpha=int(color.a*255.0+0.5);\n    if (!(" << alpha_test(tev.alpha_compare[0], 0) << logic[code(tev.alpha_logic)]
           << alpha_test(tev.alpha_compare[1], 1) << ")) discard;\n";

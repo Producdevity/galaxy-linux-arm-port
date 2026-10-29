@@ -162,7 +162,9 @@ struct TransformShader {
 // batched: positions arrive in eye space and the four TEV registers as raw signed
 // per-vertex values at locations 1-3 and 15, passed on as flat gx_register0..3;
 // the pipeline must not consume normals or position texgen sources.
+// affine: texgens whose q is 1 (2x4 or colour sources, no post transform but the
+// identity one) output vec2 gx_texN without it. compact: 16-bit colour outputs.
 TransformShader generate_transform_glsl(const TransformPipeline&, TransformArithmetic, bool include_source = true,
-                                        bool batched = false);
+                                        bool batched = false, std::uint8_t affine = 0, bool compact = false);
 
 } // namespace galaxy::gx
