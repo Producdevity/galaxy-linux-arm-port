@@ -166,3 +166,4 @@
 0166-native-bitfield-raw-reads.patch
 0167-native-render-interval.patch
 0168-native-catch-up-frames.patch
+0169-native-xfb-exchange-retrace.patch
