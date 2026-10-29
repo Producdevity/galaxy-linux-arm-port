@@ -29,6 +29,9 @@ public:
     // Optional array suffix, stable across reader calls until the synchronous draw
     // callback returns. No pointer from it may enter a retained snapshot.
     virtual MemoryArrayView array_view(std::uint32_t) { return {}; }
+    // Write generation of the registered source containing native bytes, such as a
+    // draw's display-list payload; zero when unknown. See MemoryArrayView::generation.
+    virtual std::uint64_t source_generation(const void*) { return 0; }
 };
 
 struct Draw {

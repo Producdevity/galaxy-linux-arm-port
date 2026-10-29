@@ -27,6 +27,7 @@ struct GlesResidentCopy {
     std::uint32_t token = 0;
     std::size_t bytes = 0;
     unsigned texture = 0;
+    unsigned framebuffer = 0; // Renders into texture; attached once, as reattachment revalidates on Mali.
     TextureCopy plan;
     std::uint8_t* destination = nullptr;
     std::size_t capacity = 0;
@@ -50,6 +51,9 @@ class GlesDirect {
 public:
     struct Target {
         unsigned framebuffer = 0; // GLuint of the EFB.
+        // The EFB color texture alone: segments that never read or write depth render
+        // here, so tilers neither load nor store the depth buffer for them.
+        unsigned color_framebuffer = 0;
         // Converts the EFB backing to the requested pixel format; true if GL state changed.
         std::function<bool(bool rgba6)> format;
         // Writes a resident copy's exact bytes to its destination memory.
@@ -65,9 +69,10 @@ public:
     // CPU bytes in [data, data+size) changed; textures decoded from them are stale.
     void invalidate(const void* data, std::size_t size);
     // Registers the copy at token as GPU-resident and returns its destination-sized
-    // RGBA8 texture for the caller to render into. Overlapped resident copies are
+    // RGBA8 texture and a framebuffer with it attached, for the caller to render into. Overlapped resident copies are
     // replaced, or materialized first when only partly covered. Call after flush().
-    unsigned resident_copy(const TextureCopy&, std::uint32_t token, std::uint8_t* destination, std::size_t capacity);
+    struct ResidentTarget { unsigned texture = 0, framebuffer = 0; };
+    ResidentTarget resident_copy(const TextureCopy&, std::uint32_t token, std::uint8_t* destination, std::size_t capacity);
     // The token range no longer names memory; its resident copies are dropped.
     void release(std::uint32_t token, std::size_t bytes);
     GlesDirectStats stats() const;

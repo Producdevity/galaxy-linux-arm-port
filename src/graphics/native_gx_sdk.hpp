@@ -72,6 +72,7 @@ public:
     bool copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) override;
     ByteView view(std::uint32_t address, std::size_t bytes) override;
     MemoryArrayView array_view(std::uint32_t address) override;
+    std::uint64_t source_generation(const void*) override;
     NativeError error() const;
     const Status& decoder_status() const;
     const State& state() const;

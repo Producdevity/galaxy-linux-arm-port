@@ -245,13 +245,18 @@ struct GlesRenderer::Impl {
     bool context_valid = false;
     bool failed = false, rgba6 = false;
     FramebufferFetch fetch = FramebufferFetch::none;
-    GLuint framebuffer = 0, color = 0, depth = 0, vao = 0, vbo = 0, ibo = 0, ubo = 0;
+    GLuint framebuffer = 0, color_framebuffer = 0, color = 0, depth = 0, vao = 0, vbo = 0, ibo = 0, ubo = 0;
     GLuint clear_program = 0, format_program = 0;
     GLint format_source = -1;
     GLuint depth_read_program = 0;
     GLint depth_read_position = -1;
     GLuint copy_program = 0, present_program = 0, copy_framebuffer = 0, copy_texture = 0;
     GLint copy_geometry = -1, copy_filter = -1, present_source = -1, present_destination = -1;
+    // Fast shading keeps XFB copies in RGB: the copy filter still applies, but the
+    // YUYV 4:2:2 encode and the VI decode, two full-screen integer passes, are skipped.
+    GLuint copy_rgb_program = 0, present_rgb_program = 0;
+    GLint copy_rgb_geometry = -1, copy_rgb_filter = -1, present_rgb_source = -1, present_rgb_destination = -1;
+    bool rgb_xfb() const { return direct && limits.direct.shading == DirectShading::fast; }
     std::array<GLint,16> clear_colors{};
     struct Texture {
         GLuint name;
@@ -271,7 +276,7 @@ struct GlesRenderer::Impl {
     struct ResidentProgram { std::uint32_t mode = 0; GLuint name = 0; GLint rect = -1; };
     std::vector<ResidentProgram> resident_programs;
     GLuint resident_framebuffer = 0;
-    struct Xfb { const std::uint8_t* data; GLuint texture; int width, height; };
+    struct Xfb { const std::uint8_t* data; GLuint texture; int width, height; GLuint framebuffer = 0; };
     std::vector<Xfb> xfbs;
     struct DepthSnapshot { GLuint texture = 0, framebuffer = 0, pack = 0; GLsync ready = nullptr; bool busy = false; };
     std::vector<DepthSnapshot> depth_snapshots;
@@ -283,7 +288,7 @@ struct GlesRenderer::Impl {
         direct.reset();
         for (const auto& p : resident_programs) glDeleteProgram(p.name);
         if (resident_framebuffer) glDeleteFramebuffers(1, &resident_framebuffer);
-        for (const auto& x : xfbs) glDeleteTextures(1, &x.texture);
+        for (const auto& x : xfbs) { glDeleteFramebuffers(1, &x.framebuffer); glDeleteTextures(1, &x.texture); }
         for (const auto& d : depth_snapshots) {
             if (d.ready) glDeleteSync(d.ready);
             glDeleteBuffers(1, &d.pack); glDeleteFramebuffers(1, &d.framebuffer); glDeleteTextures(1, &d.texture);
@@ -292,6 +297,8 @@ struct GlesRenderer::Impl {
         if (format_program) glDeleteProgram(format_program);
         if (copy_program) glDeleteProgram(copy_program);
         if (present_program) glDeleteProgram(present_program);
+        if (copy_rgb_program) glDeleteProgram(copy_rgb_program);
+        if (present_rgb_program) glDeleteProgram(present_rgb_program);
         if (copy_framebuffer) glDeleteFramebuffers(1,&copy_framebuffer);
         if (copy_texture) glDeleteTextures(1,&copy_texture);
         for (auto frame : frames) glDeleteSync(frame);
@@ -305,6 +312,7 @@ struct GlesRenderer::Impl {
         if (depth_read_program) glDeleteProgram(depth_read_program);
         if (color) glDeleteTextures(1, &color);
         if (framebuffer) glDeleteFramebuffers(1, &framebuffer);
+        if (color_framebuffer) glDeleteFramebuffers(1, &color_framebuffer);
     }
     void flush_direct() {
         if (!direct) return;
@@ -594,7 +602,52 @@ void main(){
         }
         gl_check("native display-copy/presentation shader");
     }
-    void resident_pass(const TextureCopy& p, GLuint texture) {
+    void rgb_display_programs() {
+        if (copy_rgb_program) return;
+        GlesDrawPipeline copy, present;
+        copy.vertex = present.vertex = "#version 310 es\nvoid main(){vec2 "
+                          "p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
+        copy.fragment = R"GLSL(#version 310 es
+precision mediump float;
+precision highp int;
+uniform sampler2D uImage;
+uniform ivec4 uGeometry;
+uniform ivec4 uFilter;
+layout(location=0) out vec4 color;
+void main(){
+ ivec2 p=ivec2(gl_FragCoord.xy);int x=uGeometry.x+p.x;int y=uGeometry.y+p.y;
+ int top=((uFilter.w&1)!=0)?uGeometry.y:0;
+ int bottom=((uFilter.w&2)!=0)?uGeometry.y+uGeometry.w-1:455;
+ vec3 sum=texelFetch(uImage,ivec2(x,455-clamp(y-1,top,bottom)),0).rgb*float(uFilter.x)+
+          texelFetch(uImage,ivec2(x,455-y),0).rgb*float(uFilter.y)+
+          texelFetch(uImage,ivec2(x,455-clamp(y+1,top,bottom)),0).rgb*float(uFilter.z);
+ color=vec4(clamp(sum/64.0,0.0,1.0),1.0);
+})GLSL";
+        present.fragment = R"GLSL(#version 310 es
+precision mediump float;
+precision highp int;
+uniform sampler2D uImage;
+uniform ivec4 uSource;
+uniform ivec4 uDestination;
+layout(location=0) out vec4 color;
+void main(){
+ ivec2 p=ivec2(gl_FragCoord.xy)-uDestination.xy;
+ ivec2 source=(p*2+1)*uSource.xy/(uDestination.zw*2);source.y=uSource.y-1-source.y;
+ color=vec4(texelFetch(uImage,source,0).rgb,1.0);
+})GLSL";
+        copy_rgb_program = link_program(copy); present_rgb_program = link_program(present);
+        stats.shader_compiles += 2;
+        glUseProgram(copy_rgb_program);
+        glUniform1i(glGetUniformLocation(copy_rgb_program, "uImage"), 0);
+        copy_rgb_geometry = glGetUniformLocation(copy_rgb_program, "uGeometry");
+        copy_rgb_filter = glGetUniformLocation(copy_rgb_program, "uFilter");
+        glUseProgram(present_rgb_program);
+        glUniform1i(glGetUniformLocation(present_rgb_program, "uImage"), 0);
+        present_rgb_source = glGetUniformLocation(present_rgb_program, "uSource");
+        present_rgb_destination = glGetUniformLocation(present_rgb_program, "uDestination");
+        gl_check("native RGB display-copy/presentation shader");
+    }
+    void resident_pass(const TextureCopy& p, GlesDirect::ResidentTarget target) {
         const std::uint32_t mode = std::uint32_t(p.format) | (std::uint32_t(p.half_scale) << 8) | (std::uint32_t(p.rgba6) << 9) |
                                    (std::uint32_t(p.luminance) << 10) | (std::uint32_t(p.depth) << 11);
         auto found = std::find_if(resident_programs.begin(), resident_programs.end(), [&](const auto& r) { return r.mode == mode; });
@@ -644,10 +697,7 @@ void main(){
             found = std::prev(resident_programs.end());
         }
         fullscreen_state();
-        glBindFramebuffer(GL_FRAMEBUFFER, resident_framebuffer_for_xfb());
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-            throw std::runtime_error("resident texture-copy framebuffer is incomplete");
+        glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
         glViewport(0, 0, p.destination_width(), p.destination_height());
         glBindVertexArray(vao);
         glUseProgram(found->name);
@@ -706,29 +756,15 @@ void GlesRenderer::Impl::pack_depth(GLuint target, int x, int y, int width, int 
 }
 void GlesRenderer::Impl::read_depth(int x, int y, int width, int height, std::uint8_t* pixels) {
     if (selected_snapshot >= 0) {
-        // Wait only for work up to the snapshot's own readback, not for later draws.
-        auto& snapshot = depth_snapshots.at(static_cast<std::size_t>(selected_snapshot));
-        if (snapshot.ready) {
-            const auto result = glClientWaitSync(snapshot.ready, GL_SYNC_FLUSH_COMMANDS_BIT, 2000000000);
-            glDeleteSync(snapshot.ready); snapshot.ready = nullptr;
-            if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED) {
-                // A late snapshot only delays a draw-sync callback's depth by frames;
-                // it reads as far depth rather than stopping the game.
-                ++stats.late_depth_snapshots;
-                for (int i = 0; i < width * height; ++i) { pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = 255; pixels[i * 4 + 3] = 255; }
-                return;
-            }
-        }
-        const int scale = snapshot_scale(), stride = efb_width / scale;
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, snapshot.pack);
-        const auto* mapped = static_cast<const std::uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
-            std::size_t(stride) * (efb_height / scale) * 4, GL_MAP_READ_BIT));
-        if (!mapped) throw std::runtime_error("EFB depth snapshot mapping failed");
+        const auto& snapshot = depth_snapshots.at(static_cast<std::size_t>(selected_snapshot));
+        const int scale = snapshot_scale();
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glPixelStorei(GL_PACK_ROW_LENGTH, 0); glPixelStorei(GL_PACK_SKIP_ROWS, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, snapshot.framebuffer);
         for (int row = 0; row < height; ++row) for (int column = 0; column < width; ++column)
-            std::memcpy(pixels + (std::size_t(row) * width + column) * 4,
-                        mapped + (std::size_t((y + row) / scale) * stride + (x + column) / scale) * 4, 4);
-        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            glReadPixels((x + column) / scale, (y + row) / scale, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                         pixels + (std::size_t(row) * width + column) * 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
         gl_check("native D24 snapshot query");
         return;
     } else {
@@ -798,7 +834,13 @@ void GlesRenderer::draw_direct(const State& state, const Draw& command, MemoryRe
     auto& g = *impl_; g.check_owner();
     if (g.failed) throw std::runtime_error("GLES renderer failed; destroy it before further rendering");
     if (!g.direct) {
-        g.direct = std::make_unique<GlesDirect>(g.limits.direct, g.fetch, GlesDirect::Target{g.framebuffer, [&g](bool rgba6) {
+        if (!g.color_framebuffer) {
+            glGenFramebuffers(1, &g.color_framebuffer); glBindFramebuffer(GL_FRAMEBUFFER, g.color_framebuffer);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g.color, 0);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                throw std::runtime_error("EFB color-only framebuffer is incomplete");
+        }
+        g.direct = std::make_unique<GlesDirect>(g.limits.direct, g.fetch, GlesDirect::Target{g.framebuffer, g.color_framebuffer, [&g](bool rgba6) {
             if (rgba6 == g.rgba6) return false;
             g.reinterpret_format(rgba6); return true;
         }, [&g](const GlesResidentCopy& copy) { g.materialize(copy); }});
@@ -962,29 +1004,33 @@ void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination,
         g.display_programs(true);
         g.fullscreen_state();
         auto xfb = std::find_if(g.xfbs.begin(), g.xfbs.end(), [&](const auto& x) { return x.data == destination; });
+        const bool rgb = g.rgb_xfb();
+        if (rgb) g.rgb_display_programs();
+        const int texels = rgb ? p.width : p.width / 2;
         if (g.direct) {
-            if (xfb == g.xfbs.end() || xfb->width != p.width / 2 || xfb->height != p.height) {
-                if (xfb != g.xfbs.end()) { glDeleteTextures(1, &xfb->texture); g.xfbs.erase(xfb); }
-                Impl::Xfb created{destination, 0, p.width / 2, p.height};
+            if (xfb == g.xfbs.end() || xfb->width != texels || xfb->height != p.height) {
+                if (xfb != g.xfbs.end()) { glDeleteFramebuffers(1, &xfb->framebuffer); glDeleteTextures(1, &xfb->texture); g.xfbs.erase(xfb); }
+                Impl::Xfb created{destination, 0, texels, p.height};
                 glGenTextures(1, &created.texture); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, created.texture);
                 glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, created.width, created.height);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glGenFramebuffers(1, &created.framebuffer); glBindFramebuffer(GL_FRAMEBUFFER, created.framebuffer);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, created.texture, 0);
                 g.xfbs.push_back(created); xfb = g.xfbs.end() - 1;
             }
-            glBindFramebuffer(GL_FRAMEBUFFER, g.resident_framebuffer_for_xfb());
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, xfb->texture, 0);
+            glBindFramebuffer(GL_FRAMEBUFFER, xfb->framebuffer);
         } else {
-            if (xfb != g.xfbs.end()) { glDeleteTextures(1, &xfb->texture); g.xfbs.erase(xfb); }
+            if (xfb != g.xfbs.end()) { glDeleteFramebuffers(1, &xfb->framebuffer); glDeleteTextures(1, &xfb->texture); g.xfbs.erase(xfb); }
             glBindFramebuffer(GL_FRAMEBUFFER, g.copy_framebuffer);
         }
-        glViewport(0, 0, p.width / 2, p.height);
+        glViewport(0, 0, texels, p.height);
         glBindVertexArray(g.vao);
-        glUseProgram(g.copy_program);
+        glUseProgram(rgb ? g.copy_rgb_program : g.copy_program);
         glActiveTexture(GL_TEXTURE0);
         glBindSampler(0, 0);
         glBindTexture(GL_TEXTURE_2D, g.color);
-        glUniform4i(g.copy_geometry, p.x, p.y, p.width, p.height);
-        glUniform4i(g.copy_filter, p.filter[0], p.filter[1], p.filter[2],
+        glUniform4i(rgb ? g.copy_rgb_geometry : g.copy_geometry, p.x, p.y, p.width, p.height);
+        glUniform4i(rgb ? g.copy_rgb_filter : g.copy_filter, p.filter[0], p.filter[1], p.filter[2],
                     int(p.clamp_top) | (int(p.clamp_bottom) << 1));
         glDrawArrays(GL_TRIANGLES, 0, 3);
         if (!g.direct) {
@@ -1076,9 +1122,11 @@ void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
             g.display_programs(false);
             glActiveTexture(GL_TEXTURE0);
             glBindSampler(0, 0);
+            const bool rgb = g.rgb_xfb();
             const auto xfb = std::find_if(g.xfbs.begin(), g.xfbs.end(), [&](const auto& x) {
-                return x.data == f.bytes.data && x.width == int(f.width / 2) && x.height == int(f.height);
+                return x.data == f.bytes.data && x.width == int(rgb ? f.width : f.width / 2) && x.height == int(f.height);
             });
+            const bool resident_rgb = rgb && xfb != g.xfbs.end();
             if (xfb != g.xfbs.end()) glBindTexture(GL_TEXTURE_2D, xfb->texture);
             else {
                 glBindTexture(GL_TEXTURE_2D, g.copy_texture);
@@ -1093,9 +1141,9 @@ void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             glViewport(left, bottom, w, h);
             glBindVertexArray(g.vao);
-            glUseProgram(g.present_program);
-            glUniform4i(g.present_source, f.width, f.height, 0, 0);
-            glUniform4i(g.present_destination, left, bottom, w, h);
+            glUseProgram(resident_rgb ? g.present_rgb_program : g.present_program);
+            glUniform4i(resident_rgb ? g.present_rgb_source : g.present_source, f.width, f.height, 0, 0);
+            glUniform4i(resident_rgb ? g.present_rgb_destination : g.present_destination, left, bottom, w, h);
             glDrawArrays(GL_TRIANGLES, 0, 3);
         }
         g.bound_frames();
@@ -1141,28 +1189,16 @@ int GlesRenderer::snapshot_depth() {
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, created.texture, 0);
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
                 throw std::runtime_error("EFB depth snapshot framebuffer is incomplete");
-            glGenBuffers(1, &created.pack); glBindBuffer(GL_PIXEL_PACK_BUFFER, created.pack);
-            glBufferData(GL_PIXEL_PACK_BUFFER, std::size_t(efb_width / scale) * (efb_height / scale) * 4, nullptr, GL_STREAM_READ);
-            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
             g.depth_snapshots.push_back(created);
             free_slot = std::prev(g.depth_snapshots.end());
         }
         const auto index = static_cast<std::size_t>(free_slot - g.depth_snapshots.begin());
         auto& snapshot = g.depth_snapshots[index];
         snapshot.busy = true;
+        // Only the packed depth is kept; callbacks read single pixels from it a frame
+        // later, when the pack has long retired, instead of reading it all back now.
         const int scale = g.snapshot_scale();
         g.pack_depth(snapshot.framebuffer, 0, 0, efb_width / scale, efb_height / scale, scale);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, snapshot.framebuffer);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, snapshot.pack);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1); glPixelStorei(GL_PACK_ROW_LENGTH, 0);
-        glPixelStorei(GL_PACK_SKIP_ROWS, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
-        glReadPixels(0, 0, efb_width / scale, efb_height / scale, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, g.framebuffer);
-        if (snapshot.ready) glDeleteSync(snapshot.ready);
-        snapshot.ready = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        if (!snapshot.ready) throw std::runtime_error("EFB depth snapshot fence allocation failed");
-        glFlush();
         gl_check("EFB depth snapshot");
         return static_cast<int>(index);
     } catch (...) { g.failed = true; throw; }

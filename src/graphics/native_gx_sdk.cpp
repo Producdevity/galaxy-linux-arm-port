@@ -67,6 +67,8 @@ struct SourceRegistry {
     };
     using Regions = std::map<std::uint32_t, Region>;
     Regions regions;
+    // Advances on every registration or release; validates the copy() lookup cache.
+    std::uint64_t layout = 0;
     std::map<std::uintptr_t, Regions::iterator> by_pointer;
     std::map<std::uintptr_t, std::weak_ptr<const NativeSource>> shared;
     Regions::iterator native_region(std::uintptr_t pointer) {
@@ -126,6 +128,7 @@ void NativeSource::reset() noexcept {
             registry->by_pointer.erase(pointer);
             registry->bytes -= found->second.size;
             registry->regions.erase(found);
+            ++registry->layout;
         }
     }
     token_ = 0;
@@ -195,6 +198,7 @@ struct NativeGx::Impl {
     std::vector<std::vector<std::uint8_t>> spare;
     std::uint64_t submitted = 0, completed = 0;
     std::thread::id decode_thread = std::this_thread::get_id();
+    struct CopyCache { bool valid = false; std::uint64_t layout = 0; std::map<std::uint32_t, struct SourceRegistry::Region>::iterator found; } copy_cache;
     std::uint64_t frame = 0; // Display copies so far.
     bool running_syncs = false;
     std::thread::id thread = std::this_thread::get_id();
@@ -541,6 +545,7 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
     } catch (...) { fail(NativeError::processing_exception); throw; }
     registry.next += reserved;
     registry.bytes += bytes;
+    ++registry.layout;
     return NativeSource(impl_->registry, token);
 }
 
@@ -603,6 +608,11 @@ MemoryArrayView NativeGx::array_view(std::uint32_t address) {
     // ForwardSink holds the registry lock until the draw callback returns.
     return {{region.data + offset, region.size - offset}, static_cast<std::uint8_t>(unit), region.generation};
 }
+std::uint64_t NativeGx::source_generation(const void* data) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    const auto found = impl_->registry->native_region(reinterpret_cast<std::uintptr_t>(data));
+    return found == impl_->registry->regions.end() ? 0 : found->second.generation;
+}
 void NativeGx::note_cpu_write(const void* data, std::size_t bytes) {
     std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     auto& registry = *impl_->registry;
@@ -617,9 +627,18 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
     std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none || (bytes && !output)) return false;
     auto& registry = *impl_->registry;
-    auto found = registry.regions.upper_bound(address);
-    if (found == registry.regions.begin()) return false;
-    --found;
+    // Indexed matrix loads hit the same array repeatedly; reuse the last region.
+    auto& cache = impl_->copy_cache;
+    SourceRegistry::Regions::iterator found;
+    if (cache.layout == registry.layout && cache.valid && address >= cache.found->first &&
+        address - cache.found->first < cache.found->second.size) {
+        found = cache.found;
+    } else {
+        found = registry.regions.upper_bound(address);
+        if (found == registry.regions.begin()) return false;
+        --found;
+        cache = {true, registry.layout, found};
+    }
     const auto& region = found->second;
     const auto offset = std::size_t{address - found->first};
     if (offset > region.size || bytes > region.size - offset) return false;
@@ -655,10 +674,9 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
         for (; bytes - i >= 4; i += 4) {
             std::uint32_t word;
             std::memcpy(&word, region.data + offset + i, 4);
-            output[i] = static_cast<std::uint8_t>(word >> 24);
-            output[i + 1] = static_cast<std::uint8_t>(word >> 16);
-            output[i + 2] = static_cast<std::uint8_t>(word >> 8);
-            output[i + 3] = static_cast<std::uint8_t>(word);
+            static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "native words are serialized by byte swap");
+            word = __builtin_bswap32(word);
+            std::memcpy(output + i, &word, 4);
         }
     }
     while (i < bytes) copy_byte();
