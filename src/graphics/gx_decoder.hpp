@@ -32,6 +32,10 @@ public:
     // Write generation of the registered source containing native bytes, such as a
     // draw's display-list payload; zero when unknown. See MemoryArrayView::generation.
     virtual std::uint64_t source_generation(const void*) { return 0; }
+    // Optional exact canonical span that stays valid across reader calls until the
+    // matching end_borrow; an empty result takes no borrow.
+    virtual ByteView begin_borrow(std::uint32_t, std::size_t) { return {}; }
+    virtual void end_borrow() {}
 };
 
 struct Draw {

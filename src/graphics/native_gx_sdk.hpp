@@ -73,6 +73,8 @@ public:
     ByteView view(std::uint32_t address, std::size_t bytes) override;
     MemoryArrayView array_view(std::uint32_t address) override;
     std::uint64_t source_generation(const void*) override;
+    ByteView begin_borrow(std::uint32_t address, std::size_t bytes) override;
+    void end_borrow() override;
     NativeError error() const;
     const Status& decoder_status() const;
     const State& state() const;

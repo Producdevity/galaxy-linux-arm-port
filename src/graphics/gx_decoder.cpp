@@ -135,6 +135,11 @@ bool Decoder::charge_list(std::size_t size, unsigned depth, Budget& budget) {
 
 bool Decoder::execute_list(std::uint32_t address, std::size_t size, unsigned depth, Budget& budget) {
     if (!charge_list(size, depth, budget)) return false;
+    // Canonical list memory is parsed in place, so draws name the source bytes.
+    if (size) if (const auto borrowed = memory_.begin_borrow(address, size); borrowed.data) {
+        struct End { MemoryReader& memory; ~End() { memory.end_borrow(); } } end{memory_};
+        return parse_list(borrowed, depth, budget);
+    }
     std::vector<std::uint8_t> bytes(size);
     if (size && !read_memory(address, bytes.data(), size)) {
         return false;

@@ -47,9 +47,10 @@ owner removes both the range and cache entry. Ordinary overlapping registrations
 remain rejected. No allocation header
 or arbitrary pointer is probed to infer a length. Keep the memory alive until the
 handle is released. SDK calls remain on the GX owner. A worker may retire a
-lease: registry access is synchronized, and retirement waits until active draw
-capture or a texture-copy write releases its source lock. Draw sinks must use
-host allocation while holding that capture boundary. A reentrant release on the
+lease: registry lookups are synchronized per call, and retirement on any thread
+other than the decoder waits until no draw callback or in-place display-list
+parse holds a borrowed view. Draw sinks must use host allocation inside that
+borrow. A reentrant release on the
 owner during a command callback still latches an error; worker retirement of an
 unrelated source does not invalidate the command stream.
 
@@ -99,7 +100,9 @@ A direct `GXCallDisplayList(pointer, nbytes)` may borrow an unregistered canonic
 span for that synchronous call. `Decoder::call_display_list` snapshots it before
 callbacks, charges the outer 9-byte call plus source bytes, counts the outer list
 at depth one, and shares the nested-list parsing/work limits. Such direct calls
-consume no registry tokens. A registered list uses its token and the same decoder.
+consume no registry tokens. A registered list uses its token and the same decoder;
+canonical registered list memory is parsed in place under a borrow, so draws name
+the source bytes.
 
 A list call recorded inside another list requires an explicit live canonical
 registration (except a zero-byte call). The owner must retain that source handle

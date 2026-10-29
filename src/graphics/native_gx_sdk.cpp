@@ -58,6 +58,16 @@ void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_orde
 struct SourceRegistry {
     std::recursive_mutex mutex;
     const std::thread::id owner = std::this_thread::get_id();
+    std::atomic<std::thread::id> decoder{owner};
+    // Views read across reader calls (draw callbacks, in-place display lists);
+    // releases from threads other than the decoder wait until none remain.
+    unsigned borrowers = 0;
+    std::condition_variable_any borrows_done;
+    void borrow() { std::lock_guard<std::recursive_mutex> lock(mutex); ++borrowers; }
+    void return_borrow() {
+        std::lock_guard<std::recursive_mutex> lock(mutex);
+        if (!--borrowers) borrows_done.notify_all();
+    }
     struct Region {
         const std::uint8_t* data;
         std::size_t size;
@@ -113,7 +123,9 @@ void NativeSource::reset() noexcept {
     if (auto registry = registry_.lock()) {
         if (token_ && registry->owner == std::this_thread::get_id() && !registry->reading && registry->before_release)
             registry->before_release();
-        std::lock_guard<std::recursive_mutex> lock(registry->mutex);
+        std::unique_lock<std::recursive_mutex> lock(registry->mutex);
+        if (registry->decoder.load() != std::this_thread::get_id())
+            registry->borrows_done.wait(lock, [&] { return registry->borrowers == 0; });
         if (registry->owner == std::this_thread::get_id() && registry->reading)
             registry->mutation_error = NativeError::reentrant_call;
         const auto found = registry->regions.find(token_);
@@ -153,8 +165,10 @@ struct NativeGx::Impl {
         CommandSink& destination;
         ForwardSink(NativeGx& value, CommandSink& sink) : context(value), destination(sink) {}
         bool draw(const State& state, const Draw& command, MemoryReader& memory) override {
-            std::lock_guard<std::recursive_mutex> lock(context.impl_->registry->mutex);
-            struct DrawScope { bool& active; ~DrawScope() { active = false; } } scope{context.impl_->drawing};
+            auto& registry = *context.impl_->registry;
+            registry.borrow();
+            struct DrawScope { bool& active; SourceRegistry& registry; ~DrawScope() { active = false; registry.return_borrow(); } }
+                scope{context.impl_->drawing, registry};
             context.impl_->drawing = true;
             return destination.draw(state, command, memory) && context.error() == NativeError::none;
         }
@@ -175,7 +189,9 @@ struct NativeGx::Impl {
     GXData saved{};
     // FIFO bytes written since the last decoder submission; decoded at the next
     // operation that observes decoder state or ordering, or when the stage fills.
+    // Sized storage; the first staged_used bytes are pending.
     std::vector<std::uint8_t> staged;
+    std::size_t staged_used = 0;
     std::uint8_t* recording = nullptr;
     std::size_t capacity = 0;
     std::size_t recorded = 0;
@@ -605,9 +621,16 @@ MemoryArrayView NativeGx::array_view(std::uint32_t address) {
     const auto unit = region.encoding == SourceEncoding::canonical_big_endian ? 0u :
         region.encoding == SourceEncoding::native_u16 ? 2u : 4u;
     if (offset >= region.size || (unit && offset % unit)) return {};
-    // ForwardSink holds the registry lock until the draw callback returns.
+    // ForwardSink holds a borrow until the draw callback returns.
     return {{region.data + offset, region.size - offset}, static_cast<std::uint8_t>(unit), region.generation};
 }
+ByteView NativeGx::begin_borrow(std::uint32_t address, std::size_t bytes) {
+    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    const auto found = view(address, bytes);
+    if (found.data && found.size == bytes) { ++impl_->registry->borrowers; return found; }
+    return {};
+}
+void NativeGx::end_borrow() { impl_->registry->return_borrow(); }
 std::uint64_t NativeGx::source_generation(const void* data) {
     std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
     const auto found = impl_->registry->native_region(reinterpret_cast<std::uintptr_t>(data));
@@ -773,15 +796,18 @@ void NativeGx::write(ByteView bytes) noexcept {
         return;
     }
     auto& staged = impl_->staged;
-    if (staged.capacity() - staged.size() < bytes.size) {
+    auto& used = impl_->staged_used;
+    if (staged.size() - used < bytes.size) {
         submit_staged();
         if (impl_->error != NativeError::none) return;
-        if (staged.capacity() < (64u << 10)) {
+        if (staged.size() - used < bytes.size) {
             galaxy::compat::HostAllocationScope platform_allocations;
-            try { staged.reserve(64u << 10); } catch (...) { fail(NativeError::processing_exception); return; }
+            try { staged.resize(std::max<std::size_t>(64u << 10, used + bytes.size)); }
+            catch (...) { fail(NativeError::processing_exception); return; }
         }
     }
-    staged.insert(staged.end(), bytes.data, bytes.data + bytes.size);
+    if (bytes.size) std::memcpy(staged.data() + used, bytes.data, bytes.size);
+    used += bytes.size;
 }
 void NativeGx::push_job(Job&& job) {
     {
@@ -795,25 +821,27 @@ void NativeGx::push_job(Job&& job) {
 }
 void NativeGx::submit_staged() noexcept {
     auto& staged = impl_->staged;
-    if (staged.empty() || impl_->dispatching) return;
+    auto& used = impl_->staged_used;
+    if (!used || impl_->dispatching) return;
     if (impl_->threaded) {
         galaxy::compat::HostAllocationScope platform_allocations;
         try {
             Job job;
-            if (staged.size() < (16u << 10)) {
+            if (used < (16u << 10)) {
                 // Small submissions copy out, keeping the full stage for further writes.
-                job.bytes.assign(staged.begin(), staged.end());
-                staged.clear();
+                job.bytes.assign(staged.begin(), staged.begin() + static_cast<std::ptrdiff_t>(used));
             } else {
                 std::vector<std::uint8_t> next;
                 {
                     std::lock_guard<std::mutex> lock(impl_->jobs_mutex);
                     if (!impl_->spare.empty()) { next = std::move(impl_->spare.back()); impl_->spare.pop_back(); }
                 }
-                if (next.capacity() < (64u << 10)) next.reserve(64u << 10);
+                next.resize(64u << 10);
+                staged.resize(used);
                 job.bytes = std::move(staged);
                 staged = std::move(next);
             }
+            used = 0;
             push_job(std::move(job));
         } catch (...) { fail(NativeError::processing_exception); }
         return;
@@ -821,11 +849,11 @@ void NativeGx::submit_staged() noexcept {
     galaxy::compat::HostAllocationScope platform_allocations;
     impl_->dispatching = true;
     ++impl_->registry->reading;
-    try { impl_->decoder.feed({staged.data(), staged.size()}); }
+    try { impl_->decoder.feed({staged.data(), used}); }
     catch (...) { fail(NativeError::processing_exception); }
     --impl_->registry->reading;
     impl_->dispatching = false;
-    staged.clear();
+    used = 0;
 }
 void NativeGx::post(std::function<void()> call) {
     if (!impl_->threaded) { call(); return; }
@@ -869,6 +897,7 @@ void NativeGx::start_worker(std::function<void()> start, std::function<void()> s
     impl_->worker = std::thread([this, start = std::move(start), stop = std::move(stop)] {
         galaxy::compat::HostAllocationScope host;
         impl_->decode_thread = std::this_thread::get_id();
+        impl_->registry->decoder = impl_->decode_thread;
         try { start(); } catch (...) { fail(NativeError::processing_exception); }
         { std::lock_guard<std::mutex> lock(impl_->jobs_mutex); impl_->worker_started = true; }
         impl_->jobs_done.notify_all();
@@ -903,6 +932,7 @@ void NativeGx::stop_worker() {
     impl_->worker.join();
     impl_->threaded = false;
     impl_->decode_thread = impl_->thread;
+    impl_->registry->decoder = impl_->thread;
 }
 
 void NativeGx::release_writable(bool here) {
