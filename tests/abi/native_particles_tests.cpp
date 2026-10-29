@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "../assets/jpac_fixture.hpp"
 #include "assets/jpac.hpp"
 #include "compat/native_heap.hpp"
@@ -59,6 +60,9 @@ void exercise(const Buffer &bytes, JKRExpHeap *root, gx::NativeGx &context) {
             require(manager->mResNum == expected.resources.size() &&
                         manager->mTexNum == expected.textures.size(),
                     "actual particle manager imports every resource/texture");
+            unsigned unused = 0;
+            for (const auto &definition : expected.resources) unused = std::max(unused, unsigned(definition.id) + 1);
+            require(unused > 0xffff || !manager->getResource(static_cast<u16>(unused)), "unknown particle indices find nothing");
             auto *emitters = new JPAEmitterManager(64, 4, heap, 8, 1);
             emitters->entryResourceManager(manager, 0);
             for (const auto &definition : expected.resources) {

@@ -16,6 +16,7 @@
 #include <JSystem/JParticle/JPATexture.hpp>
 #include <memory>
 #include <new>
+#include <algorithm>
 #undef gx
 
 static_assert(sizeof(JPADynamicsBlockData) == 0x7c && sizeof(JPABaseShapeData) == 0x34);
@@ -120,6 +121,11 @@ void load_native_jpac(const void *data, std::size_t size, JPAResourceManager &ma
         resource->init(heap);
         manager.registRes(resource);
     }
+    // Ordered by user index for JPAResourceManager::getResource's binary search
+    // (patch native-particle-resource-index); stable, so a duplicate index still
+    // resolves to the first resource registered with it.
+    std::stable_sort(manager.mpResArr, manager.mpResArr + manager.mResNum,
+                     [](const JPAResource *a, const JPAResource *b) { return a->getUsrIdx() < b->getUsrIdx(); });
     for (const auto &texture : parsed.textures)
         manager.registTex(create<JPATexture>(heap, texture.source.data(), texture.source.size(), heap));
     storage.release();
