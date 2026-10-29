@@ -431,7 +431,7 @@ TransformStatus validate_transform_vertices(const TransformSnapshot& snapshot, c
     return {};
 }
 
-TransformShader generate_transform_glsl(const TransformPipeline& p, TransformArithmetic model, bool include_source) {
+TransformShader generate_transform_glsl(const TransformPipeline& p, TransformArithmetic model, bool include_source, bool batched) {
     TransformShader r;
     if (model != TransformArithmetic::float32_candidate_v1) {
         r.status = fail(TransformError::unsupported_arithmetic, "unsupported transform arithmetic model"); return r;
@@ -439,7 +439,12 @@ TransformShader generate_transform_glsl(const TransformPipeline& p, TransformAri
     r.status = validate(p); if (!r.status) return r;
     r.key = {'G','X','X','F',1,static_cast<std::uint8_t>(model),p.color_count,p.texgen_count,
              p.computed_colors,p.normal_components,static_cast<std::uint8_t>(p.orthographic),
-             static_cast<std::uint8_t>(p.dual_texture)};
+             static_cast<std::uint8_t>(p.dual_texture), static_cast<std::uint8_t>(batched)};
+    if (batched) {
+        bool object_space = uses_lighting_normal(p);
+        for (unsigned i = 0; i < p.texgen_count; ++i) object_space |= p.texgens[i].type < 2 && p.texgens[i].source_row < 5;
+        if (object_space) { r.status = fail(TransformError::unsupported_state, "batched transform consumes object-space inputs"); return r; }
+    }
     for (unsigned i = 0; i < 4; ++i) {
         const unsigned channel = i % 2;
         if (!(p.computed_colors & (1u << channel)) || (i >= 2 && channel >= p.color_count)) continue;
@@ -463,10 +468,13 @@ TransformShader generate_transform_glsl(const TransformPipeline& p, TransformAri
 precision highp float;
 precision highp int;
 layout(location=0) in vec3 a_position;
-layout(location=1) in vec3 a_normal;
-layout(location=2) in vec3 a_binormal;
-layout(location=3) in vec3 a_tangent;
-layout(location=4) in vec4 a_color0;
+)GLSL";
+    if (batched) g << "layout(location=1) in vec4 a_register0;\nlayout(location=2) in vec4 a_register1;\n"
+                      "layout(location=3) in vec4 a_register2;\nlayout(location=15) in vec4 a_register3;\n"
+                      "flat out mediump vec4 gx_register0;\nflat out mediump vec4 gx_register1;\n"
+                      "flat out mediump vec4 gx_register2;\nflat out mediump vec4 gx_register3;\n";
+    else g << "layout(location=1) in vec3 a_normal;\nlayout(location=2) in vec3 a_binormal;\nlayout(location=3) in vec3 a_tangent;\n";
+    g << R"GLSL(layout(location=4) in vec4 a_color0;
 layout(location=5) in vec4 a_color1;
 )GLSL";
     for (unsigned i = 0; i < 8; ++i) g << "layout(location=" << 6+i << ") in vec2 a_tex" << i << ";\n";
@@ -521,8 +529,11 @@ float lightFactor(int light, int diffuse, int attenuation) {
 void main() {
     int pn = matrixIndex(0);
     vec4 position = vec4(a_position,1.0);
-    gx_eye = vec3(dot(u_position[pn],position),dot(u_position[pn+1],position),dot(u_position[pn+2],position));
-    gx_normal = vec3(0.0);
+)GLSL";
+    if (batched) g << "    gx_eye = a_position;\n    gx_register0 = a_register0/255.0;\n    gx_register1 = a_register1/255.0;\n"
+                      "    gx_register2 = a_register2/255.0;\n    gx_register3 = a_register3/255.0;\n";
+    else g << "    gx_eye = vec3(dot(u_position[pn],position),dot(u_position[pn+1],position),dot(u_position[pn+2],position));\n";
+    g << R"GLSL(    gx_normal = vec3(0.0);
     gx_color0 = vec4(0.0);
     gx_color1 = vec4(0.0);
 )GLSL";

@@ -26,6 +26,8 @@ struct DirectProgram {
     IndirectSnapshot indirect; // Routing and stage selections; matrices are per draw.
     std::uint8_t maps = 0, mip_maps = 0;
     bool rgba6 = false, needs_fetch = false, early_depth = false, fast = false, constant_alpha = false;
+    // Fast program for eye-space positions and per-vertex TEV registers; see generate_transform_glsl.
+    bool batched = false;
     PixelPlan pixel; // RGBA6 only.
     std::string vertex, fragment;
 };
@@ -34,7 +36,8 @@ struct DirectProgramResult {
     std::shared_ptr<const DirectProgram> program;
     explicit operator bool() const { return static_cast<bool>(status); }
 };
-DirectProgramResult plan_direct_program(const State&, const VertexLayout&, FramebufferFetch, DirectShading = DirectShading::exact);
+DirectProgramResult plan_direct_program(const State&, const VertexLayout&, FramebufferFetch, DirectShading = DirectShading::exact,
+                                        bool batched = false);
 
 struct DirectDrawState {
     GlesRasterPlan raster;

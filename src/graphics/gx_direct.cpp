@@ -38,7 +38,8 @@ void direct_program_words(const State& state, const VertexLayout& layout, Frameb
     words.push_back(filters);
 }
 
-DirectProgramResult plan_direct_program(const State& state, const VertexLayout& layout, FramebufferFetch fetch, DirectShading shading) {
+DirectProgramResult plan_direct_program(const State& state, const VertexLayout& layout, FramebufferFetch fetch, DirectShading shading,
+                                        bool batched) {
     auto fail = [](DrawError error, const std::string& message) { return DirectProgramResult{reject(error, message), {}}; };
     auto p = std::make_shared<DirectProgram>();
     const auto tev = capture_tev(state);
@@ -83,12 +84,14 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
     p->rgba6 = (state.bp(0x43) & 7) == 1;
     p->fast = shading == DirectShading::fast;
     p->early_depth = (state.bp(0x40) & 1) && (state.bp(0x43) & 64);
+    if (batched && !p->fast) return fail(DrawError::unsupported_state, "batched programs require fast shading");
+    p->batched = batched;
     if (p->fast) {
         p->constant_alpha = p->rgba6 && (state.bp(0x42) & 0x100);
-        const auto vertex = generate_transform_glsl(p->transform, TransformArithmetic::float32_candidate_v1);
+        const auto vertex = generate_transform_glsl(p->transform, TransformArithmetic::float32_candidate_v1, true, batched);
         if (!vertex) return fail(DrawError::transform, vertex.status.message);
         p->vertex = vertex.source;
-        p->fragment = fast_fragment_source(p->tev, p->indirect, p->maps, p->early_depth, p->constant_alpha);
+        p->fragment = fast_fragment_source(p->tev, p->indirect, p->maps, p->early_depth, p->constant_alpha, batched);
         return {{}, std::move(p)};
     }
     if (p->rgba6) {

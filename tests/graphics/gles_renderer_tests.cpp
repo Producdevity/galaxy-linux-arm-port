@@ -444,6 +444,37 @@ void resident_copies() {
     renderer.draw_direct(f.decoder.state(),flat,f.memory);
     check(renderer.stats().direct.zero_area==zero+1,"byte-identical vertices are zero-area draws");
 }
+void direct_batched_draws() {
+    GlesLimits limits; limits.direct.shading = DirectShading::fast;
+    GlesRenderer renderer(limits); Fixture f; const auto command = f.command();
+    const auto before = fake::draws;
+    renderer.draw_direct(f.decoder.state(), command, f.memory);
+    f.f(3, 10.0f);
+    f.bp(0xe2, 100u | (200u << 12));
+    renderer.draw_direct(f.decoder.state(), command, f.memory);
+    renderer.wait_until_idle();
+    auto s = renderer.stats().direct;
+    check(s.batched_draws == 2 && s.submissions == 1 && fake::draws == before + 1,
+          "draws differing in their position matrix and TEV registers merge");
+    check(s.uniform_blocks == 1 && s.state_plans == 1, "batched draws share one uniform block and one state plan");
+    const std::size_t stride = 64;
+    check(fake::submitted_vertices.size() >= 8 * stride, "batched vertices streamed");
+    auto at_float = [&](std::size_t offset) { float v; std::memcpy(&v, fake::submitted_vertices.data() + offset, 4); return v; };
+    auto at_short = [&](std::size_t offset) { std::int16_t v; std::memcpy(&v, fake::submitted_vertices.data() + offset, 2); return v; };
+    check(at_float(0) == 100.0f && at_float(4 * stride) == 110.0f && at_float(4 * stride + 4) == 100.0f,
+          "positions are transformed by each draw's own matrix");
+    check(at_short(32 + 8) == 0 && at_short(4 * stride + 32 + 8) == 100 && at_short(4 * stride + 32 + 14) == 200,
+          "TEV registers travel with each draw's vertices");
+    f.bp(0xf3, 0x3f0011);
+    renderer.draw_direct(f.decoder.state(), command, f.memory);
+    renderer.wait_until_idle();
+    s = renderer.stats().direct;
+    check(s.state_plans == 2 && s.submissions == 2, "other BP state splits batches");
+    f.xf(0x1040, 1u << 2); // Texgen 0 from position (ABC1).
+    renderer.draw_direct(f.decoder.state(), command, f.memory);
+    renderer.wait_until_idle();
+    check(renderer.stats().direct.batched_draws == 3, "position texgens keep the object-space path");
+}
 void direct_geometry_cache() {
     struct Indexed : test::Memory {
         std::vector<std::uint8_t> positions;
@@ -504,6 +535,7 @@ int main() {
         direct_draw_path();
         resident_copies();
         direct_geometry_cache();
+        direct_batched_draws();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

@@ -77,7 +77,7 @@ std::string alpha_test(TevCompare op, unsigned index) {
 }
 
 std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot& indirect, std::uint8_t maps,
-                                 bool early_depth, bool constant_alpha) {
+                                 bool early_depth, bool constant_alpha, bool batched) {
     std::ostringstream f;
     f << "#version 310 es\n";
     if (early_depth) f << "layout(early_fragment_tests) in;\n";
@@ -89,7 +89,9 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
     for (unsigned i = 0; i < 4; ++i) if (indirect.lookup_mask & (1u << i)) coordinates |= 1u << indirect.lookups[i].coordinate;
     for (unsigned i = 0; i < 8; ++i) if (coordinates & (1u << i)) f << "in highp vec3 gx_tex" << i << ";\n";
     for (unsigned map = 0; map < 8; ++map) if (maps & (1u << map)) f << "uniform mediump sampler2D uGxTexture" << map << ";\n";
-    f << "uniform vec4 uGxTevRegisters[4];\nuniform vec4 uGxTevKonst[4];\nuniform highp ivec2 uGxTevAlphaRef;\n"
+    if (batched) for (unsigned i = 0; i < 4; ++i) f << "flat in mediump vec4 gx_register" << i << ";\n";
+    else f << "uniform vec4 uGxTevRegisters[4];\n";
+    f << "uniform vec4 uGxTevKonst[4];\nuniform highp ivec2 uGxTevAlphaRef;\n"
          "uniform highp vec2 uGxCoordinateScale[16];\nuniform float uGxSamplerBias[8];\n";
     if (constant_alpha) f << "uniform float uGxConstantAlpha;\n";
     if (indirect.lookup_mask) f << "uniform highp vec2 uGxImageSize[16];\nuniform highp vec4 uGxIndirectScale[4];\n"
@@ -106,7 +108,8 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
           << "    ivec4 indirectSample" << i << "=ivec4(" << sample(lookup.map, "vec2(indirectUV" + std::to_string(i) + ")*uGxIndirectScale[" +
              std::to_string(i) + "].zw") << "*255.0+0.5);\n";
     }
-    for (unsigned i = 0; i < 4; ++i) f << "    vec4 r" << i << "=uGxTevRegisters[" << i << "];\n";
+    for (unsigned i = 0; i < 4; ++i)
+        f << "    vec4 r" << i << "=" << (batched ? "gx_register" + std::to_string(i) : "uGxTevRegisters[" + std::to_string(i) + "]") << ";\n";
     for (unsigned i = 0; i < tev.stage_count; ++i) {
         const auto& stage = tev.stages[i];
         f << "    { // stage " << i << "\n";

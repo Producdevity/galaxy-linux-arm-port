@@ -9,19 +9,23 @@ namespace galaxy::gx {
 // float normal or NBT, normalized RGBA8 colors, float ST (S-only layouts store
 // T=0) and, when any matrix index is explicit, the three packed effective-row
 // words PN|TEX0|TEX1, TEX2..4, TEX5..7. Attributes are laid out in that order.
+// Batched streams instead hold eye-space positions and end with the four TEV
+// registers as signed 16-bit RGBA; append_stream_vertices never writes them.
 struct StreamFormat {
     std::uint8_t normal_vectors = 0; // 0, 1 (N) or 3 (NBT).
     std::uint8_t colors = 0;         // Bit per color channel.
     std::uint8_t texcoords = 0;      // Bit per texture coordinate.
     bool matrices = false;
+    bool registers = false;
     std::uint16_t stride = 12;
     std::uint16_t normal_offset() const { return 12; }
     std::uint16_t color_offset(unsigned channel) const;
     std::uint16_t texcoord_offset(unsigned coordinate) const;
-    std::uint16_t matrix_offset() const { return static_cast<std::uint16_t>(stride - (matrices ? 12 : 0)); }
+    std::uint16_t register_offset() const { return static_cast<std::uint16_t>(stride - (registers ? 32 : 0)); }
+    std::uint16_t matrix_offset() const { return static_cast<std::uint16_t>(register_offset() - (matrices ? 12 : 0)); }
     bool operator==(const StreamFormat& o) const {
         return normal_vectors == o.normal_vectors && colors == o.colors && texcoords == o.texcoords &&
-               matrices == o.matrices;
+               matrices == o.matrices && registers == o.registers;
     }
     bool operator!=(const StreamFormat& o) const { return !(*this == o); }
 };

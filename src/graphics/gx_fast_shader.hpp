@@ -12,8 +12,9 @@ namespace galaxy::gx {
 // and alpha tests quantize to 8 bits. Consumes the transform stage outputs.
 // Uniforms: vec4 uGxTevRegisters[4], uGxTevKonst[4] (normalized), ivec2
 // uGxTevAlphaRef, vec2 uGxCoordinateScale[16], float uGxSamplerBias[8], and the
-// indirect uniforms of the exact model.
+// indirect uniforms of the exact model. batched programs read the TEV registers
+// from the flat gx_register0..3 inputs of a batched transform instead.
 std::string fast_fragment_source(const TevPipeline&, const IndirectSnapshot&, std::uint8_t maps,
-                                 bool early_depth, bool constant_alpha);
+                                 bool early_depth, bool constant_alpha, bool batched = false);
 
 } // namespace galaxy::gx

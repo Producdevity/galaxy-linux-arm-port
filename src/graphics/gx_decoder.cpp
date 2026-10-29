@@ -88,6 +88,7 @@ bool Decoder::apply_bp(std::uint32_t word) {
     // Rewriting an unchanged register leaves the revisions alone; TLUT loads and
     // texture-cache invalidation are operations even when the value repeats.
     bool changed = address == 0x65 || address == 0x66;
+    bool color_register = false;
     if (address == 0xfe) {
         changed |= state_.bp_mask_ != value;
         state_.bp_mask_ = value;
@@ -105,6 +106,7 @@ bool Decoder::apply_bp(std::uint32_t word) {
         state_.bp_[address] = merged;
         if (address >= 0xe0 && address <= 0xe7) {
             state_.tev_registers_[(merged >> 23) & 1][address - 0xe0] = merged & 0x7fffff;
+            color_register = !(merged & 0x800000) && state_.bp_mask_ == 0xffffff;
         }
         state_.bp_mask_ = 0xffffff;
         state_.bp_[0xfe] = state_.bp_mask_;
@@ -112,6 +114,7 @@ bool Decoder::apply_bp(std::uint32_t word) {
     if (changed) {
         ++state_.revision_;
         ++state_.bp_revision_;
+        if (!color_register) ++state_.bp_state_revision_;
     }
     if (!sink_.bp_write(state_, address, state_.bp_[address])) {
         return fail(Error::sink_rejected, "GX sink rejected BP operation");

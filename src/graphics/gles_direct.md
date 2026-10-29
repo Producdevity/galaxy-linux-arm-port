@@ -39,6 +39,15 @@ RGBA8, blended in all four channels with GX factors (destination alpha included)
 and never reinterpreted on pixel-format changes; samplers carry the GX LOD
 range. It targets visual fidelity, not GX bit equality.
 
+In fast mode, draws of at most 64 vertices whose program reads no normals and
+no position-sourced texgens are batched: their positions are transformed to eye
+space on the CPU by the draw's own position matrix, and the four TEV registers
+travel as flat per-vertex attributes of a batched program variant. Consecutive
+batched draws whose other BP state (`State::bp_state_revision`), XF registers,
+textures and remaining XF matrix memory are unchanged share one state plan and
+uniform block, and merge into one GL draw; particles and layout panes otherwise
+cost a driver draw each.
+
 EFB texture copies stay GPU-resident: a shader writes the texels the copy's
 sample format decodes (`decode_texture_copy`). A later lookup at the same
 address with that format, size, one level and natural tile stride samples the

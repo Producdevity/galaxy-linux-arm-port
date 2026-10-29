@@ -159,6 +159,10 @@ struct TransformShader {
 // Renderer owns viewport Y convention, depth range, scissor, EFB/presentation;
 // viewport register values are preserved, never baked into clip coordinates.
 // Keys are validated identically when source generation is deferred to a cache miss.
-TransformShader generate_transform_glsl(const TransformPipeline&, TransformArithmetic, bool include_source = true);
+// batched: positions arrive in eye space and the four TEV registers as raw signed
+// per-vertex values at locations 1-3 and 15, passed on as flat gx_register0..3;
+// the pipeline must not consume normals or position texgen sources.
+TransformShader generate_transform_glsl(const TransformPipeline&, TransformArithmetic, bool include_source = true,
+                                        bool batched = false);
 
 } // namespace galaxy::gx
