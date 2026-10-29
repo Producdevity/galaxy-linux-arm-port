@@ -45,6 +45,39 @@ bool pointer_range(const void* source, std::size_t bytes) {
     const auto address = reinterpret_cast<std::uintptr_t>(source);
     return source && bytes && bytes <= std::numeric_limits<std::uintptr_t>::max() - address;
 }
+// Recursive ticket lock for the source registry. The owner and decode threads take
+// it for short lookups on every draw; a sleeping mutex turned that contention into
+// futex waits and wakes, so waiters spin briefly, in arrival order, before yielding.
+class RegistryMutex {
+public:
+    void lock() {
+        const auto self = std::this_thread::get_id();
+        if (owner_.load(std::memory_order_relaxed) == self) { ++depth_; return; }
+        const auto ticket = next_.fetch_add(1, std::memory_order_relaxed);
+        for (unsigned spins = 0; serving_.load(std::memory_order_acquire) != ticket;) {
+            if (++spins < 1024) relax();
+            else { spins = 0; std::this_thread::yield(); }
+        }
+        owner_.store(self, std::memory_order_relaxed);
+        depth_ = 1;
+    }
+    void unlock() {
+        if (--depth_) return;
+        owner_.store(std::thread::id{}, std::memory_order_relaxed);
+        serving_.store(serving_.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+    }
+private:
+    static void relax() {
+#if defined(__aarch64__)
+        asm volatile("yield");
+#elif defined(__x86_64__)
+        __builtin_ia32_pause();
+#endif
+    }
+    std::atomic<unsigned> next_{0}, serving_{0};
+    std::atomic<std::thread::id> owner_{};
+    unsigned depth_ = 0;
+};
 }
 
 extern "C" { GXData* const __GXData = &sdk_data; }
@@ -60,16 +93,16 @@ void begin_bound_bloom() { current().begin_bloom(); }
 void end_bound_bloom(const EfbBloom& bloom) { current().end_bloom(bloom); }
 void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_order_release); }
 struct SourceRegistry {
-    std::recursive_mutex mutex;
+    RegistryMutex mutex;
     const std::thread::id owner = std::this_thread::get_id();
     std::atomic<std::thread::id> decoder{owner};
     // Views read across reader calls (draw callbacks, in-place display lists);
     // releases from threads other than the decoder wait until none remain.
     unsigned borrowers = 0;
     std::condition_variable_any borrows_done;
-    void borrow() { std::lock_guard<std::recursive_mutex> lock(mutex); ++borrowers; }
+    void borrow() { std::lock_guard<RegistryMutex> lock(mutex); ++borrowers; }
     void return_borrow() {
-        std::lock_guard<std::recursive_mutex> lock(mutex);
+        std::lock_guard<RegistryMutex> lock(mutex);
         if (!--borrowers) borrows_done.notify_all();
     }
     struct Region {
@@ -142,7 +175,7 @@ void NativeSource::reset() noexcept {
     if (auto registry = registry_.lock()) {
         if (token_ && registry->owner == std::this_thread::get_id() && !registry->reading && registry->before_release)
             registry->before_release();
-        std::unique_lock<std::recursive_mutex> lock(registry->mutex);
+        std::unique_lock<RegistryMutex> lock(registry->mutex);
         if (registry->decoder.load() != std::this_thread::get_id())
             registry->borrows_done.wait(lock, [&] { return registry->borrowers == 0; });
         if (registry->owner == std::this_thread::get_id() && registry->reading)
@@ -378,7 +411,7 @@ void NativeGx::copy_display(void *destination, bool clear) {
     ++impl_->frame;
 }
 void NativeGx::copy_texture(void* destination, bool clear) {
-    std::unique_lock<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::unique_lock<RegistryMutex> lock(impl_->registry->mutex);
     if (!impl_->bound || !enter_sdk() || recording())
         throw std::logic_error("invalid native texture-copy boundary");
     if (!impl_->texture_copy) throw std::logic_error("native texture-copy backend required");
@@ -553,7 +586,7 @@ void NativeGx::signal_draw_done() {
 NativeGx::~NativeGx() {
     if (impl_->bound) std::abort();
     // Leases released during teardown have no staged commands left to protect.
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     impl_->registry->before_release = nullptr;
 }
 void NativeGx::fail(NativeError error) noexcept {
@@ -584,17 +617,17 @@ const State& NativeGx::state() const {
     return impl_->decoder.state();
 }
 std::size_t NativeGx::source_count() const {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     return impl_->registry->regions.size();
 }
 std::size_t NativeGx::source_bytes() const {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     return impl_->registry->bytes;
 }
 bool NativeGx::recording() const { return impl_->recording != nullptr; }
 
 NativeSource NativeGx::register_source(const void* source, std::size_t bytes, SourceEncoding encoding) {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return {};
     auto& registry = *impl_->registry;
@@ -636,7 +669,7 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
 }
 
 NativeSource NativeGx::register_texture_storage(void* data, std::size_t bytes) {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (!pointer_range(data,bytes) || (reinterpret_cast<std::uintptr_t>(data) & 31) || (bytes & 31)) {
         fail(NativeError::invalid_source); return {};
     }
@@ -646,7 +679,7 @@ NativeSource NativeGx::register_texture_storage(void* data, std::size_t bytes) {
 }
 
 std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std::size_t bytes, SourceEncoding encoding) {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope allocations;
     if (error() != NativeError::none) return {};
     if (impl_->dispatching || impl_->registry->reading) { fail(NativeError::reentrant_call); return {}; }
@@ -665,7 +698,7 @@ std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std
     return result;
 }
 ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return {};
     const auto& regions = impl_->registry->regions;
     auto found = regions.upper_bound(address);
@@ -679,7 +712,7 @@ ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
 }
 
 MemoryArrayView NativeGx::array_view(std::uint32_t address) {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none || !impl_->drawing ||
         impl_->decode_thread != std::this_thread::get_id()) return {};
     const auto& regions = impl_->registry->regions;
@@ -695,19 +728,19 @@ MemoryArrayView NativeGx::array_view(std::uint32_t address) {
     return {{region.data + offset, region.size - offset}, static_cast<std::uint8_t>(unit), region.generation};
 }
 ByteView NativeGx::begin_borrow(std::uint32_t address, std::size_t bytes) {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     const auto found = view(address, bytes);
     if (found.data && found.size == bytes) { ++impl_->registry->borrowers; return found; }
     return {};
 }
 void NativeGx::end_borrow() { impl_->registry->return_borrow(); }
 std::uint64_t NativeGx::source_generation(const void* data) {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     const auto found = impl_->registry->native_region(reinterpret_cast<std::uintptr_t>(data));
     return found == impl_->registry->regions.end() ? 0 : found->second.generation;
 }
 void NativeGx::note_cpu_write(const void* data, std::size_t bytes) {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     auto& registry = *impl_->registry;
     const auto begin = reinterpret_cast<std::uintptr_t>(data);
     auto it = registry.by_pointer.upper_bound(begin);
@@ -717,7 +750,7 @@ void NativeGx::note_cpu_write(const void* data, std::size_t bytes) {
 }
 
 bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none || (bytes && !output)) return false;
     auto& registry = *impl_->registry;
     // Indexed matrix loads hit the same array repeatedly; reuse the last region.
@@ -827,7 +860,7 @@ bool NativeGx::end_resource_callback() noexcept {
     return error() == NativeError::none;
 }
 std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes) noexcept {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (!enter_sdk()) return 0;
     if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
@@ -844,7 +877,7 @@ std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes)
     return 0;
 }
 void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return nullptr;
     if (impl_->dispatching) { fail(NativeError::reentrant_call); return nullptr; }
     auto found = impl_->registry->regions.upper_bound(token);
@@ -1043,7 +1076,7 @@ void NativeGx::stop_worker() {
 void NativeGx::release_writable(bool here) {
     std::vector<std::pair<std::uint32_t, std::size_t>> released;
     {
-        std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+        std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
         released.swap(impl_->registry->released_writable);
     }
     if (released.empty() || !impl_->texture_copy) return;
@@ -1069,7 +1102,7 @@ bool NativeGx::finish() {
 }
 
 std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) noexcept {
-    std::lock_guard<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return 0;
     if (attribute > 15 || impl_->dispatching || impl_->resource_callback) {
         fail(attribute > 15 ? NativeError::invalid_source : NativeError::reentrant_call); return 0;
@@ -1130,7 +1163,7 @@ std::uint32_t NativeGx::end_list() noexcept {
 
 void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     // Held only for the lookup: staging may wait on the worker, which locks it per draw.
-    std::unique_lock<std::recursive_mutex> lock(impl_->registry->mutex);
+    std::unique_lock<RegistryMutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return;
     if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
