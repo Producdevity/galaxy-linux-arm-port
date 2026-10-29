@@ -162,3 +162,4 @@
 0162-fixed-save-chunk-data-offset.patch
 0163-native-host-bloom.patch
 0164-native-particle-resource-index.patch
+0165-native-model-flag-bit-order.patch
