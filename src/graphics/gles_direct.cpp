@@ -192,7 +192,8 @@ struct GlesDirect::Impl {
         std::array<float, 6> box{};
         // Large meshes also keep bounds per run of consecutive triangles, so draws
         // submit only the runs inside the clip volume.
-        struct Cluster { std::uint32_t first, count; std::array<float, 6> box; };
+        // Indices [first, first + count) referencing vertices [low, high].
+        struct Cluster { std::uint32_t first, count; std::array<float, 6> box; std::uint32_t low, high; };
         std::vector<Cluster> clusters;
     };
     // Mali drivers pay per draw for every live buffer object, and writing into a
@@ -956,12 +957,14 @@ struct GlesDirect::Impl {
                 for (std::uint32_t first = 0; first < g.index_count; first += cluster_indices) {
                     const auto count = std::min(cluster_indices, g.index_count - first);
                     std::array<float, 6> box{{INFINITY, INFINITY, INFINITY, -INFINITY, -INFINITY, -INFINITY}};
+                    std::uint32_t low = ~0u, high = 0;
                     for (std::uint32_t i = first; i < first + count; ++i) {
                         float position[3];
                         std::memcpy(position, geometry_vertices.data() + std::size_t{geometry_indices[i]} * format.stride, sizeof position);
                         for (unsigned k = 0; k < 3; ++k) { box[k] = std::min(box[k], position[k]); box[3 + k] = std::max(box[3 + k], position[k]); }
+                        low = std::min(low, geometry_indices[i]); high = std::max(high, geometry_indices[i]);
                     }
-                    g.clusters.push_back({first, count, box});
+                    g.clusters.push_back({first, count, box, low, high});
                 }
             }
         }
@@ -1230,29 +1233,32 @@ struct GlesDirect::Impl {
             }
             ++stats.draws;
             GeometryDraw resident{g->buffer, g->format, g->base_vertex, g->index_offset, g->short_indices};
-            auto push = [&](std::uint32_t first, std::uint32_t count) {
+            // Exact vertex bounds: drivers may shade the whole declared range for each draw.
+            auto push = [&](std::uint32_t first, std::uint32_t count, std::uint32_t low, std::uint32_t high) {
                 auto part = resident;
                 part.index_offset += first * (g->short_indices ? 2 : 4);
-                records.push_back({&p, true, part, last_state.index, last_uniform.offset, 0, 0, count, 0, g->vertex_count - 1,
+                records.push_back({&p, true, part, last_state.index, last_uniform.offset, 0, 0, count, low, high,
                                    last_textures.textures, last_textures.samplers, latches});
             };
-            if (g->clusters.empty()) push(0, g->index_count);
+            if (g->clusters.empty()) push(0, g->index_count, 0, g->vertex_count - 1);
             else {
                 // Visible runs of clusters; gaps of one cluster are drawn rather than split.
                 const unsigned row = state.matrix_index(0);
-                std::uint32_t begin = 0, end = 0, gap = 0;
+                std::uint32_t begin = 0, end = 0, gap = 0, low = 0, high = 0;
+                std::uint32_t pending_low = ~0u, pending_high = 0; // Culled clusters inside the open run.
                 bool open = false;
                 for (const auto& cluster : g->clusters) {
                     if (!outside_clip(state, row, cluster.box)) {
-                        if (open && gap > 1) { push(begin, end - begin); open = false; }
-                        if (!open) begin = cluster.first;
-                        open = true; end = cluster.first + cluster.count; gap = 0;
+                        if (open && gap > 1) { push(begin, end - begin, low, high); open = false; }
+                        if (!open) { begin = cluster.first; low = cluster.low; high = cluster.high; }
+                        else { low = std::min({low, pending_low, cluster.low}); high = std::max({high, pending_high, cluster.high}); }
+                        open = true; end = cluster.first + cluster.count; gap = 0; pending_low = ~0u; pending_high = 0;
                     } else {
                         ++stats.culled_clusters;
-                        if (open) ++gap;
+                        if (open) { ++gap; pending_low = std::min(pending_low, cluster.low); pending_high = std::max(pending_high, cluster.high); }
                     }
                 }
-                if (open) push(begin, end - begin);
+                if (open) push(begin, end - begin, low, high);
             }
             return check_segment();
         }
