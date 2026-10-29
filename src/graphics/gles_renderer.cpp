@@ -1087,6 +1087,8 @@ void GlesRenderer::Impl::begin_bloom_gl() {
     bloom_resources();
     std::swap(color, bloom.scene);
     attach_color();
+    // Cleared where the mask draws render, so the clear starts their render pass.
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     fullscreen_state();
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -1121,6 +1123,9 @@ void GlesRenderer::Impl::end_bloom_gl(const EfbBloom& p) {
     pass(2, b.textures[1], 80, 57);
     std::swap(color, b.scene);
     attach_color();
+    // The colour and depth framebuffer, as the game's draws and depth clear that follow
+    // use it: switching framebuffers would end this render pass and reload the EFB.
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     glViewport(0, 0, efb_width, efb_height);
     glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD); glBlendFunc(GL_ONE, GL_ONE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
