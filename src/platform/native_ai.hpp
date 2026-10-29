@@ -28,6 +28,9 @@ struct AiStats {
     bool initialized, running, failed;
     unsigned rate_index;
     std::uint64_t frames, completions;
+    // Transfers that found no newly programmed buffer, those that then replayed
+    // the previous one, and the total time spent waiting.
+    std::uint64_t waits, repeats, wait_us;
 };
 AiStats native_ai_stats();
 // Call on the application owner after game audio consumers have quiesced and

@@ -52,6 +52,7 @@ int main(){
         stop_at_callback=true;auto stopped=backend.step(20);
         for(unsigned i=0;i<20;++i)check(stopped[2*i]==(i<16?202:0)&&stopped[2*i+1]==(i<16?-22:0),"callback stop silences remaining device frames");
         check(callbacks==3&&!native_ai_stats().running,"self-stop callback supported");
+        check(native_ai_stats().waits==2&&native_ai_stats().repeats==2,"an unreprogrammed buffer is awaited, then replayed");
         samples(backend.step(64),0,0);check(callbacks==3,"no completions after stop");stop_at_callback=false;
         AISetDSPSampleRate(1);check(backend.rate==48043&&native_ai_stats().rate_index==1,"48k selector, primary JAS clock factor");
         rejects([]{AISetDSPSampleRate(2);},"invalid sample-rate selector");

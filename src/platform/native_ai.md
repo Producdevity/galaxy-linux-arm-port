@@ -2,10 +2,15 @@
 
 The SDK bridge owns immutable snapshots of valid, 32-byte-aligned DMA buffers,
 with native-width address/getter contracts. A programmed buffer becomes active
-at the next transfer boundary. Consuming its exact stereo-frame count triggers
-one completion, then the registered callback; changing the pending buffer does
-not reset the in-flight position. Stop and callback replacement serialize with
-native interrupt scopes. Backend close drains callbacks before heap teardown.
+at the next transfer boundary. Consuming its exact stereo-frame count latches the
+pending buffer as the next transfer, then triggers one completion and the
+registered callback, as the DMA does; a buffer programmed from the callback thus
+plays after the latched one instead of replacing it. Changing the pending buffer
+does not reset the in-flight position. If nothing was programmed since the last
+latch, the device callback waits up to 12 ms for the audio thread, then replays
+the previous buffer as the hardware would; waits, repeats and wait time are in
+`native_ai_stats`. Stop and callback replacement serialize with native interrupt
+scopes. Backend close drains callbacks before heap teardown.
 
 The primary JAS path interleaves its second/right DSP plane before its first/left
 plane (`JASAiCtrl.cpp`/`JASCalc::imixcopy`). The bridge supplies native S16 L/R to
