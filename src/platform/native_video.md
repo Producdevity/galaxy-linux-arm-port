@@ -20,7 +20,13 @@ copy, and the VI keeps showing the last copied XFB. The H700's Mali-G31 cannot d
 full scenes within one 16.7 ms retrace, so the default keeps game speed exact at
 29.97 presented frames per second instead of slowing the game with the renderer.
 A render frame may overrun its retrace as long as it and the following
-logic-only frame fit in two.
+logic-only frame fit in two. Frames that start late keep the retrace schedule
+instead of dropping retraces: the next frames start at once, and a late frame
+due to render runs logic only, at most once per rendered frame, so game speed
+stays exact and the overrun shows as one frame held longer. More than four
+retraces behind (loading stalls), the schedule restarts instead of
+fast-forwarding. Scenario-select star models clear their J3D draw buffers
+before entering, since only a drawn frame would clear them.
 
 Configuration, black state and framebuffer selection are copied at VIFlush and
 latched after the pre-retrace callback, before presentation and the post callback.

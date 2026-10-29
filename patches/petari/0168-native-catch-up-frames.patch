@@ -1,0 +1,77 @@
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -33,6 +33,8 @@
+     s32 getDisplayingXfbIndex() NO_INLINE;
+ 
+     void waitForTick(u32, u16);
++
++    s32 framesLate();
+ 
+     void waitDrawDoneAndSetAlarm();
+ 
+@@ -263,7 +265,12 @@
+         }
+     }
+ 
+-    if ((mDoRenderFrame = ++mRenderCounter >= mRenderInterval)) {
++    mDoRenderFrame = ++mRenderCounter >= mRenderInterval;
++    // A late frame catches up without drawing, at most once per rendered frame.
++    if (mDoRenderFrame && ::framesLate() > 0 && mRenderCounter <= mRenderInterval) {
++        mDoRenderFrame = false;
++    }
++    if (mDoRenderFrame) {
+         mRenderCounter = 0;
+     }
+     if (mDoRenderFrame) {
+@@ -442,6 +449,8 @@
+ }
+ 
+ namespace {
++    s32 sFramesLate = 0;
++
+     void waitForTick(u32 tickDuration, u16 retraceCount) {
+         if (tickDuration) {
+             static s64 nextTime;
+@@ -466,18 +475,35 @@
+             }
+ 
+             u32 count = retraceCount ? retraceCount : 1;
++            // Late frames keep the retrace schedule so game speed holds; the frames that
++            // follow start at once and skip drawing. Beyond the limit (loading stalls)
++            // the schedule restarts instead of fast-forwarding.
++            const s32 catchUpLimit = 4;
++            OSMessageQueue* queue = JUTVideo::getManager()->getMessageQueue();
+             OSMessage message;
+-            u32 retrace;
+-            do {
+-                while (!OSReceiveMessage(JUTVideo::getManager()->getMessageQueue(), &message, OS_MESSAGE_NOBLOCK)) {
+-                    VIWaitForRetrace();
++            galaxy::platform::pump_native_video();
++            while (OSReceiveMessage(queue, &message, OS_MESSAGE_NOBLOCK)) {
++            }
++            while ((s32)(VIGetRetraceCount() - nextCount) < 0) {
++                VIWaitForRetrace();
++                while (OSReceiveMessage(queue, &message, OS_MESSAGE_NOBLOCK)) {
+                 }
+-                retrace = static_cast< u32 >(reinterpret_cast< std::uintptr_t >(message));
+-            } while ((s32)(retrace - nextCount) < 0);
+-            nextCount = retrace + count;
++            }
++            const s32 late = static_cast< s32 >(VIGetRetraceCount() - nextCount);
++            if (late > catchUpLimit) {
++                nextCount = VIGetRetraceCount() + count;
++                sFramesLate = 0;
++            } else {
++                nextCount += count;
++                sFramesLate = late;
++            }
+         }
+     }
+ 
++    s32 framesLate() {
++        return sFramesLate;
++    }
++
+ #ifdef __MWERKS__
+     void waitDrawDoneAndSetAlarm() {
+         MainLoopFrameworkAlarm alarm;

@@ -1,16 +1,3 @@
---- a/include/Game/System/MainLoopFramework.hpp
-+++ b/include/Game/System/MainLoopFramework.hpp
-@@ -35,6 +35,10 @@
-         return sManager;
-     }
- 
-+    bool isNextFrameRendered() const {
-+        return mRenderCounter + 1 >= mRenderInterval;
-+    }
-+
-     static MainLoopFramework* createManager(const GXRenderModeObj*, void*, void*, void*, bool);
-     void ctor_subroutine(bool);
-     void prepareCopyDisp();
 --- a/src/Game/System/MainLoopFramework.cpp
 +++ b/src/Game/System/MainLoopFramework.cpp
 @@ -71,7 +71,7 @@
@@ -37,23 +24,13 @@
      calcAnim();
 --- a/src/Game/Scene/ScenarioSelectScene.cpp
 +++ b/src/Game/Scene/ScenarioSelectScene.cpp
-@@ -8,6 +8,7 @@
- #include "Game/System/GalaxyStatusAccessor.hpp"
- #include "Game/System/GameSequenceFunction.hpp"
- #include "Game/System/GameSystemFunction.hpp"
-+#include "Game/System/MainLoopFramework.hpp"
- #include "Game/Util/LayoutUtil.hpp"
- #include "Game/Util/MutexHolder.hpp"
- #include "Game/Util/NerveUtil.hpp"
-@@ -108,7 +109,10 @@
+@@ -108,6 +108,9 @@
          mScenarioLayout->calcAnim();
          mCinemaFrame->calcAnim();
          MR::Effect::movementEffectNormal(mEffectSystem);
--        calcViewAndEntry();
-+        // Only draw() clears the J3D draw buffers; one packet entered twice links to itself.
-+        if (MainLoopFramework::sManager->isNextFrameRendered()) {
-+            calcViewAndEntry();
-+        }
++        // Only draw() clears these buffers; a frame that was not drawn would enter its packets twice.
++        _20->frameInit();
++        _24->frameInit();
+         calcViewAndEntry();
      }
  }
- 
