@@ -295,6 +295,11 @@ struct GlesRenderer::Impl {
     std::vector<DepthSnapshot> depth_snapshots;
     // Snapshot slot use as seen by the recording thread; GL objects follow by index.
     std::vector<bool> snapshot_busy;
+    // Holders of each busy slot. A snapshot requested with no EFB write since the
+    // last one shares its slot instead of packing the same depth again.
+    std::vector<unsigned> snapshot_refs;
+    int last_snapshot = -1;
+    std::uint64_t efb_writes = 0, last_snapshot_writes = 0;
     // Each packed snapshot is read back asynchronously into its buffer; once the fence
     // signals, the GL thread maps it and publishes the generation, so peeks read single
     // pixels from the mapping instead of waiting for queued GL work. The mapping lasts
@@ -1007,6 +1012,7 @@ void GlesRenderer::clear(std::array<std::uint8_t, 3> color) {
 }
 void GlesRenderer::clear_efb(const EfbClear& operation) {
     auto& g = *impl_; g.require_ready();
+    ++g.efb_writes;
     const auto& r = operation.rectangle;
     if (r.x<0 || r.y<0 || r.width<0 || r.height<0 || r.x>efb_width || r.y>efb_height ||
         r.width>efb_width-r.x || r.height>efb_height-r.y || operation.depth>0xffffff)
@@ -1177,11 +1183,13 @@ void GlesRenderer::Impl::clear_efb_gl(const EfbClear& operation) {
 }
 void GlesRenderer::draw_direct(const State& state, const Draw& command, MemoryReader& memory, TextureCmprModel cmpr) {
     auto& g = *impl_; g.check_owner();
+    ++g.efb_writes;
     if (g.failed) throw std::runtime_error("GLES renderer failed; destroy it before further rendering");
     g.ensure_direct();
     g.direct->draw(state, command, memory, cmpr);
 }
 void GlesRenderer::draw(const State& state, const Draw& command, MemoryReader& memory, TextureCmprModel cmpr) {
+    ++impl_->efb_writes;
     auto& g = *impl_; g.require_ready();
     auto captured = capture_draw(state, command, memory, {}, cmpr, &g.capture_cache, &g.geometry_cache);
     if (!captured) throw std::runtime_error(captured.status.message);
@@ -1258,6 +1266,7 @@ void GlesRenderer::Impl::submit(const DrawPacket& packet,const GlesDrawPipeline&
     } catch (...) { g.failed = true; throw; }
 }
 void GlesRenderer::draw(const DrawPacket& packet) {
+    ++impl_->efb_writes;
     auto& g=*impl_;g.require_ready();
     const auto planned=plan_gles_draw(packet,g.fetch,false);
     if(!planned) throw std::runtime_error(planned.status.message);
@@ -1270,6 +1279,7 @@ void GlesRenderer::draw(const DrawPacket& packet) {
     g.submit(packet,p,vertices,packet.vertices->indices(),1);
 }
 void GlesRenderer::draw_batch(const DrawPacket* packets,std::size_t count) {
+    ++impl_->efb_writes;
     auto& g=*impl_;g.require_ready();
     if(count>4096 || (!packets && count)) throw std::invalid_argument("invalid GLES draw batch span");
     std::vector<GlesDrawPipeline> plans;
@@ -1325,6 +1335,7 @@ void GlesRenderer::present(int width, int height) {
     if (g.direct) g.direct->next_frame();
 }
 void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination, std::size_t capacity) {
+    ++impl_->efb_writes;
     auto &g = *impl_;
     g.require_ready();
     const auto required = display_copy_bytes(p);
@@ -1401,6 +1412,7 @@ void GlesRenderer::Impl::copy_display_gl(const DisplayCopy& p, std::uint8_t* des
     }
 }
 void GlesRenderer::copy_texture(const TextureCopy& p, std::uint8_t* destination, std::size_t capacity) {
+    ++impl_->efb_writes;
     auto& g = *impl_; g.require_ready();
     const auto required = texture_copy_bytes(p);
     const auto address = reinterpret_cast<std::uintptr_t>(destination);
@@ -1430,6 +1442,7 @@ void GlesRenderer::copy_texture(const TextureCopy& p, std::uint8_t* destination,
     } catch (...) { g.failed = true; throw; }
 }
 void GlesRenderer::copy_texture_resident(const TextureCopy& p, std::uint8_t* destination, std::size_t capacity, std::uint32_t token) {
+    ++impl_->efb_writes;
     auto& g = *impl_; g.require_ready();
     if (!g.direct) { copy_texture(p, destination, capacity); return; }
     const auto required = texture_copy_bytes(p);
@@ -1558,14 +1571,22 @@ void GlesRenderer::wait_until_idle() {
 int GlesRenderer::snapshot_depth() {
     auto& g = *impl_; g.require_ready();
     if (!g.direct) return -1;
+    if (g.last_snapshot >= 0 && g.last_snapshot_writes == g.efb_writes && g.snapshot_busy[std::size_t(g.last_snapshot)]) {
+        ++g.snapshot_refs[std::size_t(g.last_snapshot)];
+        return g.last_snapshot;
+    }
     auto free_slot = std::find(g.snapshot_busy.begin(), g.snapshot_busy.end(), false);
     if (free_slot == g.snapshot_busy.end()) {
         if (g.snapshot_busy.size() == Impl::snapshot_slots) { ++g.stats.refused_depth_snapshots; return -1; } // Caller delivers pending snapshots first.
         g.snapshot_busy.push_back(false);
+        g.snapshot_refs.push_back(0);
         free_slot = std::prev(g.snapshot_busy.end());
     }
     const auto index = static_cast<std::size_t>(free_slot - g.snapshot_busy.begin());
     *free_slot = true;
+    g.snapshot_refs[index] = 1;
+    g.last_snapshot = static_cast<int>(index);
+    g.last_snapshot_writes = g.efb_writes;
     const auto generation = g.snapshot_generation[index].fetch_add(1, std::memory_order_relaxed) + 1;
     g.execute([&g, index, generation] {
         try {
@@ -1635,8 +1656,11 @@ void GlesRenderer::select_depth_snapshot(int index) {
 void GlesRenderer::release_depth_snapshot(int index) {
     auto& g = *impl_; g.check_owner();
     if (index < 0 || index >= static_cast<int>(g.snapshot_busy.size())) throw std::out_of_range("unknown EFB depth snapshot");
+    if (g.snapshot_refs[std::size_t(index)] > 1) { --g.snapshot_refs[std::size_t(index)]; return; }
+    g.snapshot_refs[std::size_t(index)] = 0;
     g.snapshot_busy[index] = false;
     if (g.selected_snapshot == index) g.selected_snapshot = -1;
+    if (g.last_snapshot == index) g.last_snapshot = -1;
 }
 void GlesRenderer::adopt_thread() { impl_->owner = std::this_thread::get_id(); }
 void GlesRenderer::start_submission(std::function<void()> release, std::function<void()> bind, std::function<void()> unbind) {
@@ -1671,7 +1695,9 @@ void GlesRenderer::set_swap(std::function<void()> swap) { impl_->swap = std::mov
 void GlesRenderer::release_depth_snapshots() {
     auto& g = *impl_; g.check_owner();
     std::fill(g.snapshot_busy.begin(), g.snapshot_busy.end(), false);
+    std::fill(g.snapshot_refs.begin(), g.snapshot_refs.end(), 0u);
     g.selected_snapshot = -1;
+    g.last_snapshot = -1;
 }
 std::uint32_t GlesRenderer::peek_depth(int x, int y) {
     auto& g=*impl_;g.check_owner();

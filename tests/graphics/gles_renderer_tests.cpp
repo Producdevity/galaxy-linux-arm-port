@@ -519,6 +519,21 @@ void direct_submission_thread() {
     check(s.draws == 4 && s.submissions >= 2 && fake::draws > before, "recorded draws are submitted in order");
     check(s.resident_copies == 1, "resident copies are created on the submission thread");
 }
+void shared_depth_snapshots() {
+    GlesLimits limits; limits.direct.shading = DirectShading::fast;
+    GlesRenderer renderer(limits); Fixture f; const auto command = f.command();
+    renderer.draw_direct(f.decoder.state(), command, f.memory);
+    const int first = renderer.snapshot_depth();
+    check(first >= 0 && renderer.snapshot_depth() == first, "an unchanged EFB shares its depth snapshot");
+    renderer.release_depth_snapshot(first);
+    renderer.draw_direct(f.decoder.state(), command, f.memory);
+    const int second = renderer.snapshot_depth();
+    check(second >= 0 && second != first, "a shared snapshot stays held until every holder releases it");
+    renderer.release_depth_snapshot(first);
+    check(renderer.snapshot_depth() == second, "draws end sharing only for later snapshots");
+    renderer.release_depth_snapshots();
+    check(renderer.snapshot_depth() == first, "released slots are reused");
+}
 void host_bloom() {
     GlesLimits limits; limits.direct.shading = DirectShading::fast;
     GlesRenderer renderer(limits);
@@ -608,6 +623,7 @@ int main() {
         direct_clip_culling();
         direct_submission_thread();
         host_bloom();
+        shared_depth_snapshots();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';
