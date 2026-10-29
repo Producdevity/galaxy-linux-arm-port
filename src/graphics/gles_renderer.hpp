@@ -8,6 +8,8 @@
 #include "graphics/texture_copy.hpp"
 #include "graphics/gles_direct.hpp"
 
+#include <functional>
+
 namespace galaxy::gx {
 
 struct GlesLimits {
@@ -21,6 +23,9 @@ struct GlesStats {
     std::uint64_t draws = 0, submissions = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
     std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0, format_conversions = 0, late_depth_snapshots = 0;
+    // Depth peeks, those against the live EFB or waiting for a snapshot (both wait for
+    // queued GL work), and snapshot requests refused for want of a slot.
+    std::uint64_t depth_peeks = 0, live_depth_peeks = 0, depth_peek_waits = 0, refused_depth_snapshots = 0;
     TextureCacheStats capture_cache;
     VertexCacheStats geometry_cache;
     GlesDirectStats direct;
@@ -55,10 +60,19 @@ public:
     // With the direct path active, draw-sync callbacks are deferred against packed
     // D24 snapshots of the EFB; otherwise snapshot_depth declines.
     int snapshot_depth() override;
+    bool depth_snapshot_ready(int) const override;
     void select_depth_snapshot(int) override;
     void release_depth_snapshot(int) override;
     // Moves ownership to the calling thread, which must have the GL context current.
     void adopt_thread();
+    // Direct path: GL work moves to a submission thread that runs it in call order,
+    // while the owner thread keeps recording draws. release() runs here first; bind()
+    // and unbind() make the context current on, and release it from, that thread.
+    // Presentation then calls the swap function there. stop_submission() submits
+    // pending draws and joins; the owner must rebind the context afterwards.
+    void start_submission(std::function<void()> release, std::function<void()> bind, std::function<void()> unbind);
+    void stop_submission();
+    void set_swap(std::function<void()>);
     void release_depth_snapshots() override;
     void present(int drawable_width, int drawable_height);
     void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override;

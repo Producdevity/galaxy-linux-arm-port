@@ -43,10 +43,11 @@ struct GlesDirectStats {
 };
 
 // Owner-thread direct draw path. Each draw is fully read from State and source
-// memory before returning; GL submission is deferred to flush(), which callers
-// invoke before any other EFB access. Texture sources are content-hashed once
-// per frame (or on every use when verifying) and on overlap with CPU writes
-// reported through invalidate(). Requires the renderer's current context.
+// memory before returning, without GL calls: texture uploads, program links and
+// geometry buffers are queued with the draws, and flush() hands the segment to
+// Target::execute, which callers invoke before any other EFB access. Texture
+// sources are content-hashed once per frame (or on every use when verifying) and
+// on overlap with CPU writes reported through invalidate().
 class GlesDirect {
 public:
     struct Target {
@@ -56,8 +57,12 @@ public:
         unsigned color_framebuffer = 0;
         // Converts the EFB backing to the requested pixel format; true if GL state changed.
         std::function<bool(bool rgba6)> format;
-        // Writes a resident copy's exact bytes to its destination memory.
+        // Writes a resident copy's exact bytes to its destination memory, after all
+        // previously submitted GL work.
         std::function<void(const GlesResidentCopy&)> materialize;
+        // Runs GL work on the context's thread after previously submitted work, waiting
+        // for it when asked. Unset: inline on the calling thread.
+        std::function<void(std::function<void()>, bool wait)> execute;
     };
     GlesDirect(GlesDirectLimits, FramebufferFetch, Target);
     ~GlesDirect();
@@ -70,7 +75,8 @@ public:
     void invalidate(const void* data, std::size_t size);
     // Registers the copy at token as GPU-resident and returns its destination-sized
     // RGBA8 texture and a framebuffer with it attached, for the caller to render into. Overlapped resident copies are
-    // replaced, or materialized first when only partly covered. Call after flush().
+    // replaced, or materialized first when only partly covered. Call after flush(),
+    // and flush() again before rendering into the target: its creation is queued.
     struct ResidentTarget { unsigned texture = 0, framebuffer = 0; };
     ResidentTarget resident_copy(const TextureCopy&, std::uint32_t token, std::uint8_t* destination, std::size_t capacity);
     // The token range no longer names memory; its resident copies are dropped.

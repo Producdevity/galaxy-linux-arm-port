@@ -150,8 +150,10 @@ the independent GX core. No predecessor port implementation was used.
 Draw-done callbacks run on the GX owner thread only after the borrowed GPU
 completion backend retires preceding work. Draw-sync callbacks with a depth
 backend are deferred against a depth snapshot taken at their token and run at a
-completion wait or display copy one frame later, in token order; the game only
-reads their depth results on later frames. GXPixModeSync and GXTexModeSync order
+completion wait or display copy one frame later, in token order; in worker mode
+they wait at least two frames, and up to six while the backend reports the
+snapshot not yet readable, so peeks never wait for queued GPU work. The game
+only reads their depth results on later frames. GXPixModeSync and GXTexModeSync order
 GPU work only and never wait. An absent backend or failed wait never reports
 completion.
 
@@ -171,9 +173,10 @@ the caller prepares (for GLES: making the context current there); SDK calls then
 only stage bytes, and staged work is queued in order with at most 256 pending
 jobs. Completion waits, depth reads, decoder-state reads and owner-thread source
 releases drain the queue. Decoder failures are latched asynchronously. In worker
-mode a completion wait clears GX watchdog requests raised while it drained,
-because queued decoding and shader builds count against that timer; hung GPU
-work still fails through the backend's bounded fence waits. `stop_worker` drains
+mode a completion wait clears GX watchdog requests raised before or while it
+drained, because queued decoding and shader builds delay staging and the wait
+and count against that timer; hung GPU work still fails through the backend's
+bounded fence waits. `stop_worker` drains
 and returns decoding to the owner thread. Display-list recording
 cannot invoke these direct synchronization services. Native GL submission has no
 memory-mapped console FIFO: GXGetCPUFifo returns false, and FIFO pointer/breakpoint

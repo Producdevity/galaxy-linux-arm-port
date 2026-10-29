@@ -11,6 +11,8 @@ public:
     // Optional: retain the EFB depth as of all prior draws and return its index, so
     // draw-sync callbacks can run later against it. -1 keeps callbacks synchronous.
     virtual int snapshot_depth() { return -1; }
+    // Any thread: peeks against the snapshot answer without waiting for queued GPU work.
+    virtual bool depth_snapshot_ready(int) const { return true; }
     // Directs later peek_depth calls to a retained snapshot; -1 restores the live EFB.
     virtual void select_depth_snapshot(int) {}
     // The snapshot at index may be reused; other retained snapshots stay valid.

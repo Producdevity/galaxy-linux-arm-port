@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <deque>
+#include <functional>
 #include <exception>
+#include <future>
 #include <mutex>
 #include <cstddef>
 #include <cstring>
@@ -243,7 +246,8 @@ struct GlesRenderer::Impl {
     TextureCache capture_cache;
     VertexCache geometry_cache;
     bool context_valid = false;
-    bool failed = false, rgba6 = false;
+    std::atomic<bool> failed{false};
+    bool rgba6 = false;
     FramebufferFetch fetch = FramebufferFetch::none;
     GLuint framebuffer = 0, color_framebuffer = 0, color = 0, depth = 0, vao = 0, vbo = 0, ibo = 0, ubo = 0;
     GLuint clear_program = 0, format_program = 0;
@@ -282,7 +286,95 @@ struct GlesRenderer::Impl {
     std::vector<Xfb> xfbs;
     struct DepthSnapshot { GLuint texture = 0, framebuffer = 0, pack = 0; GLsync ready = nullptr; bool busy = false; };
     std::vector<DepthSnapshot> depth_snapshots;
+    // Snapshot slot use as seen by the recording thread; GL objects follow by index.
+    std::vector<bool> snapshot_busy;
+    // Each packed snapshot is read back asynchronously; once its fence signals, the
+    // GL thread copies it to snapshot_pixels and publishes its generation, so peeks
+    // read CPU memory instead of waiting for queued GL work.
+    static constexpr std::size_t snapshot_slots = 16;
+    std::array<std::atomic<std::uint64_t>, snapshot_slots> snapshot_generation{}, snapshot_readable{};
+    std::array<std::vector<std::uint8_t>, snapshot_slots> snapshot_pixels;
+    struct PendingRead { std::size_t index; std::uint64_t generation; };
+    std::vector<PendingRead> pending_reads;
+    // GL thread: copies signalled snapshot readbacks; wait forces the one for index.
+    void collect_snapshots(int wait = -1) {
+        for (auto it = pending_reads.begin(); it != pending_reads.end();) {
+            auto& d = depth_snapshots[it->index];
+            const bool forced = int(it->index) == wait;
+            const auto status = glClientWaitSync(d.ready, forced ? GL_SYNC_FLUSH_COMMANDS_BIT : 0, forced ? 1000000000 : 0);
+            if (status != GL_ALREADY_SIGNALED && status != GL_CONDITION_SATISFIED) {
+                if (forced) throw std::runtime_error("EFB depth snapshot readback did not retire within one second");
+                ++it; continue;
+            }
+            const int scale = snapshot_scale();
+            auto& pixels = snapshot_pixels[it->index];
+            pixels.resize(std::size_t(efb_width / scale) * (efb_height / scale) * 4);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, d.pack);
+            const auto* mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, GLsizeiptr(pixels.size()), GL_MAP_READ_BIT);
+            if (!mapped) throw std::runtime_error("EFB depth snapshot readback map failed");
+            std::memcpy(pixels.data(), mapped, pixels.size());
+            glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            glDeleteSync(d.ready); d.ready = nullptr;
+            snapshot_readable[it->index].store(it->generation, std::memory_order_release);
+            it = pending_reads.erase(it);
+        }
+    }
     int selected_snapshot = -1;
+    // Submission thread: GL work runs there in call order; inline when not started.
+    struct Submission {
+        std::thread thread;
+        std::thread::id id;
+        std::mutex mutex;
+        std::condition_variable ready, done;
+        std::deque<std::function<void()>> queue;
+        std::uint64_t submitted = 0, completed = 0;
+        bool running = false, stopping = false;
+        std::exception_ptr failure;
+        std::function<void()> unbind;
+    } submission;
+    std::function<void()> swap;
+    void execute(std::function<void()> op, bool wait) {
+        auto& q = submission;
+        if (!q.running || std::this_thread::get_id() == q.id) { op(); return; }
+        std::unique_lock<std::mutex> lock(q.mutex);
+        if (q.failure) std::rethrow_exception(q.failure);
+        // Bounded lag: the recording thread runs at most a few segments ahead.
+        q.done.wait(lock, [&] { return q.queue.size() < 32 || q.failure; });
+        if (q.failure) std::rethrow_exception(q.failure);
+        q.queue.push_back(std::move(op));
+        const auto target = ++q.submitted;
+        q.ready.notify_one();
+        if (!wait) return;
+        q.done.wait(lock, [&] { return q.completed >= target || q.failure; });
+        if (q.failure) std::rethrow_exception(q.failure);
+    }
+    void run_submission() {
+        auto& q = submission;
+        for (;;) {
+            std::function<void()> op;
+            {
+                std::unique_lock<std::mutex> lock(q.mutex);
+                q.ready.wait(lock, [&] { return q.stopping || !q.queue.empty(); });
+                if (q.queue.empty()) break;
+                op = std::move(q.queue.front());
+                q.queue.pop_front();
+            }
+            try { op(); if (!pending_reads.empty()) collect_snapshots(); }
+            catch (...) {
+                std::lock_guard<std::mutex> lock(q.mutex);
+                if (!q.failure) q.failure = std::current_exception();
+                failed = true;
+            }
+            op = nullptr;
+            {
+                std::lock_guard<std::mutex> lock(q.mutex);
+                ++q.completed;
+            }
+            q.done.notify_all();
+        }
+        if (q.unbind) q.unbind();
+    }
     explicit Impl(GlesLimits budget) : limits(budget), capture_cache({budget.texture_bytes, std::min<std::size_t>(budget.textures, 256)}), geometry_cache(budget.geometry) {}
     ~Impl() {
         if (owner != std::this_thread::get_id()) std::terminate();
@@ -317,6 +409,21 @@ struct GlesRenderer::Impl {
         if (color) glDeleteTextures(1, &color);
         if (framebuffer) glDeleteFramebuffers(1, &framebuffer);
         if (color_framebuffer) glDeleteFramebuffers(1, &color_framebuffer);
+    }
+    void ensure_direct() {
+        if (direct) return;
+        auto& g = *this;
+        if (!color_framebuffer) execute([&g] {
+            glGenFramebuffers(1, &g.color_framebuffer); glBindFramebuffer(GL_FRAMEBUFFER, g.color_framebuffer);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g.color, 0);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                throw std::runtime_error("EFB color-only framebuffer is incomplete");
+        }, true);
+        direct = std::make_unique<GlesDirect>(limits.direct, fetch, GlesDirect::Target{framebuffer, color_framebuffer, [&g](bool rgba6) {
+            if (rgba6 == g.rgba6) return false;
+            g.reinterpret_format(rgba6); return true;
+        }, [&g](const GlesResidentCopy& copy) { g.execute([&g, &copy] { g.materialize(copy); }, true); },
+        [&g](std::function<void()> op, bool wait) { g.execute(std::move(op), wait); }});
     }
     void flush_direct() {
         if (!direct) return;
@@ -472,7 +579,10 @@ struct GlesRenderer::Impl {
             gl_check("GX texture upload and sampler");++stats.texture_uploads;stats.texture_bytes+=bytes;
         }
     }
-    void read_depth(int x, int y, int width, int height, std::uint8_t* pixels);
+    void read_depth(int x, int y, int width, int height, std::uint8_t* pixels, int snapshot);
+    void clear_efb_gl(const EfbClear&);
+    void copy_display_gl(const DisplayCopy&, std::uint8_t* destination);
+    void present_gl(const FramebufferView&, int width, int height, bool black);
     void pack_depth(GLuint target, int x, int y, int width, int height, int scale = 1);
     // Fast shading keeps draw-sync depth snapshots at quarter resolution; the deferred
     // callbacks peek single pixels and read the nearest retained sample.
@@ -814,9 +924,9 @@ void GlesRenderer::Impl::pack_depth(GLuint target, int x, int y, int width, int 
     glActiveTexture(GL_TEXTURE0);glBindSampler(0,0);glBindTexture(GL_TEXTURE_2D,depth);
     glDrawArrays(GL_TRIANGLES,0,3);
 }
-void GlesRenderer::Impl::read_depth(int x, int y, int width, int height, std::uint8_t* pixels) {
-    if (selected_snapshot >= 0) {
-        const auto& snapshot = depth_snapshots.at(static_cast<std::size_t>(selected_snapshot));
+void GlesRenderer::Impl::read_depth(int x, int y, int width, int height, std::uint8_t* pixels, int snapshot_index) {
+    if (snapshot_index >= 0) {
+        const auto& snapshot = depth_snapshots.at(static_cast<std::size_t>(snapshot_index));
         const int scale = snapshot_scale();
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); glPixelStorei(GL_PACK_ALIGNMENT, 1);
         glPixelStorei(GL_PACK_ROW_LENGTH, 0); glPixelStorei(GL_PACK_SKIP_ROWS, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
@@ -856,6 +966,11 @@ void GlesRenderer::clear_efb(const EfbClear& operation) {
         r.width>efb_width-r.x || r.height>efb_height-r.y || operation.depth>0xffffff)
         throw std::invalid_argument("invalid native GLES EFB clear rectangle");
     if (!r.width || !r.height) return;
+    g.execute([&g, operation] { g.clear_efb_gl(operation); }, false);
+}
+void GlesRenderer::Impl::clear_efb_gl(const EfbClear& operation) {
+    auto& g = *this;
+    const auto& r = operation.rectangle;
     const bool format_change = operation.rgba6 != g.rgba6;
     const bool replaces_color = !r.x && !r.y && r.width==efb_width && r.height==efb_height &&
         operation.color_write && (!operation.rgba6 || operation.alpha_write);
@@ -893,18 +1008,7 @@ void GlesRenderer::clear_efb(const EfbClear& operation) {
 void GlesRenderer::draw_direct(const State& state, const Draw& command, MemoryReader& memory, TextureCmprModel cmpr) {
     auto& g = *impl_; g.check_owner();
     if (g.failed) throw std::runtime_error("GLES renderer failed; destroy it before further rendering");
-    if (!g.direct) {
-        if (!g.color_framebuffer) {
-            glGenFramebuffers(1, &g.color_framebuffer); glBindFramebuffer(GL_FRAMEBUFFER, g.color_framebuffer);
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, g.color, 0);
-            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-                throw std::runtime_error("EFB color-only framebuffer is incomplete");
-        }
-        g.direct = std::make_unique<GlesDirect>(g.limits.direct, g.fetch, GlesDirect::Target{g.framebuffer, g.color_framebuffer, [&g](bool rgba6) {
-            if (rgba6 == g.rgba6) return false;
-            g.reinterpret_format(rgba6); return true;
-        }, [&g](const GlesResidentCopy& copy) { g.materialize(copy); }});
-    }
+    g.ensure_direct();
     g.direct->draw(state, command, memory, cmpr);
 }
 void GlesRenderer::draw(const State& state, const Draw& command, MemoryReader& memory, TextureCmprModel cmpr) {
@@ -1039,13 +1143,16 @@ void GlesRenderer::draw_batch(const DrawPacket* packets,std::size_t count) {
 void GlesRenderer::present(int width, int height) {
     auto& g = *impl_; g.require_ready();
     if (width <= 0 || height <= 0) throw std::invalid_argument("invalid drawable extent");
-    try {
-        glDisable(GL_SCISSOR_TEST); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, g.framebuffer); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-        glBlitFramebuffer(0, 0, efb_width, efb_height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-        g.bound_frames(); gl_check("EFB presentation");
-        if (g.direct) g.direct->next_frame();
-    } catch (...) { g.failed = true; throw; }
+    g.execute([&g, width, height] {
+        try {
+            glDisable(GL_SCISSOR_TEST); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, g.framebuffer); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+            glBlitFramebuffer(0, 0, efb_width, efb_height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            g.bound_frames(); gl_check("EFB presentation");
+            if (g.swap) g.swap();
+        } catch (...) { g.failed = true; throw; }
+    }, false);
+    if (g.direct) g.direct->next_frame();
 }
 void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination, std::size_t capacity) {
     auto &g = *impl_;
@@ -1058,6 +1165,10 @@ void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination,
                     p.clear->rectangle.y != efb_height - p.y - p.height ||
                     p.clear->rectangle.width != p.width || p.clear->rectangle.height != p.height))
         throw std::invalid_argument("invalid display-copy clear operation");
+    g.execute([&g, p, destination] { g.copy_display_gl(p, destination); }, false);
+}
+void GlesRenderer::Impl::copy_display_gl(const DisplayCopy& p, std::uint8_t* destination) {
+    auto& g = *this;
     try {
         g.reinterpret_format(p.rgba6);
         g.copy_surface();
@@ -1112,7 +1223,7 @@ void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination,
         }
         gl_check("native EFB to canonical YUYV copy");
         if (p.clear)
-            clear_efb(*p.clear);
+            g.clear_efb_gl(*p.clear);
         ++g.stats.display_copies;
     } catch (...) {
         g.failed = true;
@@ -1132,7 +1243,7 @@ void GlesRenderer::copy_texture(const TextureCopy& p, std::uint8_t* destination,
     std::vector<std::uint8_t> pixels(std::size_t(p.width)*p.height*4);
     try {
         if (p.depth) {
-            g.read_depth(p.x,efb_height-p.y-p.height,p.width,p.height,pixels.data());
+            g.read_depth(p.x,efb_height-p.y-p.height,p.width,p.height,pixels.data(),g.selected_snapshot);
         } else {
             g.reinterpret_format(p.rgba6);
             glBindFramebuffer(GL_READ_FRAMEBUFFER,g.framebuffer);
@@ -1160,10 +1271,16 @@ void GlesRenderer::copy_texture_resident(const TextureCopy& p, std::uint8_t* des
         p.clear->rectangle.width != p.width || p.clear->rectangle.height != p.height))
         throw std::invalid_argument("invalid texture-copy clear operation");
     try {
-        if (!p.depth) g.reinterpret_format(p.rgba6);
-        g.resident_pass(p, g.direct->resident_copy(p, token, destination, capacity));
-        if (p.clear) clear_efb(*p.clear);
-        ++g.stats.texture_copies;
+        const auto target = g.direct->resident_copy(p, token, destination, capacity);
+        g.direct->flush();
+        g.execute([&g, p, target] {
+            try {
+                if (!p.depth) g.reinterpret_format(p.rgba6);
+                g.resident_pass(p, target);
+                if (p.clear) g.clear_efb_gl(*p.clear);
+                ++g.stats.texture_copies;
+            } catch (...) { g.failed = true; throw; }
+        }, false);
     } catch (...) { g.failed = true; throw; }
 }
 void GlesRenderer::release_resident(std::uint32_t token, std::size_t bytes) {
@@ -1177,10 +1294,15 @@ void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
         validate_framebuffer(f);
     if (width <= 0 || height <= 0 || width > g.max_viewport[0] || height > g.max_viewport[1])
         throw std::invalid_argument("invalid VI drawable extent");
+    if (!std::min(width, height * 4 / 3) * 3 / 4)
+        throw std::invalid_argument("empty VI presentation viewport");
+    g.execute([&g, f, width, height, black] { g.present_gl(f, width, height, black); }, false);
+    if (g.direct) g.direct->next_frame();
+}
+void GlesRenderer::Impl::present_gl(const FramebufferView& f, int width, int height, bool black) {
+    auto& g = *this;
     const int w = std::min(width, height * 4 / 3), h = w * 3 / 4, left = (width - w) / 2,
               bottom = (height - h) / 2;
-    if (!w || !h)
-        throw std::invalid_argument("empty VI presentation viewport");
     try {
         g.fullscreen_state();
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1217,8 +1339,8 @@ void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
         }
         g.bound_frames();
         gl_check("native VI YUYV presentation");
-        if (g.direct) g.direct->next_frame();
         ++g.stats.presentations;
+        if (g.swap) g.swap();
     } catch (...) {
         g.failed = true;
         throw;
@@ -1229,65 +1351,128 @@ void GlesRenderer::wait_until_idle() {
     // Direct draws consume their inputs when recorded and keep copies GPU-resident,
     // so completion needs only GL command order; presentation bounds the queue.
     if (g.direct) return;
-    GLsync fence = nullptr;
-    try {
-        fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-        if (!fence) throw std::runtime_error("GLES completion fence allocation failed");
-        const auto result = glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000);
-        glDeleteSync(fence); fence = nullptr;
-        if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED)
-            throw std::runtime_error("GLES GPU work did not retire within one second");
-        gl_check("GX GPU completion");
-    } catch (...) {
-        if (fence) glDeleteSync(fence);
-        g.failed = true; throw;
-    }
+    g.execute([&g] {
+        GLsync fence = nullptr;
+        try {
+            fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (!fence) throw std::runtime_error("GLES completion fence allocation failed");
+            const auto result = glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000);
+            glDeleteSync(fence); fence = nullptr;
+            if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED)
+                throw std::runtime_error("GLES GPU work did not retire within one second");
+            gl_check("GX GPU completion");
+        } catch (...) {
+            if (fence) glDeleteSync(fence);
+            g.failed = true; throw;
+        }
+    }, true);
 }
 int GlesRenderer::snapshot_depth() {
     auto& g = *impl_; g.require_ready();
     if (!g.direct) return -1;
-    try {
-        auto free_slot = std::find_if(g.depth_snapshots.begin(), g.depth_snapshots.end(), [](const auto& d) { return !d.busy; });
-        if (free_slot == g.depth_snapshots.end()) {
-            if (g.depth_snapshots.size() == 8) return -1; // Caller delivers pending snapshots first.
-            Impl::DepthSnapshot created;
-            glActiveTexture(GL_TEXTURE0); glGenTextures(1, &created.texture); glBindTexture(GL_TEXTURE_2D, created.texture);
+    auto free_slot = std::find(g.snapshot_busy.begin(), g.snapshot_busy.end(), false);
+    if (free_slot == g.snapshot_busy.end()) {
+        if (g.snapshot_busy.size() == Impl::snapshot_slots) { ++g.stats.refused_depth_snapshots; return -1; } // Caller delivers pending snapshots first.
+        g.snapshot_busy.push_back(false);
+        free_slot = std::prev(g.snapshot_busy.end());
+    }
+    const auto index = static_cast<std::size_t>(free_slot - g.snapshot_busy.begin());
+    *free_slot = true;
+    const auto generation = g.snapshot_generation[index].fetch_add(1, std::memory_order_relaxed) + 1;
+    g.execute([&g, index, generation] {
+        try {
+            if (index == g.depth_snapshots.size()) {
+                Impl::DepthSnapshot created;
+                glActiveTexture(GL_TEXTURE0); glGenTextures(1, &created.texture); glBindTexture(GL_TEXTURE_2D, created.texture);
+                const int scale = g.snapshot_scale();
+                glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width / scale, efb_height / scale);
+                glGenFramebuffers(1, &created.framebuffer); glBindFramebuffer(GL_FRAMEBUFFER, created.framebuffer);
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, created.texture, 0);
+                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                    throw std::runtime_error("EFB depth snapshot framebuffer is incomplete");
+                g.depth_snapshots.push_back(created);
+            }
+            // Only the packed depth is kept; callbacks read single pixels from it a frame
+            // later, when the pack has long retired, instead of reading it all back now.
             const int scale = g.snapshot_scale();
-            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width / scale, efb_height / scale);
-            glGenFramebuffers(1, &created.framebuffer); glBindFramebuffer(GL_FRAMEBUFFER, created.framebuffer);
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, created.texture, 0);
-            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-                throw std::runtime_error("EFB depth snapshot framebuffer is incomplete");
-            g.depth_snapshots.push_back(created);
-            free_slot = std::prev(g.depth_snapshots.end());
-        }
-        const auto index = static_cast<std::size_t>(free_slot - g.depth_snapshots.begin());
-        auto& snapshot = g.depth_snapshots[index];
-        snapshot.busy = true;
-        // Only the packed depth is kept; callbacks read single pixels from it a frame
-        // later, when the pack has long retired, instead of reading it all back now.
-        const int scale = g.snapshot_scale();
-        g.pack_depth(snapshot.framebuffer, 0, 0, efb_width / scale, efb_height / scale, scale);
-        gl_check("EFB depth snapshot");
-        return static_cast<int>(index);
-    } catch (...) { g.failed = true; throw; }
+            auto& snapshot = g.depth_snapshots[index];
+            g.pack_depth(snapshot.framebuffer, 0, 0, efb_width / scale, efb_height / scale, scale);
+            const auto bytes = GLsizeiptr(efb_width / scale) * (efb_height / scale) * 4;
+            if (!snapshot.pack) {
+                glGenBuffers(1, &snapshot.pack); glBindBuffer(GL_PIXEL_PACK_BUFFER, snapshot.pack);
+                glBufferData(GL_PIXEL_PACK_BUFFER, bytes, nullptr, GL_STREAM_READ);
+            }
+            if (snapshot.ready) {
+                glDeleteSync(snapshot.ready); snapshot.ready = nullptr;
+                g.pending_reads.erase(std::remove_if(g.pending_reads.begin(), g.pending_reads.end(),
+                    [&](const Impl::PendingRead& r) { return r.index == index; }), g.pending_reads.end());
+            }
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, snapshot.pack);
+            glPixelStorei(GL_PACK_ALIGNMENT, 1); glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+            glPixelStorei(GL_PACK_SKIP_ROWS, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, snapshot.framebuffer);
+            glReadPixels(0, 0, efb_width / scale, efb_height / scale, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, g.framebuffer);
+            snapshot.ready = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (!snapshot.ready) throw std::runtime_error("EFB depth snapshot fence allocation failed");
+            g.pending_reads.push_back({index, generation});
+            gl_check("EFB depth snapshot");
+        } catch (...) { g.failed = true; throw; }
+    }, false);
+    return static_cast<int>(index);
+}
+bool GlesRenderer::depth_snapshot_ready(int index) const {
+    const auto& g = *impl_;
+    if (index < 0 || std::size_t(index) >= Impl::snapshot_slots) return false;
+    return g.snapshot_readable[std::size_t(index)].load(std::memory_order_acquire) ==
+           g.snapshot_generation[std::size_t(index)].load(std::memory_order_relaxed);
 }
 void GlesRenderer::select_depth_snapshot(int index) {
     auto& g = *impl_; g.check_owner();
-    if (index >= static_cast<int>(g.depth_snapshots.size()) || (index >= 0 && !g.depth_snapshots[index].busy))
+    if (index >= static_cast<int>(g.snapshot_busy.size()) || (index >= 0 && !g.snapshot_busy[index]))
         throw std::out_of_range("unknown EFB depth snapshot");
     g.selected_snapshot = index;
 }
 void GlesRenderer::release_depth_snapshot(int index) {
     auto& g = *impl_; g.check_owner();
-    if (index < 0 || index >= static_cast<int>(g.depth_snapshots.size())) throw std::out_of_range("unknown EFB depth snapshot");
-    g.depth_snapshots[index].busy = false;
+    if (index < 0 || index >= static_cast<int>(g.snapshot_busy.size())) throw std::out_of_range("unknown EFB depth snapshot");
+    g.snapshot_busy[index] = false;
     if (g.selected_snapshot == index) g.selected_snapshot = -1;
 }
 void GlesRenderer::adopt_thread() { impl_->owner = std::this_thread::get_id(); }
+void GlesRenderer::start_submission(std::function<void()> release, std::function<void()> bind, std::function<void()> unbind) {
+    auto& g = *impl_; g.require_ready();
+    auto& q = g.submission;
+    if (q.running) throw std::logic_error("GLES submission thread already running");
+    release();
+    q.stopping = false; q.failure = nullptr; q.unbind = std::move(unbind);
+    std::promise<std::thread::id> started;
+    auto id = started.get_future();
+    q.thread = std::thread([&g, bind = std::move(bind), &started] {
+        bind();
+        started.set_value(std::this_thread::get_id());
+        g.run_submission();
+    });
+    q.id = id.get();
+    q.running = true;
+    // Submission serves only the direct path; it exists before the first GX operation.
+    g.ensure_direct();
+}
+void GlesRenderer::stop_submission() {
+    auto& g = *impl_;
+    auto& q = g.submission;
+    if (!q.running) return;
+    if (g.direct) g.direct->flush();
+    { std::lock_guard<std::mutex> lock(q.mutex); q.stopping = true; }
+    q.ready.notify_all();
+    q.thread.join();
+    q.running = false; q.id = {};
+}
+void GlesRenderer::set_swap(std::function<void()> swap) { impl_->swap = std::move(swap); }
 void GlesRenderer::release_depth_snapshots() {
     auto& g = *impl_; g.check_owner();
-    for (auto& d : g.depth_snapshots) d.busy = false;
+    std::fill(g.snapshot_busy.begin(), g.snapshot_busy.end(), false);
     g.selected_snapshot = -1;
 }
 std::uint32_t GlesRenderer::peek_depth(int x, int y) {
@@ -1295,11 +1480,23 @@ std::uint32_t GlesRenderer::peek_depth(int x, int y) {
     if (x<0 || x>=efb_width || y<0 || y>=efb_height)
         throw std::invalid_argument("depth query outside native EFB");
     g.require_ready();
-    try {
-        std::array<std::uint8_t,4> pixel{};
-        g.read_depth(x,efb_height-1-y,1,1,pixel.data());
-        return (std::uint32_t(pixel[0])<<16)|(std::uint32_t(pixel[1])<<8)|pixel[2];
-    } catch (...) {g.failed=true;throw;}
+    std::array<std::uint8_t,4> pixel{};
+    const int snapshot = g.selected_snapshot;
+    ++g.stats.depth_peeks;
+    if (snapshot >= 0) {
+        const auto index = std::size_t(snapshot);
+        if (!depth_snapshot_ready(snapshot) && ++g.stats.depth_peek_waits)
+            g.execute([&] { try { g.collect_snapshots(snapshot); } catch (...) { g.failed = true; throw; } }, true);
+        const int scale = g.snapshot_scale(), width = efb_width / scale;
+        const auto at = (std::size_t((efb_height - 1 - y) / scale) * width + std::size_t(x / scale)) * 4;
+        const auto& pixels = g.snapshot_pixels[index];
+        return (std::uint32_t(pixels[at]) << 16) | (std::uint32_t(pixels[at + 1]) << 8) | pixels[at + 2];
+    }
+    ++g.stats.live_depth_peeks;
+    g.execute([&] {
+        try { g.read_depth(x,efb_height-1-y,1,1,pixel.data(),snapshot); } catch (...) {g.failed=true;throw;}
+    }, true);
+    return (std::uint32_t(pixel[0])<<16)|(std::uint32_t(pixel[1])<<8)|pixel[2];
 }
 std::vector<std::uint8_t> GlesRenderer::readback() {
     auto& g = *impl_; g.require_ready();
@@ -1315,8 +1512,8 @@ std::vector<std::uint8_t> GlesRenderer::readback() {
         gl_check("EFB readback"); return pixels;
     } catch (...) { g.failed = true; throw; }
 }
+// Diagnostic counters; with a submission thread running they are read unsynchronized.
 GlesStats GlesRenderer::stats() const {
-    impl_->check_owner();
     auto result = impl_->stats;
     result.capture_cache = impl_->capture_cache.stats();
     result.geometry_cache = impl_->geometry_cache.stats();

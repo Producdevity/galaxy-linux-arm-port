@@ -495,6 +495,29 @@ void direct_clip_culling() {
         check(renderer.stats().direct.culled_draws == 1, "clip-disabled draws are never culled");
     }
 }
+void direct_submission_thread() {
+    GlesLimits limits; limits.direct.shading = DirectShading::fast;
+    GlesRenderer renderer(limits); Fixture f; const auto command = f.command();
+    const auto before = fake::draws;
+    std::thread::id gl_thread;
+    renderer.start_submission([] {}, [&] { gl_thread = std::this_thread::get_id(); }, [] {});
+    for (unsigned i = 0; i < 3; ++i) {
+        f.f(3, 10.0f * i);
+        renderer.draw_direct(f.decoder.state(), command, f.memory);
+        renderer.wait_until_idle();
+    }
+    TextureCopy p; p.width = 8; p.height = 4; p.format = 1; p.luminance = true; p.stride = 32;
+    alignas(32) std::array<std::uint8_t, 64> bytes{};
+    renderer.copy_texture_resident(p, bytes.data(), bytes.size(), 0x8000);
+    renderer.draw_direct(f.decoder.state(), command, f.memory);
+    const auto depth = renderer.peek_depth(10, 10);
+    renderer.stop_submission();
+    check(gl_thread != std::thread::id{} && gl_thread != std::this_thread::get_id(), "GL work ran on the submission thread");
+    check(depth <= 0xffffff, "depth peeks return through the submission thread");
+    const auto s = renderer.stats().direct;
+    check(s.draws == 4 && s.submissions >= 2 && fake::draws > before, "recorded draws are submitted in order");
+    check(s.resident_copies == 1, "resident copies are created on the submission thread");
+}
 void direct_geometry_cache() {
     struct Indexed : test::Memory {
         std::vector<std::uint8_t> positions;
@@ -557,6 +580,7 @@ int main() {
         direct_geometry_cache();
         direct_batched_draws();
         direct_clip_culling();
+        direct_submission_thread();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

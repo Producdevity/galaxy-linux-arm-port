@@ -404,15 +404,16 @@ void NativeGx::wait_until_gpu_idle() {
     galaxy::compat::HostAllocationScope platform_allocations;
     GXFlush();
     if (!finish()) throw std::runtime_error("native GX command stream failed before completion");
+    // The watchdog guards against hung GPU work. In worker mode queued decoding and
+    // shader builds also delay staging and this wait; completing the wait proves
+    // progress, and real GPU stalls still fail through the backend's bounded fence waits.
+    if (impl_->threaded) abort_requested.store(false, std::memory_order_release);
     if (abort_requested.exchange(false, std::memory_order_acq_rel)) {
         fail(NativeError::processing_exception);
         throw std::runtime_error("native GPU watchdog requested abort before completion");
     }
     backend([this] { impl_->completion->wait_until_idle(); }, true);
     if (error() != NativeError::none) throw std::runtime_error("native GX command stream failed during completion");
-    // The watchdog guards against hung GPU work. In worker mode the wait includes
-    // queued decoding and shader builds; its completion proves progress, and real
-    // GPU stalls still fail through the backend's bounded fence waits.
     if (impl_->threaded) abort_requested.store(false, std::memory_order_release);
     if (abort_requested.exchange(false, std::memory_order_acq_rel)) {
         fail(NativeError::processing_exception);
@@ -424,7 +425,17 @@ void NativeGx::run_deferred_syncs(bool all) {
     if (impl_->running_syncs || impl_->deferred_syncs.empty()) return;
     auto& syncs = impl_->deferred_syncs;
     std::size_t count = 0;
-    while (count < syncs.size() && (all || syncs[count].frame < impl_->frame)) ++count;
+    // A sync signaled before this frame's display copy is a frame old at its end. In
+    // worker mode GL work runs about a frame behind, so callbacks wait another frame,
+    // and a few more while their snapshot is still queued for the GPU, instead of the
+    // decode thread waiting for it.
+    const std::uint64_t delay = impl_->threaded ? 2 : 1;
+    while (count < syncs.size() && (all || syncs[count].frame + delay <= impl_->frame)) {
+        const int snapshot = *syncs[count].snapshot;
+        if (!all && impl_->threaded && impl_->frame - syncs[count].frame < 6 && impl_->depth &&
+            (snapshot == -2 || (snapshot >= 0 && !impl_->depth->depth_snapshot_ready(snapshot)))) break;
+        ++count;
+    }
     if (!count) return;
     // Snapshot indices of queued syncs are known once the decode thread reached them.
     for (std::size_t i = 0; i < count; ++i) if (*syncs[i].snapshot == -2) { drain(); break; }
@@ -442,9 +453,8 @@ void NativeGx::run_deferred_syncs(bool all) {
             }, false);
         } catch (...) {}
     } } scope{*this, count, taken};
-    // Callbacks see the EFB depth as of their token, one frame later than the
-    // hardware interrupt: the game only reads these results on later frames, and
-    // the current frame's snapshots are still being rendered by the GPU.
+    // Callbacks see the EFB depth as of their token, one to six frames later than the
+    // hardware interrupt: the game only reads these results on later frames.
     for (std::size_t i = 0; i < count; ++i) {
         const auto sync = syncs[i];
         const int snapshot = *sync.snapshot;

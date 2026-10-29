@@ -64,5 +64,17 @@ into a per-XFB texture that VI presentation samples, so XFB memory is not
 written. Because no CPU-visible GX result remains pending, `wait_until_idle`
 only submits records; presentation still waits for the previous frame.
 
-These are owner-thread GL objects and budgets (textures, programs, geometry),
-excluding driver allocations; they are not whole-device RAM acceptance.
+Recording makes no GL calls. Texture uploads, program links (lazily, before a
+program's first draw), sampler setup, geometry buffers and copy targets are
+queued with the segment and run before its draws; deletions of objects the
+segment may still use run after it. Records name objects by GL names taken
+from pools that the GL thread refills, and copy resident geometry's draw
+parameters, since packing moves entries while earlier segments are queued.
+`Target::execute` decides where segments run: inline, or on the renderer's
+submission thread (`GlesRenderer::start_submission`), which also runs EFB
+clears, copies, display copies and presentation in call order. Depth
+snapshots are read back asynchronously there, so draw-sync peeks read CPU
+memory; live peeks and materialization wait for the queue.
+
+These are recording-thread budgets (textures, programs, geometry) of GL
+objects, excluding driver allocations; they are not whole-device RAM acceptance.
