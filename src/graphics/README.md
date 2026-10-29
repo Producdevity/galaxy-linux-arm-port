@@ -24,6 +24,12 @@ count per feed. Nesting has an absolute ceiling of 64. These are configurable
 work limits, not timing estimates.
 Display-list contents must remain stable during `MemoryReader::copy`.
 
+A draw with per-vertex matrix indices leaves its last enabled vertex's indices as
+the current matrix indices, without changing the XF register image. Every write
+of XF 0x1018/0x1019 restores the indices from the written word, including a write
+of the value already held: J3D reloads an unchanged current matrix after skinned
+shapes, and skipping it draws the next shape with a skinned joint's matrix.
+
 Draw callbacks are synchronous. The state and raw vertex bytes are valid during
 the callback; indexed vertex arrays and textures must be read/snapshotted there
 before returning. Attribute `components` counts all components per vertex (nine

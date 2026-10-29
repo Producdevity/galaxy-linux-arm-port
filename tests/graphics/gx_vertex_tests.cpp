@@ -480,6 +480,14 @@ void matrix_latches() {
     require(f.sink.snapshots.back()->vertices()[0].matrix_indices[0]==15,"CP register image is separate from effective XF latches");
     f.xf(0x1018,27); f.draw({1,2});
     require(f.sink.snapshots.back()->vertices()[0].matrix_indices[0]==27,"paired SDK current-matrix write replaces latch");
+    f.cp(0x50,0x201); f.draw({42,1,2});
+    require(f.decoder.state().matrix_index(0)==42,"indexed draw latches its last matrix index");
+    const auto before=f.decoder.state().revision();
+    f.xf(0x1018,27);
+    require(f.decoder.state().matrix_index(0)==27 && f.decoder.state().revision()!=before,
+            "rewriting the unchanged current-matrix register still replaces the latch");
+    f.cp(0x50,0x200); f.draw({1,2});
+    require(f.sink.snapshots.back()->vertices()[0].matrix_indices[0]==27,"later non-indexed draw uses the restored index");
     f.cp(0x50,0x201); f.draw({},0);
     require(f.decoder.state().matrix_index(0)==27,"zero-vertex draw leaves latch");
     f.cp(0x50,0x401); f.draw({33,255});

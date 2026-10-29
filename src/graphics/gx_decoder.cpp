@@ -262,17 +262,25 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
             bool memory_changed = false, register_changed = false;
             for (std::size_t i = 0; i < count; ++i) {
                 const auto word = be32(input.data + 5 + i * 4);
-                if (state_.xf_[address + i] == word) continue;
-                (address + i < 0x1000 ? memory_changed : register_changed) = true;
-                state_.xf_[address + i] = word;
+                // Indexed draws latch their last vertex's matrix indices without touching
+                // the register image, so a rewrite of the same value still restores them.
                 if (address + i == 0x1018 || address + i == 0x1019) {
                     const unsigned first = address + i == 0x1018 ? 0 : 5;
                     const unsigned count = first == 0 ? 5 : 4;
+                    bool latched = false;
                     for (unsigned m = 0; m < count; ++m) {
-                        state_.matrix_indices_[first + m] = (word >> (6 * m)) & 63;
+                        const auto value = static_cast<std::uint8_t>((word >> (6 * m)) & 63);
+                        latched |= state_.matrix_indices_[first + m] != value;
+                        state_.matrix_indices_[first + m] = value;
                     }
-                    ++state_.matrix_index_revision_;
+                    if (latched) {
+                        ++state_.revision_;
+                        ++state_.matrix_index_revision_;
+                    }
                 }
+                if (state_.xf_[address + i] == word) continue;
+                (address + i < 0x1000 ? memory_changed : register_changed) = true;
+                state_.xf_[address + i] = word;
             }
             // Programs key on the GX_PTIDENTITY rows, so writes there act on registers too.
             if (memory_changed && address < 0x600 && address + count > 0x5f4) register_changed = true;
