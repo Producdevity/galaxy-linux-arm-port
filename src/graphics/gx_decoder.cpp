@@ -261,7 +261,11 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
                 }
             }
             if (memory_changed || register_changed) ++state_.revision_;
-            if (memory_changed) ++state_.xf_memory_revision_;
+            if (memory_changed) {
+                ++state_.xf_memory_revision_;
+                state_.last_xf_memory_write_ = {state_.xf_memory_revision_, static_cast<std::uint16_t>(address),
+                    static_cast<std::uint16_t>(std::min<std::size_t>(address + count, 0x1000))};
+            }
             if (register_changed) ++state_.xf_register_revision_;
         }
     } else if (opcode == 0x20 || opcode == 0x28 || opcode == 0x30 || opcode == 0x38) {
@@ -286,6 +290,8 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
             if (changed) {
                 ++state_.revision_;
                 ++state_.xf_memory_revision_;
+                state_.last_xf_memory_write_ = {state_.xf_memory_revision_, static_cast<std::uint16_t>(destination),
+                                                static_cast<std::uint16_t>(destination + count)};
             }
         }
     } else if (opcode == 0x61) {

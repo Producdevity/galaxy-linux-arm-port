@@ -77,6 +77,9 @@ public:
     std::uint64_t xf_memory_revision() const { return xf_memory_revision_; } // XF below 0x1000.
     std::uint64_t xf_register_revision() const { return xf_register_revision_; }
     std::uint64_t matrix_index_revision() const { return matrix_index_revision_; }
+    // XF memory words [first, end) written by the change that advanced xf_memory_revision() to revision.
+    struct XfWrite { std::uint64_t revision = 0; std::uint16_t first = 0, end = 0; };
+    XfWrite last_xf_memory_write() const { return last_xf_memory_write_; }
 
 private:
     friend class Decoder;
@@ -91,6 +94,7 @@ private:
     std::uint64_t revision_ = 0;
     std::uint64_t bp_revision_ = 0, bp_state_revision_ = 0, cp_revision_ = 0, xf_memory_revision_ = 0, xf_register_revision_ = 0;
     std::uint64_t matrix_index_revision_ = 0;
+    XfWrite last_xf_memory_write_;
 };
 
 } // namespace galaxy::gx

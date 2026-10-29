@@ -24,7 +24,7 @@ Converted indexed geometry stays resident on the GPU. It is reused only while
 the FIFO bytes match exactly and every consumed array span is unchanged: a span
 whose source reports no CPU write since conversion (the game's cache store or
 flush, see native_gx_sdk.md) is accepted, and every entry is also compared byte
-for byte against a retained copy once every 16 frames. A span found changed
+for byte against a retained copy once every 64 frames. A span found changed
 without a reported write marks its array volatile, compared on every use from
 then on; identities whose sources keep changing are streamed instead. New
 entries get their own buffer; at a frame boundary, settled ones are packed into

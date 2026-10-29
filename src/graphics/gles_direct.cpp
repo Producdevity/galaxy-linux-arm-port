@@ -174,7 +174,7 @@ struct GlesDirect::Impl {
         StreamFormat format;
         // Compared in full every frame once a source changed without a reported write.
         bool volatile_data = false;
-        std::uint8_t phase = 0;
+        std::uint8_t phase = 0; // Frame offset of the entry's periodic full comparison.
         std::uint32_t vertex_count = 0, index_count = 0;
         bool short_indices = false;
         // Loose entries own buffer and keep data for later packing; packed ones live in an arena.
@@ -233,6 +233,9 @@ struct GlesDirect::Impl {
     };
     // Everything one flush hands to the GL thread: GL work recorded since the last
     // flush runs first, then the draws, then deletions of objects they used.
+    // Sources reported unchanged are still compared in full every 64th frame, staggered
+    // per entry, against writes that bypass the report.
+    static constexpr unsigned full_check_period = 63;
     struct Segment {
         std::vector<std::function<void()>> before, after;
         std::vector<Record> records;
@@ -283,7 +286,7 @@ struct GlesDirect::Impl {
     // registers and their own position matrix change between them.
     struct { bool valid = false; std::uint64_t bp = 0, xf = 0, segment = 0, frame = 0; const Program* program = nullptr;
              std::uint32_t state = 0; std::array<GLuint, 8> textures{}, samplers{}; } batch;
-    struct { bool valid = false; std::uint64_t memory = 0, registers = 0, segment = 0; std::uint32_t offset = 0; } batch_uniform;
+    struct { bool valid = false; std::uint64_t memory = 0, registers = 0, segment = 0; std::uint32_t offset = 0; unsigned pn = 0; } batch_uniform;
     TransformUniforms batch_block;
     std::vector<std::uint8_t> batch_vertices;
     void textures_changed() { last_textures.valid = false; batch.valid = false; }
@@ -748,7 +751,7 @@ struct GlesDirect::Impl {
             const auto entry = it->second;
             if (entry->fifo_generation != generation || entry->fifo.size() != draw.vertices.size || entry->key != geometry_key) continue;
             // The periodic full comparison also covers list bytes rewritten without a reported write.
-            if (((frame + entry->phase) & 15) == 0 && std::memcmp(entry->fifo.data(), draw.vertices.data, draw.vertices.size)) continue;
+            if (((frame + entry->phase) & full_check_period) == 0 && std::memcmp(entry->fifo.data(), draw.vertices.data, draw.vertices.size)) continue;
             const auto index = geometry_index.equal_range(entry->hash);
             for (auto at = index.first; at != index.second; ++at) if (at->second == entry) return validate_geometry(at, memory, entry->hash);
         }
@@ -758,7 +761,7 @@ struct GlesDirect::Impl {
                                 MemoryReader& memory, std::uint64_t hash) {
         const auto entry = it->second;
         bool valid = true;
-        const bool full = entry->volatile_data || ((frame + entry->phase) & 15) == 0;
+        const bool full = entry->volatile_data || ((frame + entry->phase) & full_check_period) == 0;
         for (auto& span : entry->spans) if (!span_valid(span, memory, full)) { valid = false; break; }
         if (!valid) {
             if (unstable_geometry.size() > 4096) unstable_geometry.clear();
@@ -945,7 +948,7 @@ struct GlesDirect::Impl {
                                std::vector<std::uint8_t>(view.bytes.data + s.first, view.bytes.data + s.end), view.generation});
             g.volatile_data |= !view.generation || volatile_bases.count(base) != 0;
         }
-        g.phase = static_cast<std::uint8_t>(hash & 15);
+        g.phase = static_cast<std::uint8_t>(hash & full_check_period);
         if (!format.matrices) {
             g.box = bounds(geometry_vertices.data(), g.vertex_count, format.stride); g.boxed = true;
             constexpr std::uint32_t cluster_indices = 3 * 256;
@@ -1083,6 +1086,11 @@ struct GlesDirect::Impl {
             batch = {true, state.bp_state_revision(), state.xf_register_revision(), segment, frame, p,
                      static_cast<std::uint32_t>(states.size() - 1), names, samplers_used};
         }
+        // One XF memory write confined to the position rows the block zeroes keeps it valid.
+        const auto write = state.last_xf_memory_write();
+        if (batch_uniform.valid && batch_uniform.pn == pn && write.revision == state.xf_memory_revision() &&
+            batch_uniform.memory + 1 == write.revision && write.first >= pn * 4 && write.end <= pn * 4 + 12)
+            batch_uniform.memory = write.revision;
         if (!(batch_uniform.valid && batch_uniform.memory == state.xf_memory_revision() &&
               batch_uniform.registers == state.xf_register_revision() && batch_uniform.segment == segment)) {
             TransformUniforms block;
@@ -1098,7 +1106,7 @@ struct GlesDirect::Impl {
                 ++stats.uniform_blocks;
             }
             batch_uniform.valid = true; batch_uniform.memory = state.xf_memory_revision();
-            batch_uniform.registers = state.xf_register_revision(); batch_uniform.segment = segment;
+            batch_uniform.registers = state.xf_register_revision(); batch_uniform.segment = segment; batch_uniform.pn = pn;
         }
         auto batched = format;
         batched.registers = true;

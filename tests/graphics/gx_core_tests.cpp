@@ -202,6 +202,13 @@ void indexed_xf_and_bounds() {
     const std::uint8_t indexed[] = {0x30, 0,1, 0x10,0x20};
     ok(d.feed({indexed, sizeof(indexed)}));
     require(d.state().xf(0x20) == 0x3f800000 && d.state().xf(0x21) == 0xc0000000, "indexed XF uses array C, stride, index and BE words");
+    auto write = d.state().last_xf_memory_write();
+    require(write.revision == d.state().xf_memory_revision() && write.first == 0x20 && write.end == 0x22, "indexed XF write range");
+    xf(d, 0x1008, 1);
+    require(d.state().last_xf_memory_write().revision == write.revision, "register writes leave the memory write");
+    xf(d, 0x0c, 7);
+    write = d.state().last_xf_memory_write();
+    require(write.revision == d.state().xf_memory_revision() && write.first == 0x0c && write.end == 0x0d, "XF memory write range");
     const std::uint8_t last_xf[] = {0x10, 0,1, 0x10,0x57, 0,0,0,1, 0,0,0,2};
     require(d.feed({last_xf, sizeof(last_xf)}).error == Error::invalid_xf_range, "XF overrun rejected");
     require(d.state().xf(0x1057) == 0, "invalid XF range has no partial writes");
