@@ -254,7 +254,8 @@ struct GlesRenderer::Impl {
     GLint copy_geometry = -1, copy_filter = -1, present_source = -1, present_destination = -1;
     // Fast shading keeps XFB copies in RGB: the copy filter still applies, but the
     // YUYV 4:2:2 encode and the VI decode, two full-screen integer passes, are skipped.
-    GLuint copy_rgb_program = 0, present_rgb_program = 0;
+    GLuint copy_rgb_program = 0, present_rgb_program = 0, copy_rgb_taps_program = 0;
+    GLint copy_rgb_taps = -1;
     GLint copy_rgb_geometry = -1, copy_rgb_filter = -1, present_rgb_source = -1, present_rgb_destination = -1;
     bool rgb_xfb() const { return direct && limits.direct.shading == DirectShading::fast; }
     std::array<GLint,16> clear_colors{};
@@ -300,6 +301,7 @@ struct GlesRenderer::Impl {
         if (copy_program) glDeleteProgram(copy_program);
         if (present_program) glDeleteProgram(present_program);
         if (copy_rgb_program) glDeleteProgram(copy_rgb_program);
+        if (copy_rgb_taps_program) glDeleteProgram(copy_rgb_taps_program);
         if (present_rgb_program) glDeleteProgram(present_rgb_program);
         if (copy_framebuffer) glDeleteFramebuffers(1,&copy_framebuffer);
         if (copy_texture) glDeleteTextures(1,&copy_texture);
@@ -637,6 +639,23 @@ void main(){
  ivec2 source=(p*2+1)*uSource.xy/(uDestination.zw*2);source.y=uSource.y-1-source.y;
  color=vec4(texelFetch(uImage,source,0).rgb,1.0);
 })GLSL";
+        // A symmetric three-tap vertical filter (a,64-2a,a) over full-height copies is two
+        // bilinear lookups 2a/64 rows above and below; clamping matches at the EFB edges.
+        GlesDrawPipeline taps = copy;
+        taps.fragment = R"GLSL(#version 310 es
+precision mediump float;
+uniform mediump sampler2D uImage;
+uniform highp vec3 uTaps;
+layout(location=0) out vec4 color;
+void main(){
+ highp vec2 p=vec2(uTaps.x+gl_FragCoord.x,456.0-uTaps.y-gl_FragCoord.y)*vec2(1.0/640.0,1.0/456.0);
+ highp vec2 d=vec2(0.0,uTaps.z/456.0);
+ color=vec4(0.5*(texture(uImage,p+d).rgb+texture(uImage,p-d).rgb),1.0);
+})GLSL";
+        copy_rgb_taps_program = link_program(taps);
+        glUseProgram(copy_rgb_taps_program);
+        glUniform1i(glGetUniformLocation(copy_rgb_taps_program, "uImage"), 0);
+        copy_rgb_taps = glGetUniformLocation(copy_rgb_taps_program, "uTaps");
         copy_rgb_program = link_program(copy); present_rgb_program = link_program(present);
         stats.shader_compiles += 2;
         glUseProgram(copy_rgb_program);
@@ -654,6 +673,18 @@ void main(){
     bool fast_copy(const TextureCopy& p) const {
         return limits.direct.shading == DirectShading::fast && !p.depth && (p.format == 1 || p.format == 4 || p.format == 6 ||
                                                                              (p.format >= 7 && p.format <= 10));
+    }
+    GLuint copy_sampler(bool linear) {
+        if (!copy_samplers[0]) {
+            glGenSamplers(2, copy_samplers);
+            for (unsigned i = 0; i < 2; ++i) {
+                glSamplerParameteri(copy_samplers[i], GL_TEXTURE_MIN_FILTER, i ? GL_LINEAR : GL_NEAREST);
+                glSamplerParameteri(copy_samplers[i], GL_TEXTURE_MAG_FILTER, i ? GL_LINEAR : GL_NEAREST);
+                glSamplerParameteri(copy_samplers[i], GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glSamplerParameteri(copy_samplers[i], GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            }
+        }
+        return copy_samplers[linear ? 1 : 0];
     }
     static std::string fast_copy_fragment(const TextureCopy& p) {
         std::string value;
@@ -726,16 +757,7 @@ void main(){
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, p.depth ? depth : color);
         if (fast) {
-            if (!copy_samplers[0]) {
-                glGenSamplers(2, copy_samplers);
-                for (unsigned i = 0; i < 2; ++i) {
-                    glSamplerParameteri(copy_samplers[i], GL_TEXTURE_MIN_FILTER, i ? GL_LINEAR : GL_NEAREST);
-                    glSamplerParameteri(copy_samplers[i], GL_TEXTURE_MAG_FILTER, i ? GL_LINEAR : GL_NEAREST);
-                    glSamplerParameteri(copy_samplers[i], GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                    glSamplerParameteri(copy_samplers[i], GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                }
-            }
-            glBindSampler(0, copy_samplers[p.half_scale ? 1 : 0]);
+            glBindSampler(0, copy_sampler(p.half_scale));
             glUniform3f(found->rect, float(p.x), float(p.y), p.half_scale ? 2.0f : 1.0f);
         } else {
             glBindSampler(0, 0);
@@ -1063,14 +1085,23 @@ void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination,
         }
         glViewport(0, 0, texels, p.height);
         glBindVertexArray(g.vao);
-        glUseProgram(rgb ? g.copy_rgb_program : g.copy_program);
         glActiveTexture(GL_TEXTURE0);
-        glBindSampler(0, 0);
         glBindTexture(GL_TEXTURE_2D, g.color);
-        glUniform4i(rgb ? g.copy_rgb_geometry : g.copy_geometry, p.x, p.y, p.width, p.height);
-        glUniform4i(rgb ? g.copy_rgb_filter : g.copy_filter, p.filter[0], p.filter[1], p.filter[2],
-                    int(p.clamp_top) | (int(p.clamp_bottom) << 1));
+        const bool taps = rgb && p.y == 0 && p.height == efb_height && p.filter[0] == p.filter[2] &&
+                          p.filter[0] + p.filter[1] + p.filter[2] == 64;
+        if (taps) {
+            glUseProgram(g.copy_rgb_taps_program);
+            glBindSampler(0, g.copy_sampler(true));
+            glUniform3f(g.copy_rgb_taps, float(p.x), 0.0f, float(p.filter[0]) / 32.0f);
+        } else {
+            glUseProgram(rgb ? g.copy_rgb_program : g.copy_program);
+            glBindSampler(0, 0);
+            glUniform4i(rgb ? g.copy_rgb_geometry : g.copy_geometry, p.x, p.y, p.width, p.height);
+            glUniform4i(rgb ? g.copy_rgb_filter : g.copy_filter, p.filter[0], p.filter[1], p.filter[2],
+                        int(p.clamp_top) | (int(p.clamp_bottom) << 1));
+        }
         glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindSampler(0, 0);
         if (!g.direct) {
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);
