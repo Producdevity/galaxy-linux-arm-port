@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstring>
+
 #include "graphics/gx_decoder.hpp"
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
@@ -101,6 +103,11 @@ public:
     std::uint32_t canonical_address(const void* source, std::size_t bytes) noexcept;
     void* canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept;
     void write(ByteView bytes) noexcept;
+    // write() for the hot SDK paths: appends to the open staging or recording window.
+    void put(const std::uint8_t* data, std::size_t size) noexcept {
+        if (size <= window_room_) { std::memcpy(window_, data, size); window_ += size; window_room_ -= size; return; }
+        write({data, size});
+    }
     std::uint32_t array_address(unsigned attribute, const void* source) noexcept;
     void begin_list(void* destination, std::size_t capacity) noexcept;
     std::uint32_t end_list() noexcept;
@@ -130,6 +137,13 @@ public:
     void drain();
 private:
     friend class NativeGxBinding;
+    // Owner-thread write window into the stage or the recording buffer, open only
+    // while plain writes need no checks; see open_window.
+    std::uint8_t* window_ = nullptr;
+    std::size_t window_room_ = 0;
+    bool window_recording_ = false;
+    void open_window() noexcept;
+    void close_window() noexcept;
     // Decodes the staged FIFO bytes, or queues them to the worker.
     void submit_staged() noexcept;
     struct Job;

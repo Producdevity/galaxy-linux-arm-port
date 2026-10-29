@@ -87,6 +87,21 @@ struct SourceRegistry {
         const auto found = std::prev(next);
         return pointer - found->first < found->second->second.size ? found->second : regions.end();
     }
+    // Regions recently found by native address; a registration or release invalidates them.
+    struct Recent { std::uint64_t layout = ~std::uint64_t{0}; Regions::iterator region; };
+    std::array<Recent, 8> recent{};
+    unsigned next_recent = 0;
+    // The region containing [pointer, pointer + bytes), through the recent regions first.
+    Regions::iterator containing(std::uintptr_t pointer, std::size_t bytes = 1) {
+        for (const auto& r : recent) {
+            if (r.layout != layout) continue;
+            const auto base = reinterpret_cast<std::uintptr_t>(r.region->second.data), size = r.region->second.size;
+            if (pointer >= base && pointer - base < size && bytes <= size - (pointer - base)) return r.region;
+        }
+        const auto found = native_region(pointer);
+        if (found != regions.end()) recent[next_recent++ % recent.size()] = {layout, found};
+        return found;
+    }
     Regions::iterator native_overlap(std::uintptr_t pointer, std::size_t bytes) {
         const auto next = by_pointer.lower_bound(pointer);
         if (next != by_pointer.begin()) {
@@ -256,9 +271,11 @@ void NativeGx::clear_efb(int x, int y, int width, int height, std::array<std::ui
 }
 void NativeGx::backend(std::function<void()> call, bool wait) {
     if (impl_->threaded) { if (wait) run_sync(call); else post(std::move(call)); return; }
+    close_window();
     impl_->dispatching = true;
-    try { call(); } catch (...) { impl_->dispatching = false; fail(NativeError::processing_exception); throw; }
+    try { call(); } catch (...) { impl_->dispatching = false; fail(NativeError::processing_exception); open_window(); throw; }
     impl_->dispatching = false;
+    open_window();
 }
 void NativeGx::register_framebuffer(void *data, std::size_t capacity) {
     if (!impl_->bound || !enter_sdk() || recording())
@@ -755,12 +772,14 @@ bool NativeGx::enter_sdk() noexcept {
 
 bool NativeGx::begin_resource_callback() noexcept {
     if (!enter_sdk()) return false;
+    close_window();
     impl_->resource_callback = true;
     ++impl_->registry->reading;
     return true;
 }
 bool NativeGx::end_resource_callback() noexcept {
     impl_->resource_callback = false;
+    open_window();
     --impl_->registry->reading;
     return error() == NativeError::none;
 }
@@ -769,7 +788,7 @@ std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes)
     if (!enter_sdk()) return 0;
     if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
-    const auto found = impl_->registry->native_region(pointer);
+    const auto found = impl_->registry->containing(pointer);
     if (found != impl_->registry->regions.end()) {
         const auto offset = pointer - reinterpret_cast<std::uintptr_t>(found->second.data);
         if (found->second.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return 0; }
@@ -795,7 +814,31 @@ void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes) noexce
     return const_cast<std::uint8_t*>(region.data + offset);
 }
 
+void NativeGx::close_window() noexcept {
+    if (!window_) return;
+    if (window_recording_) impl_->recorded = static_cast<std::size_t>(window_ - impl_->recording);
+    else impl_->staged_used = static_cast<std::size_t>(window_ - impl_->staged.data());
+    window_ = nullptr; window_room_ = 0;
+}
+// Plain writes need no checks while no error is latched and no backend call or
+// resource callback runs; every change of those, of the buffer or of its use
+// closes the window first.
+void NativeGx::open_window() noexcept {
+    close_window();
+    if (impl_->error != NativeError::none || impl_->dispatching || impl_->resource_callback) return;
+    if (impl_->recording) {
+        window_recording_ = true;
+        window_ = impl_->recording + impl_->recorded;
+        window_room_ = impl_->capacity - impl_->recorded;
+    } else if (!impl_->staged.empty()) {
+        window_recording_ = false;
+        window_ = impl_->staged.data() + impl_->staged_used;
+        window_room_ = impl_->staged.size() - impl_->staged_used;
+    }
+}
 void NativeGx::write(ByteView bytes) noexcept {
+    close_window();
+    struct Reopen { NativeGx& gx; ~Reopen() { gx.open_window(); } } reopen{*this};
     if (impl_->error != NativeError::none) return;
     if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
     if (bytes.size && !bytes.data) { fail(NativeError::invalid_source); return; }
@@ -809,6 +852,7 @@ void NativeGx::write(ByteView bytes) noexcept {
     auto& used = impl_->staged_used;
     if (staged.size() - used < bytes.size) {
         submit_staged();
+        close_window(); // Reopened by submit_staged.
         if (impl_->error != NativeError::none) return;
         if (staged.size() - used < bytes.size) {
             galaxy::compat::HostAllocationScope platform_allocations;
@@ -830,6 +874,8 @@ void NativeGx::push_job(Job&& job) {
     impl_->jobs_ready.notify_one();
 }
 void NativeGx::submit_staged() noexcept {
+    close_window();
+    struct Reopen { NativeGx& gx; ~Reopen() { gx.open_window(); } } reopen{*this};
     auto& staged = impl_->staged;
     auto& used = impl_->staged_used;
     if (!used || impl_->dispatching) return;
@@ -980,7 +1026,7 @@ std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) no
         fail(attribute > 15 ? NativeError::invalid_source : NativeError::reentrant_call); return 0;
     }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
-    const auto found = impl_->registry->native_region(pointer);
+    const auto found = impl_->registry->containing(pointer);
     if (found != impl_->registry->regions.end()) {
         const auto offset = pointer - reinterpret_cast<std::uintptr_t>(found->second.data);
         const auto encoding = found->second.encoding;
@@ -1004,15 +1050,19 @@ void NativeGx::begin_list(void* destination, std::size_t capacity) noexcept {
     if (!finish()) return;
     impl_->saved = sdk_data;
     impl_->save_context = sdk_data.dlSaveContext != 0;
+    close_window();
     impl_->recording = static_cast<std::uint8_t*>(destination);
     impl_->capacity = capacity;
     impl_->recorded = 0;
     sdk_data.inDispList = 1;
+    open_window();
 }
 
 std::uint32_t NativeGx::end_list() noexcept {
     if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return 0; }
     if (!recording()) { fail(NativeError::recording_state); return 0; }
+    close_window();
+    struct Reopen { NativeGx& gx; ~Reopen() { gx.open_window(); } } reopen{*this};
     const auto padded = std::max<std::size_t>(32, (impl_->recorded + 31) & ~std::size_t{31});
     if (padded > impl_->capacity) fail(NativeError::recording_overflow);
     if (error() == NativeError::none && padded > impl_->recorded)
@@ -1041,7 +1091,9 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
     std::uint32_t token = 0;
-    const auto found = impl_->registry->native_overlap(pointer, bytes);
+    // Regions never overlap, so one containing the whole list is the only candidate.
+    auto found = bytes ? impl_->registry->containing(pointer, bytes) : impl_->registry->regions.end();
+    if (found == impl_->registry->regions.end()) found = impl_->registry->native_overlap(pointer, bytes);
     if (found != impl_->registry->regions.end()) {
         const auto base = reinterpret_cast<std::uintptr_t>(found->second.data);
         if (pointer < base || pointer - base > found->second.size || bytes > found->second.size - (pointer - base)) {
@@ -1072,12 +1124,14 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
             push_job(std::move(job));
         } catch (...) { fail(NativeError::processing_exception); }
     } else {
+        close_window();
         impl_->dispatching = true;
         ++impl_->registry->reading;
         try { impl_->decoder.call_display_list({static_cast<const std::uint8_t*>(source), bytes}); }
         catch (...) { fail(NativeError::processing_exception); }
         --impl_->registry->reading;
         impl_->dispatching = false;
+        open_window();
     }
 }
 
@@ -1143,15 +1197,15 @@ int galaxy_gx_texture_check(int condition) {
 }
 u32 galaxy_gx_texture_address(const void* source, u32 bytes) { return current().canonical_address(source, bytes); }
 void* galaxy_gx_texture_pointer(u32 token, u32 bytes) { return current().canonical_pointer(token, bytes); }
-void galaxy_gx_write_u8(std::uint8_t value) { current().write({&value, 1}); }
+void galaxy_gx_write_u8(std::uint8_t value) { current().put(&value, 1); }
 void galaxy_gx_write_u16(std::uint16_t value) {
     const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
-    current().write({bytes, sizeof(bytes)});
+    current().put(bytes, sizeof(bytes));
 }
 void galaxy_gx_write_u32(std::uint32_t value) {
     const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 24), static_cast<std::uint8_t>(value >> 16),
         static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
-    current().write({bytes, sizeof(bytes)});
+    current().put(bytes, sizeof(bytes));
 }
 void galaxy_gx_write_f32(float value) {
     static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
