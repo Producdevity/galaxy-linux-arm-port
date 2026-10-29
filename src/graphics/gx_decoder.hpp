@@ -11,6 +11,9 @@ struct MemoryArrayView {
     ByteView bytes;
     // Zero means canonical GX bytes; 2/4 mean native-endian words of that width.
     std::uint8_t native_unit = 0;
+    // Advances whenever the CPU reports writing the source (cache store/flush);
+    // zero when the reader cannot track writes.
+    std::uint64_t generation = 0;
 };
 
 class MemoryReader {
@@ -104,6 +107,9 @@ private:
     CommandSink& sink_;
     Limits limits_;
     Status status_;
+    // Layouts depend only on CP registers; reused while cp_revision is unchanged.
+    struct CachedLayout { std::uint64_t revision = ~std::uint64_t{0}; VertexLayout layout; };
+    std::array<CachedLayout, 8> layouts_{};
     std::vector<std::uint8_t> pending_;
     std::size_t pending_required_ = 0; // Lower bound on the buffered command size.
     bool feeding_ = false;

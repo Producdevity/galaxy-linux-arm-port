@@ -1,5 +1,5 @@
 #include "graphics/gx_transform.hpp"
-#include <GLES3/gl31.h>
+#include <GLES3/gl32.h>
 #include <map>
 #include <array>
 #include <string>
@@ -72,8 +72,10 @@ void glDepthFunc(GLenum) {}
 void glDepthRangef(GLfloat,GLfloat) {}
 void glCullFace(GLenum) {}
 void glBlendFuncSeparate(GLenum sfactorRGB, GLenum dfactorRGB, GLenum sfactorAlpha, GLenum dfactorAlpha) {}
+void glBlendFunc(GLenum sfactor, GLenum dfactor) {}
 void glBlitFramebuffer(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1,
                        GLint dstY1, GLbitfield mask, GLenum filter) {}
+void glBufferSubData(GLenum, GLintptr, GLsizeiptr, const void*) {}
 void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage) {
     if(data && target==GL_ARRAY_BUFFER) fake::submitted_vertices.assign(static_cast<const unsigned char*>(data),static_cast<const unsigned char*>(data)+size);
     if(target==GL_ELEMENT_ARRAY_BUFFER) fake::element_bytes=size;
@@ -108,6 +110,7 @@ void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices
 }
 void glDrawArrays(GLenum, GLint, GLsizei) { ++fake::draws; }
 void glDrawRangeElements(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices) { glDrawElements(mode, count, type, indices); }
+void glDrawRangeElementsBaseVertex(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices, GLint) { glDrawElements(mode, count, type, indices); }
 void glEnable(GLenum cap) {}
 void glEnableVertexAttribArray(GLuint index) {}
 GLsync glFenceSync(GLenum condition, GLbitfield flags) { return reinterpret_cast<GLsync>(++fake::next); }
@@ -185,6 +188,7 @@ GLint glGetUniformLocation(GLuint program, const GLchar *name) {
     const auto location=GLint(++fake::next);fake::uniform_locations[key]=location;return location;
 }
 void glUniform4f(GLint l, GLfloat a, GLfloat b, GLfloat c, GLfloat d) { uniform(l,{a,b,c,d}); }
+void glUniform1f(GLint l, GLfloat a) { uniform(l,{a,0,0,0}); }
 void glLinkProgram(GLuint program) {}
 void glPixelStorei(GLenum pname, GLint param) {
     if (pname == 0xffffffffu)
@@ -200,6 +204,7 @@ void glReadPixels(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format
 }
 void glRenderbufferStorage(GLenum target, GLenum internalformat, GLsizei width, GLsizei height) {}
 void glSamplerParameteri(GLuint sampler, GLenum pname, GLint param) {}
+void glSamplerParameterf(GLuint sampler, GLenum pname, GLfloat param) {}
 void glScissor(GLint x, GLint y, GLsizei width, GLsizei height) {}
 void glShaderSource(GLuint shader, GLsizei count, const GLchar *const *string, const GLint *length) {}
 void glTexImage2D(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border,

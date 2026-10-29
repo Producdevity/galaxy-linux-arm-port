@@ -469,7 +469,7 @@ void direct_geometry_cache() {
     renderer.draw_direct(f.decoder.state(), draw, memory); renderer.wait_until_idle();
     auto s = renderer.stats().direct;
     check(s.geometry_misses == 1 && s.geometry_hits == 1 && s.geometries == 1, "unchanged indexed geometry is reused");
-    check(fake::element_bytes == 24 * 4, "reused geometry contributes its indices");
+    check(s.vertex_bytes == 0, "cached geometry draws from resident buffers without streaming");
     memory.positions[0] ^= 1;
     renderer.draw_direct(f.decoder.state(), draw, memory); renderer.wait_until_idle();
     s = renderer.stats().direct;
@@ -477,6 +477,19 @@ void direct_geometry_cache() {
     fifo[0] = 1;
     renderer.draw_direct(f.decoder.state(), draw, memory); renderer.wait_until_idle();
     check(renderer.stats().direct.geometry_misses == 3, "changed FIFO bytes never hit");
+    // Enough settled entries to be packed into an arena at a frame boundary.
+    std::vector<std::vector<std::uint8_t>> variants;
+    for (unsigned v = 0; v < 70; ++v) { variants.push_back(fifo); append_float(variants.back(), 0); std::memcpy(variants.back().data() + 5, &v, 4); variants.back().pop_back(); variants.back().pop_back(); variants.back().pop_back(); variants.back().pop_back(); }
+    auto draw_all = [&] {
+        for (auto& bytes : variants) { Draw d = draw; d.vertices = {bytes.data(), bytes.size()}; renderer.draw_direct(f.decoder.state(), d, memory); }
+        renderer.wait_until_idle();
+    };
+    draw_all();
+    const auto misses = renderer.stats().direct.geometry_misses, hits = renderer.stats().direct.geometry_hits;
+    renderer.present(640, 480); renderer.present(640, 480);
+    draw_all();
+    s = renderer.stats().direct;
+    check(s.geometry_misses == misses && s.geometry_hits == hits + 70, "packed geometry keeps hitting after an arena move");
 }
 int main() {
     explicit_completion();

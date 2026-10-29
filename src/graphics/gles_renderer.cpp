@@ -267,20 +267,21 @@ struct GlesRenderer::Impl {
     bool transform_uploaded = false;
     std::unique_ptr<DrawPreparation> preparation;
     std::unique_ptr<GlesDirect> direct;
-    GLuint resident_program = 0, resident_framebuffer = 0;
-    GLint resident_rect = -1, resident_mode = -1;
+    // Resident copy programs specialized per format, scale and source; mode-keyed.
+    struct ResidentProgram { std::uint32_t mode = 0; GLuint name = 0; GLint rect = -1; };
+    std::vector<ResidentProgram> resident_programs;
+    GLuint resident_framebuffer = 0;
     struct Xfb { const std::uint8_t* data; GLuint texture; int width, height; };
     std::vector<Xfb> xfbs;
-    struct DepthSnapshot { GLuint texture = 0, framebuffer = 0, pack = 0; GLsync ready = nullptr; };
+    struct DepthSnapshot { GLuint texture = 0, framebuffer = 0, pack = 0; GLsync ready = nullptr; bool busy = false; };
     std::vector<DepthSnapshot> depth_snapshots;
-    std::size_t depth_snapshots_used = 0;
     int selected_snapshot = -1;
     explicit Impl(GlesLimits budget) : limits(budget), capture_cache({budget.texture_bytes, std::min<std::size_t>(budget.textures, 256)}), geometry_cache(budget.geometry) {}
     ~Impl() {
         if (owner != std::this_thread::get_id()) std::terminate();
         if (!context_valid) return;
         direct.reset();
-        if (resident_program) glDeleteProgram(resident_program);
+        for (const auto& p : resident_programs) glDeleteProgram(p.name);
         if (resident_framebuffer) glDeleteFramebuffers(1, &resident_framebuffer);
         for (const auto& x : xfbs) glDeleteTextures(1, &x.texture);
         for (const auto& d : depth_snapshots) {
@@ -460,7 +461,10 @@ struct GlesRenderer::Impl {
         }
     }
     void read_depth(int x, int y, int width, int height, std::uint8_t* pixels);
-    void pack_depth(GLuint target, int x, int y, int width, int height);
+    void pack_depth(GLuint target, int x, int y, int width, int height, int scale = 1);
+    // Fast shading keeps draw-sync depth snapshots at quarter resolution; the deferred
+    // callbacks peek single pixels and read the nearest retained sample.
+    int snapshot_scale() const { return limits.direct.shading == DirectShading::fast ? 4 : 1; }
     void copy_surface() {
         if (copy_texture)
             return;
@@ -591,42 +595,53 @@ void main(){
         gl_check("native display-copy/presentation shader");
     }
     void resident_pass(const TextureCopy& p, GLuint texture) {
-        if (!resident_program) {
+        const std::uint32_t mode = std::uint32_t(p.format) | (std::uint32_t(p.half_scale) << 8) | (std::uint32_t(p.rgba6) << 9) |
+                                   (std::uint32_t(p.luminance) << 10) | (std::uint32_t(p.depth) << 11);
+        auto found = std::find_if(resident_programs.begin(), resident_programs.end(), [&](const auto& r) { return r.mode == mode; });
+        if (found == resident_programs.end()) {
             GlesDrawPipeline pipeline;
             pipeline.vertex = "#version 310 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
-            // Mirrors decode_texture_copy: copy encoding followed by its sample-format decode.
-            pipeline.fragment = R"GLSL(#version 310 es
-precision highp float;
-precision highp int;
+            // Mirrors decode_texture_copy: copy encoding followed by its sample-format decode,
+            // with the copy mode fixed at compile time.
+            pipeline.fragment = "#version 310 es\nprecision highp float;\nprecision highp int;\n#define FORMAT " + std::to_string(int(p.format)) +
+                "\n#define HALF " + std::to_string(int(p.half_scale)) + "\n#define RGBA6 " + std::to_string(int(p.rgba6)) +
+                "\n#define LUMINANCE " + std::to_string(int(p.luminance)) + "\n#define DEPTH " + std::to_string(int(p.depth)) + R"GLSL(
 uniform highp sampler2D uImage;
-uniform ivec4 uRect;
-uniform ivec3 uMode;
+uniform ivec2 uRect;
 layout(location=0) out vec4 color;
 ivec4 efb(int x,int y){
  vec4 t=texelFetch(uImage,ivec2(x,455-y),0);
- if(uMode.z!=0){uint z=uint(roundEven(t.r*16777215.0));return ivec4(int(z>>16u),int((z>>8u)&255u),int(z&255u),255);}
+#if DEPTH
+ uint z=uint(roundEven(t.r*16777215.0));return ivec4(int(z>>16u),int((z>>8u)&255u),int(z&255u),255);
+#else
  return ivec4(floor(t*255.0+0.5));
+#endif
 }
 int e4(int v){return v*17;}
 int e5(int v){return (v<<3)|(v>>2);}
 int e6(int v){return (v<<2)|(v>>4);}
 void main(){
- ivec2 o=ivec2(gl_FragCoord.xy);int s=uRect.z;int x=uRect.x+o.x*s;int y=uRect.y+o.y*s;
+ ivec2 o=ivec2(gl_FragCoord.xy);int x=uRect.x+o.x*(HALF+1);int y=uRect.y+o.y*(HALF+1);
  ivec4 c=efb(x,y);
- if(s==2)c=(c+efb(x+1,y)+efb(x,y+1)+efb(x+1,y+1))/4;
- int alpha=uMode.x!=0?c.a:255;int f=uRect.w;ivec4 d;
- if(f==1||f>=7){int v=f==7?alpha:(uMode.y!=0?(257*c.r+504*c.g+98*c.b+16000)/1000:(uMode.z!=0?c.r:c[f-8]));d=ivec4(v);}
+#if HALF
+ c=(c+efb(x+1,y)+efb(x,y+1)+efb(x+1,y+1))/4;
+#endif
+ int alpha=RGBA6!=0?c.a:255;const int f=FORMAT;ivec4 d;
+ if(f==1||f>=7){int v=f==7?alpha:(LUMINANCE!=0?(257*c.r+504*c.g+98*c.b+16000)/1000:(DEPTH!=0?c.r:c[clamp(f-8,0,3)]));d=ivec4(v);}
  else if(f==4)d=ivec4(e5(c.r>>3),e6(c.g>>2),e5(c.b>>3),255);
  else if(f==5){if(alpha>=224)d=ivec4(e5(c.r>>3),e5(c.g>>3),e5(c.b>>3),255);else{int a=alpha>>5;d=ivec4(e4(c.r>>4),e4(c.g>>4),e4(c.b>>4),(a<<5)|(a<<2)|(a>>1));}}
  else d=ivec4(c.rgb,alpha);
  color=vec4(d)/255.0;
 })GLSL";
-            resident_program = link_program(pipeline);
+            ResidentProgram created;
+            created.mode = mode;
+            created.name = link_program(pipeline);
             ++stats.shader_compiles;
-            glUseProgram(resident_program);
-            glUniform1i(glGetUniformLocation(resident_program, "uImage"), 0);
-            resident_rect = glGetUniformLocation(resident_program, "uRect");
-            resident_mode = glGetUniformLocation(resident_program, "uMode");
+            glUseProgram(created.name);
+            glUniform1i(glGetUniformLocation(created.name, "uImage"), 0);
+            created.rect = glGetUniformLocation(created.name, "uRect");
+            resident_programs.push_back(created);
+            found = std::prev(resident_programs.end());
         }
         fullscreen_state();
         glBindFramebuffer(GL_FRAMEBUFFER, resident_framebuffer_for_xfb());
@@ -635,11 +650,10 @@ void main(){
             throw std::runtime_error("resident texture-copy framebuffer is incomplete");
         glViewport(0, 0, p.destination_width(), p.destination_height());
         glBindVertexArray(vao);
-        glUseProgram(resident_program);
+        glUseProgram(found->name);
         glActiveTexture(GL_TEXTURE0); glBindSampler(0, 0);
         glBindTexture(GL_TEXTURE_2D, p.depth ? depth : color);
-        glUniform4i(resident_rect, p.x, p.y, p.half_scale ? 2 : 1, int(p.format));
-        glUniform3i(resident_mode, p.rgba6, p.luminance, p.depth);
+        glUniform2i(found->rect, p.x, p.y);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         gl_check("resident EFB texture copy");
     }
@@ -672,12 +686,12 @@ void main(){
     }
 };
 
-void GlesRenderer::Impl::pack_depth(GLuint target, int x, int y, int width, int height) {
+void GlesRenderer::Impl::pack_depth(GLuint target, int x, int y, int width, int height, int scale) {
     if (!depth_read_program) {
         GlesDrawPipeline p;
         p.vertex="#version 310 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
-        p.fragment="#version 310 es\nprecision highp float;precision highp int;uniform highp sampler2D uDepth;uniform ivec2 uPosition;layout(location=0)out vec4 color;\n"
-            "void main(){uint z=uint(roundEven(texelFetch(uDepth,uPosition+ivec2(gl_FragCoord.xy),0).r*16777215.0));"
+        p.fragment="#version 310 es\nprecision highp float;precision highp int;uniform highp sampler2D uDepth;uniform ivec3 uPosition;layout(location=0)out vec4 color;\n"
+            "void main(){uint z=uint(roundEven(texelFetch(uDepth,uPosition.xy+ivec2(gl_FragCoord.xy)*uPosition.z,0).r*16777215.0));"
             "color=vec4(uvec4((z>>16u)&255u,(z>>8u)&255u,z&255u,255u))/255.0;}";
         depth_read_program=link_program(p);++stats.shader_compiles;
         glUseProgram(depth_read_program);
@@ -686,7 +700,7 @@ void GlesRenderer::Impl::pack_depth(GLuint target, int x, int y, int width, int 
     }
     fullscreen_state();glBindFramebuffer(GL_FRAMEBUFFER,target);
     glViewport(0,0,width,height);glBindVertexArray(vao);glUseProgram(depth_read_program);
-    glUniform2i(depth_read_position,x,y);
+    glUniform3i(depth_read_position,x,y,scale);
     glActiveTexture(GL_TEXTURE0);glBindSampler(0,0);glBindTexture(GL_TEXTURE_2D,depth);
     glDrawArrays(GL_TRIANGLES,0,3);
 }
@@ -695,17 +709,24 @@ void GlesRenderer::Impl::read_depth(int x, int y, int width, int height, std::ui
         // Wait only for work up to the snapshot's own readback, not for later draws.
         auto& snapshot = depth_snapshots.at(static_cast<std::size_t>(selected_snapshot));
         if (snapshot.ready) {
-            const auto result = glClientWaitSync(snapshot.ready, 0, 1000000000);
+            const auto result = glClientWaitSync(snapshot.ready, GL_SYNC_FLUSH_COMMANDS_BIT, 2000000000);
             glDeleteSync(snapshot.ready); snapshot.ready = nullptr;
-            if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED)
-                throw std::runtime_error("EFB depth snapshot did not retire within one second");
+            if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED) {
+                // A late snapshot only delays a draw-sync callback's depth by frames;
+                // it reads as far depth rather than stopping the game.
+                ++stats.late_depth_snapshots;
+                for (int i = 0; i < width * height; ++i) { pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = 255; pixels[i * 4 + 3] = 255; }
+                return;
+            }
         }
+        const int scale = snapshot_scale(), stride = efb_width / scale;
         glBindBuffer(GL_PIXEL_PACK_BUFFER, snapshot.pack);
         const auto* mapped = static_cast<const std::uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0,
-            std::size_t(efb_width) * efb_height * 4, GL_MAP_READ_BIT));
+            std::size_t(stride) * (efb_height / scale) * 4, GL_MAP_READ_BIT));
         if (!mapped) throw std::runtime_error("EFB depth snapshot mapping failed");
-        for (int row = 0; row < height; ++row)
-            std::memcpy(pixels + std::size_t(row) * width * 4, mapped + (std::size_t(y + row) * efb_width + x) * 4, std::size_t(width) * 4);
+        for (int row = 0; row < height; ++row) for (int column = 0; column < width; ++column)
+            std::memcpy(pixels + (std::size_t(row) * width + column) * 4,
+                        mapped + (std::size_t((y + row) / scale) * stride + (x + column) / scale) * 4, 4);
         glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         gl_check("native D24 snapshot query");
@@ -1109,28 +1130,33 @@ int GlesRenderer::snapshot_depth() {
     auto& g = *impl_; g.require_ready();
     if (!g.direct) return -1;
     try {
-        if (g.depth_snapshots_used == g.depth_snapshots.size()) {
-            if (g.depth_snapshots.size() == 8) throw std::runtime_error("too many pending EFB depth snapshots");
+        auto free_slot = std::find_if(g.depth_snapshots.begin(), g.depth_snapshots.end(), [](const auto& d) { return !d.busy; });
+        if (free_slot == g.depth_snapshots.end()) {
+            if (g.depth_snapshots.size() == 8) return -1; // Caller delivers pending snapshots first.
             Impl::DepthSnapshot created;
             glActiveTexture(GL_TEXTURE0); glGenTextures(1, &created.texture); glBindTexture(GL_TEXTURE_2D, created.texture);
-            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width, efb_height);
+            const int scale = g.snapshot_scale();
+            glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width / scale, efb_height / scale);
             glGenFramebuffers(1, &created.framebuffer); glBindFramebuffer(GL_FRAMEBUFFER, created.framebuffer);
             glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, created.texture, 0);
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
                 throw std::runtime_error("EFB depth snapshot framebuffer is incomplete");
             glGenBuffers(1, &created.pack); glBindBuffer(GL_PIXEL_PACK_BUFFER, created.pack);
-            glBufferData(GL_PIXEL_PACK_BUFFER, std::size_t(efb_width) * efb_height * 4, nullptr, GL_STREAM_READ);
+            glBufferData(GL_PIXEL_PACK_BUFFER, std::size_t(efb_width / scale) * (efb_height / scale) * 4, nullptr, GL_STREAM_READ);
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
             g.depth_snapshots.push_back(created);
+            free_slot = std::prev(g.depth_snapshots.end());
         }
-        const auto index = g.depth_snapshots_used++;
+        const auto index = static_cast<std::size_t>(free_slot - g.depth_snapshots.begin());
         auto& snapshot = g.depth_snapshots[index];
-        g.pack_depth(snapshot.framebuffer, 0, 0, efb_width, efb_height);
+        snapshot.busy = true;
+        const int scale = g.snapshot_scale();
+        g.pack_depth(snapshot.framebuffer, 0, 0, efb_width / scale, efb_height / scale, scale);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, snapshot.framebuffer);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, snapshot.pack);
         glPixelStorei(GL_PACK_ALIGNMENT, 1); glPixelStorei(GL_PACK_ROW_LENGTH, 0);
         glPixelStorei(GL_PACK_SKIP_ROWS, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
-        glReadPixels(0, 0, efb_width, efb_height, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glReadPixels(0, 0, efb_width / scale, efb_height / scale, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, g.framebuffer);
         if (snapshot.ready) glDeleteSync(snapshot.ready);
@@ -1143,12 +1169,21 @@ int GlesRenderer::snapshot_depth() {
 }
 void GlesRenderer::select_depth_snapshot(int index) {
     auto& g = *impl_; g.check_owner();
-    if (index >= static_cast<int>(g.depth_snapshots_used)) throw std::out_of_range("unknown EFB depth snapshot");
+    if (index >= static_cast<int>(g.depth_snapshots.size()) || (index >= 0 && !g.depth_snapshots[index].busy))
+        throw std::out_of_range("unknown EFB depth snapshot");
     g.selected_snapshot = index;
 }
+void GlesRenderer::release_depth_snapshot(int index) {
+    auto& g = *impl_; g.check_owner();
+    if (index < 0 || index >= static_cast<int>(g.depth_snapshots.size())) throw std::out_of_range("unknown EFB depth snapshot");
+    g.depth_snapshots[index].busy = false;
+    if (g.selected_snapshot == index) g.selected_snapshot = -1;
+}
+void GlesRenderer::adopt_thread() { impl_->owner = std::this_thread::get_id(); }
 void GlesRenderer::release_depth_snapshots() {
     auto& g = *impl_; g.check_owner();
-    g.depth_snapshots_used = 0; g.selected_snapshot = -1;
+    for (auto& d : g.depth_snapshots) d.busy = false;
+    g.selected_snapshot = -1;
 }
 std::uint32_t GlesRenderer::peek_depth(int x, int y) {
     auto& g=*impl_;g.check_owner();

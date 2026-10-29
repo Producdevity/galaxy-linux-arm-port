@@ -18,8 +18,26 @@ Textures are cached by address, image word, level count, TLUT content and CMPR
 model and uploaded as immutable RGBA8 levels; sampling state uses sampler
 objects. Each entry's source bytes are content-hashed once per frame, or on
 every use with `verify_textures`, and after `invalidate` reports overlapping CPU
-writes. Converted indexed geometry is reused only while the FIFO bytes match
-exactly and every consumed array span hashes unchanged, checked on every use.
+writes.
+
+Converted indexed geometry stays resident on the GPU. It is reused only while
+the FIFO bytes match exactly and every consumed array span is unchanged: a span
+whose source reports no CPU write since conversion (the game's cache store or
+flush, see native_gx_sdk.md) is accepted, and every entry is also compared byte
+for byte against a retained copy once every 16 frames. A span found changed
+without a reported write marks its array volatile, compared on every use from
+then on; identities whose sources keep changing are streamed instead. New
+entries get their own buffer; at a frame boundary, settled ones are packed into
+a fresh exact-size arena that shares one vertex array per stream format and is
+drawn by base vertex. Mali drivers pay per draw for every live buffer and vertex
+array object, and copy a whole buffer when submitted draws still use it, so no
+arena is written after its first draw.
+
+`DirectShading::fast` replaces the candidate TEV and pixel arithmetic with the
+mediump fragment model of gx_fast_shader.hpp and GL blending: RGBA6 is stored as
+RGBA8, blended in all four channels with GX factors (destination alpha included)
+and never reinterpreted on pixel-format changes; samplers carry the GX LOD
+range. It targets visual fidelity, not GX bit equality.
 
 EFB texture copies stay GPU-resident: a shader writes the texels the copy's
 sample format decodes (`decode_texture_copy`). A later lookup at the same

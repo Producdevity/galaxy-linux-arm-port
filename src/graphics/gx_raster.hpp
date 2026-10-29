@@ -53,6 +53,8 @@ struct GlesRasterPlan {
     std::uint8_t depth_compare = 7;
     std::uint8_t source_factor = 0, destination_factor = 0;
     std::uint8_t cull = 0; // BP encoding: back=1, front=2, both=3.
+    // Fast domain only: reverse subtraction, RGBA6 alpha blending and alpha writes.
+    bool subtract = false, blend_alpha = false, alpha_write = false;
 };
 struct GlesRasterResult {
     RasterStatus status;
@@ -67,5 +69,10 @@ struct GlesRasterResult {
 // texture coordinate modifiers are checked by
 // the sampling pipeline. Unsupported state is rejected, never dropped.
 GlesRasterResult plan_gles_raster(const RasterSnapshot&, bool rgba6_copy = false);
+// Visual-fidelity domain: RGB8 or RGBA6 stored as RGBA8 and blended by GL. RGBA6
+// blends all four channels with the GX factors, including destination alpha;
+// subtraction is reverse subtraction; dither is not reproduced. Logic operations
+// admit copy, no-op and clear only. Constant alpha is applied by the fragment stage.
+GlesRasterResult plan_gles_raster_fast(const RasterSnapshot&);
 
 } // namespace galaxy::gx

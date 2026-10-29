@@ -45,7 +45,7 @@ void cpu_light_objects(){
  require(!std::memcmp(&standalone,&worker_light,sizeof(standalone)),"loading worker preserves exact CPU light bytes");
  require(context.error()==NativeError::none&&sink.events.empty(),"CPU initializers never mutate the bound render context");
  GXLoadLightObjImm(&worker_light,GX_LIGHT0);
- require(context.state().xf(0x603)==0x12345678&&context.finish(),"owner can upload worker-prepared light");
+ require(context.finish()&&context.state().xf(0x603)==0x12345678,"owner can upload worker-prepared light");
  bool rejected=false;try{GXInitLightPos(nullptr,0,0,0);}catch(const std::invalid_argument&){rejected=true;}
  require(rejected&&context.error()==NativeError::none,"null CPU light rejects before touching renderer state");
 }
@@ -153,7 +153,7 @@ void lists_and_errors(){
  for(const auto& operation:invalid){Sink sink;NativeGx context(sink);NativeGxBinding binding(context);const auto revision=context.state().revision();operation();
    require(context.error()==NativeError::invalid_source && context.state().revision()==revision,"invalid state bounds mutated command state");}
  {Sink sink;NativeGx context(sink);NativeGxBinding binding(context);__GXData->dirtyState=0x20;GXFlush();require(context.error()==NativeError::unsupported_state && sink.events.empty(),"reserved dirty bit passed");}
- {Sink sink;NativeGx context(sink);NativeGxBinding binding(context);sink.on_bp=[]{GXSetChanAmbColor(GX_COLOR0A0,{1,2,3,4});};GXSetColorUpdate(GX_TRUE);
+ {Sink sink;NativeGx context(sink);NativeGxBinding binding(context);sink.on_bp=[]{GXSetChanAmbColor(GX_COLOR0A0,{1,2,3,4});};GXSetColorUpdate(GX_TRUE);context.finish();
   require(context.error()==NativeError::reentrant_call && __GXData->ambColor[0]==0,"state setter callback reentry");}
  {Sink sink;NativeGx context(sink);NativeGxBinding binding(context);galaxy_gx_write_u8(0xff);GXSetNumChans(3);require(context.error()==NativeError::decoder_failure,"first decoder error overwritten");}
 }

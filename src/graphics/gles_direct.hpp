@@ -15,10 +15,11 @@ struct GlesDirectLimits {
     std::size_t segment_bytes = 16 * 1024 * 1024;
     // Converted indexed geometry reused while its FIFO bytes and consumed array
     // spans are unchanged; both are compared on every use.
-    std::size_t geometry_bytes = 48 * 1024 * 1024;
+    std::size_t geometry_bytes = 32 * 1024 * 1024;
     std::size_t geometries = 8192;
     // Hash texture sources on every use instead of once per frame.
     bool verify_textures = false;
+    DirectShading shading = DirectShading::exact;
 };
 // An EFB texture copy held only on the GPU: texture holds the texels the copy's
 // sample format decodes, so memory at destination is stale until materialized.

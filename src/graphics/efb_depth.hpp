@@ -13,6 +13,8 @@ public:
     virtual int snapshot_depth() { return -1; }
     // Directs later peek_depth calls to a retained snapshot; -1 restores the live EFB.
     virtual void select_depth_snapshot(int) {}
+    // The snapshot at index may be reused; other retained snapshots stay valid.
+    virtual void release_depth_snapshot(int) {}
     // Every snapshot taken so far may be reused.
     virtual void release_depth_snapshots() {}
 };

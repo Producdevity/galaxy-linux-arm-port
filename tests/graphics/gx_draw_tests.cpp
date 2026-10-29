@@ -388,7 +388,7 @@ void direct_parity(Fixture& f, FramebufferFetch fetch, const char* name) {
           state.tev.alpha_reference == draw.tev->uniforms.alpha_reference, (std::string(name)+" #6").c_str());
     if (draw.indirect->lookup_mask) for (unsigned i = 0; i < 6; ++i) check(state.indirect_rows[i] == draw.indirect->matrices[i / 2].rows[i % 2], (std::string(name)+" #7").c_str());
     std::vector<std::uint32_t> words, changed;
-    direct_program_words(f.decoder.state(), command.layout, fetch, words);
+    direct_program_words(f.decoder.state(), command.layout, fetch, DirectShading::exact, words);
     TransformUniforms uniforms; direct_transform_uniforms(f.decoder.state(), uniforms);
     for (const auto& v : draw.vertices->vertices()) {
         const unsigned row = v.matrix_indices[0];
@@ -399,7 +399,7 @@ void direct_parity(Fixture& f, FramebufferFetch fetch, const char* name) {
           "direct projection and viewport");
     f.bp(0xf3, (f.decoder.state().bp(0xf3) & 0xff0000) | 0x1234);
     f.xf(0, 0x3f800000);
-    direct_program_words(f.decoder.state(), command.layout, fetch, changed);
+    direct_program_words(f.decoder.state(), command.layout, fetch, DirectShading::exact, changed);
     check(words == changed, "alpha references and matrices are not program words");
 }
 void direct_parity_cases() {
@@ -415,12 +415,12 @@ void direct_parity_cases() {
     { Fixture f; f.full_opaque_quad(); direct_parity(f, FramebufferFetch::none, "direct full quad"); }
     Fixture f; f.bp(0x41, 0xf4a9 & ~1u);
     std::vector<std::uint32_t> before, after;
-    direct_program_words(f.decoder.state(), f.command().layout, FramebufferFetch::none, before);
+    direct_program_words(f.decoder.state(), f.command().layout, FramebufferFetch::none, DirectShading::exact, before);
     f.bp(0x41, 0xf4a9);
-    direct_program_words(f.decoder.state(), f.command().layout, FramebufferFetch::none, after);
+    direct_program_words(f.decoder.state(), f.command().layout, FramebufferFetch::none, DirectShading::exact, after);
     check(before == after, "RGB8 blending is raster state, not program identity");
     f.bp(0x43, 1);
-    direct_program_words(f.decoder.state(), f.command().layout, FramebufferFetch::none, after);
+    direct_program_words(f.decoder.state(), f.command().layout, FramebufferFetch::none, DirectShading::exact, after);
     check(before != after, "pixel format is program identity");
 }
 

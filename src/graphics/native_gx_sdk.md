@@ -144,11 +144,34 @@ The [GX manual](https://www.davidgf.net/downloads/gcwii/gx.pdf), section 4.6.3,
 also specifies flushing lazy state at display-list boundaries. These inputs join
 the independent GX core. No predecessor port implementation was used.
 
-Draw-sync and draw-done callbacks run on the GX owner thread only after the
-borrowed GPU completion backend retires preceding work. The GLES renderer uses a
-real GL fence and bounded client wait. This first implementation blocks at every
-requested boundary; asynchronous retirement is future performance work. An
-absent backend or failed wait never reports completion. Display-list recording
+Draw-done callbacks run on the GX owner thread only after the borrowed GPU
+completion backend retires preceding work. Draw-sync callbacks with a depth
+backend are deferred against a depth snapshot taken at their token and run at a
+completion wait or display copy one frame later, in token order; the game only
+reads their depth results on later frames. GXPixModeSync and GXTexModeSync order
+GPU work only and never wait. An absent backend or failed wait never reports
+completion.
+
+## Staging and the GX worker
+
+FIFO writes are staged and decoded at the next operation that observes decoder
+state or ordering (`finish`, copies, clears, depth reads, completion waits,
+display-list recording or unregistered list calls), or when 64 KiB accumulate;
+draws therefore read their sources when decoded, as the GPU does. Releasing a
+source on the owner thread first decodes staged commands that may name it, and
+the first error stays first. Cache stores and flushes are reported through
+`platform::cpu_write_report`; they advance the generation of overlapping sources,
+which `MemoryArrayView::generation` exposes to source-content caches.
+
+`start_worker` moves decoding and every backend call to one decode thread that
+the caller prepares (for GLES: making the context current there); SDK calls then
+only stage bytes, and staged work is queued in order with at most 256 pending
+jobs. Completion waits, depth reads, decoder-state reads and owner-thread source
+releases drain the queue. Decoder failures are latched asynchronously. In worker
+mode a completion wait clears GX watchdog requests raised while it drained,
+because queued decoding and shader builds count against that timer; hung GPU
+work still fails through the backend's bounded fence waits. `stop_worker` drains
+and returns decoding to the owner thread. Display-list recording
 cannot invoke these direct synchronization services. Native GL submission has no
 memory-mapped console FIFO: GXGetCPUFifo returns false, and FIFO pointer/breakpoint
 queries reject. Breakpoints cannot be enabled; disabling one is idempotent.

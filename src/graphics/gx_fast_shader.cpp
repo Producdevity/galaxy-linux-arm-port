@@ -1,0 +1,177 @@
+#include "graphics/gx_fast_shader.hpp"
+
+#include <sstream>
+
+namespace galaxy::gx {
+namespace {
+template<class E> unsigned code(E value) { return static_cast<unsigned>(value); }
+bool comparison(TevOperation op) { return code(op) >= 8; }
+unsigned compare_width(TevOperation op) { return (code(op) >> 1) & 3; }
+bool alpha_uses_color(const TevStage& stage) { return comparison(stage.alpha.operation) && compare_width(stage.alpha.operation) < 3; }
+std::string swizzle(const std::array<std::uint8_t, 4>& swap) {
+    std::string out;
+    for (auto component : swap) out += "rgba"[component];
+    return out;
+}
+std::string number(float value) {
+    std::ostringstream out; out.precision(9); out << value;
+    auto s = out.str();
+    if (s.find_first_of(".e") == std::string::npos) s += ".0";
+    return s;
+}
+// GX fractional constants: 1, 7/8 ... 1/8 in 8-bit codes.
+float fraction(unsigned index) { return float(index ? 256 - index * 32 : 255) / 255.0f; }
+std::string konst(const TevKonstSelection& k, bool alpha) {
+    if (k.kind == TevKonstKind::fraction) return alpha ? number(fraction(k.index)) : "vec3(" + number(fraction(k.index)) + ")";
+    const auto reg = "uGxTevKonst[" + std::to_string(k.index) + "]";
+    if (k.kind == TevKonstKind::rgb) return reg + ".rgb";
+    const auto scalar = reg + "." + "rgba"[k.component];
+    return alpha ? scalar : "vec3(" + scalar + ")";
+}
+std::string color_input(TevColorInput input) {
+    const unsigned value = code(input);
+    if (value < 8) return "r" + std::to_string(value / 2) + ((value & 1) ? ".aaa" : ".rgb");
+    switch (input) {
+    case TevColorInput::texture_rgb: return "tex.rgb";
+    case TevColorInput::texture_alpha: return "tex.aaa";
+    case TevColorInput::raster_rgb: return "ras.rgb";
+    case TevColorInput::raster_alpha: return "ras.aaa";
+    case TevColorInput::one: return "vec3(1.0)";
+    case TevColorInput::half: return "vec3(" + number(128.0f / 255.0f) + ")";
+    case TevColorInput::konst: return "kc";
+    default: return "vec3(0.0)";
+    }
+}
+std::string alpha_input(TevAlphaInput input) {
+    if (code(input) < 4) return "r" + std::to_string(code(input)) + ".a";
+    switch (input) {
+    case TevAlphaInput::texture: return "tex.a";
+    case TevAlphaInput::raster: return "ras.a";
+    case TevAlphaInput::konst: return "ka";
+    default: return "0.0";
+    }
+}
+// a, b and c are 8-bit operands; d keeps the signed 11-bit register range.
+std::string linear(const std::string& a, const std::string& b, const std::string& c, const std::string& d,
+                   TevOperation op, TevBias bias, TevScale scale) {
+    std::string mix = "mix(" + a + "," + b + "," + c + ")";
+    std::string sum = d + (op == TevOperation::subtract ? "-" : "+") + mix;
+    if (bias == TevBias::add_half) sum += "+" + number(128.0f / 255.0f);
+    else if (bias == TevBias::subtract_half) sum += "-" + number(128.0f / 255.0f);
+    const char* factors[] = {"", "*2.0", "*4.0", "*0.5"};
+    return "(" + sum + ")" + factors[code(scale)];
+}
+std::string quantized(const std::string& v) { return "ivec3(" + v + "*255.0+0.5)"; }
+std::string packed(const std::string& q, unsigned width) {
+    std::string out = q + ".r";
+    if (width >= 1) out += "+" + q + ".g*256";
+    if (width >= 2) out += "+" + q + ".b*65536";
+    return "(" + out + ")";
+}
+std::string alpha_test(TevCompare op, unsigned index) {
+    if (op == TevCompare::always) return "true";
+    if (op == TevCompare::never) return "false";
+    const char* operators[] = {"", "<", "==", "<=", ">", "!=", ">=", ""};
+    return "(alpha " + std::string(operators[code(op)]) + " uGxTevAlphaRef[" + std::to_string(index) + "])";
+}
+}
+
+std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot& indirect, std::uint8_t maps,
+                                 bool early_depth, bool constant_alpha) {
+    std::ostringstream f;
+    f << "#version 310 es\n";
+    if (early_depth) f << "layout(early_fragment_tests) in;\n";
+    f << "precision mediump float;\nprecision highp int;\n"
+      << "in mediump vec4 gx_color0;\nin mediump vec4 gx_color1;\n";
+    std::uint8_t coordinates = 0;
+    for (unsigned i = 0; i < tev.stage_count; ++i)
+        if (tev_input_use(tev.stages[i]).texture) coordinates |= 1u << tev.stages[i].texture_coord;
+    for (unsigned i = 0; i < 4; ++i) if (indirect.lookup_mask & (1u << i)) coordinates |= 1u << indirect.lookups[i].coordinate;
+    for (unsigned i = 0; i < 8; ++i) if (coordinates & (1u << i)) f << "in highp vec3 gx_tex" << i << ";\n";
+    for (unsigned map = 0; map < 8; ++map) if (maps & (1u << map)) f << "uniform mediump sampler2D uGxTexture" << map << ";\n";
+    f << "uniform vec4 uGxTevRegisters[4];\nuniform vec4 uGxTevKonst[4];\nuniform highp ivec2 uGxTevAlphaRef;\n"
+         "uniform highp vec2 uGxCoordinateScale[16];\nuniform float uGxSamplerBias[8];\n";
+    if (constant_alpha) f << "uniform float uGxConstantAlpha;\n";
+    if (indirect.lookup_mask) f << "uniform highp vec2 uGxImageSize[16];\nuniform highp vec4 uGxIndirectScale[4];\n"
+                                   "uniform highp ivec4 uGxIndirectRows[6];\n" << indirect_offset_glsl();
+    f << "layout(location=0) out vec4 gxFragmentColor;\nvoid main() {\n";
+    auto sample = [&](unsigned map, const std::string& uv) {
+        return "texture(uGxTexture" + std::to_string(map) + "," + uv + ",uGxSamplerBias[" + std::to_string(map) + "])";
+    };
+    for (unsigned i = 0; i < 4; ++i) if (indirect.lookup_mask & (1u << i)) {
+        const auto& lookup = indirect.lookups[i];
+        const auto c = std::to_string(unsigned(lookup.coordinate));
+        f << "    ivec2 indirectUV" << i << "=ivec2((gx_tex" << c << ".xy/gx_tex" << c << ".z)*uGxIndirectScale[" << i << "].xy)>>ivec2("
+          << unsigned(lookup.shift_s) << "," << unsigned(lookup.shift_t) << ");\n"
+          << "    ivec4 indirectSample" << i << "=ivec4(" << sample(lookup.map, "vec2(indirectUV" + std::to_string(i) + ")*uGxIndirectScale[" +
+             std::to_string(i) + "].zw") << "*255.0+0.5);\n";
+    }
+    for (unsigned i = 0; i < 4; ++i) f << "    vec4 r" << i << "=uGxTevRegisters[" << i << "];\n";
+    for (unsigned i = 0; i < tev.stage_count; ++i) {
+        const auto& stage = tev.stages[i];
+        f << "    { // stage " << i << "\n";
+        if (tev_input_use(stage).texture) {
+            const auto c = std::to_string(unsigned(stage.texture_coord));
+            const auto& s = indirect.stages[i];
+            std::string uv;
+            if (s.matrix) {
+                f << "        ivec2 base=ivec2((gx_tex" << c << ".xy/gx_tex" << c << ".z)*uGxCoordinateScale[" << i << "]*uGxImageSize[" << i << "]*128.0);\n"
+                  << "        ivec2 offset=gxIndirectOffset(indirectSample" << unsigned(s.lookup) << ",uGxIndirectRows[" << (s.matrix - 1) * 2
+                  << "],uGxIndirectRows[" << (s.matrix - 1) * 2 + 1 << "],ivec3(" << ((s.bias & 1) ? 128 : 0) << ","
+                  << ((s.bias & 2) ? 128 : 0) << "," << ((s.bias & 4) ? 128 : 0) << "));\n"
+                  << "        ivec2 fixedUV=(base+offset)&ivec2(0xffffff);\n"
+                  << "        fixedUV=(fixedUV&ivec2(0x7fffff))-(fixedUV&ivec2(0x800000));\n";
+                uv = "vec2(fixedUV)/(128.0*uGxImageSize[" + std::to_string(i) + "])";
+            } else uv = "(gx_tex" + c + ".xy/gx_tex" + c + ".z)*uGxCoordinateScale[" + std::to_string(i) + "]";
+            f << "        vec4 tex=" << sample(stage.texture_map, uv) << "." << swizzle(stage.texture_swap) << ";\n";
+        } else f << "        vec4 tex=vec4(0.0);\n";
+        f << "        vec4 ras=" << (stage.raster == TevRaster::zero ? std::string("vec4(0.0)")
+                                     : "gx_color" + std::to_string(code(stage.raster)) + "." + swizzle(stage.raster_swap)) << ";\n"
+          << "        vec3 kc=" << konst(stage.color_konst, false) << ";\n"
+          << "        float ka=" << konst(stage.alpha_konst, true) << ";\n";
+        for (unsigned input = 0; input < 4; ++input) {
+            const char n = "abcd"[input];
+            const auto ce = color_input(stage.color.inputs[input]);
+            const auto ae = alpha_input(stage.alpha.inputs[input]);
+            f << "        vec3 c" << n << "=" << (input < 3 ? "clamp(" + ce + ",0.0,1.0)" : ce) << ";\n"
+              << "        float a" << n << "=" << (input < 3 ? "clamp(" + ae + ",0.0,1.0)" : ae) << ";\n";
+        }
+        const auto& ce = stage.color;
+        const std::string cmin = ce.clamp ? "0.0" : number(-1024.0f / 255.0f), cmax = ce.clamp ? "1.0" : number(1023.0f / 255.0f);
+        if (comparison(ce.operation)) {
+            const unsigned width = compare_width(ce.operation);
+            const bool eq = code(ce.operation) & 1;
+            f << "        ivec3 qa=" << quantized("ca") << ",qb=" << quantized("cb") << ";\n";
+            if (width == 3) f << "        vec3 nextColor=cd+mix(vec3(0.0),cc,vec3(" << (eq ? "equal" : "greaterThan") << "(qa,qb)));\n";
+            else f << "        vec3 nextColor=cd+(" << packed("qa", width) << (eq ? "==" : ">") << packed("qb", width) << "?cc:vec3(0.0));\n";
+            f << "        nextColor=clamp(nextColor," << cmin << "," << cmax << ");\n";
+        } else
+            f << "        vec3 nextColor=clamp(" << linear("ca", "cb", "cc", "cd", ce.operation, ce.bias, ce.scale) << "," << cmin << "," << cmax << ");\n";
+        const auto& ae = stage.alpha;
+        const std::string amin = ae.clamp ? "0.0" : number(-1024.0f / 255.0f), amax = ae.clamp ? "1.0" : number(1023.0f / 255.0f);
+        if (comparison(ae.operation)) {
+            const bool eq = code(ae.operation) & 1;
+            std::string condition;
+            if (alpha_uses_color(stage)) {
+                const unsigned width = compare_width(ae.operation);
+                f << "        ivec3 pa=" << quantized("ca") << ",pb=" << quantized("cb") << ";\n";
+                condition = packed("pa", width) + (eq ? "==" : ">") + packed("pb", width);
+            } else condition = std::string("int(aa*255.0+0.5)") + (eq ? "==" : ">") + "int(ab*255.0+0.5)";
+            f << "        float nextAlpha=clamp(ad+(" << condition << "?ac:0.0)," << amin << "," << amax << ");\n";
+        } else
+            f << "        float nextAlpha=clamp(" << linear("aa", "ab", "ac", "ad", ae.operation, ae.bias, ae.scale) << "," << amin << "," << amax << ");\n";
+        f << "        r" << code(ce.destination) << ".rgb=nextColor;\n        r" << code(ae.destination) << ".a=nextAlpha;\n    }\n";
+    }
+    const char* logic[] = {" && ", " || ", " != ", " == "};
+    const bool test = !(tev.alpha_compare[0] == TevCompare::always && tev.alpha_compare[1] == TevCompare::always &&
+                        tev.alpha_logic == TevAlphaLogic::and_);
+    f << "    vec4 color=clamp(r0,0.0,1.0);\n";
+    if (test)
+        f << "    int alpha=int(color.a*255.0+0.5);\n    if (!(" << alpha_test(tev.alpha_compare[0], 0) << logic[code(tev.alpha_logic)]
+          << alpha_test(tev.alpha_compare[1], 1) << ")) discard;\n";
+    if (constant_alpha) f << "    color.a=uGxConstantAlpha;\n";
+    f << "    gxFragmentColor=color;\n}\n";
+    return f.str();
+}
+
+} // namespace galaxy::gx

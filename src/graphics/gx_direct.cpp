@@ -8,12 +8,13 @@ unsigned texture_filter(const State& state, unsigned map) {
 }
 }
 
-void direct_program_words(const State& state, const VertexLayout& layout, FramebufferFetch fetch,
+void direct_program_words(const State& state, const VertexLayout& layout, FramebufferFetch fetch, DirectShading shading,
                           std::vector<std::uint32_t>& words) {
     words.clear();
     const auto format = stream_format(layout);
+    const bool fast = shading == DirectShading::fast;
     words.push_back(std::uint32_t{format.normal_vectors} | (std::uint32_t{format.colors} << 4) |
-                    (std::uint32_t{format.texcoords} << 8) | (static_cast<std::uint32_t>(fetch) << 16));
+                    (std::uint32_t{format.texcoords} << 8) | (static_cast<std::uint32_t>(fetch) << 16) | (std::uint32_t{fast} << 20));
     for (std::uint16_t a : {0x1005, 0x1009, 0x100e, 0x100f, 0x1010, 0x1011, 0x1012, 0x1026, 0x103f}) words.push_back(state.xf(a));
     for (std::uint16_t a = 0x1040; a < 0x1048; ++a) words.push_back(state.xf(a));
     for (std::uint16_t a = 0x1050; a < 0x1058; ++a) words.push_back(state.xf(a));
@@ -25,6 +26,11 @@ void direct_program_words(const State& state, const VertexLayout& layout, Frameb
     for (unsigned a = 0xf5; a < 0xfe; ++a) words.push_back(state.bp(static_cast<std::uint8_t>(a)));
     const auto pixel = state.bp(0x43);
     words.push_back(pixel);
+    if (fast) {
+        // Blending is GL state; only the forced-alpha enable shapes the program.
+        words.push_back((state.bp(0x40) & 1u) | ((pixel & 7) == 1 ? (state.bp(0x42) & 0x100u) : 0u));
+        return;
+    }
     // RGBA6 programs fix blend/subtract, factors, masks, dither and the forced-alpha enable.
     words.push_back((state.bp(0x40) & 1u) | ((pixel & 7) == 1 ? ((state.bp(0x41) & 0xfffu) << 1) | ((state.bp(0x42) & 0x100u) << 5) : 0u));
     std::uint32_t filters = 0;
@@ -32,7 +38,7 @@ void direct_program_words(const State& state, const VertexLayout& layout, Frameb
     words.push_back(filters);
 }
 
-DirectProgramResult plan_direct_program(const State& state, const VertexLayout& layout, FramebufferFetch fetch) {
+DirectProgramResult plan_direct_program(const State& state, const VertexLayout& layout, FramebufferFetch fetch, DirectShading shading) {
     auto fail = [](DrawError error, const std::string& message) { return DirectProgramResult{reject(error, message), {}}; };
     auto p = std::make_shared<DirectProgram>();
     const auto tev = capture_tev(state);
@@ -75,6 +81,16 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
         if (filter != 0 && filter != 4) p->mip_maps |= 1u << map;
     }
     p->rgba6 = (state.bp(0x43) & 7) == 1;
+    p->fast = shading == DirectShading::fast;
+    p->early_depth = (state.bp(0x40) & 1) && (state.bp(0x43) & 64);
+    if (p->fast) {
+        p->constant_alpha = p->rgba6 && (state.bp(0x42) & 0x100);
+        const auto vertex = generate_transform_glsl(p->transform, TransformArithmetic::float32_candidate_v1);
+        if (!vertex) return fail(DrawError::transform, vertex.status.message);
+        p->vertex = vertex.source;
+        p->fragment = fast_fragment_source(p->tev, p->indirect, p->maps, p->early_depth, p->constant_alpha);
+        return {{}, std::move(p)};
+    }
     if (p->rgba6) {
         const auto pixel = capture_pixel(state, PixelPolicy::candidate_v1);
         if (!pixel) return fail(DrawError::raster, pixel.status.message);
@@ -85,7 +101,6 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
         if (p->needs_fetch && fetch != FramebufferFetch::arm && fetch != FramebufferFetch::ext)
             return fail(DrawError::unsupported_state, "RGBA6 blending requires coherent framebuffer fetch");
     }
-    p->early_depth = (state.bp(0x40) & 1) && (state.bp(0x43) & 64);
     const auto vertex = generate_transform_glsl(p->transform, TransformArithmetic::float32_candidate_v1);
     if (!vertex) return fail(DrawError::transform, vertex.status.message);
     const auto shader = generate_tev_shader(p->tev, TevArithmeticModel::fixed8_candidate_v1);
@@ -99,12 +114,16 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
 DrawStatus plan_direct_state(const State& state, const DirectProgram& program, TextureCmprModel cmpr, DirectDrawState& out) {
     const auto raster = capture_raster(state);
     if (!raster) return reject(DrawError::raster, raster.status.message);
-    const auto plan = plan_gles_raster(*raster.snapshot, program.rgba6);
+    const auto plan = program.fast ? plan_gles_raster_fast(*raster.snapshot) : plan_gles_raster(*raster.snapshot, program.rgba6);
     if (!plan) return reject(DrawError::raster, plan.status.message);
     out.raster = plan.plan;
     if (out.raster.early_depth != program.early_depth) return reject(DrawError::unsupported_state, "early depth differs from program");
     out.tev = capture_tev_uniforms(state);
-    if (program.rgba6) {
+    if (program.fast) {
+        out.pixel_controls = {};
+        out.alpha_write = out.raster.alpha_write;
+        out.constant_alpha = float(state.bp(0x42) & 0xff) / 255.0f;
+    } else if (program.rgba6) {
         const auto pixel = capture_pixel(state, PixelPolicy::candidate_v1);
         if (!pixel) return reject(DrawError::raster, pixel.status.message);
         if ((pixel.snapshot->plan().operation != PixelOperation::copy) != program.needs_fetch)
@@ -121,7 +140,7 @@ DrawStatus plan_direct_state(const State& state, const DirectProgram& program, T
         if (!described) return reject(DrawError::texture, described.message);
         const auto& sampler = d.sampler;
         const auto filter = static_cast<unsigned>(sampler.min_filter);
-        if (sampler.linear_magnification != ((filter & 4) != 0) || sampler.bias_clamp || sampler.anisotropy != 1)
+        if (!program.fast && (sampler.linear_magnification != ((filter & 4) != 0) || sampler.bias_clamp || sampler.anisotropy != 1))
             return reject(DrawError::unsupported_state, "GLES isotropic sampler requires matching min/mag filters without bias clamp");
         out.sampler_lod[map] = {{sampler.lod_bias_thirtyseconds / 32.0f, sampler.min_lod_sixteenths / 16.0f,
                                  sampler.max_lod_sixteenths / 16.0f, sampler.edge_lod ? 1.0f : 0.0f}};

@@ -1,12 +1,13 @@
 #include "graphics/gles_direct.hpp"
 
-#include <GLES3/gl31.h>
+#include <GLES3/gl32.h>
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
 #include <list>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace galaxy::gx {
 namespace {
@@ -97,8 +98,9 @@ GLenum min_filter(TextureMinFilter filter) {
 }
 GLenum factor(unsigned value, bool source) {
     const GLenum factors[] = {GL_ZERO, GL_ONE, static_cast<GLenum>(source ? GL_DST_COLOR : GL_SRC_COLOR),
-        static_cast<GLenum>(source ? GL_ONE_MINUS_DST_COLOR : GL_ONE_MINUS_SRC_COLOR), GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA};
-    if (value >= 6) throw std::runtime_error("invalid admitted blend factor");
+        static_cast<GLenum>(source ? GL_ONE_MINUS_DST_COLOR : GL_ONE_MINUS_SRC_COLOR), GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
+        GL_DST_ALPHA, GL_ONE_MINUS_DST_ALPHA};
+    if (value >= 8) throw std::runtime_error("invalid admitted blend factor");
     return factors[value];
 }
 // Byte-identical vertices yield identical attributes, so every triangle has zero area.
@@ -130,6 +132,8 @@ struct GlesDirect::Impl {
         std::array<Cached<std::array<float, 4>>, 8> sampler_lod{};
         Cached<std::array<std::uint8_t, 2>> alpha;
         Cached<std::array<std::uint32_t, 4>> pixel;
+        std::array<Cached<std::array<float, 1>>, 8> bias{};
+        Cached<std::array<float, 1>> constant_alpha;
         std::uint64_t used = 0, segment = 0;
     };
     struct TextureKey {
@@ -149,22 +153,51 @@ struct GlesDirect::Impl {
         const std::uint8_t* pointer = nullptr;
     };
     struct Run { StreamFormat format; std::uint32_t base = 0, vertices = 0; };
+    // Converted indexed geometry resident in its own GL buffers; only the FIFO
+    // bytes and source-span hashes stay on the CPU for validation.
     struct Geometry {
         std::uint64_t hash = 0;
         std::vector<std::uint32_t> key;
-        std::vector<std::uint8_t> fifo, vertices;
-        std::vector<std::uint32_t> indices;
-        struct Span { unsigned array; std::uint32_t base; std::size_t first, end; std::uint8_t native_unit; std::uint64_t hash; };
+        std::vector<std::uint8_t> fifo;
+        struct Span { unsigned array; std::uint32_t base; std::size_t first, end; std::uint8_t native_unit; std::vector<std::uint8_t> bytes;
+                      std::uint64_t generation; };
         std::vector<Span> spans;
-        std::uint32_t vertex_count = 0;
+        StreamFormat format;
+        // Compared in full every frame once a source changed without a reported write.
+        bool volatile_data = false;
+        std::uint8_t phase = 0;
+        std::uint32_t vertex_count = 0, index_count = 0;
+        bool short_indices = false;
+        GLuint vao = 0;
+        // Loose entries own buffer and keep data for later packing; packed ones live in an arena.
+        GLuint buffer = 0;
+        std::int32_t arena = -1, base_vertex = 0;
+        std::uint32_t index_offset = 0, payload = 0;
+        std::vector<std::uint8_t> data;
+        std::uint64_t segment = 0, inserted = 0;
         std::size_t bytes = 0;
     };
-    std::list<Geometry> geometries;
+    // Mali drivers pay per draw for every live buffer object, and writing into a
+    // buffer that submitted draws use makes them copy it whole. New geometry gets
+    // its own buffer; settled entries are packed into a fresh exact-size arena.
+    // Packed entries share one vertex array per arena and stream format and are
+    // addressed by base vertex, keeping the number of driver objects small.
+    struct Arena { GLuint buffer = 0; std::size_t capacity = 0, live = 0; std::vector<std::pair<std::uint32_t, GLuint>> vaos; };
+    std::vector<Arena> arenas;
+    std::vector<Geometry*> loose;
+    std::size_t loose_bytes = 0;
+    // Draw identities whose sources changed after caching; they are streamed.
+    std::unordered_map<std::uint64_t, std::uint8_t> unstable_geometry;
+    std::list<Geometry> geometries, retired_geometries;
+    std::unordered_set<std::uint32_t> volatile_bases;
+    std::vector<std::uint8_t> geometry_vertices;
+    std::vector<std::uint32_t> geometry_indices;
     std::unordered_multimap<std::uint64_t, std::list<Geometry>::iterator> geometry_index;
     std::vector<std::uint32_t> geometry_key;
     StreamArraySpans spans;
     struct Record {
         Program* program;
+        const Geometry* geometry; // Resident buffers instead of the segment run.
         std::uint32_t state, uniform, run, first, count, low, high;
         std::array<GLuint, 8> textures, samplers;
         std::array<std::uint32_t, 3> latches;
@@ -208,6 +241,9 @@ struct GlesDirect::Impl {
         for (const auto& t : textures) if (t->name) glDeleteTextures(1, &t->name);
         for (const auto& s : samplers) glDeleteSamplers(1, &s.second);
         for (const auto& c : copies) glDeleteTextures(1, &c.second.texture);
+        for (auto& g : geometries) delete_geometry(g);
+        for (auto& g : retired_geometries) delete_geometry(g);
+        for (const auto& a : arenas) { if (a.buffer) glDeleteBuffers(1, &a.buffer); for (const auto& v : a.vaos) glDeleteVertexArrays(1, &v.second); }
         delete_retired();
         glDeleteBuffers(1, &vbo); glDeleteBuffers(1, &ibo); glDeleteBuffers(1, &ubo); glDeleteVertexArrays(1, &vao);
     }
@@ -222,13 +258,13 @@ struct GlesDirect::Impl {
             last_program.program->used = ++sequence; last_program.program->segment = segment;
             return *last_program.program;
         }
-        direct_program_words(state, draw.layout, fetch, words);
+        direct_program_words(state, draw.layout, fetch, limits.shading, words);
         const auto hash = hash_words(words);
         Program* found = nullptr;
         const auto range = program_index.equal_range(hash);
         for (auto it = range.first; it != range.second; ++it) if (it->second->words == words) { found = it->second; break; }
         if (!found) {
-            auto planned = plan_direct_program(state, draw.layout, fetch);
+            auto planned = plan_direct_program(state, draw.layout, fetch, limits.shading);
             if (!planned) throw std::runtime_error(planned.status.message);
             auto entry = std::make_unique<Program>();
             entry->words = words; entry->hash = hash; entry->plan = std::move(planned.program);
@@ -249,6 +285,8 @@ struct GlesDirect::Impl {
             }
             for (unsigned i = 0; i < 6; ++i) p.indirect_rows[i].location = location("uGxIndirectRows[" + std::to_string(i) + "]");
             for (unsigned i = 0; i < 8; ++i) p.sampler_lod[i].location = location("uGxSamplerLod[" + std::to_string(i) + "]");
+            for (unsigned i = 0; i < 8; ++i) p.bias[i].location = location("uGxSamplerBias[" + std::to_string(i) + "]");
+            p.constant_alpha.location = location("uGxConstantAlpha");
             p.alpha.location = location("uGxTevAlphaRef");
             p.pixel.location = location("uGxPixel");
             for (unsigned i = 0; i < 8; ++i) glUniform1i(location("uGxTexture" + std::to_string(i)), i);
@@ -277,14 +315,20 @@ struct GlesDirect::Impl {
         }
     }
     GLuint sampler(const TextureSampler& s) {
-        const std::uint32_t key = std::uint32_t(s.wrap_s) | (std::uint32_t(s.wrap_t) << 2) |
-                                  (std::uint32_t(s.min_filter) << 4) | (std::uint32_t(s.linear_magnification) << 7);
+        const bool fast = limits.shading == DirectShading::fast;
+        std::uint32_t key = std::uint32_t(s.wrap_s) | (std::uint32_t(s.wrap_t) << 2) |
+                            (std::uint32_t(s.min_filter) << 4) | (std::uint32_t(s.linear_magnification) << 7);
+        if (fast) key |= (std::uint32_t(s.min_lod_sixteenths) << 8) | (std::uint32_t(s.max_lod_sixteenths) << 20);
         for (const auto& entry : samplers) if (entry.first == key) return entry.second;
         GLuint name = 0; glGenSamplers(1, &name);
         glSamplerParameteri(name, GL_TEXTURE_MIN_FILTER, min_filter(s.min_filter));
         glSamplerParameteri(name, GL_TEXTURE_MAG_FILTER, s.linear_magnification ? GL_LINEAR : GL_NEAREST);
         glSamplerParameteri(name, GL_TEXTURE_WRAP_S, wrap(s.wrap_s));
         glSamplerParameteri(name, GL_TEXTURE_WRAP_T, wrap(s.wrap_t));
+        if (fast) {
+            glSamplerParameterf(name, GL_TEXTURE_MIN_LOD, s.min_lod_sixteenths / 16.0f);
+            glSamplerParameterf(name, GL_TEXTURE_MAX_LOD, s.max_lod_sixteenths / 16.0f);
+        }
         samplers.emplace_back(key, name);
         return name;
     }
@@ -476,65 +520,249 @@ struct GlesDirect::Impl {
         if (format.matrices) for (auto w : stream_matrix_latches(state)) k.push_back(w);
         return hash_bytes(draw.vertices.data, draw.vertices.size) ^ (hash_words(k) * 0x9e3779b97f4a7c15ull);
     }
-    bool span_valid(const Geometry::Span& span, MemoryReader& memory) {
+    // Unchanged reported-write generations prove the span unchanged, except on the
+    // entry's periodic full comparison, which also detects unreported writers.
+    bool span_valid(Geometry::Span& span, MemoryReader& memory, bool full) {
         const auto view = memory.array_view(span.base);
         if (!view.bytes.data || view.native_unit != span.native_unit || span.end > view.bytes.size) return false;
+        if (!full && view.generation && view.generation == span.generation) return true;
         stats.geometry_validated_bytes += span.end - span.first;
-        return hash_bytes(view.bytes.data + span.first, span.end - span.first) == span.hash;
+        if (std::memcmp(view.bytes.data + span.first, span.bytes.data(), span.bytes.size())) {
+            if (view.generation == span.generation) volatile_bases.insert(span.base);
+            return false;
+        }
+        span.generation = view.generation;
+        return true;
     }
-    // Appends cached geometry for draw; false on a miss.
-    bool cached_geometry(const Draw& draw, MemoryReader& memory, std::uint64_t hash, std::uint32_t first, StreamResult& result) {
+    Geometry* find_geometry(const Draw& draw, MemoryReader& memory, std::uint64_t hash) {
         const auto range = geometry_index.equal_range(hash);
         for (auto it = range.first; it != range.second; ++it) {
             const auto entry = it->second;
             if (entry->key != geometry_key || entry->fifo.size() != draw.vertices.size ||
                 std::memcmp(entry->fifo.data(), draw.vertices.data, draw.vertices.size)) continue;
             bool valid = true;
-            for (const auto& span : entry->spans) if (!span_valid(span, memory)) { valid = false; break; }
-            if (!valid) { erase_geometry(it); return false; }
-            vertices.insert(vertices.end(), entry->vertices.begin(), entry->vertices.end());
-            const auto index_start = indices.size();
-            indices.resize(index_start + entry->indices.size());
-            for (std::size_t i = 0; i < entry->indices.size(); ++i) indices[index_start + i] = entry->indices[i] + first;
-            result.vertices = entry->vertex_count;
-            result.indices = static_cast<std::uint32_t>(entry->indices.size());
+            const bool full = entry->volatile_data || ((frame + entry->phase) & 15) == 0;
+            for (auto& span : entry->spans) if (!span_valid(span, memory, full)) { valid = false; break; }
+            if (!valid) {
+                if (unstable_geometry.size() > 4096) unstable_geometry.clear();
+                auto& changes = unstable_geometry[hash];
+                if (changes < 255) ++changes;
+                erase_geometry(it);
+                return nullptr;
+            }
             geometries.splice(geometries.begin(), geometries, entry);
+            entry->segment = segment;
             ++stats.geometry_hits;
-            return true;
+            return &*entry;
         }
-        return false;
+        return nullptr;
     }
+    // Pending records may still name the entry, so its buffers retire after the segment.
     void erase_geometry(std::unordered_multimap<std::uint64_t, std::list<Geometry>::iterator>::iterator it) {
         stats.geometry_bytes -= it->second->bytes;
-        geometries.erase(it->second);
+        retired_geometries.splice(retired_geometries.end(), geometries, it->second);
         geometry_index.erase(it);
     }
-    void insert_geometry(const State& state, const Draw& draw, MemoryReader& memory, std::uint64_t hash, std::size_t vertex_start,
-                         std::size_t index_start, std::uint32_t first, const StreamResult& result) {
-        if (!spans.viewed || !limits.geometries) return;
+    void delete_geometry(Geometry& g) {
+        if (g.vao && g.arena < 0) glDeleteVertexArrays(1, &g.vao);
+        g.vao = 0;
+        if (g.arena < 0) {
+            if (g.buffer) {
+                glDeleteBuffers(1, &g.buffer);
+                const auto found = std::find(loose.begin(), loose.end(), &g);
+                if (found != loose.end()) { *found = loose.back(); loose.pop_back(); loose_bytes -= g.payload; }
+            }
+        } else {
+            auto& a = arenas[static_cast<std::size_t>(g.arena)];
+            a.live -= g.payload;
+            if (!a.live) {
+                glDeleteBuffers(1, &a.buffer);
+                for (const auto& v : a.vaos) glDeleteVertexArrays(1, &v.second);
+                a = {};
+            }
+        }
+        g.buffer = 0; g.arena = -1;
+    }
+    void point_vao(Geometry& g, GLuint buffer, std::uintptr_t base) {
+        glBindVertexArray(g.vao);
+        glBindBuffer(GL_ARRAY_BUFFER, buffer);
+        bind_format(g.format, base);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer);
+        glBindVertexArray(0);
+    }
+    // Packs loose entries inserted before this frame into one new arena. The arena is
+    // written once before any draw uses it, so no submitted buffer is modified.
+    static std::uint32_t format_key(const StreamFormat& f) {
+        return std::uint32_t{f.normal_vectors} | (std::uint32_t{f.colors} << 2) | (std::uint32_t{f.texcoords} << 4) |
+               (std::uint32_t{f.matrices} << 12);
+    }
+    GLuint arena_vao(std::size_t slot, const StreamFormat& format) {
+        auto& a = arenas[slot];
+        const auto key = format_key(format);
+        for (const auto& v : a.vaos) if (v.first == key) return v.second;
+        GLuint name = 0; glGenVertexArrays(1, &name);
+        glBindVertexArray(name);
+        glBindBuffer(GL_ARRAY_BUFFER, a.buffer);
+        bind_format(format, 0);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, a.buffer);
+        glBindVertexArray(0);
+        a.vaos.emplace_back(key, name);
+        return name;
+    }
+    // Packs loose entries inserted before this frame into one new arena. The arena is
+    // written once before any draw uses it, so no submitted buffer is modified.
+    void pack_loose() {
+        std::vector<Geometry*> settled;
+        for (auto* g : loose) if (g->inserted < frame) settled.push_back(g);
+        if (settled.size() < 64 && loose_bytes < (1u << 20)) return;
+        // Vertices start on a stride multiple so base_vertex addresses them; indices follow.
+        struct Place { std::size_t vertices, indices; };
+        std::vector<Place> places;
+        std::size_t total = 0;
+        for (auto* g : settled) {
+            const std::size_t stride = g->format.stride, vertex_bytes = std::size_t{g->vertex_count} * stride;
+            const auto vertices = (total + stride - 1) / stride * stride;
+            const auto indices = (vertices + vertex_bytes + 3) & ~std::size_t{3};
+            places.push_back({vertices, indices});
+            total = indices + (g->data.size() - g->index_offset);
+        }
+        scratch.assign(total, 0);
+        std::size_t slot = 0;
+        while (slot < arenas.size() && arenas[slot].buffer) ++slot;
+        if (slot == arenas.size()) arenas.emplace_back();
+        auto& a = arenas[slot];
+        glGenBuffers(1, &a.buffer);
+        a.capacity = total; a.live = 0;
+        for (std::size_t i = 0; i < settled.size(); ++i) {
+            const auto* g = settled[i];
+            std::memcpy(scratch.data() + places[i].vertices, g->data.data(), std::size_t{g->vertex_count} * g->format.stride);
+            std::memcpy(scratch.data() + places[i].indices, g->data.data() + g->index_offset, g->data.size() - g->index_offset);
+        }
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, a.buffer);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(total), scratch.data(), GL_STATIC_DRAW);
+        for (std::size_t i = 0; i < settled.size(); ++i) {
+            auto* g = settled[i];
+            glDeleteVertexArrays(1, &g->vao);
+            glDeleteBuffers(1, &g->buffer);
+            g->buffer = a.buffer; g->arena = static_cast<std::int32_t>(slot);
+            g->vao = arena_vao(slot, g->format);
+            g->base_vertex = static_cast<std::int32_t>(places[i].vertices / g->format.stride);
+            g->index_offset = static_cast<std::uint32_t>(places[i].indices);
+            a.live += g->payload; loose_bytes -= g->payload;
+            stats.geometry_bytes -= g->data.size(); g->bytes -= g->data.size();
+            std::vector<std::uint8_t>().swap(g->data);
+        }
+        loose.erase(std::remove_if(loose.begin(), loose.end(), [](const Geometry* g) { return g->arena >= 0; }), loose.end());
+        scratch.clear(); scratch.shrink_to_fit();
+        release_sparse_arena();
+    }
+    // Arenas only shrink when empty; once dead space dominates, the sparsest arena's
+    // entries are dropped and reconverted on their next use.
+    void release_sparse_arena() {
+        std::size_t capacity = 0, live = 0, sparsest = arenas.size();
+        for (std::size_t i = 0; i < arenas.size(); ++i) if (arenas[i].buffer) {
+            capacity += arenas[i].capacity; live += arenas[i].live;
+            if (sparsest == arenas.size() || arenas[i].live * arenas[sparsest].capacity < arenas[sparsest].live * arenas[i].capacity) sparsest = i;
+        }
+        if (sparsest == arenas.size() || capacity < (8u << 20) || capacity < 2 * live) return;
+        for (auto it = geometries.begin(); it != geometries.end();) {
+            const auto next = std::next(it);
+            if (it->arena == static_cast<std::int32_t>(sparsest) && it->segment != segment) {
+                const auto range = geometry_index.equal_range(it->hash);
+                for (auto entry = range.first; entry != range.second; ++entry) if (entry->second == it) { erase_geometry(entry); break; }
+            }
+            it = next;
+        }
+    }
+    void bind_format(const StreamFormat& f, std::uintptr_t base) {
+        const auto stride = static_cast<GLsizei>(f.stride);
+        auto pointer = [&](std::size_t offset) { return reinterpret_cast<const void*>(base + offset); };
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, pointer(0));
+        for (unsigned i = 0; i < 3; ++i) {
+            if (i < f.normal_vectors) {
+                glEnableVertexAttribArray(1 + i);
+                glVertexAttribPointer(1 + i, 3, GL_FLOAT, GL_FALSE, stride, pointer(f.normal_offset() + i * 12u));
+            } else glDisableVertexAttribArray(1 + i);
+        }
+        for (unsigned c = 0; c < 2; ++c) {
+            if (f.colors & (1u << c)) {
+                glEnableVertexAttribArray(4 + c);
+                glVertexAttribPointer(4 + c, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, pointer(f.color_offset(c)));
+            } else glDisableVertexAttribArray(4 + c);
+        }
+        for (unsigned t = 0; t < 8; ++t) {
+            if (f.texcoords & (1u << t)) {
+                glEnableVertexAttribArray(6 + t);
+                glVertexAttribPointer(6 + t, 2, GL_FLOAT, GL_FALSE, stride, pointer(f.texcoord_offset(t)));
+            } else glDisableVertexAttribArray(6 + t);
+        }
+        if (f.matrices) {
+            glEnableVertexAttribArray(14);
+            glVertexAttribIPointer(14, 3, GL_UNSIGNED_INT, stride, pointer(f.matrix_offset()));
+        } else glDisableVertexAttribArray(14);
+    }
+    // Uploads the converted draw into resident buffers; null when it cannot be cached.
+    Geometry* insert_geometry(const State& state, const Draw& draw, MemoryReader& memory, std::uint64_t hash,
+                              const StreamFormat& format, const StreamResult& result) {
+        if (!spans.viewed) return nullptr;
         Geometry g;
-        g.hash = hash; g.key = geometry_key;
+        g.hash = hash; g.key = geometry_key; g.format = format;
         g.fifo.assign(draw.vertices.data, draw.vertices.data + draw.vertices.size);
-        g.vertices.assign(vertices.begin() + static_cast<std::ptrdiff_t>(vertex_start), vertices.end());
-        g.indices.assign(indices.begin() + static_cast<std::ptrdiff_t>(index_start), indices.end());
-        for (auto& i : g.indices) i -= first;
-        g.vertex_count = result.vertices;
+        g.vertex_count = result.vertices; g.index_count = result.indices;
         for (unsigned a = 0; a < 12; ++a) {
             const auto& s = spans.arrays[a];
             if (s.first == s.end) continue;
             const auto base = state.cp(static_cast<std::uint8_t>(0xa0 + a));
             // Source memory is stable for the whole draw callback, so this is the content just converted.
             const auto view = memory.array_view(base);
-            if (!view.bytes.data || view.native_unit != s.native_unit || s.end > view.bytes.size) return;
-            g.spans.push_back({a, base, s.first, s.end, s.native_unit, hash_bytes(view.bytes.data + s.first, s.end - s.first)});
+            if (!view.bytes.data || view.native_unit != s.native_unit || s.end > view.bytes.size) return nullptr;
+            g.spans.push_back({a, base, s.first, s.end, s.native_unit,
+                               std::vector<std::uint8_t>(view.bytes.data + s.first, view.bytes.data + s.end), view.generation});
+            g.volatile_data |= !view.generation || volatile_bases.count(base) != 0;
         }
-        g.bytes = sizeof(Geometry) + g.fifo.size() + g.vertices.size() + g.indices.size() * 4 + g.key.size() * 4 + g.spans.size() * sizeof(Geometry::Span);
-        if (g.bytes > limits.geometry_bytes) return;
+        g.phase = static_cast<std::uint8_t>(hash & 15);
+        std::size_t span_bytes = 0;
+        for (const auto& span : g.spans) span_bytes += span.bytes.size();
+        g.short_indices = g.vertex_count <= 65536;
+        const auto index_bytes = std::size_t{g.index_count} * (g.short_indices ? 2 : 4);
+        g.bytes = sizeof(Geometry) + g.fifo.size() + geometry_vertices.size() + index_bytes + g.key.size() * 4 +
+                  g.spans.size() * sizeof(Geometry::Span) + span_bytes;
+        if (g.bytes > limits.geometry_bytes) return nullptr;
+        const auto vertex_bytes = (geometry_vertices.size() + 15) & ~std::size_t{15};
+        g.data.assign(vertex_bytes + index_bytes, 0);
+        std::memcpy(g.data.data(), geometry_vertices.data(), geometry_vertices.size());
+        if (g.short_indices) for (std::size_t i = 0; i < geometry_indices.size(); ++i) {
+            const auto narrow = static_cast<std::uint16_t>(geometry_indices[i]);
+            std::memcpy(g.data.data() + vertex_bytes + i * 2, &narrow, 2);
+        } else std::memcpy(g.data.data() + vertex_bytes, geometry_indices.data(), index_bytes);
+        g.payload = static_cast<std::uint32_t>(g.data.size());
+        g.index_offset = static_cast<std::uint32_t>(vertex_bytes);
+        g.bytes += g.data.size(); // CPU copy until packed.
+        glGenBuffers(1, &g.buffer);
+        glBindVertexArray(0);
+        glBindBuffer(GL_ARRAY_BUFFER, g.buffer);
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(g.data.size()), g.data.data(), GL_STATIC_DRAW);
+        glGenVertexArrays(1, &g.vao);
+        point_vao(g, g.buffer, 0);
+        g.inserted = frame;
+        g.segment = segment;
         geometries.push_front(std::move(g));
         geometry_index.emplace(hash, geometries.begin());
         stats.geometry_bytes += geometries.front().bytes;
+        ++stats.geometry_misses;
+        loose.push_back(&geometries.front()); loose_bytes += geometries.front().payload;
+        evict_geometry();
+        return &geometries.front();
+    }
+    bool unstable(std::uint64_t hash) const {
+        const auto found = unstable_geometry.find(hash);
+        return found != unstable_geometry.end() && found->second >= 2;
+    }
+    void evict_geometry() {
         while (geometries.size() > limits.geometries || stats.geometry_bytes > limits.geometry_bytes) {
             const auto last = std::prev(geometries.end());
+            if (last->segment == segment) return; // Still named by pending records.
             const auto range = geometry_index.equal_range(last->hash);
             for (auto it = range.first; it != range.second; ++it) if (it->second == last) { erase_geometry(it); break; }
         }
@@ -577,73 +805,66 @@ struct GlesDirect::Impl {
             vertices.resize(base);
             runs.push_back({format, static_cast<std::uint32_t>(base), 0});
         }
-        auto& run = runs.back();
-        const auto low = run.vertices;
-        StreamResult result;
-        const bool reuse = limits.geometries && cacheable(draw);
-        const auto hash = reuse ? geometry_hash(state, draw, format) : 0;
-        if (!reuse || !cached_geometry(draw, memory, hash, run.vertices, result)) {
-            const auto vertex_start = vertices.size(), index_start = indices.size();
-            result = append_stream_vertices(state, draw, memory, format, vertices, indices, run.vertices, reuse ? &spans : nullptr);
-            if (!result) throw std::runtime_error(result.message);
-            if (reuse) {
-                ++stats.geometry_misses;
-                insert_geometry(state, draw, memory, hash, vertex_start, index_start, run.vertices, result);
-            }
-        }
-        run.vertices += result.vertices;
-        stats.vertex_bytes += std::size_t{result.vertices} * format.stride;
-        ++stats.draws;
-        if (result.indices) {
-            const auto latches = format.matrices ? std::array<std::uint32_t, 3>{} : stream_matrix_latches(state);
-            const auto first = static_cast<std::uint32_t>(indices.size() - result.indices);
-            const auto run_index = static_cast<std::uint32_t>(runs.size() - 1);
-            if (!records.empty()) {
-                auto& last = records.back();
-                if (last.program == &p && last.state == last_state.index && last.uniform == last_uniform.offset &&
-                    last.run == run_index && last.textures == last_textures.textures && last.samplers == last_textures.samplers &&
-                    last.latches == latches && last.first + last.count == first) {
-                    last.count += result.indices;
-                    last.high = low + result.vertices - 1;
+        const auto latches = format.matrices ? std::array<std::uint32_t, 3>{} : stream_matrix_latches(state);
+        std::uint64_t hash = 0;
+        if (limits.geometries && cacheable(draw) && !unstable(hash = geometry_hash(state, draw, format))) {
+            Geometry* g = find_geometry(draw, memory, hash);
+            if (!g) {
+                geometry_vertices.clear(); geometry_indices.clear();
+                const auto converted = append_stream_vertices(state, draw, memory, format, geometry_vertices, geometry_indices, 0, &spans);
+                if (!converted) throw std::runtime_error(converted.message);
+                g = converted.indices ? insert_geometry(state, draw, memory, hash, format, converted) : nullptr;
+                if (!g) {
+                    // Uncacheable conversion: stream the vertices just produced.
+                    auto& run = runs.back();
+                    const auto low = run.vertices, first = static_cast<std::uint32_t>(indices.size());
+                    vertices.insert(vertices.end(), geometry_vertices.begin(), geometry_vertices.end());
+                    for (auto i : geometry_indices) indices.push_back(i + low);
+                    run.vertices += converted.vertices;
+                    stats.vertex_bytes += std::size_t{converted.vertices} * format.stride;
+                    ++stats.draws;
+                    if (converted.indices) push_record(p, nullptr, first, converted.indices, low, low + converted.vertices - 1, latches);
                     return check_segment();
                 }
             }
-            records.push_back({&p, last_state.index, last_uniform.offset, run_index, first, result.indices,
-                               low, low + result.vertices - 1, last_textures.textures, last_textures.samplers, latches});
+            ++stats.draws;
+            records.push_back({&p, g, last_state.index, last_uniform.offset, 0, 0, g->index_count, 0, g->vertex_count - 1,
+                               last_textures.textures, last_textures.samplers, latches});
+            return check_segment();
         }
+        auto& run = runs.back();
+        const auto low = run.vertices;
+        const auto result = append_stream_vertices(state, draw, memory, format, vertices, indices, run.vertices, nullptr);
+        if (!result) throw std::runtime_error(result.message);
+        run.vertices += result.vertices;
+        stats.vertex_bytes += std::size_t{result.vertices} * format.stride;
+        ++stats.draws;
+        if (result.indices) push_record(p, nullptr, static_cast<std::uint32_t>(indices.size() - result.indices), result.indices,
+                                        low, low + result.vertices - 1, latches);
         check_segment();
+    }
+    void push_record(Program& p, const Geometry* g, std::uint32_t first, std::uint32_t count, std::uint32_t low, std::uint32_t high,
+                     const std::array<std::uint32_t, 3>& latches) {
+        const auto run_index = static_cast<std::uint32_t>(runs.size() - 1);
+        if (!records.empty()) {
+            auto& last = records.back();
+            if (!last.geometry && last.program == &p && last.state == last_state.index && last.uniform == last_uniform.offset &&
+                last.run == run_index && last.textures == last_textures.textures && last.samplers == last_textures.samplers &&
+                last.latches == latches && last.first + last.count == first) {
+                last.count += count;
+                last.high = high;
+                return;
+            }
+        }
+        records.push_back({&p, g, last_state.index, last_uniform.offset, run_index, first, count,
+                           low, high, last_textures.textures, last_textures.samplers, latches});
     }
     void check_segment() {
         if (vertices.size() + indices.size() * 4 + uniforms.size() > limits.segment_bytes) flush();
     }
     void bind_run(const Run& run) {
-        const auto& f = run.format;
-        const auto stride = static_cast<GLsizei>(f.stride);
-        auto pointer = [&](std::size_t offset) { return reinterpret_cast<const void*>(std::uintptr_t{run.base} + offset); };
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
-        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, pointer(0));
-        for (unsigned i = 0; i < 3; ++i) {
-            if (i < f.normal_vectors) {
-                glEnableVertexAttribArray(1 + i);
-                glVertexAttribPointer(1 + i, 3, GL_FLOAT, GL_FALSE, stride, pointer(f.normal_offset() + i * 12u));
-            } else glDisableVertexAttribArray(1 + i);
-        }
-        for (unsigned c = 0; c < 2; ++c) {
-            if (f.colors & (1u << c)) {
-                glEnableVertexAttribArray(4 + c);
-                glVertexAttribPointer(4 + c, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, pointer(f.color_offset(c)));
-            } else glDisableVertexAttribArray(4 + c);
-        }
-        for (unsigned t = 0; t < 8; ++t) {
-            if (f.texcoords & (1u << t)) {
-                glEnableVertexAttribArray(6 + t);
-                glVertexAttribPointer(6 + t, 2, GL_FLOAT, GL_FALSE, stride, pointer(f.texcoord_offset(t)));
-            } else glDisableVertexAttribArray(6 + t);
-        }
-        if (f.matrices) {
-            glEnableVertexAttribArray(14);
-            glVertexAttribIPointer(14, 3, GL_UNSIGNED_INT, stride, pointer(f.matrix_offset()));
-        } else glDisableVertexAttribArray(14);
+        bind_format(run.format, run.base);
     }
     void fixed_state() {
         glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
@@ -668,10 +889,35 @@ struct GlesDirect::Impl {
         glColorMask(r.color_write, r.color_write, r.color_write, s.alpha_write);
         if (r.blend) {
             glEnable(GL_BLEND);
-            glBlendFuncSeparate(factor(r.source_factor, true), factor(r.destination_factor, false), GL_ONE, GL_ZERO);
+            glBlendEquation(r.subtract ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD);
+            const auto source = factor(r.source_factor, true), destination = factor(r.destination_factor, false);
+            if (r.blend_alpha) glBlendFunc(source, destination);
+            else glBlendFuncSeparate(source, destination, GL_ONE, GL_ZERO);
         } else glDisable(GL_BLEND);
     }
+    static void apply_fast_uniforms(Program& p, const DirectDrawState& s) {
+        for (unsigned i = 0; i < 4; ++i) {
+            const auto& r = s.tev.registers[i]; const auto& k = s.tev.konst[i];
+            if (p.registers[i].update(r)) glUniform4f(p.registers[i].location, r[0] / 255.0f, r[1] / 255.0f, r[2] / 255.0f, r[3] / 255.0f);
+            if (p.konst[i].update(k)) glUniform4f(p.konst[i].location, k[0] / 255.0f, k[1] / 255.0f, k[2] / 255.0f, k[3] / 255.0f);
+        }
+        if (p.alpha.update(s.tev.alpha_reference)) glUniform2i(p.alpha.location, s.tev.alpha_reference[0], s.tev.alpha_reference[1]);
+        if (p.plan->constant_alpha && p.constant_alpha.update({{s.constant_alpha}})) glUniform1f(p.constant_alpha.location, s.constant_alpha);
+        for (unsigned i = 0; i < 16; ++i) if (p.scales[i].update(s.coordinate_scale[i]))
+            glUniform2f(p.scales[i].location, s.coordinate_scale[i][0], s.coordinate_scale[i][1]);
+        if (p.plan->indirect.lookup_mask) {
+            for (unsigned i = 0; i < 16; ++i) if (p.image_sizes[i].update(s.image_size[i]))
+                glUniform2f(p.image_sizes[i].location, s.image_size[i][0], s.image_size[i][1]);
+            for (unsigned i = 0; i < 4; ++i) if (p.indirect_scales[i].update(s.indirect_scale[i]))
+                glUniform4f(p.indirect_scales[i].location, s.indirect_scale[i][0], s.indirect_scale[i][1], s.indirect_scale[i][2], s.indirect_scale[i][3]);
+            for (unsigned i = 0; i < 6; ++i) if (p.indirect_rows[i].update(s.indirect_rows[i]))
+                glUniform4i(p.indirect_rows[i].location, s.indirect_rows[i][0], s.indirect_rows[i][1], s.indirect_rows[i][2], s.indirect_rows[i][3]);
+        }
+        for (unsigned map = 0; map < 8; ++map) if ((p.plan->maps & (1u << map)) && p.bias[map].update({{s.sampler_lod[map][0]}}))
+            glUniform1f(p.bias[map].location, s.sampler_lod[map][0]);
+    }
     static void apply_uniforms(Program& p, const DirectDrawState& s) {
+        if (p.plan->fast) return apply_fast_uniforms(p, s);
         for (unsigned i = 0; i < 4; ++i) {
             const auto& r = s.tev.registers[i]; const auto& k = s.tev.konst[i];
             if (p.registers[i].update(r)) glUniform4i(p.registers[i].location, r[0], r[1], r[2], r[3]);
@@ -704,20 +950,24 @@ struct GlesDirect::Impl {
         glBufferData(GL_UNIFORM_BUFFER, static_cast<GLsizeiptr>(uniforms.size()), uniforms.data(), GL_STREAM_DRAW);
         fixed_state();
         const Program* program = nullptr;
+        GLuint bound_vao = vao;
         std::uint32_t run = ~0u, state = ~0u, uniform = ~0u;
         std::array<GLuint, 8> bound{}, bound_samplers{};
         std::array<std::uint32_t, 3> latches{{~0u, ~0u, ~0u}};
         bool fresh = true;
         for (auto& r : records) {
-            if (target.format(r.program->plan->rgba6)) { fixed_state(); fresh = true; }
+            if (!r.program->plan->fast && target.format(r.program->plan->rgba6)) { fixed_state(); fresh = true; }
             if (fresh) {
-                program = nullptr; run = state = uniform = ~0u; latches = {{~0u, ~0u, ~0u}};
+                program = nullptr; run = state = uniform = ~0u; latches = {{~0u, ~0u, ~0u}}; bound_vao = vao;
                 for (unsigned i = 0; i < 8; ++i) { bound[i] = ~0u; bound_samplers[i] = ~0u; }
                 fresh = false;
             }
             if (program != r.program) { glUseProgram(r.program->name); program = r.program; }
-            if (run != r.run) { bind_run(runs[r.run]); run = r.run; }
-            if (!runs[r.run].format.matrices && latches != r.latches) {
+            const auto vertex_array = r.geometry ? r.geometry->vao : vao;
+            if (bound_vao != vertex_array) { glBindVertexArray(vertex_array); bound_vao = vertex_array; }
+            if (!r.geometry && run != r.run) { bind_run(runs[r.run]); run = r.run; }
+            const auto& format = r.geometry ? r.geometry->format : runs[r.run].format;
+            if (!format.matrices && latches != r.latches) {
                 glVertexAttribI4ui(14, r.latches[0], r.latches[1], r.latches[2], 0); latches = r.latches;
             }
             if (uniform != r.uniform) {
@@ -734,8 +984,15 @@ struct GlesDirect::Impl {
                 if (bound_samplers[map] != r.samplers[map]) { glBindSampler(map, r.samplers[map]); bound_samplers[map] = r.samplers[map]; }
             }
             // Explicit bounds spare drivers an index scan to find the vertex range.
-            glDrawRangeElements(GL_TRIANGLES, r.low, r.high, static_cast<GLsizei>(r.count), GL_UNSIGNED_INT,
-                                reinterpret_cast<const void*>(std::uintptr_t{r.first} * 4));
+            if (r.geometry) {
+                const auto& g = *r.geometry;
+                glDrawRangeElementsBaseVertex(GL_TRIANGLES, r.low, r.high, static_cast<GLsizei>(r.count),
+                    g.short_indices ? GL_UNSIGNED_SHORT : GL_UNSIGNED_INT,
+                    reinterpret_cast<const void*>(std::uintptr_t{g.index_offset}), g.base_vertex);
+            } else {
+                glDrawRangeElements(GL_TRIANGLES, r.low, r.high, static_cast<GLsizei>(r.count), GL_UNSIGNED_INT,
+                                    reinterpret_cast<const void*>(std::uintptr_t{r.first} * 4));
+            }
             ++stats.submissions;
         }
         for (unsigned map = 0; map < 8; ++map) glBindSampler(map, 0);
@@ -746,7 +1003,10 @@ struct GlesDirect::Impl {
     }
     void reset_segment() {
         vertices.clear(); indices.clear(); uniforms.clear(); records.clear(); states.clear(); runs.clear();
+        for (auto& g : retired_geometries) delete_geometry(g);
+        retired_geometries.clear();
         ++segment;
+        evict_geometry();
         last_state.valid = last_uniform.valid = last_textures.valid = false;
         delete_retired();
         evict_textures();
@@ -761,7 +1021,7 @@ void GlesDirect::draw(const State& state, const Draw& draw, MemoryReader& memory
     impl_->draw(state, draw, memory, cmpr);
 }
 void GlesDirect::flush() { impl_->flush(); }
-void GlesDirect::next_frame() { ++impl_->frame; impl_->last_textures.valid = false; }
+void GlesDirect::next_frame() { ++impl_->frame; impl_->last_textures.valid = false; impl_->pack_loose(); }
 void GlesDirect::invalidate(const void* data, std::size_t size) {
     impl_->invalidate_pointer(static_cast<const std::uint8_t*>(data), size);
 }

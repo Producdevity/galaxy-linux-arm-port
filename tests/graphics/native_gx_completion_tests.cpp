@@ -50,29 +50,36 @@ void depth_queries() {
      require(rejected&&output==0x123456,"missing depth backend cannot fabricate a result");}
 }
 void deferred_draw_syncs() {
-    struct Snapshots : GpuCompletionBackend, EfbDepthBackend {
+    struct Snapshots : GpuCompletionBackend, EfbDepthBackend, DisplayCopyBackend {
         int taken=0,selected=-1,released=0;
         void wait_until_idle() override { events.push_back(2); }
         std::uint32_t peek_depth(int,int) override { return selected<0?0xffffff:0x100000u+unsigned(selected); }
         int snapshot_depth() override { events.push_back(3); return taken++; }
         void select_depth_snapshot(int index) override { selected=index; }
-        void release_depth_snapshots() override { ++released; taken=0; }
+        void release_depth_snapshot(int) override { ++released; }
+        void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override { events.push_back(4); }
     } backend;
     Sink sink; events.clear();
     std::vector<std::uint32_t> depths;
     static std::vector<std::uint32_t>* seen; seen=&depths;
     {
-        NativeGx context(sink,{},&backend,nullptr,nullptr,nullptr,&backend);NativeGxBinding binding(context);
+        NativeGx context(sink,{},&backend,nullptr,&backend,nullptr,&backend);NativeGxBinding binding(context);
+        alignas(32) static std::uint8_t xfb[512];
+        galaxy_gx_register_framebuffer(xfb, sizeof xfb);
+        GXSetDispCopySrc(0, 0, 16, 16); GXSetDispCopyDst(16, 16); GXSetDispCopyYScale(1);
         GXSetDrawSyncCallback([](u16 token){ u32 z=0; GXPeekZ(1,2,&z); seen->push_back(z); events.push_back(0x10000+token); });
         GXSetDrawSync(5); GXSetDrawSync(6);
         require(events==std::vector<unsigned>{3,3} && depths.empty(),"callbacks wait for a later completion boundary");
         u32 live=0; GXPeekZ(1,2,&live); require(live==0xffffff,"peeks outside callbacks read the live EFB");
         GXDrawDone();
-        require(events==std::vector<unsigned>{3,3,2,0x10005,0x10006} && depths==std::vector<std::uint32_t>{0x100000,0x100001},
-                "completion runs callbacks in token order against their own snapshots");
-        require(backend.released==1 && backend.selected==-1,"snapshots are released and live reads restored");
+        require(events==std::vector<unsigned>{3,3,2} && depths.empty(),"the token frame's completion leaves its callbacks pending");
+        GXCopyDisp(xfb, GX_FALSE);
         GXDrawDone();
-        require(events.size()==6,"callbacks run once");
+        require(events==std::vector<unsigned>{3,3,2,4,2,0x10005,0x10006} && depths==std::vector<std::uint32_t>{0x100000,0x100001},
+                "a later frame's completion runs callbacks in token order against their own snapshots");
+        require(backend.released==2 && backend.selected==-1,"snapshots are released and live reads restored");
+        GXDrawDone();
+        require(events.size()==8,"callbacks run once");
     }
 }
 void driver_allocations() {
@@ -112,7 +119,8 @@ int main() {
         GXBegin(GX_POINTS,GX_VTXFMT0,1);GXPosition3f32(0,0,0);GXEnd();GXSetDrawSync(19);
         require(events==std::vector<unsigned>{1,2,0x10013},"token callback follows draw and real completion backend");
         GXDrawDone();GXSetDrawDone();GXPixModeSync();GXTexModeSync();
-        require(events==std::vector<unsigned>{1,2,0x10013,2,0x20000,2,0x20000,2,2},"ordered done and synchronization boundaries");
+        // Pixel/texture mode syncs order GPU work only; they never wait for completion.
+        require(events==std::vector<unsigned>{1,2,0x10013,2,0x20000,2,0x20000},"ordered done and synchronization boundaries");
         require(GXSetDrawSyncCallback(nullptr)==sync&&GXSetDrawDoneCallback(nullptr)==done,"callback replacement returns previous");
         GXFifoObj fifo{};require(GXGetCPUFifo(&fifo)==GX_FALSE,"no invented hardware FIFO pointers");
     }

@@ -20,7 +20,7 @@ struct GlesLimits {
 struct GlesStats {
     std::uint64_t draws = 0, submissions = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
-    std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0, format_conversions = 0;
+    std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0, format_conversions = 0, late_depth_snapshots = 0;
     TextureCacheStats capture_cache;
     VertexCacheStats geometry_cache;
     GlesDirectStats direct;
@@ -56,6 +56,9 @@ public:
     // D24 snapshots of the EFB; otherwise snapshot_depth declines.
     int snapshot_depth() override;
     void select_depth_snapshot(int) override;
+    void release_depth_snapshot(int) override;
+    // Moves ownership to the calling thread, which must have the GL context current.
+    void adopt_thread();
     void release_depth_snapshots() override;
     void present(int drawable_width, int drawable_height);
     void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override;

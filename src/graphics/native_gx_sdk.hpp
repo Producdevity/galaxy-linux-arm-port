@@ -9,6 +9,7 @@
 #include <revolution/gx/GXManage.h>
 #include <revolution/gx/GXFifo.h>
 
+#include <functional>
 #include <memory>
 
 namespace galaxy::gx {
@@ -104,15 +105,41 @@ public:
     void fail(NativeError error) noexcept;
     bool recording() const;
     bool retain_startup_source(const void*, std::size_t);
+    // The CPU wrote [data, data+bytes): advances the generation of overlapping sources.
+    void note_cpu_write(const void* data, std::size_t bytes);
     GXFifoObj* initialize_startup_fifo(void*, std::uint32_t);
     std::array<std::uint16_t, 5> poke_registers() const;
     void set_poke_register(unsigned, std::uint16_t);
+
+    // Worker mode, owner thread only. start runs first on the new decode thread
+    // (make the GL context current there); stop runs last on it. Afterwards every
+    // decode and backend call happens on that thread in submission order; SDK
+    // calls only stage FIFO bytes. Completion waits, depth reads and source
+    // releases drain it. Stop before destroying backends or unbinding.
+    void start_worker(std::function<void()> start, std::function<void()> stop);
+    void stop_worker();
+    // Runs call on the decode thread after everything submitted so far. Construct
+    // the callable under HostAllocationScope; it must not allocate from game heaps.
+    void post(std::function<void()> call);
+    // post and wait for it; exceptions from call are rethrown here.
+    void run_sync(const std::function<void()>& call);
+    // Waits until the decode thread has processed everything submitted so far.
+    void drain();
 private:
     friend class NativeGxBinding;
-    // Reports unregistered writable ranges to the texture-copy backend.
-    void release_writable();
-    // Runs draw-sync callbacks deferred against depth snapshots, in token order.
-    void run_deferred_syncs();
+    // Decodes the staged FIFO bytes, or queues them to the worker.
+    void submit_staged() noexcept;
+    struct Job;
+    void push_job(Job&&);
+    void run_job(Job&) noexcept;
+    // Reports unregistered writable ranges to the texture-copy backend, queued to
+    // the worker unless here is set (already on the decode thread).
+    void release_writable(bool here = false);
+    // Runs a backend operation inline, or on the worker (waiting when wait is set).
+    void backend(std::function<void()> call, bool wait);
+    // Runs draw-sync callbacks deferred against depth snapshots, in token order:
+    // those from earlier frames, or all of them.
+    void run_deferred_syncs(bool all = false);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

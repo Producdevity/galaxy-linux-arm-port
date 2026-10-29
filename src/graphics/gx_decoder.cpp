@@ -85,7 +85,11 @@ bool Decoder::load_palette(std::uint32_t control) {
 bool Decoder::apply_bp(std::uint32_t word) {
     const auto address = static_cast<std::uint8_t>(word >> 24);
     const auto value = word & 0xffffff;
+    // Rewriting an unchanged register leaves the revisions alone; TLUT loads and
+    // texture-cache invalidation are operations even when the value repeats.
+    bool changed = address == 0x65 || address == 0x66;
     if (address == 0xfe) {
+        changed |= state_.bp_mask_ != value;
         state_.bp_mask_ = value;
         state_.bp_[address] = value;
     } else {
@@ -97,6 +101,7 @@ bool Decoder::apply_bp(std::uint32_t word) {
         if (address == 0x65 && !load_palette(merged)) {
             return false;
         }
+        changed |= state_.bp_[address] != merged || state_.bp_mask_ != 0xffffff;
         state_.bp_[address] = merged;
         if (address >= 0xe0 && address <= 0xe7) {
             state_.tev_registers_[(merged >> 23) & 1][address - 0xe0] = merged & 0x7fffff;
@@ -104,8 +109,10 @@ bool Decoder::apply_bp(std::uint32_t word) {
         state_.bp_mask_ = 0xffffff;
         state_.bp_[0xfe] = state_.bp_mask_;
     }
-    ++state_.revision_;
-    ++state_.bp_revision_;
+    if (changed) {
+        ++state_.revision_;
+        ++state_.bp_revision_;
+    }
     if (!sink_.bp_write(state_, address, state_.bp_[address])) {
         return fail(Error::sink_rejected, "GX sink rejected BP operation");
     }
@@ -157,7 +164,8 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
         return Parse::incomplete;
     }
     const auto opcode = input.data[0];
-    Draw draw;
+    const VertexLayout* layout = nullptr;
+    std::uint16_t vertex_count = 0;
     if (opcode == 0 || opcode == 0x48) {
         consumed = 1;
     } else if (opcode == 0x08) {
@@ -178,15 +186,19 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
     } else if (primitive(opcode)) {
         consumed = 3;
         if (input.size >= 3) {
-            draw.primitive = opcode & 0xf8;
-            draw.vat = opcode & 7;
-            draw.vertex_count = be16(input.data + 1);
-            std::string error;
-            if (!state_.vertex_layout(draw.vat, draw.layout, error)) {
-                fail(Error::invalid_vertex_layout, error.c_str());
-                return Parse::failed;
+            vertex_count = be16(input.data + 1);
+            auto& cached = layouts_[opcode & 7];
+            if (cached.revision != state_.cp_revision_) {
+                std::string error;
+                if (!state_.vertex_layout(opcode & 7, cached.layout, error)) {
+                    cached.revision = ~std::uint64_t{0};
+                    fail(Error::invalid_vertex_layout, error.c_str());
+                    return Parse::failed;
+                }
+                cached.revision = state_.cp_revision_;
             }
-            consumed += draw.layout.stride * draw.vertex_count;
+            layout = &cached.layout;
+            consumed += layout->stride * vertex_count;
         }
     } else {
         fail(Error::unknown_opcode, "unsupported GX opcode");
@@ -212,9 +224,12 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
         if (!supported_cp(address)) {
             ok = fail(Error::unsupported_register, "unsupported GX CP register");
         } else {
-            state_.cp_[address] = be32(input.data + 2);
-            ++state_.revision_;
-            ++state_.cp_revision_;
+            const auto value = be32(input.data + 2);
+            if (state_.cp_[address] != value) {
+                state_.cp_[address] = value;
+                ++state_.revision_;
+                ++state_.cp_revision_;
+            }
         }
     } else if (opcode == 0x10) {
         const auto address = be16(input.data + 3);
@@ -222,8 +237,11 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
         if (address >= State::xf_words || count > State::xf_words - address) {
             ok = fail(Error::invalid_xf_range, "GX XF transfer exceeds state memory");
         } else {
+            bool memory_changed = false, register_changed = false;
             for (std::size_t i = 0; i < count; ++i) {
                 const auto word = be32(input.data + 5 + i * 4);
+                if (state_.xf_[address + i] == word) continue;
+                (address + i < 0x1000 ? memory_changed : register_changed) = true;
                 state_.xf_[address + i] = word;
                 if (address + i == 0x1018 || address + i == 0x1019) {
                     const unsigned first = address + i == 0x1018 ? 0 : 5;
@@ -234,9 +252,9 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
                     ++state_.matrix_index_revision_;
                 }
             }
-            ++state_.revision_;
-            if (address < 0x1000) ++state_.xf_memory_revision_;
-            if (address + count > 0x1000) ++state_.xf_register_revision_;
+            if (memory_changed || register_changed) ++state_.revision_;
+            if (memory_changed) ++state_.xf_memory_revision_;
+            if (register_changed) ++state_.xf_register_revision_;
         }
     } else if (opcode == 0x20 || opcode == 0x28 || opcode == 0x30 || opcode == 0x38) {
         const auto word = be32(input.data + 1);
@@ -251,11 +269,16 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
         } else if (source > std::numeric_limits<std::uint32_t>::max()) {
             ok = fail(Error::memory_read, "GX indexed XF address overflow");
         } else if ((ok = read_memory(static_cast<std::uint32_t>(source), bytes.data(), count * 4))) {
+            bool changed = false;
             for (std::size_t i = 0; i < count; ++i) {
-                state_.xf_[destination + i] = be32(bytes.data() + i * 4);
+                const auto word = be32(bytes.data() + i * 4);
+                changed |= state_.xf_[destination + i] != word;
+                state_.xf_[destination + i] = word;
             }
-            ++state_.revision_;
-            ++state_.xf_memory_revision_;
+            if (changed) {
+                ++state_.revision_;
+                ++state_.xf_memory_revision_;
+            }
         }
     } else if (opcode == 0x61) {
         ok = apply_bp(be32(input.data + 1));
@@ -266,6 +289,11 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
             ok = fail(Error::sink_rejected, "GX sink rejected vertex-cache invalidation");
         }
     } else if (primitive(opcode)) {
+        Draw draw;
+        draw.primitive = opcode & 0xf8;
+        draw.vat = opcode & 7;
+        draw.vertex_count = vertex_count;
+        draw.layout = *layout;
         draw.vertices = {input.data + 3, consumed - 3};
         if (!sink_.draw(state_, draw, memory_)) {
             ok = fail(Error::sink_rejected, "GX sink rejected draw");

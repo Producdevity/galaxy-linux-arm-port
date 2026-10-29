@@ -113,4 +113,37 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
     return {{}, p};
 }
 
+GlesRasterResult plan_gles_raster_fast(const RasterSnapshot& r) {
+    auto reject = [](const char* message) {
+        return GlesRasterResult{{RasterError::unsupported_state, message}, {}};
+    };
+    const bool rgba6 = (r.pixel_control & 7) == 1;
+    RasterSnapshot base = r;
+    // Reuse the exact planner for everything but the pixel-format and blend domain.
+    base.pixel_control = r.pixel_control & ~7u;
+    base.color_mode = r.color_mode & ~((1u << 1) | (1u << 11) | 1u);
+    base.destination_alpha = r.destination_alpha & ~0x100u;
+    if ((r.pixel_control & 7) > 1) return reject("fast GLES domain requires RGB8 or RGBA6");
+    if (r.destination_alpha & 0x600) return reject("YUV destination state is not implemented");
+    if ((r.destination_alpha & 0x100) && !rgba6) return reject("constant alpha requires an alpha EFB");
+    auto planned = plan_gles_raster(base, false);
+    if (!planned) return planned;
+    auto& p = planned.plan;
+    p.source_factor = (r.color_mode >> 8) & 7;
+    p.destination_factor = (r.color_mode >> 5) & 7;
+    p.alpha_write = rgba6 && (r.color_mode & 0x10);
+    p.blend_alpha = rgba6;
+    if (r.color_mode & (1u << 11)) { p.blend = true; p.subtract = true; p.source_factor = p.destination_factor = 1; }
+    else if (r.color_mode & 1) p.blend = true;
+    else if (r.color_mode & 2) {
+        const auto logic = (r.color_mode >> 12) & 15;
+        if (logic == 0) { p.blend = true; p.source_factor = p.destination_factor = 0; }
+        else if (logic == 5) { p.color_write = false; p.alpha_write = false; }
+        else if (logic != 3) return reject("GX logic operation is not implemented");
+    }
+    if (p.blend && !rgba6 && (p.source_factor >= 6 || p.destination_factor >= 6))
+        return reject("destination-alpha blend factors require an alpha EFB");
+    return planned;
+}
+
 } // namespace galaxy::gx

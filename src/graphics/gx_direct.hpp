@@ -1,6 +1,7 @@
 #pragma once
 
 #include "graphics/gx_draw.hpp"
+#include "graphics/gx_fast_shader.hpp"
 #include "graphics/gx_vertex_stream.hpp"
 
 namespace galaxy::gx {
@@ -11,16 +12,20 @@ namespace galaxy::gx {
 // omitted; vertex values are submitted to the GPU as captured. Every register
 // rejection rule of the capture and planning stages still applies.
 
+// exact: the validated candidate arithmetic of plan_gles_draw. fast: the
+// visual-fidelity fragment model of gx_fast_shader with GL blending.
+enum class DirectShading : std::uint8_t { exact, fast };
+
 // Registers and layout presence that define the program. Equal words always
 // plan to the same program; other registers reach the GPU as uniforms/state.
-void direct_program_words(const State&, const VertexLayout&, FramebufferFetch, std::vector<std::uint32_t>&);
+void direct_program_words(const State&, const VertexLayout&, FramebufferFetch, DirectShading, std::vector<std::uint32_t>&);
 
 struct DirectProgram {
     TransformPipeline transform;
     TevPipeline tev;
     IndirectSnapshot indirect; // Routing and stage selections; matrices are per draw.
     std::uint8_t maps = 0, mip_maps = 0;
-    bool rgba6 = false, needs_fetch = false, early_depth = false;
+    bool rgba6 = false, needs_fetch = false, early_depth = false, fast = false, constant_alpha = false;
     PixelPlan pixel; // RGBA6 only.
     std::string vertex, fragment;
 };
@@ -29,7 +34,7 @@ struct DirectProgramResult {
     std::shared_ptr<const DirectProgram> program;
     explicit operator bool() const { return static_cast<bool>(status); }
 };
-DirectProgramResult plan_direct_program(const State&, const VertexLayout&, FramebufferFetch);
+DirectProgramResult plan_direct_program(const State&, const VertexLayout&, FramebufferFetch, DirectShading = DirectShading::exact);
 
 struct DirectDrawState {
     GlesRasterPlan raster;
@@ -41,6 +46,7 @@ struct DirectDrawState {
     std::array<std::uint32_t, 4> pixel_controls{};
     std::array<TextureDescriptor, 8> textures{}; // Valid for program.maps.
     bool alpha_write = false;
+    float constant_alpha = 0; // Fast programs with constant_alpha.
 };
 DrawStatus plan_direct_state(const State&, const DirectProgram&, TextureCmprModel, DirectDrawState&);
 

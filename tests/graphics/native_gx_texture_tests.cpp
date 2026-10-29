@@ -84,6 +84,7 @@ void abi_copies_and_getters() {
     const auto before = object; const auto region_before = immutable_region;
     for (unsigned map = 0; map < 8; ++map) {
         GXLoadTexObjPreLoaded(&object, &immutable_region, static_cast<GXTexMapID>(map));
+        require(context.finish(), "staged texture load decoded");
         const auto base = (map < 4 ? 0x80 : 0xa0) + map%4;
         require(context.state().bp(base+20) == (source.token()+32)/32, "image token/RID mapping changed");
         require(context.state().bp(base+12) == (region.image1 & 0xffffff) &&
@@ -148,10 +149,11 @@ void formats_and_snapshots() {
     std::array<std::uint8_t,32> image{}; image.fill(0x31);
     auto source = context.register_source(image.data(),image.size(),SourceEncoding::canonical_big_endian);
     GXTexObj object; GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);
-    GXLoadTexObj(&object,GX_TEXMAP0); point(); image.fill(0x82); point();
+    // Draws read texture memory when decoded, as the GPU does; decode before rewriting it.
+    GXLoadTexObj(&object,GX_TEXMAP0); point(); require(context.finish(), "first draw decoded"); image.fill(0x82); point();
     require(context.finish() && sink.textures.size() == 2 && sink.textures[0]->levels()[0].rgba[0] == 0x31 &&
             sink.textures[1]->levels()[0].rgba[0] == 0x82, "draw snapshots did not own same-frame texture bytes");
-    source.reset(); point();
+    source.reset(); point(); context.finish();
     require(context.error() == NativeError::decoder_failure && sink.textures.size() == 2, "stale texture drew after owner release");
 }
 void palettes() {
@@ -169,6 +171,7 @@ void palettes() {
         GXTexObj texture; GXInitTexObjCI(&texture,image.data(),8,8,format,GX_CLAMP,GX_CLAMP,GX_FALSE,0x12345678);
         require(GXGetTexObjTlut(&texture)==0x12345678,"palette name lost");
         GXLoadTexObj(&texture,GX_TEXMAP0); point();
+        require(context.finish(),"TLUT load decoded before its source changes");
         palette[0]=0; palette[1]=0; point(); GXLoadTlut(&object,0x12345678); point();
         require(context.finish() && sink.textures.size()==3,"CI stream failed");
         require(sink.textures[0]->levels()[0].rgba[0]==255 && sink.textures[1]->levels()[0].rgba[0]==255 &&

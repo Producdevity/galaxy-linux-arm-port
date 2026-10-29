@@ -102,6 +102,7 @@ void typed_arrays_and_lifetimes() {
     bool saw_view=false;
     sink.on_draw=[&]{const auto view=context.array_view(source.token());saw_view=view.bytes.data==reinterpret_cast<const std::uint8_t*>(positions.data())&&view.bytes.size==sizeof(positions)&&view.native_unit==4;};
     indexed(); GXSetArray(GX_VA_POS, positions.data(), 12); index_point(1);
+    require(context.finish(), "staged indexed draw decoded");
     require(saw_view&&!context.array_view(source.token()).bytes.data,"typed view is scoped to the synchronous draw");
     sink.on_draw={};
     positions[3] = 9.5f;
@@ -118,7 +119,7 @@ void typed_arrays_and_lifetimes() {
     const auto stale=source.token(); source.reset();
     require(!context.copy(stale,partial,1) && context.source_count()==0, "expired source remained readable");
     index_point(0);
-    require(context.error() == NativeError::decoder_failure, "stale array did not fail decoder");
+    require(!context.finish() && context.error() == NativeError::decoder_failure, "stale array did not fail decoder");
     require(sink.draws.size()==3, "stale array published draw");
 }
 void canonical_and_native_short_views() {
@@ -170,6 +171,7 @@ void typed_source_copy_spans() {
 void display_recording_and_context() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
     direct(); native_gx_c_draw(1);
+    require(context.finish(),"staged commands decoded before recording");
     std::array<std::uint8_t,128> list{};
     const auto before=context.state().revision();
     const auto cache=__GXData->vcdLo;
@@ -351,9 +353,12 @@ void source_palette_reload_and_binding() {
     {
       NativeGxBinding binding(context); direct(); native_gx_c_draw(1);
       native_gx_c_bp(0x64000000u|(region.token()>>5)); native_gx_c_bp(0x65000400);
+      // TLUT loads read memory when decoded, like the GPU's own FIFO processing.
+      require(context.finish(),"first TLUT load decoded");
       const State saved=context.state(); std::uint64_t before=0,after=0;
       require(saved.palette_generation(0,32,before),"first palette generation absent");
       palette[0]=0x56; palette[1]=0x78; native_gx_c_bp(0x65000400);
+      require(context.finish(),"second TLUT load decoded");
       std::array<std::uint8_t,2> old{},now{};
       require(saved.read_palette(0,old.data(),old.size()) && context.state().read_palette(0,now.data(),now.size()),"palette read failed");
       require(old[0]==0x12 && old[1]==0x34 && now[0]==0x56 && now[1]==0x78 &&
@@ -377,16 +382,16 @@ void cache_only_entry_guards_and_first_error() {
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct(); GXFlush();
       const auto before=*__GXData;
       sink.on_draw=[] { GXSetVtxDesc(GX_VA_POS,GX_INDEX8); };
-      native_gx_c_draw(1);
+      native_gx_c_draw(1); context.finish();
       require(context.error()==NativeError::reentrant_call && __GXData->vcdLo==before.vcdLo &&
               __GXData->dirtyState==before.dirtyState,"cache-only GXAttr callback bypassed entry guard"); }
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct(); GXFlush();
       sink.on_draw=[] { GXSetMisc(GX_MT_DL_SAVE_CONTEXT,0); };
-      native_gx_c_draw(1);
+      native_gx_c_draw(1); context.finish();
       require(context.error()==NativeError::reentrant_call && __GXData->dlSaveContext==1,
               "cache-only native SDK callback bypassed entry guard"); }
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
-      galaxy_gx_write_u8(0xff);
+      galaxy_gx_write_u8(0xff); context.finish();
       require(context.error()==NativeError::decoder_failure && context.decoder_status().error==Error::unknown_opcode,
               "unknown opcode failure missing");
       GXSetMisc(GX_MT_ABORT_WAIT_COPYOUT,0);
@@ -460,7 +465,7 @@ void worker_source_retirement() {
             while(!sink.begin.load()&&!sink.stop.load())std::this_thread::yield();
             if(!sink.begin.load())return;sink.attempted=true;lease.reset();storage.reset();sink.finished=true;
         });
-        index_point(0);sink.stop=true;worker.join();
+        index_point(0);const bool decoded=context.finish();sink.stop=true;worker.join();require(decoded,"staged draw decoded");
         require(context.finish()&&sink.finished&&sink.captured&&sink.captured->vertices()[0].position[0]==expected,
                 "worker destruction preserves the source through synchronous owned capture");
         std::uint8_t byte=0;require(context.source_count()==0&&!context.copy(token,&byte,1),"retired worker token is unavailable");
@@ -481,10 +486,37 @@ void worker_source_retirement() {
       worker.join();require(correct&&context.error()==NativeError::none&&context.source_count()==1,
               "concurrent retirement cannot race stable source lookup, shared cache or accounting"); }
 }
+void worker_decodes_in_order() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    const auto owner = std::this_thread::get_id();
+    std::thread::id decoded{}, started{}, stopped{};
+    sink.on_draw = [&] { decoded = std::this_thread::get_id(); };
+    context.start_worker([&] { started = std::this_thread::get_id(); }, [&] { stopped = std::this_thread::get_id(); });
+    direct();
+    native_gx_c_bp(0x41001234);
+    native_gx_c_draw(1.25f);
+    native_gx_c_bp(0x41005678);
+    std::thread::id posted{};
+    context.post([&] { posted = std::this_thread::get_id(); });
+    std::array<std::uint8_t,64> list{};
+    GXBeginDisplayList(list.data(),list.size()); native_gx_c_draw(2); const auto count=GXEndDisplayList();
+    GXCallDisplayList(list.data(),count);
+    require(context.state().bp(0x41) == 0x5678, "state reads drain the worker");
+    require(sink.events == std::vector<std::uint32_t>{0x41001234,0x10000001,0x41005678,0x10000001}, "worker changed command order");
+    require(x(sink,0) == 1.25f && x(sink,1) == 2, "worker draw values");
+    require(decoded == started && posted == started && started != owner, "decode and posted calls run on the worker");
+    bool thrown = false;
+    try { context.run_sync([] { throw std::runtime_error("worker"); }); } catch (const std::runtime_error&) { thrown = true; }
+    require(thrown && context.error() == NativeError::none, "synchronous worker calls rethrow on the owner");
+    context.stop_worker();
+    require(stopped == started, "stop runs on the worker");
+    native_gx_c_draw(3);
+    require(context.finish() && x(sink,2) == 3 && decoded == owner, "stopping restores inline decoding");
+}
 void callbacks_latch_errors() {
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct();
       sink.on_draw=[] { throw std::runtime_error("callback"); };
-      native_gx_c_draw(1);
+      native_gx_c_draw(1); context.finish();
       require(context.error()==NativeError::processing_exception,"exception crossed C writer or did not latch");
       native_gx_c_draw(2); require(sink.draws.size()==1,"failed callback replayed"); }
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct();
@@ -496,7 +528,7 @@ void callbacks_latch_errors() {
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct();
       std::uint8_t data=0; auto source=context.register_source(&data,1,SourceEncoding::canonical_big_endian);
       sink.on_draw=[&] { source.reset(); };
-      native_gx_c_draw(1);
+      native_gx_c_draw(1); context.finish();
       require(context.error()==NativeError::reentrant_call,"source registry mutation during callback accepted"); }
 }
 }
@@ -506,7 +538,7 @@ int main() {
         typed_source_copy_spans(); display_recording_and_context(); recording_without_save_and_signed_writers(); end_flush_and_recording_policy();
         nested_lists_and_borrow_snapshot();
         immediate_list_snapshot(); errors_and_bounds(); list_budgets_and_empty_calls();
-        source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); native_address_index(); worker_source_retirement(); callbacks_latch_errors();
+        source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); native_address_index(); worker_source_retirement(); worker_decodes_in_order(); callbacks_latch_errors();
         std::cout << "native GX SDK contracts passed\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }
