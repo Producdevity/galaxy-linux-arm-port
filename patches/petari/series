@@ -160,3 +160,4 @@
 0160-native-material-animation-pointer.patch
 0161-native-bloom-matrix-sources.patch
 0162-fixed-save-chunk-data-offset.patch
+0163-native-host-bloom.patch

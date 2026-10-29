@@ -280,6 +280,13 @@ struct GlesRenderer::Impl {
     // Resident copy programs specialized per format, scale and source; mode-keyed.
     struct ResidentProgram { std::uint32_t mode = 0; GLuint name = 0; GLint rect = -1; };
     GLuint copy_samplers[2] = {}; // Nearest and linear clamped EFB lookups for fast copies.
+    // Host bloom: the scene kept aside while the mask is drawn, the masked 160x114
+    // downsample, its 160x114 blur and the 80x57 blur of that.
+    struct Bloom {
+        GLuint scene = 0, textures[3] = {}, framebuffers[3] = {}, programs[4] = {};
+        GLint threshold = -1, weights[2] = {-1, -1}, offsets[2] = {-1, -1}, intensity = -1;
+    } bloom;
+    bool bloom_open = false;
     std::vector<ResidentProgram> resident_programs;
     GLuint resident_framebuffer = 0;
     struct Xfb { const std::uint8_t* data; GLuint texture; int width, height; GLuint framebuffer = 0; };
@@ -380,6 +387,10 @@ struct GlesRenderer::Impl {
         direct.reset();
         for (const auto& p : resident_programs) glDeleteProgram(p.name);
         if (copy_samplers[0]) glDeleteSamplers(2, copy_samplers);
+        for (auto program : bloom.programs) if (program) glDeleteProgram(program);
+        glDeleteFramebuffers(3, bloom.framebuffers);
+        glDeleteTextures(3, bloom.textures);
+        if (bloom.scene) glDeleteTextures(1, &bloom.scene);
         if (resident_framebuffer) glDeleteFramebuffers(1, &resident_framebuffer);
         for (const auto& x : xfbs) { glDeleteFramebuffers(1, &x.framebuffer); glDeleteTextures(1, &x.texture); }
         for (std::size_t i = 0; i < depth_snapshots.size(); ++i) if (snapshot_pixels[i]) {
@@ -582,6 +593,16 @@ struct GlesRenderer::Impl {
     }
     void read_depth(int x, int y, int width, int height, std::uint8_t* pixels, int snapshot);
     void clear_efb_gl(const EfbClear&);
+    void attach_color() {
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+        if (!color_framebuffer) return;
+        glBindFramebuffer(GL_FRAMEBUFFER, color_framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+    }
+    void bloom_resources();
+    void begin_bloom_gl();
+    void end_bloom_gl(const EfbBloom&);
     void copy_display_gl(const DisplayCopy&, std::uint8_t* destination);
     void present_gl(const FramebufferView&, int width, int height, bool black);
     void pack_depth(GLuint target, int x, int y, int width, int height, int scale = 1);
@@ -992,6 +1013,125 @@ void GlesRenderer::clear_efb(const EfbClear& operation) {
         throw std::invalid_argument("invalid native GLES EFB clear rectangle");
     if (!r.width || !r.height) return;
     g.execute([&g, operation] { g.clear_efb_gl(operation); }, false);
+}
+void GlesRenderer::begin_bloom() {
+    auto& g = *impl_; g.require_ready();
+    if (g.bloom_open) throw std::logic_error("native bloom already open");
+    g.bloom_open = true;
+    g.execute([&g] { g.begin_bloom_gl(); }, false);
+}
+void GlesRenderer::end_bloom(const EfbBloom& bloom) {
+    auto& g = *impl_; g.require_ready();
+    if (!g.bloom_open) throw std::logic_error("native bloom ended without begin");
+    g.bloom_open = false;
+    g.execute([&g, bloom] { g.end_bloom_gl(bloom); }, false);
+}
+void GlesRenderer::Impl::bloom_resources() {
+    auto& b = bloom;
+    if (b.scene) return;
+    const auto storage = [](GLuint& name, int width, int height) {
+        glGenTextures(1, &name); glBindTexture(GL_TEXTURE_2D, name);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, width, height);
+    };
+    storage(b.scene, efb_width, efb_height);
+    constexpr int sizes[3][2] = {{160, 114}, {160, 114}, {80, 57}};
+    glGenFramebuffers(3, b.framebuffers);
+    for (unsigned i = 0; i < 3; ++i) {
+        storage(b.textures[i], sizes[i][0], sizes[i][1]);
+        glBindFramebuffer(GL_FRAMEBUFFER, b.framebuffers[i]);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, b.textures[i], 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            throw std::runtime_error("native bloom framebuffer is incomplete");
+    }
+    const std::string vertex = "#version 310 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);"
+                               "gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
+    const std::string header = "#version 310 es\nprecision highp float;\nuniform highp sampler2D uImage;\n"
+                               "layout(location=0) out vec4 color;\n";
+    // Each 160x114 texel is the 4x4 box of its EFB block (a half-scale copy sampled
+    // at half size), kept where its I8 luminance exceeds the threshold.
+    const std::string mask = header + "uniform float uThreshold;\nvoid main(){\n"
+        " vec2 base=floor(gl_FragCoord.xy)*4.0;const vec2 texel=vec2(1.0/640.0,1.0/456.0);\n"
+        " vec3 c=(texture(uImage,(base+vec2(1.0,1.0))*texel).rgb+texture(uImage,(base+vec2(3.0,1.0))*texel).rgb+\n"
+        "  texture(uImage,(base+vec2(1.0,3.0))*texel).rgb+texture(uImage,(base+vec2(3.0,3.0))*texel).rgb)*0.25;\n"
+        " vec3 q=floor(c*255.0+0.5);float y=floor((66.0*q.r+129.0*q.g+25.0*q.b+128.0)/256.0)+16.0;\n"
+        " color=vec4(y>uThreshold?q/255.0:vec3(0.0),1.0);\n}\n";
+    // Tap sums never exceed one per draw, so only the accumulated EFB value clamps.
+    const auto blur = [&](unsigned taps, const char* size) {
+        return header + "uniform float uWeight;\nuniform vec2 uOffsets[" + std::to_string(taps) + "];\nvoid main(){\n"
+               " vec2 p=gl_FragCoord.xy/vec2(" + size + ");vec3 s=vec3(0.0);\n"
+               " for(int i=0;i<" + std::to_string(taps) + ";++i)s+=texture(uImage,p+uOffsets[i]).rgb;\n"
+               " color=vec4(min(s*uWeight,vec3(1.0)),1.0);\n}\n";
+    };
+    const std::string add = header + "uniform highp sampler2D uCoarse;\nuniform float uIntensity;\nvoid main(){\n"
+        " vec2 p=gl_FragCoord.xy/vec2(640.0,456.0);\n"
+        " color=vec4(min((texture(uImage,p).rgb+texture(uCoarse,p).rgb)*uIntensity,vec3(1.0)),0.0);\n}\n";
+    const std::string fragments[4] = {mask, blur(12, "160.0,114.0"), blur(36, "80.0,57.0"), add};
+    for (unsigned i = 0; i < 4; ++i) {
+        GlesDrawPipeline pipeline;
+        pipeline.vertex = vertex; pipeline.fragment = fragments[i];
+        b.programs[i] = link_program(pipeline);
+        ++stats.shader_compiles;
+        glUseProgram(b.programs[i]);
+        glUniform1i(glGetUniformLocation(b.programs[i], "uImage"), 0);
+    }
+    b.threshold = glGetUniformLocation(b.programs[0], "uThreshold");
+    for (unsigned i = 0; i < 2; ++i) {
+        b.weights[i] = glGetUniformLocation(b.programs[1 + i], "uWeight");
+        b.offsets[i] = glGetUniformLocation(b.programs[1 + i], "uOffsets");
+    }
+    glUniform1i(glGetUniformLocation(b.programs[3], "uCoarse"), 1);
+    b.intensity = glGetUniformLocation(b.programs[3], "uIntensity");
+    gl_check("native bloom resources");
+}
+void GlesRenderer::Impl::begin_bloom_gl() {
+    bloom_resources();
+    std::swap(color, bloom.scene);
+    attach_color();
+    fullscreen_state();
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    gl_check("native bloom begin");
+}
+void GlesRenderer::Impl::end_bloom_gl(const EfbBloom& p) {
+    auto& b = bloom;
+    fullscreen_state();
+    glBindVertexArray(vao);
+    const auto linear = copy_sampler(true);
+    glBindSampler(0, linear); glBindSampler(1, linear);
+    glActiveTexture(GL_TEXTURE0);
+    const GLenum attachment = GL_COLOR_ATTACHMENT0;
+    const auto pass = [&](unsigned level, GLuint source, int width, int height) {
+        glBindFramebuffer(GL_FRAMEBUFFER, b.framebuffers[level]);
+        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &attachment);
+        glViewport(0, 0, width, height);
+        glBindTexture(GL_TEXTURE_2D, source);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+    };
+    glUseProgram(b.programs[0]); glUniform1f(b.threshold, p.threshold);
+    pass(0, color, 160, 114);
+    // GX texture t grows downwards; these levels keep the EFB's lower-left origin.
+    std::array<float, 72> offsets{};
+    for (unsigned i = 0; i < 12; ++i) { offsets[i * 2] = p.level1[i][0]; offsets[i * 2 + 1] = -p.level1[i][1]; }
+    glUseProgram(b.programs[1]); glUniform1f(b.weights[0], p.level1_weight / 255.0f);
+    glUniform2fv(b.offsets[0], 12, offsets.data());
+    pass(1, b.textures[0], 160, 114);
+    for (unsigned i = 0; i < 36; ++i) { offsets[i * 2] = p.level2[i][0]; offsets[i * 2 + 1] = -p.level2[i][1]; }
+    glUseProgram(b.programs[2]); glUniform1f(b.weights[1], p.level2_weight / 255.0f);
+    glUniform2fv(b.offsets[1], 36, offsets.data());
+    pass(2, b.textures[1], 80, 57);
+    std::swap(color, b.scene);
+    attach_color();
+    glViewport(0, 0, efb_width, efb_height);
+    glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD); glBlendFunc(GL_ONE, GL_ONE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+    glUseProgram(b.programs[3]); glUniform1f(b.intensity, p.intensity / 255.0f);
+    glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, b.textures[2]);
+    glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, b.textures[1]);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDisable(GL_BLEND); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glBindSampler(0, 0); glBindSampler(1, 0);
+    gl_check("native bloom");
+    ++stats.blooms;
 }
 void GlesRenderer::Impl::clear_efb_gl(const EfbClear& operation) {
     auto& g = *this;

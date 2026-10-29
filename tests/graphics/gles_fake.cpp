@@ -21,6 +21,8 @@ GLuint next = 0, active = 0, bound[16]{}, samplers[16]{}, pack_buffer = 0, unpac
 std::map<GLuint, unsigned char> first;
 std::map<GLenum, GLint> pixel;
 unsigned clears = 0;
+GLuint framebuffer = 0;
+std::map<GLuint, GLuint> color_attachments;
 unsigned uniform_ranges = 0, read_pixels = 0;
 GLsizeiptr element_bytes = 0;
 unsigned uploads = 0, draws = 0, draw_first = 0, sampler_seen = 0, pack_seen = 0, unpack_seen = 0, pack_pbo_seen = 0,
@@ -61,7 +63,7 @@ void glBindBufferRange(GLenum target, GLuint index, GLuint buffer, GLintptr offs
 void glDisableVertexAttribArray(GLuint index) {}
 void glVertexAttrib4f(GLuint index, GLfloat x, GLfloat y, GLfloat z, GLfloat w) {}
 void glVertexAttribI4ui(GLuint index, GLuint x, GLuint y, GLuint z, GLuint w) {}
-void glBindFramebuffer(GLenum target, GLuint framebuffer) {}
+void glBindFramebuffer(GLenum target, GLuint framebuffer) { if (target != GL_READ_FRAMEBUFFER) fake::framebuffer = framebuffer; }
 void glBindRenderbuffer(GLenum target, GLuint renderbuffer) {}
 void glBindSampler(GLuint unit, GLuint sampler) { fake::samplers[unit] = sampler; }
 void glBindTexture(GLenum target, GLuint texture) { fake::bound[fake::active] = texture; }
@@ -86,6 +88,7 @@ void glBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage
 }
 GLenum glCheckFramebufferStatus(GLenum target) { return GL_FRAMEBUFFER_COMPLETE; }
 void glClear(GLbitfield mask) { ++fake::clears; }
+void glInvalidateFramebuffer(GLenum, GLsizei, const GLenum*) {}
 void glClearColor(GLfloat red, GLfloat green, GLfloat blue, GLfloat alpha) {}
 void glClearDepthf(GLfloat d) {}
 GLenum glClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout) { return fake::wait_result; }
@@ -115,7 +118,9 @@ void glEnable(GLenum cap) {}
 void glEnableVertexAttribArray(GLuint index) {}
 GLsync glFenceSync(GLenum condition, GLbitfield flags) { return reinterpret_cast<GLsync>(++fake::next); }
 void glFramebufferRenderbuffer(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer) {}
-void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {}
+void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {
+    if (attachment == GL_COLOR_ATTACHMENT0) fake::color_attachments[fake::framebuffer] = texture;
+}
 void glGenBuffers(GLsizei n, GLuint *buffers) {
     for (GLsizei i = 0; i < n; ++i)
         buffers[i] = ++fake::next;
@@ -227,6 +232,7 @@ void glTexParameteri(GLenum target, GLenum pname, GLint param) {}
 void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsizei width, GLsizei height) {}
 void glUniform1i(GLint location, GLint v0) {}
 void glUniform2f(GLint location, GLfloat v0, GLfloat v1) { uniform(location,{v0,v1,0,0}); }
+void glUniform2fv(GLint location, GLsizei count, const GLfloat* v) { for (GLsizei i = 0; i < count; ++i) uniform(location + i,{v[i*2],v[i*2+1],0,0}); }
 void glUniform3i(GLint location, GLint v0, GLint v1, GLint v2) { uniform(location,{double(v0),double(v1),double(v2),0}); }
 void glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) { uniform(location,{v0,v1,v2,0}); }
 void glUniform2i(GLint location, GLint v0, GLint v1) { uniform(location,{double(v0),double(v1),0,0}); }

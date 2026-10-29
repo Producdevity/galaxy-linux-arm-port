@@ -18,6 +18,7 @@ extern std::map<GLint,std::array<double,4>> uniform_values;
 extern GLenum error, wait_result;
 extern unsigned clears, uploads, draws, draw_first, sampler_seen, pack_seen, unpack_seen, pack_pbo_seen, unpack_pbo_seen;
 extern std::size_t pack_required, unpack_required;
+extern std::map<GLuint, GLuint> color_attachments;
 extern unsigned uniform_ranges, read_pixels;
 extern GLsizeiptr element_bytes;
 } // namespace fake
@@ -518,6 +519,31 @@ void direct_submission_thread() {
     check(s.draws == 4 && s.submissions >= 2 && fake::draws > before, "recorded draws are submitted in order");
     check(s.resident_copies == 1, "resident copies are created on the submission thread");
 }
+void host_bloom() {
+    GlesLimits limits; limits.direct.shading = DirectShading::fast;
+    GlesRenderer renderer(limits);
+    bool rejected = false;
+    try { renderer.end_bloom({}); } catch (const std::logic_error&) { rejected = true; }
+    check(rejected, "bloom end requires a begin");
+    const auto attached = fake::color_attachments;
+    const auto clears = fake::clears, draws = fake::draws;
+    renderer.begin_bloom();
+    rejected = false;
+    try { renderer.begin_bloom(); } catch (const std::logic_error&) { rejected = true; }
+    check(rejected, "blooms do not nest");
+    bool swapped = false;
+    for (const auto& [framebuffer, texture] : attached) {
+        if (!texture) continue;
+        const auto now = fake::color_attachments[framebuffer];
+        if (now != texture) swapped = true;
+    }
+    check(swapped && fake::clears == clears + 1 && fake::draws == draws, "bloom begin swaps in a cleared colour without drawing");
+    EfbBloom bloom; bloom.intensity = 128; bloom.level1_weight = 42; bloom.level2_weight = 21;
+    renderer.end_bloom(bloom);
+    for (const auto& [framebuffer, texture] : attached)
+        check(fake::color_attachments[framebuffer] == texture, "bloom end restores the scene colour");
+    check(fake::draws == draws + 4 && renderer.stats().blooms == 1, "bloom draws three levels and one additive pass");
+}
 void direct_geometry_cache() {
     struct Indexed : test::Memory {
         std::vector<std::uint8_t> positions;
@@ -581,6 +607,7 @@ int main() {
         direct_batched_draws();
         direct_clip_culling();
         direct_submission_thread();
+        host_bloom();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

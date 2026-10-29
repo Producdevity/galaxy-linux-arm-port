@@ -6,6 +6,7 @@
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
 #include "graphics/efb_depth.hpp"
+#include "graphics/efb_bloom.hpp"
 #include "graphics/display_copy.hpp"
 #include "graphics/texture_copy.hpp"
 #include <revolution/gx/GXManage.h>
@@ -55,6 +56,11 @@ NativeSource register_bound_source(const void*, std::size_t, SourceEncoding);
 NativeSource register_bound_texture_storage(void*, std::size_t);
 std::shared_ptr<const NativeSource> share_bound_source(const void*, std::size_t, SourceEncoding);
 FramebufferView bound_framebuffer(const void*);
+// The bound context's host bloom (NativeGx::begin_bloom); available only with a backend.
+bool bound_bloom_available();
+bool bound_bloom_open();
+void begin_bound_bloom();
+void end_bound_bloom(const EfbBloom&);
 
 class NativeGx final : public MemoryReader {
 public:
@@ -88,6 +94,13 @@ public:
     void copy_display(void*, bool clear);
     void copy_texture(void*, bool clear);
     void peek_depth(std::uint16_t, std::uint16_t, std::uint32_t*);
+    // Host bloom (efb_bloom.hpp), ordered after the commands submitted before each
+    // call. The backend outlives this context; set it before first use, owner thread.
+    void set_bloom_backend(EfbBloomBackend*);
+    bool bloom_available() const;
+    bool bloom_open() const;
+    void begin_bloom();
+    void end_bloom(const EfbBloom&);
     GXDrawSyncCallback set_draw_sync_callback(GXDrawSyncCallback);
     GXDrawDoneCallback set_draw_done_callback(GXDrawDoneCallback);
     void wait_until_gpu_idle();

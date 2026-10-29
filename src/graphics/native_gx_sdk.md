@@ -186,3 +186,17 @@ GXCopyTex passes the destination's GX token to `copy_texture_resident`; the
 default backend implementation keeps CPU semantics. Unregistering a writable
 lease queues its token range, which the next `finish` reports through
 `release_resident` so backends can drop GPU-resident copies of dead memory.
+
+## Host bloom
+
+`set_bloom_backend` lets the game's bloom (`BloomEffect`, patch
+`0163-native-host-bloom`) replace its nine EFB copies and full-screen passes with
+`EfbBloomBackend` calls (`efb_bloom.hpp`). Begin and end are ordered after the
+commands staged before them, pair strictly and cannot nest; the backend cannot
+change while a bloom is open. Without a backend the patch keeps the original
+GX passes. The patch still issues the GX state the original passes leave behind
+(copy filter and clear, TEV, texture generation, indexed texture matrices,
+material colour, blend mode and the last loaded texture), so later draws see
+the same state; only the EFB colour and the effect's scratch textures differ.
+The effect's `ImageEffectLocalUtil::capture` flag is JUTTexture's half-scale
+(mipmap) copy, not a clear.

@@ -101,3 +101,17 @@ A full constant untextured replacement may switch EFB formats in either directio
 The RGB8 direction additionally requires blending disabled and proven opaque TEV
 output; that draw restores the backing alpha plane to 255. Partial or blended
 draws cannot reinterpret an existing format.
+
+Host bloom (`begin_bloom`/`end_bloom`, enabled by the frontend for fast direct
+shading) swaps the EFB colour attachment for a spare cleared to opaque black and
+keeps depth, so the effect's mask draws need no copy or fill. End reads the mask
+directly: a 160x114 pass takes each 4x4 EFB block's box average (four bilinear
+taps, equal to the half-scale copy drawn at half size) and keeps it where its I8
+luminance exceeds the threshold; a 12-tap pass blurs that at 160x114 and a
+36-tap pass blurs the result at 80x57, each tap weighted by the effect's 8-bit
+TEV colour and clamped once, as the EFB accumulation clamps. The scene colour is
+then reattached and one additive full-screen pass adds both levels scaled by the
+intensity, without writing alpha. Copies keep 8-bit channels and the 80x57 level
+samples the 160x114 one rather than its box-filtered half; on SP the
+consecutive-frame comparison against the GX passes differed by a mean of 0.1-0.4
+in static regions.

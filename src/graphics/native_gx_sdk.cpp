@@ -54,6 +54,10 @@ NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEn
 std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().share_source(data, bytes, encoding); }
 NativeSource register_bound_texture_storage(void* data, std::size_t bytes) { return current().register_texture_storage(data, bytes); }
 FramebufferView bound_framebuffer(const void* data) { return current().framebuffer(data); }
+bool bound_bloom_available() { return current().bloom_available(); }
+bool bound_bloom_open() { return current().bloom_open(); }
+void begin_bound_bloom() { current().begin_bloom(); }
+void end_bound_bloom(const EfbBloom& bloom) { current().end_bloom(bloom); }
 void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_order_release); }
 struct SourceRegistry {
     std::recursive_mutex mutex;
@@ -171,6 +175,8 @@ struct NativeGx::Impl {
     std::shared_ptr<SourceRegistry> registry = std::make_shared<SourceRegistry>();
     EfbClearBackend* clear = nullptr;
     EfbDepthBackend* depth = nullptr;
+    EfbBloomBackend* bloom = nullptr;
+    bool bloom_open = false;
     DisplayCopyBackend* display_copy = nullptr;
     TextureCopyBackend* texture_copy = nullptr;
     struct Framebuffer { std::uint8_t* data; std::size_t capacity; unsigned width=0,height=0; std::size_t stride=0; };
@@ -406,6 +412,30 @@ void NativeGx::copy_texture(void* destination, bool clear) {
     ++impl_->registry->reading;
     try { backend([&] { copy(plan); }, false); } catch (...) { --impl_->registry->reading; throw; }
     --impl_->registry->reading;
+}
+void NativeGx::set_bloom_backend(EfbBloomBackend* backend) {
+    if (impl_->bloom_open) throw std::logic_error("bloom backend replaced while a bloom is open");
+    impl_->bloom = backend;
+}
+bool NativeGx::bloom_available() const { return impl_->bloom != nullptr; }
+bool NativeGx::bloom_open() const { return impl_->bloom_open; }
+void NativeGx::begin_bloom() {
+    if (!impl_->bound || !enter_sdk() || recording() || !impl_->bloom || impl_->bloom_open)
+        throw std::logic_error("invalid native bloom boundary");
+    galaxy::compat::HostAllocationScope host;
+    __GXSetDirtyState();
+    if (!finish()) throw std::runtime_error("native GX command stream failed before bloom");
+    impl_->bloom_open = true;
+    backend([target = impl_->bloom] { target->begin_bloom(); }, false);
+}
+void NativeGx::end_bloom(const EfbBloom& bloom) {
+    if (!impl_->bound || !enter_sdk() || recording() || !impl_->bloom_open)
+        throw std::logic_error("invalid native bloom boundary");
+    galaxy::compat::HostAllocationScope host;
+    __GXSetDirtyState();
+    if (!finish()) throw std::runtime_error("native GX command stream failed before bloom");
+    impl_->bloom_open = false;
+    backend([target = impl_->bloom, bloom] { target->end_bloom(bloom); }, false);
 }
 GXDrawSyncCallback NativeGx::set_draw_sync_callback(GXDrawSyncCallback callback) {
     if (!enter_sdk() || recording()) throw std::logic_error("invalid draw-sync callback registration");

@@ -4,6 +4,7 @@
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
 #include "graphics/efb_depth.hpp"
+#include "graphics/efb_bloom.hpp"
 #include "graphics/display_copy.hpp"
 #include "graphics/texture_copy.hpp"
 #include "graphics/gles_direct.hpp"
@@ -22,7 +23,7 @@ struct GlesLimits {
 struct GlesStats {
     std::uint64_t draws = 0, submissions = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
-    std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0, format_conversions = 0, late_depth_snapshots = 0;
+    std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0, format_conversions = 0, late_depth_snapshots = 0, blooms = 0;
     // Depth peeks, those against the live EFB or waiting for a snapshot (both wait for
     // queued GL work), and snapshot requests refused for want of a slot.
     std::uint64_t depth_peeks = 0, live_depth_peeks = 0, depth_peek_waits = 0, refused_depth_snapshots = 0;
@@ -40,7 +41,8 @@ struct GlesStats {
 // sampler bindings are set explicitly. A failure after GL mutation latches:
 // only stats and destruction remain available, since driver state cannot be
 // rolled back reliably. Unsupported packet validation precedes GL mutation.
-class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend, public DisplayCopyBackend, public TextureCopyBackend, public EfbDepthBackend {
+class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend, public DisplayCopyBackend, public TextureCopyBackend, public EfbDepthBackend,
+                     public EfbBloomBackend {
 public:
     explicit GlesRenderer(GlesLimits = {});
     ~GlesRenderer();
@@ -85,6 +87,12 @@ public:
     void release_resident(std::uint32_t token, std::size_t bytes) override;
     void present_framebuffer(const FramebufferView&, int drawable_width, int drawable_height, bool black = false);
     void wait_until_idle() override;
+    // Swaps the EFB colour for a cleared spare and back, so only the 160x114 and
+    // 80x57 levels and one additive full-screen pass are drawn. Fast-shading
+    // approximation: copies keep 8-bit channels and the 80x57 level samples the
+    // 160x114 one directly instead of its box-filtered half.
+    void begin_bloom() override;
+    void end_bloom(const EfbBloom&) override;
     // RGBA8 rows from the lower-left, for bounded development validation.
     std::vector<std::uint8_t> readback();
     GlesStats stats() const;
