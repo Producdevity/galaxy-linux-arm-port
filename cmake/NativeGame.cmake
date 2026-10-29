@@ -39,6 +39,13 @@ endforeach()
 list(REMOVE_DUPLICATES petari_native_game_sources)
 
 # These compile targets retain unresolved platform services for the executable.
+# Game logic advances every retrace; only every GALAXY_RENDER_INTERVAL-th frame draws.
+set(GALAXY_RENDER_INTERVAL 2 CACHE STRING "Retraces per rendered frame (1 or 2)")
+if(NOT GALAXY_RENDER_INTERVAL MATCHES "^[12]$")
+    message(FATAL_ERROR "GALAXY_RENDER_INTERVAL must be 1 or 2")
+endif()
+set_property(SOURCE "${PETARI_SOURCE_DIR}/src/Game/System/MainLoopFramework.cpp" APPEND PROPERTY
+    COMPILE_DEFINITIONS GALAXY_RENDER_INTERVAL=${GALAXY_RENDER_INTERVAL})
 add_library(petari_native_game_objects OBJECT EXCLUDE_FROM_ALL ${petari_native_game_sources})
 target_link_libraries(petari_native_game_objects PUBLIC petari_headers ${petari_native_runtime_targets})
 target_compile_options(petari_native_game_objects PRIVATE -ffunction-sections -fdata-sections -ffp-contract=off)

@@ -164,3 +164,4 @@
 0164-native-particle-resource-index.patch
 0165-native-model-flag-bit-order.patch
 0166-native-bitfield-raw-reads.patch
+0167-native-render-interval.patch

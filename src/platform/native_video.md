@@ -13,6 +13,15 @@ not replay old presentations. MainLoop's empty-queue wait pumps VI on the owner
 thread, and its tick-duration path also pumps callbacks. This keeps callback GPU
 work on the context thread without blocking forever on an undelivered callback.
 
+Game logic advances once per retrace. MainLoopFramework renders only every
+`GALAXY_RENDER_INTERVAL`-th frame (CMake cache, 1 or 2, default 2): frames between
+renders run update and animation but issue no scene drawing, EFB clear or display
+copy, and the VI keeps showing the last copied XFB. The H700's Mali-G31 cannot draw
+full scenes within one 16.7 ms retrace, so the default keeps game speed exact at
+29.97 presented frames per second instead of slowing the game with the renderer.
+A render frame may overrun its retrace as long as it and the following
+logic-only frame fit in two.
+
 Configuration, black state and framebuffer selection are copied at VIFlush and
 latched after the pre-retrace callback, before presentation and the post callback.
 VIGetNextFrameBuffer reports the flushed selection. Current/next framebuffer

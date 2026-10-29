@@ -1,0 +1,59 @@
+--- a/include/Game/System/MainLoopFramework.hpp
++++ b/include/Game/System/MainLoopFramework.hpp
+@@ -35,6 +35,10 @@
+         return sManager;
+     }
+ 
++    bool isNextFrameRendered() const {
++        return mRenderCounter + 1 >= mRenderInterval;
++    }
++
+     static MainLoopFramework* createManager(const GXRenderModeObj*, void*, void*, void*, bool);
+     void ctor_subroutine(bool);
+     void prepareCopyDisp();
+--- a/src/Game/System/MainLoopFramework.cpp
++++ b/src/Game/System/MainLoopFramework.cpp
+@@ -71,7 +71,7 @@
+     GXInitTexObj(&clear_z_tobj, canonicalClearDepth, 4, 4, GX_TF_Z24X8, GX_REPEAT, GX_REPEAT, GX_FALSE);
+ #endif
+     GXInitTexObjLOD(&clear_z_tobj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+-    mRenderInterval = 1;
++    mRenderInterval = GALAXY_RENDER_INTERVAL;
+     mRenderCounter = 0;
+     mDoRenderFrame = false;
+     mPreRenderCallback = nullptr;
+--- a/src/Game/System/GameSystem.cpp
++++ b/src/Game/System/GameSystem.cpp
+@@ -196,7 +196,9 @@
+ 
+ void GameSystem::frameLoop() {
+     MainLoopFramework::sManager->beginRender();
+-    draw();
++    if (MainLoopFramework::sManager->mDoRenderFrame) {
++        draw();
++    }
+     MainLoopFramework::sManager->endRender();
+     update();
+     calcAnim();
+--- a/src/Game/Scene/ScenarioSelectScene.cpp
++++ b/src/Game/Scene/ScenarioSelectScene.cpp
+@@ -8,6 +8,7 @@
+ #include "Game/System/GalaxyStatusAccessor.hpp"
+ #include "Game/System/GameSequenceFunction.hpp"
+ #include "Game/System/GameSystemFunction.hpp"
++#include "Game/System/MainLoopFramework.hpp"
+ #include "Game/Util/LayoutUtil.hpp"
+ #include "Game/Util/MutexHolder.hpp"
+ #include "Game/Util/NerveUtil.hpp"
+@@ -108,7 +109,10 @@
+         mScenarioLayout->calcAnim();
+         mCinemaFrame->calcAnim();
+         MR::Effect::movementEffectNormal(mEffectSystem);
+-        calcViewAndEntry();
++        // Only draw() clears the J3D draw buffers; one packet entered twice links to itself.
++        if (MainLoopFramework::sManager->isNextFrameRendered()) {
++            calcViewAndEntry();
++        }
+     }
+ }
+ 
