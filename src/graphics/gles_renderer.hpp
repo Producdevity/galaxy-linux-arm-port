@@ -63,6 +63,7 @@ public:
     // D24 snapshots of the EFB; otherwise snapshot_depth declines.
     int snapshot_depth() override;
     bool depth_snapshot_ready(int) const override;
+    bool peek_depth_snapshot(int index, int x, int y, std::uint32_t& value) const override;
     void select_depth_snapshot(int) override;
     void release_depth_snapshot(int) override;
     // Moves ownership to the calling thread, which must have the GL context current.

@@ -1612,6 +1612,15 @@ bool GlesRenderer::depth_snapshot_ready(int index) const {
     return g.snapshot_readable[std::size_t(index)].load(std::memory_order_acquire) ==
            g.snapshot_generation[std::size_t(index)].load(std::memory_order_relaxed);
 }
+bool GlesRenderer::peek_depth_snapshot(int index, int x, int y, std::uint32_t& value) const {
+    const auto& g = *impl_;
+    if (x < 0 || x >= efb_width || y < 0 || y >= efb_height || !depth_snapshot_ready(index)) return false;
+    const int scale = g.snapshot_scale(), width = efb_width / scale;
+    const auto at = (std::size_t((efb_height - 1 - y) / scale) * width + std::size_t(x / scale)) * 4;
+    const auto* pixels = g.snapshot_pixels[std::size_t(index)];
+    value = (std::uint32_t(pixels[at]) << 16) | (std::uint32_t(pixels[at + 1]) << 8) | pixels[at + 2];
+    return true;
+}
 void GlesRenderer::select_depth_snapshot(int index) {
     auto& g = *impl_; g.check_owner();
     if (index >= static_cast<int>(g.snapshot_busy.size()) || (index >= 0 && !g.snapshot_busy[index]))

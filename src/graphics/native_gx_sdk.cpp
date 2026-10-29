@@ -238,6 +238,7 @@ struct NativeGx::Impl {
     struct CopyCache { bool valid = false; std::uint64_t layout = 0; std::map<std::uint32_t, struct SourceRegistry::Region>::iterator found; } copy_cache;
     std::uint64_t frame = 0; // Display copies so far.
     bool running_syncs = false;
+    int sync_snapshot = -1; // Snapshot of the draw-sync callback running now.
     std::thread::id thread = std::this_thread::get_id();
     Impl(NativeGx& memory, CommandSink& sink, NativeLimits value, GpuCompletionBackend* gpu)
         : limits(value), completion(gpu), forward(memory, sink), decoder(memory, forward, value.decoder) {
@@ -315,6 +316,9 @@ void NativeGx::peek_depth(std::uint16_t x, std::uint16_t y, std::uint32_t* outpu
         throw std::logic_error("invalid native depth-read boundary");
     if (!output || x >= 640 || y >= 456) throw std::invalid_argument("invalid native depth-read destination");
     if (!impl_->depth) throw std::logic_error("native depth-read backend required");
+    // A deferred callback reads its ready snapshot here, not after the decode thread.
+    if (impl_->running_syncs && impl_->sync_snapshot >= 0 &&
+        impl_->depth->peek_depth_snapshot(impl_->sync_snapshot, x, y, *output)) return;
     galaxy::compat::HostAllocationScope host;
     __GXSetDirtyState();
     if (!finish()) throw std::runtime_error("native GX stream failed before depth read");
@@ -490,6 +494,7 @@ void NativeGx::run_deferred_syncs(bool all) {
     std::vector<int> taken;
     struct Scope { NativeGx& gx; std::size_t count; std::vector<int>& taken; ~Scope() {
         gx.impl_->running_syncs = false;
+        gx.impl_->sync_snapshot = -1;
         auto& syncs = gx.impl_->deferred_syncs;
         syncs.erase(syncs.begin(), syncs.begin() + static_cast<std::ptrdiff_t>(count));
         auto* depth = gx.impl_->depth;
@@ -507,6 +512,7 @@ void NativeGx::run_deferred_syncs(bool all) {
         const int snapshot = *sync.snapshot;
         if (snapshot >= 0) taken.push_back(snapshot);
         backend([this, snapshot] { impl_->depth->select_depth_snapshot(snapshot < 0 ? -1 : snapshot); }, false);
+        impl_->sync_snapshot = snapshot;
         if (sync.callback) sync.callback(sync.token);
     }
 }

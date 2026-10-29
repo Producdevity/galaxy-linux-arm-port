@@ -82,6 +82,35 @@ void deferred_draw_syncs() {
         require(events.size()==8,"callbacks run once");
     }
 }
+void snapshot_peeks() {
+    struct Snapshots : GpuCompletionBackend, EfbDepthBackend, DisplayCopyBackend {
+        int taken=0,peeks=0;
+        void wait_until_idle() override {}
+        std::uint32_t peek_depth(int,int) override { ++peeks; return 0xffffff; }
+        int snapshot_depth() override { return taken++; }
+        bool peek_depth_snapshot(int index,int x,int y,std::uint32_t& value) const override {
+            if(index==1)return false;
+            value=0x200000u+unsigned(x+y);return true;
+        }
+        void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override {}
+    } backend;
+    Sink sink;
+    std::vector<std::uint32_t> depths;
+    static std::vector<std::uint32_t>* seen; seen=&depths;
+    {
+        NativeGx context(sink,{},&backend,nullptr,&backend,nullptr,&backend);NativeGxBinding binding(context);
+        alignas(32) static std::uint8_t xfb[512];
+        galaxy_gx_register_framebuffer(xfb, sizeof xfb);
+        GXSetDispCopySrc(0, 0, 16, 16); GXSetDispCopyDst(16, 16); GXSetDispCopyYScale(1);
+        GXSetDrawSyncCallback([](u16){ u32 z=0; GXPeekZ(1,2,&z); seen->push_back(z); });
+        GXSetDrawSync(5); GXSetDrawSync(6);
+        GXDrawDone(); GXCopyDisp(xfb, GX_FALSE); GXDrawDone();
+        require(depths==std::vector<std::uint32_t>{0x200003,0xffffff} && backend.peeks==1,
+                "ready snapshots answer callback peeks directly; others peek through the backend");
+        u32 live=0; GXPeekZ(1,2,&live);
+        require(live==0xffffff && backend.peeks==2,"peeks outside callbacks read the live EFB");
+    }
+}
 void driver_allocations() {
     void* arena = nullptr;
     require(!posix_memalign(&arena,64,2*1024*1024),"heap arena");
@@ -142,6 +171,6 @@ int main() {
         bool rejected=false;try{GXDrawDone();}catch(const std::logic_error&){rejected=true;}
         require(rejected&&events.empty(),"missing backend cannot report successful GPU completion");
     }
-    depth_queries(); driver_allocations(); deferred_draw_syncs();
+    depth_queries(); driver_allocations(); deferred_draw_syncs(); snapshot_peeks();
     std::puts("actual GX SDK completion ordering, callback ownership and backend failure passed");
 }
