@@ -32,4 +32,5 @@ Host tests cover SHA-1 vectors, generator skipping, and a synthetic RVZ with a
 partition table, raw partition header, exception lists, a packed padding run,
 files crossing groups, manifest mismatch and a damaged header. The real RVZ of
 the supported disc extracted byte-identical to the reference tree (2,372 files).
-The executable is built only where a static Zstandard library is found.
+Zstandard decoding uses the pinned `third_party/zstd` (v1.5.6, BSD-3-Clause)
+decompressor, linked statically because some firmware ships no libzstd.

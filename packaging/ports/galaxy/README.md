@@ -8,6 +8,7 @@ galaxy/
   galaxy-prepare.sh          PortMaster patcher script around galaxy-setup
   galaxy-gamedata.sha1       tools/assets/RMGE01-rev0-gamedata.sha1
   gamefiles/README.txt       where users put their disc image
+  licenses/LICENSE.zstd.txt  third_party/zstd/LICENSE (linked into galaxy-setup)
 ```
 
 Users copy one `.rvz` (or `.wia`) image of their own disc into
@@ -18,6 +19,6 @@ exist, the launcher runs PortMaster's patcher UI (`utils/patcher.txt`) with
 pair. The disc image is never modified or deleted. Saves live in `galaxy/saves`.
 
 Not yet produced by the build: the `galaxy` runtime executable (the device
-runtime is currently the private development probe) and an aarch64
-`galaxy-setup`, which needs a pinned Zstandard decoder for devices without
-libzstd (the Miyoo Flip has none).
+runtime is currently the private development probe). The aarch64
+`galaxy-setup` (built as `build/aarch64/galaxy-setup`) still needs copying into
+the package with the license file.
