@@ -34,3 +34,8 @@ files crossing groups, manifest mismatch and a damaged header. The real RVZ of
 the supported disc extracted byte-identical to the reference tree (2,372 files).
 Zstandard decoding uses the pinned `third_party/zstd` (v1.5.6, BSD-3-Clause)
 decompressor, linked statically because some firmware ships no libzstd.
+
+On an RG35XX-SP (muOS 2601.0) the frontend-launched port ran setup through
+PortMaster's patcher UI: 2,371 files (3,228 MiB) prepared and matched in about six
+minutes. The game then booted to the title screen from the prepared data, and the
+next launch skipped the patcher.
