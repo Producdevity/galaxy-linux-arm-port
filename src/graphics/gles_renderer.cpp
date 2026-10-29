@@ -288,12 +288,13 @@ struct GlesRenderer::Impl {
     std::vector<DepthSnapshot> depth_snapshots;
     // Snapshot slot use as seen by the recording thread; GL objects follow by index.
     std::vector<bool> snapshot_busy;
-    // Each packed snapshot is read back asynchronously; once its fence signals, the
-    // GL thread copies it to snapshot_pixels and publishes its generation, so peeks
-    // read CPU memory instead of waiting for queued GL work.
+    // Each packed snapshot is read back asynchronously into its buffer; once the fence
+    // signals, the GL thread maps it and publishes the generation, so peeks read single
+    // pixels from the mapping instead of waiting for queued GL work. The mapping lasts
+    // until the slot's next snapshot, which only follows its release.
     static constexpr std::size_t snapshot_slots = 16;
     std::array<std::atomic<std::uint64_t>, snapshot_slots> snapshot_generation{}, snapshot_readable{};
-    std::array<std::vector<std::uint8_t>, snapshot_slots> snapshot_pixels;
+    std::array<const std::uint8_t*, snapshot_slots> snapshot_pixels{};
     struct PendingRead { std::size_t index; std::uint64_t generation; };
     std::vector<PendingRead> pending_reads;
     // GL thread: copies signalled snapshot readbacks; wait forces the one for index.
@@ -307,14 +308,11 @@ struct GlesRenderer::Impl {
                 ++it; continue;
             }
             const int scale = snapshot_scale();
-            auto& pixels = snapshot_pixels[it->index];
-            pixels.resize(std::size_t(efb_width / scale) * (efb_height / scale) * 4);
+            const auto bytes = GLsizeiptr(efb_width / scale) * (efb_height / scale) * 4;
             glBindBuffer(GL_PIXEL_PACK_BUFFER, d.pack);
-            const auto* mapped = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, GLsizeiptr(pixels.size()), GL_MAP_READ_BIT);
-            if (!mapped) throw std::runtime_error("EFB depth snapshot readback map failed");
-            std::memcpy(pixels.data(), mapped, pixels.size());
-            glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+            snapshot_pixels[it->index] = static_cast<const std::uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT));
             glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            if (!snapshot_pixels[it->index]) throw std::runtime_error("EFB depth snapshot readback map failed");
             glDeleteSync(d.ready); d.ready = nullptr;
             snapshot_readable[it->index].store(it->generation, std::memory_order_release);
             it = pending_reads.erase(it);
@@ -384,6 +382,9 @@ struct GlesRenderer::Impl {
         if (copy_samplers[0]) glDeleteSamplers(2, copy_samplers);
         if (resident_framebuffer) glDeleteFramebuffers(1, &resident_framebuffer);
         for (const auto& x : xfbs) { glDeleteFramebuffers(1, &x.framebuffer); glDeleteTextures(1, &x.texture); }
+        for (std::size_t i = 0; i < depth_snapshots.size(); ++i) if (snapshot_pixels[i]) {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, depth_snapshots[i].pack); glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+        }
         for (const auto& d : depth_snapshots) {
             if (d.ready) glDeleteSync(d.ready);
             glDeleteBuffers(1, &d.pack); glDeleteFramebuffers(1, &d.framebuffer); glDeleteTextures(1, &d.texture);
@@ -1432,6 +1433,7 @@ int GlesRenderer::snapshot_depth() {
                     [&](const Impl::PendingRead& r) { return r.index == index; }), g.pending_reads.end());
             }
             glBindBuffer(GL_PIXEL_PACK_BUFFER, snapshot.pack);
+            if (g.snapshot_pixels[index]) { glUnmapBuffer(GL_PIXEL_PACK_BUFFER); g.snapshot_pixels[index] = nullptr; }
             glPixelStorei(GL_PACK_ALIGNMENT, 1); glPixelStorei(GL_PACK_ROW_LENGTH, 0);
             glPixelStorei(GL_PACK_SKIP_ROWS, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
             glBindFramebuffer(GL_READ_FRAMEBUFFER, snapshot.framebuffer);
@@ -1513,7 +1515,7 @@ std::uint32_t GlesRenderer::peek_depth(int x, int y) {
             g.execute([&] { try { g.collect_snapshots(snapshot); } catch (...) { g.failed = true; throw; } }, true);
         const int scale = g.snapshot_scale(), width = efb_width / scale;
         const auto at = (std::size_t((efb_height - 1 - y) / scale) * width + std::size_t(x / scale)) * 4;
-        const auto& pixels = g.snapshot_pixels[index];
+        const auto* pixels = g.snapshot_pixels[index];
         return (std::uint32_t(pixels[at]) << 16) | (std::uint32_t(pixels[at + 1]) << 8) | pixels[at + 2];
     }
     ++g.stats.live_depth_peeks;
