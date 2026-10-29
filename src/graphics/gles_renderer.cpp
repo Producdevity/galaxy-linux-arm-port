@@ -10,6 +10,7 @@
 #include <exception>
 #include <future>
 #include <mutex>
+#include <optional>
 #include <cstddef>
 #include <cstring>
 #include <limits>
@@ -291,6 +292,21 @@ struct GlesRenderer::Impl {
     GLuint resident_framebuffer = 0;
     struct Xfb { const std::uint8_t* data; GLuint texture; int width, height; GLuint framebuffer = 0; };
     std::vector<Xfb> xfbs;
+    struct Presented {
+        const std::uint8_t* data; std::uint64_t copies; int width, height; bool black;
+        bool operator==(const Presented& o) const {
+            return data == o.data && copies == o.copies && width == o.width && height == o.height && black == o.black;
+        }
+    };
+    std::optional<Presented> presented;
+    // Owner-thread serial of the latest display copy into each recent destination.
+    std::uint64_t display_copies = 0;
+    std::deque<std::pair<const std::uint8_t*, std::uint64_t>> copy_serials;
+    std::uint64_t copy_serial(const std::uint8_t* data) const {
+        for (const auto& [destination, serial] : copy_serials)
+            if (destination == data) return serial;
+        return 0;
+    }
     struct DepthSnapshot { GLuint texture = 0, framebuffer = 0, pack = 0; GLsync ready = nullptr; bool busy = false; };
     std::vector<DepthSnapshot> depth_snapshots;
     // Snapshot slot use as seen by the recording thread; GL objects follow by index.
@@ -1346,6 +1362,12 @@ void GlesRenderer::copy_display(const DisplayCopy &p, std::uint8_t *destination,
                     p.clear->rectangle.y != efb_height - p.y - p.height ||
                     p.clear->rectangle.width != p.width || p.clear->rectangle.height != p.height))
         throw std::invalid_argument("invalid display-copy clear operation");
+    const auto serial = ++g.display_copies;
+    const auto old = std::find_if(g.copy_serials.begin(), g.copy_serials.end(),
+                                  [&](const auto& entry) { return entry.first == destination; });
+    if (old != g.copy_serials.end()) g.copy_serials.erase(old);
+    else if (g.copy_serials.size() == 8) g.copy_serials.pop_front();
+    g.copy_serials.emplace_back(destination, serial);
     g.execute([&g, p, destination] { g.copy_display_gl(p, destination); }, false);
 }
 void GlesRenderer::Impl::copy_display_gl(const DisplayCopy& p, std::uint8_t* destination) {
@@ -1470,7 +1492,7 @@ void GlesRenderer::release_resident(std::uint32_t token, std::size_t bytes) {
     auto& g = *impl_; g.check_owner();
     if (g.direct) g.direct->release(token, bytes);
 }
-void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int height, bool black) {
+bool GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int height, bool black) {
     auto &g = *impl_;
     g.require_ready();
     if (!black)
@@ -1479,8 +1501,15 @@ void GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
         throw std::invalid_argument("invalid VI drawable extent");
     if (!std::min(width, height * 4 / 3) * 3 / 4)
         throw std::invalid_argument("empty VI presentation viewport");
+    if (g.direct) {
+        const auto* data = black ? nullptr : f.bytes.data;
+        const Impl::Presented next{data, data ? g.copy_serial(data) : 0, width, height, black};
+        if (g.presented == next) return false;
+        g.presented = next;
+    }
     g.execute([&g, f, width, height, black] { g.present_gl(f, width, height, black); }, false);
     if (g.direct) g.direct->next_frame();
+    return true;
 }
 void GlesRenderer::Impl::present_gl(const FramebufferView& f, int width, int height, bool black) {
     auto& g = *this;

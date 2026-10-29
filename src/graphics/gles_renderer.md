@@ -35,7 +35,10 @@ remain explicit errors. Neither cache assumes that an address
 is an immutable resource generation. These limits exclude driver/compiler internals,
 in-flight allocations and CPU packet storage, so they are not whole-device RAM
 acceptance. A previous-frame fence is retired at presentation; the frontend must
-present regularly and bound submitted work per frame.
+present regularly and bound submitted work per frame. On the direct path a retrace
+whose XFB, extent and black state match the previous presentation, with no display
+copy into that XFB since, presents nothing and the caller does not swap: the earlier image stays
+on screen, so logic-only frames cost no presentation pass.
 
 The synchronous `draw_batch` entry accepts up to 4096 owned packets. Every
 packet is validated before driver mutation. Batches of at least 64 packets prepare

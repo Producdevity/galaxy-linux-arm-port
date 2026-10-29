@@ -28,7 +28,7 @@ void SdlVideoOutput::retrace(const VideoOutput &output) {
         if (frame.width != output.mode.fbWidth || frame.height != output.mode.xfbHeight)
             throw std::runtime_error("native XFB copy extent does not match VI mode");
     }
-    renderer_.present_framebuffer(frame, width, height, black);
-    SDL_GL_SwapWindow(window_);
+    if (renderer_.present_framebuffer(frame, width, height, black))
+        SDL_GL_SwapWindow(window_);
 }
 } // namespace galaxy::platform

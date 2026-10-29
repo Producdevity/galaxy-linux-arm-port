@@ -335,6 +335,29 @@ void display_copy_boundary() {
     fake::error=GL_INVALID_OPERATION;rejects([&]{renderer.copy_display(copy,bytes.data(),bytes.size());},"copy driver error propagates");
     rejects([&]{renderer.present_framebuffer(frame,640,480);},"failed copy cannot present");
 }
+void repeated_presentation() {
+    GlesRenderer renderer; Fixture f;
+    renderer.draw_direct(f.decoder.state(),f.command(),f.memory); renderer.wait_until_idle();
+    DisplayCopy copy;copy.width=16;copy.height=16;copy.stride=64;
+    copy.filter={{0,64,0}};copy.clamp_top=true;copy.clamp_bottom=true;
+    alignas(32)std::array<std::uint8_t,1024> bytes{};
+    FramebufferView frame{{bytes.data(),bytes.size()},16,16,64};
+    renderer.copy_display(copy,bytes.data(),bytes.size());
+    check(renderer.present_framebuffer(frame,640,480) && !renderer.present_framebuffer(frame,640,480) &&
+          renderer.stats().presentations==1,"direct path does not present an unchanged XFB again");
+    check(renderer.present_framebuffer(frame,320,240),"a new drawable extent presents");
+    alignas(32)std::array<std::uint8_t,1024> next{};
+    renderer.copy_display(copy,next.data(),next.size());
+    check(!renderer.present_framebuffer(frame,320,240),"a copy into another XFB leaves the shown one unchanged");
+    renderer.copy_display(copy,bytes.data(),bytes.size());
+    check(renderer.present_framebuffer(frame,320,240),"a display copy into the shown XFB presents again");
+    check(renderer.present_framebuffer({},320,240,true) && !renderer.present_framebuffer({},320,240,true) &&
+          renderer.present_framebuffer(frame,320,240),"black state is part of the presented image");
+    GlesRenderer packet;
+    packet.copy_display(copy,bytes.data(),bytes.size());
+    check(packet.present_framebuffer(frame,640,480) && packet.present_framebuffer(frame,640,480),
+          "without the direct path every retrace presents");
+}
 void depth_query_transfer_bounds() {
     GlesRenderer renderer;
     auto calls=fake::draws;
@@ -615,7 +638,7 @@ int main() {
         fence_failure_and_thread_owner();
         validation_precedes_mutation();
         warm_shader_validation(); rgb8_replacement_boundary(); clear_boundary();
-        display_copy_boundary();
+        display_copy_boundary(); repeated_presentation();
         direct_draw_path();
         resident_copies();
         direct_geometry_cache();

@@ -86,7 +86,10 @@ public:
     // pending, and presentation waits for the previous frame.
     void copy_texture_resident(const TextureCopy&, std::uint8_t*, std::size_t, std::uint32_t token) override;
     void release_resident(std::uint32_t token, std::size_t bytes) override;
-    void present_framebuffer(const FramebufferView&, int drawable_width, int drawable_height, bool black = false);
+    // With the direct path active, XFBs change only through display copies, so a
+    // retrace showing the same XFB and extent as the last presentation returns false
+    // without presenting or swapping; the previous image stays on screen.
+    bool present_framebuffer(const FramebufferView&, int drawable_width, int drawable_height, bool black = false);
     void wait_until_idle() override;
     // Swaps the EFB colour for a cleared spare and back, so only the 160x114 and
     // 80x57 levels and one additive full-screen pass are drawn. Fast-shading
