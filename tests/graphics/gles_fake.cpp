@@ -228,6 +228,7 @@ void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsize
 void glUniform1i(GLint location, GLint v0) {}
 void glUniform2f(GLint location, GLfloat v0, GLfloat v1) { uniform(location,{v0,v1,0,0}); }
 void glUniform3i(GLint location, GLint v0, GLint v1, GLint v2) { uniform(location,{double(v0),double(v1),double(v2),0}); }
+void glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) { uniform(location,{v0,v1,v2,0}); }
 void glUniform2i(GLint location, GLint v0, GLint v1) { uniform(location,{double(v0),double(v1),0,0}); }
 void glUniform4i(GLint location, GLint v0, GLint v1, GLint v2, GLint v3) { uniform(location,{double(v0),double(v1),double(v2),double(v3)}); }
 void glUniform4ui(GLint l,GLuint a,GLuint b,GLuint c,GLuint d) { uniform(l,{double(a),double(b),double(c),double(d)}); }

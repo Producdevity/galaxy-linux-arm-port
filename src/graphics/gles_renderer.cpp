@@ -274,6 +274,7 @@ struct GlesRenderer::Impl {
     std::unique_ptr<GlesDirect> direct;
     // Resident copy programs specialized per format, scale and source; mode-keyed.
     struct ResidentProgram { std::uint32_t mode = 0; GLuint name = 0; GLint rect = -1; };
+    GLuint copy_samplers[2] = {}; // Nearest and linear clamped EFB lookups for fast copies.
     std::vector<ResidentProgram> resident_programs;
     GLuint resident_framebuffer = 0;
     struct Xfb { const std::uint8_t* data; GLuint texture; int width, height; GLuint framebuffer = 0; };
@@ -287,6 +288,7 @@ struct GlesRenderer::Impl {
         if (!context_valid) return;
         direct.reset();
         for (const auto& p : resident_programs) glDeleteProgram(p.name);
+        if (copy_samplers[0]) glDeleteSamplers(2, copy_samplers);
         if (resident_framebuffer) glDeleteFramebuffers(1, &resident_framebuffer);
         for (const auto& x : xfbs) { glDeleteFramebuffers(1, &x.framebuffer); glDeleteTextures(1, &x.texture); }
         for (const auto& d : depth_snapshots) {
@@ -647,16 +649,36 @@ void main(){
         present_rgb_destination = glGetUniformLocation(present_rgb_program, "uDestination");
         gl_check("native RGB display-copy/presentation shader");
     }
+    // Fast shading copies colour formats without the 4/5/6-bit channel quantization
+    // and box-filters half-scale copies with one bilinear lookup.
+    bool fast_copy(const TextureCopy& p) const {
+        return limits.direct.shading == DirectShading::fast && !p.depth && (p.format == 1 || p.format == 4 || p.format == 6 ||
+                                                                             (p.format >= 7 && p.format <= 10));
+    }
+    static std::string fast_copy_fragment(const TextureCopy& p) {
+        std::string value;
+        if (p.format == 6) value = "c";
+        else if (p.format == 4) value = "vec4(c.rgb,1.0)";
+        else if (p.format == 7) value = "vec4(c.a)";
+        else if (p.luminance) value = "vec4(dot(c.rgb,vec3(0.257,0.504,0.098))+16.0/255.0)";
+        else value = std::string("vec4(c.") + "rrgb"[p.format == 1 ? 0 : p.format - 7] + ")";
+        return std::string("#version 310 es\nprecision mediump float;\nuniform mediump sampler2D uImage;\nuniform highp vec3 uRect;\n"
+                           "layout(location=0) out vec4 color;\nvoid main(){\n"
+                           " highp vec2 p=vec2(uRect.x+uRect.z*gl_FragCoord.x,456.0-uRect.y-uRect.z*gl_FragCoord.y)*vec2(1.0/640.0,1.0/456.0);\n"
+                           " vec4 c=texture(uImage,p);\n") + (p.rgba6 ? "" : " c.a=1.0;\n") + " color=" + value + ";\n}\n";
+    }
     void resident_pass(const TextureCopy& p, GlesDirect::ResidentTarget target) {
+        const bool fast = fast_copy(p);
         const std::uint32_t mode = std::uint32_t(p.format) | (std::uint32_t(p.half_scale) << 8) | (std::uint32_t(p.rgba6) << 9) |
-                                   (std::uint32_t(p.luminance) << 10) | (std::uint32_t(p.depth) << 11);
+                                   (std::uint32_t(p.luminance) << 10) | (std::uint32_t(p.depth) << 11) | (std::uint32_t(fast) << 12);
         auto found = std::find_if(resident_programs.begin(), resident_programs.end(), [&](const auto& r) { return r.mode == mode; });
         if (found == resident_programs.end()) {
             GlesDrawPipeline pipeline;
             pipeline.vertex = "#version 310 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}";
             // Mirrors decode_texture_copy: copy encoding followed by its sample-format decode,
             // with the copy mode fixed at compile time.
-            pipeline.fragment = "#version 310 es\nprecision highp float;\nprecision highp int;\n#define FORMAT " + std::to_string(int(p.format)) +
+            if (fast) pipeline.fragment = fast_copy_fragment(p);
+            else pipeline.fragment = "#version 310 es\nprecision highp float;\nprecision highp int;\n#define FORMAT " + std::to_string(int(p.format)) +
                 "\n#define HALF " + std::to_string(int(p.half_scale)) + "\n#define RGBA6 " + std::to_string(int(p.rgba6)) +
                 "\n#define LUMINANCE " + std::to_string(int(p.luminance)) + "\n#define DEPTH " + std::to_string(int(p.depth)) + R"GLSL(
 uniform highp sampler2D uImage;
@@ -701,10 +723,26 @@ void main(){
         glViewport(0, 0, p.destination_width(), p.destination_height());
         glBindVertexArray(vao);
         glUseProgram(found->name);
-        glActiveTexture(GL_TEXTURE0); glBindSampler(0, 0);
+        glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, p.depth ? depth : color);
-        glUniform2i(found->rect, p.x, p.y);
+        if (fast) {
+            if (!copy_samplers[0]) {
+                glGenSamplers(2, copy_samplers);
+                for (unsigned i = 0; i < 2; ++i) {
+                    glSamplerParameteri(copy_samplers[i], GL_TEXTURE_MIN_FILTER, i ? GL_LINEAR : GL_NEAREST);
+                    glSamplerParameteri(copy_samplers[i], GL_TEXTURE_MAG_FILTER, i ? GL_LINEAR : GL_NEAREST);
+                    glSamplerParameteri(copy_samplers[i], GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                    glSamplerParameteri(copy_samplers[i], GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                }
+            }
+            glBindSampler(0, copy_samplers[p.half_scale ? 1 : 0]);
+            glUniform3f(found->rect, float(p.x), float(p.y), p.half_scale ? 2.0f : 1.0f);
+        } else {
+            glBindSampler(0, 0);
+            glUniform2i(found->rect, p.x, p.y);
+        }
         glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindSampler(0, 0);
         gl_check("resident EFB texture copy");
     }
     GLuint resident_framebuffer_for_xfb() {
