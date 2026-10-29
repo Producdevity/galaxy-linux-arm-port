@@ -90,8 +90,9 @@ public:
     bool extend_pending(ByteView bytes);
     Status finish();
     // Synchronous canonical span with the same outer-call, nesting and work
-    // budgets as opcode 0x40. Owns a snapshot before invoking the first callback.
-    Status call_display_list(ByteView bytes);
+    // budgets as opcode 0x40. Owns a snapshot before invoking the first callback,
+    // unless owned: the caller then keeps the bytes unchanged until it returns.
+    Status call_display_list(ByteView bytes, bool owned = false);
     Status write_u8(std::uint8_t value);
     Status write_u16(std::uint16_t value);
     Status write_u32(std::uint32_t value);

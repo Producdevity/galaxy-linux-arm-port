@@ -411,7 +411,7 @@ Status Decoder::finish() try {
     throw;
 }
 
-Status Decoder::call_display_list(ByteView bytes) try {
+Status Decoder::call_display_list(ByteView bytes, bool owned) try {
     if (!status_) return status_;
     if (feeding_) {
         fail(Error::reentrant_call, "GX decoder cannot be called from its callbacks");
@@ -437,9 +437,13 @@ Status Decoder::call_display_list(ByteView bytes) try {
     struct Guard { bool& active; ~Guard() { active = false; } } guard{feeding_};
     Budget budget{1, 9};
     if (charge_list(bytes.size, 1, budget)) {
-        std::vector<std::uint8_t> snapshot(bytes.size);
-        if (bytes.size) std::memcpy(snapshot.data(), bytes.data, bytes.size);
-        parse_list({snapshot.data(), snapshot.size()}, 1, budget);
+        if (owned) {
+            parse_list(bytes, 1, budget);
+        } else {
+            std::vector<std::uint8_t> snapshot(bytes.size);
+            if (bytes.size) std::memcpy(snapshot.data(), bytes.data, bytes.size);
+            parse_list({snapshot.data(), snapshot.size()}, 1, budget);
+        }
     }
     return status_;
 } catch (...) {

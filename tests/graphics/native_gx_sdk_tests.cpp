@@ -501,9 +501,14 @@ void worker_decodes_in_order() {
     std::array<std::uint8_t,64> list{};
     GXBeginDisplayList(list.data(),list.size()); native_gx_c_draw(2); const auto count=GXEndDisplayList();
     GXCallDisplayList(list.data(),count);
-    require(context.state().bp(0x41) == 0x5678, "state reads drain the worker");
-    require(sink.events == std::vector<std::uint32_t>{0x41001234,0x10000001,0x41005678,0x10000001}, "worker changed command order");
-    require(x(sink,0) == 1.25f && x(sink,1) == 2, "worker draw values");
+    list.fill(0);
+    native_gx_c_bp(0x41009abc);
+    GXBeginDisplayList(list.data(),list.size()); native_gx_c_draw(4); const auto second=GXEndDisplayList();
+    GXCallDisplayList(list.data(),second);
+    require(context.state().bp(0x41) == 0x9abc, "state reads drain the worker");
+    require(sink.events == std::vector<std::uint32_t>{0x41001234,0x10000001,0x41005678,0x10000001,0x41009abc,0x10000001},
+            "worker changed command order");
+    require(x(sink,0) == 1.25f && x(sink,1) == 2 && x(sink,2) == 4, "worker draws unregistered lists as called");
     require(decoded == started && posted == started && started != owner, "decode and posted calls run on the worker");
     bool thrown = false;
     try { context.run_sync([] { throw std::runtime_error("worker"); }); } catch (const std::runtime_error&) { thrown = true; }
@@ -511,7 +516,7 @@ void worker_decodes_in_order() {
     context.stop_worker();
     require(stopped == started, "stop runs on the worker");
     native_gx_c_draw(3);
-    require(context.finish() && x(sink,2) == 3 && decoded == owner, "stopping restores inline decoding");
+    require(context.finish() && x(sink,3) == 3 && decoded == owner, "stopping restores inline decoding");
 }
 void callbacks_latch_errors() {
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct();

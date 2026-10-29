@@ -166,7 +166,12 @@ void NativeSource::reset() noexcept {
     registry_.reset();
 }
 
-struct NativeGx::Job { std::vector<std::uint8_t> bytes; bool list = false; std::function<void()> call; };
+// Staged bytes in order; lists names [offset, offset + size) ranges called as display lists.
+struct NativeGx::Job {
+    std::vector<std::uint8_t> bytes;
+    std::vector<std::pair<std::size_t, std::size_t>> lists;
+    std::function<void()> call;
+};
 struct NativeGx::Impl {
     NativeLimits limits;
     GpuCompletionBackend* completion;
@@ -213,6 +218,8 @@ struct NativeGx::Impl {
     // Sized storage; the first staged_used bytes are pending.
     std::vector<std::uint8_t> staged;
     std::size_t staged_used = 0;
+    // Worker mode: staged ranges holding copies of unregistered display lists.
+    std::vector<std::pair<std::size_t, std::size_t>> staged_lists;
     std::uint8_t* recording = nullptr;
     std::size_t capacity = 0;
     std::size_t recorded = 0;
@@ -919,6 +926,7 @@ void NativeGx::submit_staged() noexcept {
         galaxy::compat::HostAllocationScope platform_allocations;
         try {
             Job job;
+            job.lists.swap(impl_->staged_lists);
             if (used < (16u << 10)) {
                 // Small submissions copy out, keeping the full stage for further writes.
                 job.bytes.assign(staged.begin(), staged.begin() + static_cast<std::ptrdiff_t>(used));
@@ -973,8 +981,13 @@ void NativeGx::run_job(Job& job) noexcept {
     if (error() != NativeError::none) return;
     try {
         if (job.call) job.call();
-        else if (job.list) impl_->decoder.call_display_list({job.bytes.data(), job.bytes.size()});
-        else impl_->decoder.feed({job.bytes.data(), job.bytes.size()});
+        std::size_t at = 0;
+        for (const auto& [offset, size] : job.lists) {
+            if (offset > at && !impl_->decoder.feed({job.bytes.data() + at, offset - at})) break;
+            if (!impl_->decoder.call_display_list({job.bytes.data() + offset, size}, true)) break;
+            at = offset + size;
+        }
+        if (at < job.bytes.size() && impl_->decoder.status()) impl_->decoder.feed({job.bytes.data() + at, job.bytes.size() - at});
         const auto& status = impl_->decoder.status();
         if (!status) fail(status.error == Error::processing_exception ? NativeError::processing_exception : NativeError::decoder_failure);
     } catch (...) { fail(NativeError::processing_exception); }
@@ -1142,8 +1155,9 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     }
     if (recording() && bytes && !token) { fail(NativeError::missing_source); return; }
     if (impl_->threaded) lock.unlock();
-    // A registered list is a FIFO call command, ordered with the staged bytes.
-    if (!recording() && !token && !finish()) return;
+    // A registered list is a FIFO call command, ordered with the staged bytes, as is a
+    // worker-mode copy of an unregistered one.
+    if (!recording() && !token && !impl_->threaded && !finish()) return;
     if (token || recording()) {
         const auto size = static_cast<std::uint32_t>(bytes);
         const std::uint8_t command[] = {0x40, static_cast<std::uint8_t>(token >> 24),
@@ -1152,13 +1166,24 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
             static_cast<std::uint8_t>(size >> 8), static_cast<std::uint8_t>(size)};
         write({command, sizeof(command)});
     } else if (impl_->threaded) {
-        // Unregistered list memory is only borrowed for this call; the worker gets a copy.
+        // Unregistered list memory is only borrowed for this call: a copy joins the
+        // staged bytes as a range the worker calls as a display list.
+        close_window();
+        auto& staged = impl_->staged;
+        auto& used = impl_->staged_used;
+        galaxy::compat::HostAllocationScope copy_allocations;
         try {
-            galaxy::compat::HostAllocationScope copy_allocations;
-            Job job; job.list = true;
-            job.bytes.assign(static_cast<const std::uint8_t*>(source), static_cast<const std::uint8_t*>(source) + bytes);
-            push_job(std::move(job));
-        } catch (...) { fail(NativeError::processing_exception); }
+            if (staged.size() - used < bytes) {
+                submit_staged();
+                close_window();
+                if (error() != NativeError::none) return;
+                if (staged.size() - used < bytes) staged.resize(std::max<std::size_t>(64u << 10, used + bytes));
+            }
+            impl_->staged_lists.emplace_back(used, bytes);
+        } catch (...) { fail(NativeError::processing_exception); open_window(); return; }
+        if (bytes) std::memcpy(staged.data() + used, source, bytes);
+        used += bytes;
+        open_window();
     } else {
         close_window();
         impl_->dispatching = true;
