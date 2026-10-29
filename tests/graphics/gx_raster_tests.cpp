@@ -165,10 +165,30 @@ void preserved_state_and_gates() {
     check(c.snapshot->fog[6] == 0x123456 && c.snapshot->fog[7] == 0xabcdef && c.snapshot->fog[10] == 0x112233,
           "inactive fog parameters preserved");
 }
+void fast_fog() {
+    // Perspective linear fog registers of a draw recorded on the Miyoo Flip.
+    Fixture f;
+    f.bp(0xe8, 0x156); f.bp(0xee, 0x3ad9e); f.bp(0xef, 0x40021b); f.bp(0xf0, 0x2); f.bp(0xf1, 0x43bd9d); f.bp(0xf2, 0xffffff);
+    auto c = f.capture(); auto p = plan_gles_raster_fast(*c.snapshot);
+    check(bool(p), "fast domain admits fog");
+    const auto& fog = p.plan.fog;
+    check(fog.type == 2 && !fog.orthographic && !fog.range, "perspective linear fog without range adjustment");
+    check(std::abs(fog.parameters[0] - 0.0016622543f) < 1e-9f && fog.parameters[1] == 4194843 / 16777216.0f &&
+          fog.parameters[2] == 0.25f && std::abs(fog.parameters[3] - 0.0066471100f) < 1e-9f, "fog A, B, shift and C decode");
+    check(fog.color == std::array<float, 3>{{1, 1, 1}}, "fog color");
+    check(!plan_gles_raster(*c.snapshot), "exact domain still rejects fog");
+    // The center register holds center + 342; table entries are 12-bit 8.8 factors.
+    f.bp(0xe8, (1u << 10) | (342 + 20)); f.bp(0xe9, (0x200u << 12) | 0x100);
+    c = f.capture(); p = plan_gles_raster_fast(*c.snapshot);
+    check(p && p.plan.fog.range && p.plan.fog.center == 20 && p.plan.fog.table[0] == 1.0f && p.plan.fog.table[1] == 2.0f,
+          "range adjustment center and table decode");
+    f.bp(0xf1, 1u << 21); c = f.capture();
+    check(!plan_gles_raster_fast(*c.snapshot), "unknown fog type rejected");
+}
 }
 int main() {
     try {
-        baseline(); culling(); depth(); viewport_and_scissor(); coverage_oracle(); preserved_state_and_gates();
+        baseline(); culling(); depth(); viewport_and_scissor(); coverage_oracle(); preserved_state_and_gates(); fast_fog();
         std::cout << "GX raster tests passed: 128000 original-coordinate pixel membership checks\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

@@ -233,6 +233,9 @@ void glTexStorage2D(GLenum target, GLsizei levels, GLenum internalformat, GLsize
 void glUniform1i(GLint location, GLint v0) {}
 void glUniform2f(GLint location, GLfloat v0, GLfloat v1) { uniform(location,{v0,v1,0,0}); }
 void glUniform2fv(GLint location, GLsizei count, const GLfloat* v) { for (GLsizei i = 0; i < count; ++i) uniform(location + i,{v[i*2],v[i*2+1],0,0}); }
+void glUniform1fv(GLint location, GLsizei count, const GLfloat* v) { for (GLsizei i = 0; i < count; ++i) uniform(location + i,{v[i],0,0,0}); }
+void glUniform3fv(GLint location, GLsizei count, const GLfloat* v) { for (GLsizei i = 0; i < count; ++i) uniform(location + i,{v[i*3],v[i*3+1],v[i*3+2],0}); }
+void glUniform4fv(GLint location, GLsizei count, const GLfloat* v) { for (GLsizei i = 0; i < count; ++i) uniform(location + i,{v[i*4],v[i*4+1],v[i*4+2],v[i*4+3]}); }
 void glUniform3i(GLint location, GLint v0, GLint v1, GLint v2) { uniform(location,{double(v0),double(v1),double(v2),0}); }
 void glUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) { uniform(location,{v0,v1,v2,0}); }
 void glUniform2i(GLint location, GLint v0, GLint v1) { uniform(location,{double(v0),double(v1),0,0}); }

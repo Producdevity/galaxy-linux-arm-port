@@ -78,7 +78,8 @@ std::string alpha_test(TevCompare op, unsigned index) {
 }
 
 std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot& indirect, std::uint8_t maps,
-                                 bool early_depth, bool constant_alpha, bool batched, std::uint8_t affine) {
+                                 bool early_depth, bool constant_alpha, bool batched, std::uint8_t affine,
+                                 std::uint8_t fog) {
     std::ostringstream f;
     f << "#version 310 es\n";
     if (early_depth) f << "layout(early_fragment_tests) in;\n";
@@ -101,6 +102,9 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
     f << "uniform vec4 uGxTevKonst[4];\nuniform highp ivec2 uGxTevAlphaRef;\n"
          "uniform highp vec2 uGxCoordinateScale[16];\nuniform float uGxSamplerBias[8];\n";
     if (constant_alpha) f << "uniform float uGxConstantAlpha;\n";
+    const unsigned fog_type = fog & 7;
+    if (fog_type) f << "uniform highp vec4 uGxFog;\nuniform mediump vec3 uGxFogColor;\n";
+    if (fog_type && (fog & 16)) f << "uniform highp float uGxFogCenter;\nuniform highp float uGxFogTable[10];\n";
     if (indirect.lookup_mask) f << "uniform highp vec2 uGxImageSize[16];\nuniform highp vec4 uGxIndirectScale[4];\n"
                                    "uniform highp ivec4 uGxIndirectRows[6];\n" << indirect_offset_glsl();
     f << "layout(location=0) out vec4 gxFragmentColor;\nvoid main() {\n";
@@ -188,6 +192,18 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
         f << "    int alpha=int(color.a*255.0+0.5);\n    if (!(" << alpha_test(tev.alpha_compare[0], 0) << logic[code(tev.alpha_logic)]
           << alpha_test(tev.alpha_compare[1], 1) << ")) discard;\n";
     if (constant_alpha) f << "    color.a=uGxConstantAlpha;\n";
+    if (fog_type) {
+        // Depths behind the B plane are fully fogged, as the hardware's divide saturates.
+        f << "    highp float fogDepth=" << (fog & 8 ? "uGxFog.x*gl_FragCoord.z"
+                                               : "uGxFog.x/max(uGxFog.y-gl_FragCoord.z*uGxFog.z,1e-9)") << ";\n";
+        if (fog & 16)
+            f << "    highp float fogStep=abs(gl_FragCoord.x-uGxFogCenter)/32.0;\n    int fogIndex=min(int(fogStep),9);\n"
+                 "    fogDepth*=mix(uGxFogTable[fogIndex],uGxFogTable[min(fogIndex+1,9)],clamp(fogStep-float(fogIndex),0.0,1.0));\n";
+        f << "    highp float fogX=clamp(fogDepth-uGxFog.w,0.0,1.0);\n";
+        const char* factor = fog_type == 2 ? "fogX" : fog_type == 4 ? "1.0-exp2(-8.0*fogX)" : fog_type == 5 ? "1.0-exp2(-8.0*fogX*fogX)"
+                             : fog_type == 6 ? "exp2(-8.0*(1.0-fogX))" : "exp2(-8.0*(1.0-fogX)*(1.0-fogX))";
+        f << "    color.rgb=mix(color.rgb,uGxFogColor," << factor << ");\n";
+    }
     f << "    gxFragmentColor=color;\n}\n";
     return f.str();
 }

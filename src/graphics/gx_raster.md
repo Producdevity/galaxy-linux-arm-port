@@ -10,6 +10,17 @@ It admits integral viewports with default quad offset, scissor contained inside
 the viewport, smooth unculled RGB8 triangles and ordinary blending. Depth,
 interlace, fog, logic operations, reduced EFB formats and other unsupported
 settings fail explicitly. The draw layer also validates topology and sampling.
+
+`plan_gles_raster_fast` admits fog: BP 0xEE..0xF1 decode as written by the SDK's
+GXSetFog (A and C as 20-bit floats, B as a 24-bit magnitude over 2^24 with a
+shift, fsel and projection in 0xF1), the color from 0xF2, and the range
+adjustment center (0xE8, minus 342) and its ten 8.8 factors (0xE9..0xED). The
+fast fragment program evaluates x = A/(B - z*2^-shift) - C, or A*z - C for
+orthographic fog, with z the window depth; with range adjustment the A term is
+scaled by the factor interpolated at 32-pixel steps from the center column. x
+is clamped to [0, 1] and shaped by the linear, exp, exp2 or reverse curves, then
+mixes the color toward the fog color before GL blending; alpha is unchanged.
+Fog types 1 and 3 are rejected. The exact domain still rejects all fog.
 The GPU sink must enforce `GL_MAX_VIEWPORT_DIMS` to prevent silent driver clamping.
 
 Original viewport depth units remain unmodified; GLES D24 equivalence is not

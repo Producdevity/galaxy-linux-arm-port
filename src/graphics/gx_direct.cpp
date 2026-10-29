@@ -26,6 +26,11 @@ std::uint8_t affine_coordinates(const State& state, const TransformPipeline& p) 
     }
     return mask;
 }
+// Fog type, projection and range-adjustment enable select the fast fragment program.
+std::uint8_t fast_fog(const State& state) {
+    return static_cast<std::uint8_t>(((state.bp(0xf1) >> 21) & 7) | ((state.bp(0xf1) >> 20) & 1) << 3 |
+                                     ((state.bp(0xe8) >> 10) & 1) << 4);
+}
 }
 
 void direct_program_words(const State& state, const VertexLayout& layout, FramebufferFetch fetch, DirectShading shading,
@@ -50,6 +55,7 @@ void direct_program_words(const State& state, const VertexLayout& layout, Frameb
         // Blending is GL state; only the forced-alpha enable shapes the program.
         words.push_back((state.bp(0x40) & 1u) | ((pixel & 7) == 1 ? (state.bp(0x42) & 0x100u) : 0u));
         words.push_back(identity_post(state));
+        words.push_back(fast_fog(state));
         return;
     }
     // RGBA6 programs fix blend/subtract, factors, masks, dither and the forced-alpha enable.
@@ -109,11 +115,12 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
     p->batched = batched;
     if (p->fast) {
         p->constant_alpha = p->rgba6 && (state.bp(0x42) & 0x100);
+        p->fog = fast_fog(state);
         p->affine = affine_coordinates(state, p->transform);
         const auto vertex = generate_transform_glsl(p->transform, TransformArithmetic::float32_candidate_v1, true, batched, p->affine, true);
         if (!vertex) return fail(DrawError::transform, vertex.status.message);
         p->vertex = vertex.source;
-        p->fragment = fast_fragment_source(p->tev, p->indirect, p->maps, p->early_depth, p->constant_alpha, batched, p->affine);
+        p->fragment = fast_fragment_source(p->tev, p->indirect, p->maps, p->early_depth, p->constant_alpha, batched, p->affine, p->fog);
         return {{}, std::move(p)};
     }
     if (p->rgba6) {
@@ -143,6 +150,9 @@ DrawStatus plan_direct_state(const State& state, const DirectProgram& program, T
     if (!plan) return reject(DrawError::raster, plan.status.message);
     out.raster = plan.plan;
     if (out.raster.early_depth != program.early_depth) return reject(DrawError::unsupported_state, "early depth differs from program");
+    const auto& fog = out.raster.fog;
+    if (program.fast && (fog.type | fog.orthographic << 3 | fog.range << 4) != program.fog)
+        return reject(DrawError::unsupported_state, "fog differs from program");
     out.tev = capture_tev_uniforms(state);
     if (program.fast) {
         out.pixel_controls = {};

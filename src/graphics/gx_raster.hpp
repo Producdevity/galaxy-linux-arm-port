@@ -55,6 +55,17 @@ struct GlesRasterPlan {
     std::uint8_t cull = 0; // BP encoding: back=1, front=2, both=3.
     // Fast domain only: reverse subtraction, RGBA6 alpha blending and alpha writes.
     bool subtract = false, blend_alpha = false, alpha_write = false;
+    // Fast domain only: fog after TEV and alpha compare. With z the window depth,
+    // x = a/(b - z*shift) - c (perspective) or a*z - c (orthographic); the eye-depth
+    // term is scaled by the range table at 32-pixel steps from the center column.
+    struct Fog {
+        std::uint8_t type = 0; // fsel: 0 none, 2 linear, 4 exp, 5 exp2, 6 reverse exp, 7 reverse exp2.
+        bool orthographic = false, range = false;
+        std::array<float, 4> parameters{}; // a, b, shift, c
+        std::array<float, 3> color{};
+        float center = 0;
+        std::array<float, 10> table{};
+    } fog;
 };
 struct GlesRasterResult {
     RasterStatus status;

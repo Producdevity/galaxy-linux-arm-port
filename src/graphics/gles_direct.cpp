@@ -137,6 +137,10 @@ struct GlesDirect::Impl {
         Cached<std::array<std::uint32_t, 4>> pixel;
         std::array<Cached<std::array<float, 1>>, 8> bias{};
         Cached<std::array<float, 1>> constant_alpha;
+        Cached<std::array<float, 4>> fog;
+        Cached<std::array<float, 3>> fog_color;
+        Cached<std::array<float, 1>> fog_center;
+        Cached<std::array<float, 10>> fog_table;
         std::uint64_t used = 0, segment = 0;
         // Small draws of a batchable program use its batched variant; see draw_batched.
         bool batchable = false;
@@ -464,6 +468,10 @@ struct GlesDirect::Impl {
         for (unsigned i = 0; i < 8; ++i) p.sampler_lod[i].location = location("uGxSamplerLod[" + std::to_string(i) + "]");
         for (unsigned i = 0; i < 8; ++i) p.bias[i].location = location("uGxSamplerBias[" + std::to_string(i) + "]");
         p.constant_alpha.location = location("uGxConstantAlpha");
+        p.fog.location = location("uGxFog");
+        p.fog_color.location = location("uGxFogColor");
+        p.fog_center.location = location("uGxFogCenter");
+        p.fog_table.location = location("uGxFogTable[0]");
         p.alpha.location = location("uGxTevAlphaRef");
         p.pixel.location = location("uGxPixel");
         for (unsigned i = 0; i < 8; ++i) glUniform1i(location("uGxTexture" + std::to_string(i)), i);
@@ -1369,6 +1377,13 @@ struct GlesDirect::Impl {
         }
         if (p.alpha.update(s.tev.alpha_reference)) glUniform2i(p.alpha.location, s.tev.alpha_reference[0], s.tev.alpha_reference[1]);
         if (p.plan->constant_alpha && p.constant_alpha.update({{s.constant_alpha}})) glUniform1f(p.constant_alpha.location, s.constant_alpha);
+        if (p.plan->fog & 7) {
+            const auto& fog = s.raster.fog;
+            if (p.fog.update(fog.parameters)) glUniform4fv(p.fog.location, 1, fog.parameters.data());
+            if (p.fog_color.update(fog.color)) glUniform3fv(p.fog_color.location, 1, fog.color.data());
+            if (p.fog_center.update({{fog.center}})) glUniform1f(p.fog_center.location, fog.center);
+            if (p.fog_table.update(fog.table)) glUniform1fv(p.fog_table.location, 10, fog.table.data());
+        }
         for (unsigned i = 0; i < 16; ++i) if (p.scales[i].update(s.coordinate_scale[i]))
             glUniform2f(p.scales[i].location, s.coordinate_scale[i][0], s.coordinate_scale[i][1]);
         if (p.plan->indirect.lookup_mask) {

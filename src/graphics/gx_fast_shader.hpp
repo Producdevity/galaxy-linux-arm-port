@@ -14,8 +14,11 @@ namespace galaxy::gx {
 // uGxTevAlphaRef, vec2 uGxCoordinateScale[16], float uGxSamplerBias[8], and the
 // indirect uniforms of the exact model. batched programs read the TEV registers
 // from the flat gx_register0..3 inputs of a batched transform instead. Coordinates
-// in affine are vec2 inputs used without the projective division.
+// in affine are vec2 inputs used without the projective division. fog (type |
+// orthographic << 3 | range << 4, see GlesRasterPlan::Fog) adds uGxFog (a, b,
+// shift, c), uGxFogColor and, with range adjustment, uGxFogCenter/uGxFogTable[10].
 std::string fast_fragment_source(const TevPipeline&, const IndirectSnapshot&, std::uint8_t maps,
-                                 bool early_depth, bool constant_alpha, bool batched = false, std::uint8_t affine = 0);
+                                 bool early_depth, bool constant_alpha, bool batched = false, std::uint8_t affine = 0,
+                                 std::uint8_t fog = 0);
 
 } // namespace galaxy::gx
