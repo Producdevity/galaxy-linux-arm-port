@@ -1330,6 +1330,24 @@ void GlesRenderer::Impl::present_gl(const FramebufferView& f, int width, int hei
               bottom = (height - h) / 2;
     try {
         g.fullscreen_state();
+        if (!black && g.rgb_xfb()) {
+            // Resident RGB XFBs present as a nearest blit, rows flipped to the window's order.
+            const auto xfb = std::find_if(g.xfbs.begin(), g.xfbs.end(), [&](const auto& x) {
+                return x.data == f.bytes.data && x.width == int(f.width) && x.height == int(f.height);
+            });
+            if (xfb != g.xfbs.end()) {
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                if (w != width || h != height) { glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); }
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, xfb->framebuffer);
+                glBlitFramebuffer(0, 0, xfb->width, xfb->height, left, bottom + h, left + w, bottom, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+                g.bound_frames();
+                gl_check("native VI RGB presentation");
+                ++g.stats.presentations;
+                if (g.swap) g.swap();
+                return;
+            }
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT);
