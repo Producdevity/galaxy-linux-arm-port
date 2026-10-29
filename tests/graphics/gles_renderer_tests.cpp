@@ -475,6 +475,26 @@ void direct_batched_draws() {
     renderer.wait_until_idle();
     check(renderer.stats().direct.batched_draws == 3, "position texgens keep the object-space path");
 }
+void direct_clip_culling() {
+    for (const auto shading : {DirectShading::exact, DirectShading::fast}) {
+        GlesLimits limits; limits.direct.shading = shading;
+        GlesRenderer renderer(limits); Fixture f; const auto command = f.command();
+        renderer.draw_direct(f.decoder.state(), command, f.memory);
+        renderer.wait_until_idle();
+        auto s = renderer.stats().direct;
+        check(s.culled_draws == 0 && s.submissions == 1, "visible draws are submitted");
+        const auto bytes = s.vertex_bytes;
+        f.f(3, 2000.0f);
+        renderer.draw_direct(f.decoder.state(), command, f.memory);
+        renderer.wait_until_idle();
+        s = renderer.stats().direct;
+        check(s.culled_draws == 1 && s.submissions == 1 && s.vertex_bytes == bytes, "draws beyond a clip plane are dropped");
+        f.xf(0x1005, 1);
+        renderer.draw_direct(f.decoder.state(), command, f.memory);
+        renderer.wait_until_idle();
+        check(renderer.stats().direct.culled_draws == 1, "clip-disabled draws are never culled");
+    }
+}
 void direct_geometry_cache() {
     struct Indexed : test::Memory {
         std::vector<std::uint8_t> positions;
@@ -536,6 +556,7 @@ int main() {
         resident_copies();
         direct_geometry_cache();
         direct_batched_draws();
+        direct_clip_culling();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

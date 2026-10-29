@@ -48,6 +48,12 @@ textures and remaining XF matrix memory are unchanged share one state plan and
 uniform block, and merge into one GL draw; particles and layout panes otherwise
 cost a driver draw each.
 
+Draws are dropped when all corners of their object-space bounds, under the
+draw's position matrix and the XF projection, lie beyond one clip plane (with
+a small relative margin); resident single-matrix geometry keeps its bounds, so
+such draws also skip state, uniform and texture work. Clip-disabled draws and
+per-vertex-matrix geometry are never culled.
+
 EFB texture copies stay GPU-resident: a shader writes the texels the copy's
 sample format decodes (`decode_texture_copy`). A later lookup at the same
 address with that format, size, one level and natural tile stride samples the

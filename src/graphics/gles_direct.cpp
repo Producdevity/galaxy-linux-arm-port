@@ -2,6 +2,7 @@
 
 #include <GLES3/gl32.h>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 #include <list>
@@ -185,6 +186,9 @@ struct GlesDirect::Impl {
         // Display-list payload identity: unchanged while its source reports no write.
         const std::uint8_t* fifo_pointer = nullptr;
         std::uint64_t fifo_generation = 0;
+        // Object-space position bounds (min xyz, max xyz) of single-matrix geometry.
+        bool boxed = false;
+        std::array<float, 6> box{};
     };
     // Mali drivers pay per draw for every live buffer object, and writing into a
     // buffer that submitted draws use makes them copy it whole. New geometry gets
@@ -848,6 +852,7 @@ struct GlesDirect::Impl {
             g.volatile_data |= !view.generation || volatile_bases.count(base) != 0;
         }
         g.phase = static_cast<std::uint8_t>(hash & 15);
+        if (!format.matrices) { g.box = bounds(geometry_vertices.data(), g.vertex_count, format.stride); g.boxed = true; }
         std::size_t span_bytes = 0;
         for (const auto& span : g.spans) span_bytes += span.bytes.size();
         g.short_indices = g.vertex_count <= 65536;
@@ -893,6 +898,51 @@ struct GlesDirect::Impl {
             const auto range = geometry_index.equal_range(last->hash);
             for (auto it = range.first; it != range.second; ++it) if (it->second == last) { erase_geometry(it); break; }
         }
+    }
+    static std::array<float, 6> bounds(const std::uint8_t* records, std::size_t count, std::size_t stride) {
+        std::array<float, 6> box{{INFINITY, INFINITY, INFINITY, -INFINITY, -INFINITY, -INFINITY}};
+        for (std::size_t v = 0; v < count; ++v) {
+            float position[3];
+            std::memcpy(position, records + v * stride, sizeof position);
+            for (unsigned k = 0; k < 3; ++k) { box[k] = std::min(box[k], position[k]); box[3 + k] = std::max(box[3 + k], position[k]); }
+        }
+        return box;
+    }
+    // True when every corner of the box, transformed by the 3x4 rows m and the XF
+    // projection, lies beyond one clip plane; such geometry produces no fragments.
+    // Disabled clipping and non-finite values never cull.
+    static bool outside_clip(const State& state, const float* m, const std::array<float, 6>& box) {
+        if (state.xf(0x1005)) return false;
+        float p[6];
+        for (unsigned i = 0; i < 6; ++i) { const auto word = state.xf(static_cast<std::uint16_t>(0x1020 + i)); std::memcpy(&p[i], &word, 4); }
+        const bool ortho = state.xf(0x1026) != 0;
+        unsigned common = 0x3f;
+        for (unsigned c = 0; c < 8 && common; ++c) {
+            const float x = box[c & 1 ? 3 : 0], y = box[c & 2 ? 4 : 1], z = box[c & 4 ? 5 : 2];
+            const float ex = m[0] * x + m[1] * y + m[2] * z + m[3];
+            const float ey = m[4] * x + m[5] * y + m[6] * z + m[7];
+            const float ez = m[8] * x + m[9] * y + m[10] * z + m[11];
+            const float cx = ex * p[0] + (ortho ? p[1] : ez * p[1]);
+            const float cy = ey * p[2] + (ortho ? p[3] : ez * p[3]);
+            const float cz = 2 * (ez * p[4] + p[5]);
+            const float cw = ortho ? 1.0f : -ez;
+            // A relative margin keeps geometry the GPU might still rasterize at the edge.
+            const float w = cw + std::fabs(cw) * 1e-4f;
+            unsigned out = 0;
+            if (cx < -w) out |= 1;
+            if (cx > w) out |= 2;
+            if (cy < -w) out |= 4;
+            if (cy > w) out |= 8;
+            if (cz + cw < -w) out |= 16;
+            if (cz + cw > w) out |= 32;
+            common &= out;
+        }
+        return common != 0;
+    }
+    bool outside_clip(const State& state, unsigned row, const std::array<float, 6>& box) const {
+        float m[12];
+        std::memcpy(m, state.xf_data() + row * 4, sizeof m);
+        return outside_clip(state, m, box);
     }
     // Small draws stream eye-space positions with their TEV registers so that
     // consecutive ones differing only in those merge into a single GL draw.
@@ -971,6 +1021,13 @@ struct GlesDirect::Impl {
             std::memcpy(out, eye, sizeof eye);
             std::memcpy(out + format.stride, registers.data(), sizeof registers);
         }
+        static constexpr float identity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+        if (result.indices && outside_clip(state, identity, bounds(vertices.data() + at, result.vertices, batched.stride))) {
+            vertices.resize(at);
+            indices.resize(indices.size() - result.indices);
+            ++stats.culled_draws;
+            return true;
+        }
         run.vertices += result.vertices;
         stats.vertex_bytes += std::size_t{result.vertices} * batched.stride;
         ++stats.draws; ++stats.batched_draws;
@@ -986,6 +1043,18 @@ struct GlesDirect::Impl {
         if (zero_area(draw)) { ++stats.zero_area; return; }
         auto& p = program(state, draw);
         if (p.batchable && draw_batched(p, state, draw, memory, cmpr)) return;
+        const auto format = stream_format(draw.layout);
+        // Resident geometry is found first, so draws outside the clip volume skip all state work.
+        Geometry* cached = nullptr;
+        std::uint64_t hash = 0;
+        bool cache = false;
+        if (limits.geometries && cacheable(draw)) {
+            build_geometry_key(state, draw, format);
+            cached = find_geometry_by_pointer(draw, memory);
+            cache = cached || !unstable(hash = geometry_hash(draw));
+            if (cache && !cached) cached = find_geometry(draw, memory, hash);
+            if (cached && cached->boxed && outside_clip(state, state.matrix_index(0), cached->box)) { ++stats.culled_draws; return; }
+        }
         if (!(last_state.valid && last_state.bp == state.bp_revision() && last_state.xf == state.xf_register_revision() &&
               last_state.program == &p && last_state.segment == segment)) {
             states.emplace_back();
@@ -1015,21 +1084,14 @@ struct GlesDirect::Impl {
             last_textures.valid = true; last_textures.bp = state.bp_revision(); last_textures.segment = segment;
             last_textures.frame = frame; last_textures.program = &p;
         }
-        const auto format = stream_format(draw.layout);
         if (runs.empty() || runs.back().format != format) {
             const auto base = (vertices.size() + 15) & ~std::size_t{15};
             vertices.resize(base);
             runs.push_back({format, static_cast<std::uint32_t>(base), 0});
         }
         const auto latches = format.matrices ? std::array<std::uint32_t, 3>{} : stream_matrix_latches(state);
-        std::uint64_t hash = 0;
-        Geometry* known = nullptr;
-        if (limits.geometries && cacheable(draw)) {
-            build_geometry_key(state, draw, format);
-            known = find_geometry_by_pointer(draw, memory);
-        }
-        if (known || (limits.geometries && cacheable(draw) && !unstable(hash = geometry_hash(draw)))) {
-            Geometry* g = known ? known : find_geometry(draw, memory, hash);
+        if (cache) {
+            Geometry* g = cached;
             if (!g) {
                 geometry_vertices.clear(); geometry_indices.clear();
                 const auto converted = append_stream_vertices(state, draw, memory, format, geometry_vertices, geometry_indices, 0, &spans);
@@ -1056,8 +1118,16 @@ struct GlesDirect::Impl {
         }
         auto& run = runs.back();
         const auto low = run.vertices;
+        const auto at = vertices.size();
         const auto result = append_stream_vertices(state, draw, memory, format, vertices, indices, run.vertices, nullptr);
         if (!result) throw std::runtime_error(result.message);
+        if (result.indices && !format.matrices &&
+            outside_clip(state, state.matrix_index(0), bounds(vertices.data() + at, result.vertices, format.stride))) {
+            vertices.resize(at);
+            indices.resize(indices.size() - result.indices);
+            ++stats.culled_draws;
+            return check_segment();
+        }
         run.vertices += result.vertices;
         stats.vertex_bytes += std::size_t{result.vertices} * format.stride;
         ++stats.draws;
