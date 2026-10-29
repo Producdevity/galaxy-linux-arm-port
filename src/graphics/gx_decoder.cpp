@@ -153,8 +153,10 @@ bool Decoder::execute_list(std::uint32_t address, std::size_t size, unsigned dep
 bool Decoder::parse_list(ByteView bytes, unsigned depth, Budget& budget) {
     std::size_t offset = 0;
     while (offset < bytes.size) {
-        std::size_t consumed = 0;
-        const auto result = command({bytes.data + offset, bytes.size - offset}, consumed, depth, budget);
+        std::size_t consumed = 5;
+        Parse result;
+        if (!bp_command(bytes.data + offset, bytes.size - offset, depth, budget, result))
+            result = command({bytes.data + offset, bytes.size - offset}, consumed, depth, budget);
         if (result == Parse::incomplete) {
             return fail(Error::truncated_command, "GX display list ends inside a command");
         }
@@ -163,6 +165,18 @@ bool Decoder::parse_list(ByteView bytes, unsigned depth, Budget& budget) {
         }
         offset += consumed;
     }
+    return true;
+}
+
+bool Decoder::bp_command(const std::uint8_t* input, std::size_t size, unsigned depth, Budget& budget, Parse& result) {
+    if (size < 5 || input[0] != 0x61 || limits_.max_command_bytes < 5) return false;
+    if (++budget.commands > limits_.max_commands || (depth == 0 && 5 > limits_.max_expanded_bytes - budget.bytes)) {
+        fail(Error::work_limit, "GX command work limit exceeded");
+        result = Parse::failed;
+        return true;
+    }
+    if (depth == 0) budget.bytes += 5;
+    result = apply_bp(be32(input + 1)) && status_ ? Parse::complete : Parse::failed;
     return true;
 }
 
@@ -362,11 +376,12 @@ Status Decoder::feed(ByteView bytes) try {
             pending_.insert(pending_.end(), bytes.data + offset, bytes.data + bytes.size);
             break;
         }
-        std::size_t consumed = 0;
+        std::size_t consumed = 5;
         const bool buffered = !pending_.empty();
         const auto input = buffered ? ByteView{pending_.data(), pending_.size()}
                                     : ByteView{bytes.data + offset, bytes.size - offset};
-        const auto result = command(input, consumed, 0, budget);
+        Parse result;
+        if (!bp_command(input.data, input.size, 0, budget, result)) result = command(input, consumed, 0, budget);
         if (result == Parse::failed) {
             break;
         }

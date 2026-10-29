@@ -102,6 +102,8 @@ private:
     struct Budget { std::size_t commands = 0; std::size_t bytes = 0; };
     enum class Parse { complete, incomplete, failed };
     Parse command(ByteView input, std::size_t& consumed, unsigned depth, Budget& budget);
+    // command() for a complete BP write; false leaves anything else to command().
+    bool bp_command(const std::uint8_t* input, std::size_t size, unsigned depth, Budget& budget, Parse& result);
     bool execute_list(std::uint32_t address, std::size_t size, unsigned depth, Budget& budget);
     bool charge_list(std::size_t size, unsigned depth, Budget& budget);
     bool parse_list(ByteView bytes, unsigned depth, Budget& budget);

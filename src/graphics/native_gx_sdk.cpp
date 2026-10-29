@@ -139,6 +139,20 @@ struct SourceRegistry {
         if (found != regions.end()) recent[next_recent++ % recent.size()] = {layout, found};
         return found;
     }
+    std::array<Recent, 8> recent_addresses{};
+    unsigned next_address = 0;
+    // The last region starting at or below a GX address; the recent ones are tried first.
+    Regions::iterator at_address(std::uint32_t address) {
+        for (const auto& r : recent_addresses)
+            if (r.layout == layout && address >= r.region->first && address - r.region->first < r.region->second.size)
+                return r.region;
+        auto found = regions.upper_bound(address);
+        if (found == regions.begin()) return regions.end();
+        --found;
+        if (address - found->first < found->second.size)
+            recent_addresses[next_address++ % recent_addresses.size()] = {layout, found};
+        return found;
+    }
     Regions::iterator native_overlap(std::uintptr_t pointer, std::size_t bytes) {
         const auto next = by_pointer.lower_bound(pointer);
         if (next != by_pointer.begin()) {
@@ -275,7 +289,6 @@ struct NativeGx::Impl {
     std::vector<std::vector<std::uint8_t>> spare;
     std::uint64_t submitted = 0, completed = 0;
     std::thread::id decode_thread = std::this_thread::get_id();
-    struct CopyCache { bool valid = false; std::uint64_t layout = 0; std::map<std::uint32_t, struct SourceRegistry::Region>::iterator found; } copy_cache;
     std::uint64_t frame = 0; // Display copies so far.
     bool running_syncs = false;
     int sync_snapshot = -1; // Snapshot of the draw-sync callback running now.
@@ -700,10 +713,8 @@ std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std
 ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return {};
-    const auto& regions = impl_->registry->regions;
-    auto found = regions.upper_bound(address);
-    if (found == regions.begin()) return {};
-    --found;
+    const auto found = impl_->registry->at_address(address);
+    if (found == impl_->registry->regions.end()) return {};
     const auto& region = found->second;
     const auto offset = std::size_t{address - found->first};
     if (region.encoding != SourceEncoding::canonical_big_endian ||
@@ -715,10 +726,8 @@ MemoryArrayView NativeGx::array_view(std::uint32_t address) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none || !impl_->drawing ||
         impl_->decode_thread != std::this_thread::get_id()) return {};
-    const auto& regions = impl_->registry->regions;
-    auto found = regions.upper_bound(address);
-    if (found == regions.begin()) return {};
-    --found;
+    const auto found = impl_->registry->at_address(address);
+    if (found == impl_->registry->regions.end()) return {};
     const auto& region = found->second;
     const auto offset = std::size_t{address - found->first};
     const auto unit = region.encoding == SourceEncoding::canonical_big_endian ? 0u :
@@ -736,7 +745,7 @@ ByteView NativeGx::begin_borrow(std::uint32_t address, std::size_t bytes) {
 void NativeGx::end_borrow() { impl_->registry->return_borrow(); }
 std::uint64_t NativeGx::source_generation(const void* data) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    const auto found = impl_->registry->native_region(reinterpret_cast<std::uintptr_t>(data));
+    const auto found = impl_->registry->containing(reinterpret_cast<std::uintptr_t>(data));
     return found == impl_->registry->regions.end() ? 0 : found->second.generation;
 }
 void NativeGx::note_cpu_write(const void* data, std::size_t bytes) {
@@ -753,18 +762,8 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none || (bytes && !output)) return false;
     auto& registry = *impl_->registry;
-    // Indexed matrix loads hit the same array repeatedly; reuse the last region.
-    auto& cache = impl_->copy_cache;
-    SourceRegistry::Regions::iterator found;
-    if (cache.layout == registry.layout && cache.valid && address >= cache.found->first &&
-        address - cache.found->first < cache.found->second.size) {
-        found = cache.found;
-    } else {
-        found = registry.regions.upper_bound(address);
-        if (found == registry.regions.begin()) return false;
-        --found;
-        cache = {true, registry.layout, found};
-    }
+    const auto found = registry.at_address(address);
+    if (found == registry.regions.end()) return false;
     const auto& region = found->second;
     const auto offset = std::size_t{address - found->first};
     if (offset > region.size || bytes > region.size - offset) return false;
