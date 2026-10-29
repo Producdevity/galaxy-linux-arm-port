@@ -810,6 +810,21 @@ void main(){
     }
     void resident_pass(const TextureCopy& p, GlesDirect::ResidentTarget target) {
         const bool fast = fast_copy(p);
+        // Fast RGB copies are blits: the EFB colour already is the texel the copy decodes
+        // to, and alpha reads as one where the copy format or EFB has none.
+        if (fast && (p.format == 4 || p.format == 6)) {
+            fullscreen_state();
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, color_framebuffer ? color_framebuffer : framebuffer);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target.framebuffer);
+            glBlitFramebuffer(p.x, efb_height - p.y - p.height, p.x + p.width, efb_height - p.y,
+                              0, p.destination_height(), p.destination_width(), 0, GL_COLOR_BUFFER_BIT,
+                              p.half_scale ? GL_LINEAR : GL_NEAREST);
+            glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, target.texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, p.format == 4 || !p.rgba6 ? GL_ONE : GL_ALPHA);
+            glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+            gl_check("resident EFB texture blit");
+            return;
+        }
         const std::uint32_t mode = std::uint32_t(p.format) | (std::uint32_t(p.half_scale) << 8) | (std::uint32_t(p.rgba6) << 9) |
                                    (std::uint32_t(p.luminance) << 10) | (std::uint32_t(p.depth) << 11) | (std::uint32_t(fast) << 12);
         auto found = std::find_if(resident_programs.begin(), resident_programs.end(), [&](const auto& r) { return r.mode == mode; });
@@ -865,6 +880,8 @@ void main(){
         glBindVertexArray(vao);
         glUseProgram(found->name);
         glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, target.texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ALPHA); // Targets are reused across formats.
         glBindTexture(GL_TEXTURE_2D, p.depth ? depth : color);
         if (fast) {
             glBindSampler(0, copy_sampler(p.half_scale));
