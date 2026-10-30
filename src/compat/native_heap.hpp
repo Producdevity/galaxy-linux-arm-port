@@ -12,6 +12,11 @@ namespace galaxy::compat {
 void register_heap_bounds(const JKRHeap* heap, const void* data, std::size_t size) noexcept;
 bool may_belong_to_heap(const void* pointer) noexcept;
 
+// Exact spans of the game arenas, which hold only JKR heap memory. At most two,
+// registered before the game heaps exist and cleared after they are destroyed.
+void register_game_arena(const void* data, std::size_t size) noexcept;
+void clear_game_arenas() noexcept;
+
 // Bootstrap and heap-tree changes require quiesced users and one owner thread.
 bool configure_heap_arena(void* storage, std::size_t size) noexcept;
 bool take_heap_arena(char** storage, std::uint32_t* size) noexcept;

@@ -13,6 +13,15 @@ namespace {
 char* arena_storage;
 std::uint32_t arena_size;
 std::atomic<std::uintptr_t> heap_begin{UINTPTR_MAX}, heap_end{0};
+std::atomic<std::uintptr_t> game_arenas[2][2];
+
+bool in_game_arena(const void* pointer) noexcept {
+    const auto address = reinterpret_cast<std::uintptr_t>(pointer);
+    for (const auto& span : game_arenas)
+        if (address >= span[0].load(std::memory_order_acquire) && address < span[1].load(std::memory_order_acquire))
+            return true;
+    return false;
+}
 
 void include_heap_span(const void* pointer, std::size_t bytes) noexcept {
     const auto begin = reinterpret_cast<std::uintptr_t>(pointer);
@@ -41,6 +50,24 @@ namespace galaxy::compat {
 void register_heap_bounds(const JKRHeap* heap, const void* data, std::size_t size) noexcept {
     include_heap_span(heap, sizeof(JKRHeap));
     include_heap_span(data, size);
+}
+
+void register_game_arena(const void* data, std::size_t size) noexcept {
+    const auto begin = reinterpret_cast<std::uintptr_t>(data);
+    for (auto& span : game_arenas) {
+        if (span[1].load(std::memory_order_relaxed)) continue;
+        span[0].store(begin, std::memory_order_relaxed);
+        span[1].store(begin + size, std::memory_order_release);
+        return;
+    }
+    heap_panic(__FILE__, __LINE__, "more than two game arenas");
+}
+
+void clear_game_arenas() noexcept {
+    for (auto& span : game_arenas) {
+        span[1].store(0, std::memory_order_release);
+        span[0].store(0, std::memory_order_relaxed);
+    }
 }
 
 bool may_belong_to_heap(const void* pointer) noexcept {
@@ -125,6 +152,9 @@ void release_owned_allocation(void* pointer) noexcept {
             heap->free(pointer);
             return;
         }
+        // Like JKRHeap::free: arena memory no live heap owns went with its heap
+        // during teardown. Heap bounds are conservative and may cover host memory.
+        if (in_game_arena(pointer)) return;
     }
     std::free(pointer);
 }

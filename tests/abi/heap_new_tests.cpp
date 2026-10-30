@@ -179,7 +179,16 @@ int main() {
     external_heap_ownership(root);
     separate_heap_ownership(root);
     require(root->getTotalFreeSize()==initial && root->check(),"game allocations deleted after scope route by ownership");
-    root->destroy(); std::free(storage);
+    galaxy::compat::register_game_arena(storage,65536);
+    int* orphan;
+    {
+        galaxy::compat::HeapAllocationScope scope(root);
+        orphan=new int(41);
+    }
+    root->destroy();
+    require(!JKRHeap::findFromRoot(orphan),"destroyed root no longer owns its memory");
+    delete orphan;
+    galaxy::compat::clear_game_arenas(); std::free(storage);
     int* after_root=new int(23); require(*after_root==23,"host allocation after root teardown"); delete after_root;
     std::puts("scoped global new, ownership, failure and alignment tests passed");
 }

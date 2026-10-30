@@ -36,6 +36,8 @@ bool configure_game_arenas(void* primary, std::size_t primary_size,
     constexpr auto heap_reservation = (sizeof(JKRExpHeap)+31)&~std::size_t{31};
     if (second_end-second < reserved_aram_bytes + heap_reservation + sizeof(JKRExpHeap::CMemBlock)) return false;
     if (!galaxy::compat::configure_heap_arena(primary,primary_size)) return false;
+    galaxy::compat::register_game_arena(primary,primary_size);
+    galaxy::compat::register_game_arena(secondary,secondary_size);
     secondary_begin=second; secondary_end=second_end; secondary_hi=second_end;
     return true;
 }
@@ -44,6 +46,7 @@ bool release_game_arenas() noexcept {
     std::lock_guard<std::mutex> lock(arena_mutex);
     if (JKRHeap::sRootHeap) return false;
     if (!galaxy::compat::reset_heap_arena_configuration()) return false;
+    galaxy::compat::clear_game_arenas();
     reset_aram_service();
     JKRHeap::setAltAramStartAdr(nullptr);
     HeapMemoryWatcher::sRootHeapGDDR3=nullptr;
