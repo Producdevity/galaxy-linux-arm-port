@@ -178,3 +178,4 @@
 0178-native-dsp-oscillator-voices.patch
 0179-native-water-vertex-arrays.patch
 0180-native-scene-draw-sync-completion.patch
+0181-native-capture-zero-divisions.patch
