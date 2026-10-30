@@ -1,6 +1,7 @@
 #include "native_charwriter_fixture.hpp"
 #include "graphics/gx_draw.hpp"
 #include "compat/native_heap.hpp"
+#include "compat/native_vertex_sources.hpp"
 #include "native_font_fixture.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <JSystem/JUtility/JUTException.hpp>
@@ -93,6 +94,24 @@ void ownership(JKRExpHeap* heap) {
         scene->destroy();
         auto again=context.register_source(blocks[1].data(),blocks[1].size(),SourceEncoding::canonical_big_endian);
         require(again&&again.token()==token&&context.error()==NativeError::none,"released range not reused after its scene heap");
+    }
+    // Host-filled vertex arrays stay registered until the heap that was current disposes them.
+    {
+        static const std::array<float,8> table{0,0,1,0,0,1,1,1};
+        std::array<std::int16_t,6> normals{};
+        auto* scene=JKRExpHeap::create(65536,heap,false);require(scene,"vertex scene heap");
+        const auto before=context.source_count();
+        {
+            galaxy::compat::HeapAllocationScope allocation(scene);
+            galaxy::compat::retain_vertex_floats(table.data(),sizeof table);
+            galaxy::compat::retain_vertex_floats(table.data(),sizeof table);
+            galaxy::compat::retain_vertex_shorts(normals.data(),sizeof normals);
+        }
+        require(context.source_count()==before+2&&context.error()==NativeError::none,"a shared table registers once beside other arrays");
+        require(context.array_address(GX_VA_TEX0,table.data())!=0&&context.error()==NativeError::none,"retained table resolves as a vertex array");
+        scene->freeAll();
+        require(context.source_count()==before,"heap disposal ends the registrations");
+        scene->destroy();
     }
 }
 void exercise(std::vector<u8>& bytes,const char* name) {
