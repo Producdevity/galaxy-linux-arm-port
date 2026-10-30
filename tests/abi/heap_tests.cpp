@@ -140,6 +140,12 @@ struct Disposer : JKRDisposer {
         if (recursive) { void* p = mHeap->alloc(16, 8); require(p, "recursive allocation in disposer"); mHeap->free(p); }
     }
 };
+// Owns a child heap created after itself, as MoviePlayerSimple does.
+struct HeapOwner : JKRDisposer {
+    JKRExpHeap* heap;
+    explicit HeapOwner(JKRHeap* parent) : heap(JKRExpHeap::create(4096, parent, false)) {}
+    ~HeapOwner() override { JKRHeap::destroy(heap); }
+};
 void nested_and_disposers() {
     Arena arena;
     auto* root = arena.root;
@@ -155,6 +161,12 @@ void nested_and_disposers() {
     require(destroyed == 1 && root->mChildTree.getNumChildren() == 0, "nested disposal removes every child");
     require(JKRHeap::getCurrentHeap() == root, "current heap restored to live parent");
     require(root->getTotalFreeSize() == initial, "nested backing blocks returned");
+    auto* owning = JKRExpHeap::create(65536, root, false);
+    auto* owner = new (owning, 0) HeapOwner(owning);
+    require(owner && owner->heap && owner->heap->getParent() == owning, "owner creates its child heap");
+    owning->destroy();
+    require(root->mChildTree.getNumChildren() == 0 && root->getTotalFreeSize() == initial,
+            "disposers run in creation order, so an owner destroys its own child heap");
     int head_count = 0, tail_count = 0;
     auto* head = new (root, 8) Disposer(&head_count, true);
     auto* tail = new (root, -32) Disposer(&tail_count, true);
