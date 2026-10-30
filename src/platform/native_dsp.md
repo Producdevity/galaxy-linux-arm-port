@@ -16,7 +16,11 @@ canonical PCM8, PCM16 or AFC data in the registered ARAM backing and constructs 
 fixed-cache [playback cursor](jas_wave_decoder.md). Fractional Q12 pitch uses
 Petari's four-tap, 64-phase resampling coefficients with persistent history and
 bounded zero input while draining a finite tail. Exact unit-rate voices need no
-rate conversion. Signed Q15 bus products accumulate in wide stereo sums; the
+rate conversion. Oscillator programs (0xF0 plus the type, patch 0178) generate
+at the output rate with the Q12 pitch as phase step: type 0 is a square wave and
+type 3 one with a quarter duty cycle, both at +-0x4000, and type 1 a full-scale
+saw. Their 16-bit phase persists between subframes; they finish only when
+stopped. Other oscillator types fail. Signed Q15 bus products accumulate in wide stereo sums; the
 master gain preserves unity for `setDSPMixerLevel(1)`, and final samples saturate
 to s16. Direct gain changes ramp over eighty samples. Automatic stereo panning
 uses the primary quarter-sine table and a separate volume ramp; direct-mode

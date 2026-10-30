@@ -35,6 +35,9 @@ struct Voice {
     // x[n-1], x[n-2], y[n-1], y[n-2]
     std::array<s16,4> biquad{};
     bool converted = false, exhausted = false;
+    // Oscillator source type, or -1 for a wave, and its 16-bit phase.
+    int oscillator = -1;
+    u16 phase = 0;
 };
 struct State {
     bool booted=false, tables=false, failed=false, frame=false, mail=false;
@@ -111,7 +114,7 @@ void validate_voice(unsigned index) {
     const auto& channel = state.channels[index];
     if (!channel.mIsActive || channel.mIsFinished) return;
     const auto& voice = voice_state[index];
-    if (!voice.cursor) fail("native DSP active voice has no prepared sample source");
+    if (!voice.cursor && voice.oscillator < 0) fail("native DSP active voice has no prepared sample source");
     if (channel.mPitch > 0x7fff || channel.mForcedStop > 1)
         fail("native DSP invalid stop flag or invalid pitch");
     // Bit 5 enables the biquad and the low five bits give the FIR length. JAudio only
@@ -122,7 +125,7 @@ void validate_voice(unsigned index) {
     // reverb send. Only front positions are mixed; the rear buses are not implemented.
     if (channel._58 && ((channel._50 >> 8) > 127 || (channel._50 & 255) || channel._52 > 32767 || channel._54 > 32767 || channel._56 > 32767))
         fail("native DSP automatic surround routing or gain is unsupported");
-    if (cursor_changed(channel,voice)) {
+    if (voice.cursor && cursor_changed(channel,voice)) {
         auto validated = voice;
         apply_stream_window(validated,channel);
     }
@@ -172,6 +175,22 @@ s16 next_voice_sample(Voice& voice, u16 pitch) {
         sum += std::int64_t(voice.resample_history[i]) * coefficient;
     }
     return std::clamp<std::int64_t>(floor_shift(sum,15),-32768,32767);
+}
+// Oscillators run at the output rate with the pitch as phase step: type 0 is a square
+// wave and type 3 one with a quarter duty cycle, both at +-0x4000; type 1 is a full-scale
+// saw. The phase keeps 16 bits between subframes.
+void oscillate(Voice& voice, u16 pitch, std::array<s16,80>& samples) {
+    if (voice.oscillator == 1) {
+        for (auto& sample : samples) { sample = s16(voice.phase); voice.phase = u16(voice.phase + (pitch >> 1)); }
+        return;
+    }
+    const unsigned shift = voice.oscillator == 0 ? 1 : 2, mask = (1u << shift) - 1;
+    std::uint32_t position = std::uint32_t(voice.phase) << shift;
+    for (auto& sample : samples) {
+        sample = (position >> 16) & mask ? s16(-0x4000) : s16(0x4000);
+        position += std::uint32_t(pitch) << (shift - 1);
+    }
+    voice.phase = u16(position >> shift);
 }
 // y[n] = y[n-1] + ((x[n] - x[n-1]) * c >> 7), saturating: gain c/128 on every step, so
 // large amounts clip the waveform. IIR slot 4 holds c; zero bypasses the stage.
@@ -264,14 +283,16 @@ void render_subframe(s16* left, s16* right) {
         auto& channel = state.channels[index];
         if (!channel.mIsActive || channel.mIsFinished) continue;
         auto& voice = voice_state[index];
-        if (cursor_changed(channel,voice)) apply_stream_window(voice,channel);
+        if (voice.cursor && cursor_changed(channel,voice)) apply_stream_window(voice,channel);
         const bool stopping = channel.mForcedStop != 0;
         const auto pan = channel._50 >> 8;
         const unsigned left_gain = channel._58 ? pan_gain(127 - pan) : 0;
         const unsigned right_gain = channel._58 ? pan_gain(pan) : 0;
         if (!channel.mPauseFlag) {
+            std::array<s16,80> generated;
+            if (voice.oscillator >= 0) oscillate(voice, channel.mPitch, generated);
             for (unsigned sample_index = 0; sample_index < 80; ++sample_index) {
-                auto sample = next_voice_sample(voice,channel.mPitch);
+                auto sample = voice.oscillator >= 0 ? generated[sample_index] : next_voice_sample(voice,channel.mPitch);
                 if (const u16 amount = channel.iir_filter_params[4]) sample = distort(voice, amount, sample);
                 if (const unsigned taps = channel.mFilterMode & 0x1f) sample = fir(voice, channel.fir_filter_params, taps, sample);
                 if (channel.mFilterMode & 0x20) sample = biquad(voice, channel.iir_filter_params, sample);
@@ -296,8 +317,13 @@ void render_subframe(s16* left, s16* right) {
         }
         if (channel._58) channel._54 = stopping ? 0 : channel._56;
         else for (auto& bus : channel._10) bus[2] = stopping ? 0 : bus[1];
-        channel._60 = voice.fraction;
         channel._8 = 0;
+        if (voice.oscillator >= 0) {
+            channel._60 = voice.phase;
+            if (stopping) channel.mIsFinished = 1;
+            continue;
+        }
+        channel._60 = voice.fraction;
         channel._64 = voice.cached = voice.cursor->decoded_remaining();
         channel._74 = voice.remaining = voice.cursor->remaining_samples() - voice.cached;
         channel._70 = voice.read_offset = voice.aram_offset + voice.cursor->encoded_offset();
@@ -352,6 +378,13 @@ void configure_native_dsp_wave(JASDsp::TChannel* channel, const JASWaveInfo& wav
     if (playback.loop && skip == 1) skip = playback.loop_start;
     if (skip < end) for (std::uint32_t i = 0; i < skip; ++i) { s16 sample; prepared.cursor->read(sample); }
     prepared.exhausted = prepared.cursor->finished();
+    voice_state[index] = prepared;
+}
+void configure_native_dsp_oscillator(JASDsp::TChannel* channel, std::uint32_t type) {
+    const auto index = voice_index(channel);
+    if (type != 0 && type != 1 && type != 3) fail("native DSP oscillator type is not implemented");
+    Voice prepared;
+    prepared.oscillator = int(type);
     voice_state[index] = prepared;
 }
 void dsp_memory_fence(const void* data,std::size_t bytes) {

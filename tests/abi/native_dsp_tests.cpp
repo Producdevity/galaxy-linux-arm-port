@@ -274,6 +274,33 @@ int main(){
         }
         require(left[80]>0,"automatic reverb test has signal");
     }
+    {
+        // Oscillator programs: at pitch 4096 a square wave toggles every 16 output samples,
+        // the quarter-duty one stays high for 8 of every 32, and the saw climbs 2048 a sample.
+        const auto oscillator = [&](u32 type) -> JASDsp::TChannel& {
+            galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();JASDsp::setDSPMixerLevel(1.0f);
+            auto& channel=JASDsp::CH_BUF[0];channel.init();channel.setFilterMode(0);channel.setOscInfo(type);channel.setPitch(4096);
+            for(unsigned bus=0;bus<6;++bus){channel.setBusConnect(bus,0);channel.setMixerInitVolume(bus,0);}
+            channel.setBusConnect(0,1);channel.setMixerInitVolume(0,16384);channel.playStart();
+            return channel;
+        };
+        auto& square=oscillator(0);
+        for(unsigned block=0;block<2;++block){
+            subframe();
+            for(unsigned i=0;i<80;++i)require(left[i+1]==((block*80+i)/16%2?-8192:8192)&&right[i+1]==0,"square oscillator at half amplitude");
+        }
+        require(square._60==0&&!square.isFinish(),"square phase wraps after ten periods and keeps playing");
+        square.forceStop();subframe();
+        require(square.isFinish()&&left[1]!=0&&left[80]==0,"forced stop ramps an oscillator out and finishes it");
+        oscillator(3);subframe();
+        for(unsigned i=0;i<80;++i)require(left[i+1]==(i/8%4?-8192:8192),"quarter-duty square oscillator");
+        oscillator(1);subframe();
+        for(unsigned i=0;i<80;++i)require(left[i+1]==s16(u16(i*2048))/2,"saw oscillator at full scale");
+        galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
+        bool undocumented=false;try{JASDsp::CH_BUF[0].setOscInfo(2);}catch(const std::runtime_error&){undocumented=true;}
+        require(undocumented,"undocumented oscillator types are rejected");
+        galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
+    }
     JASDsp::CH_BUF[0].init();
     const auto baseline=completions;
     left.fill(1234);right.fill(-1234);JASDsp::CH_BUF[0].mIsActive=1;
@@ -320,5 +347,5 @@ int main(){
         require(rejected&&completions==baseline&&left[1]==1234&&right[1]==-1234&&std::memcmp(before_channel.data(),&JASDsp::CH_BUF[0],before_channel.size())==0,"unsupported processing rejects whole subframe before source/output advancement");
     }
     galaxy::platform::shutdown_native_dsp();JASDram=nullptr;root->destroy();require(galaxy::platform::release_game_arenas(),"teardown");
-    std::puts("actual native JAS DSP idle output, effect lines and prepared voices passed; unprepared voices and unsupported routing rejected");
+    std::puts("actual native JAS DSP idle output, effect lines, prepared voices and oscillators passed; unprepared voices and unsupported routing rejected");
 }
