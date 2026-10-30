@@ -34,7 +34,8 @@ Saves are kept in `ports/galaxy/saves`.
 | R2 + D-Pad | Pointer |
 | Start + Select | Quit |
 
-The HOME menu can only resume the game for now. Quit with Start + Select.
+Guide opens the HOME menu: move with the D-pad and choose Exit to quit, or press
+Start + Select.
 
 ## Compile
 

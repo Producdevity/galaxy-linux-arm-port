@@ -33,5 +33,9 @@ int main(){
     press(WPAD_BUTTON_B);require(RSO::HBMGetSelectBtnNum()==HBM_SELECT_HOMEBTN&&galaxy::platform::home_menu_geometry().empty(),"cancel/resume lifecycle");
     RSO::HBMInit();press(WPAD_BUTTON_DOWN);press(WPAD_BUTTON_A);require(RSO::HBMGetSelectBtnNum()==HBM_SELECT_NULL,"restart requires confirmation");press(WPAD_BUTTON_A);require(RSO::HBMGetSelectBtnNum()==HBM_SELECT_BTN2,"restart returns actual game selection");
     RSO::HBMInit();press(WPAD_BUTTON_UP);press(WPAD_BUTTON_A);require(RSO::HBMGetSelectBtnNum()==HBM_SELECT_NULL,"exit requires confirmation");press(WPAD_BUTTON_A);require(RSO::HBMGetSelectBtnNum()==HBM_SELECT_BTN1,"exit returns actual game selection");
-    require(effects>=7,"real sound callback dispatch");galaxy::platform::shutdown_native_home_menu();std::puts("native HOME menu state, controls and bounded geometry passed");
+    pad.dev_type=WPAD_DEV_FREESTYLE;auto stick=[&](float y){pad.trig=0;pad.ex_status.fs.stick.y=y;RSO::HBMCalc(&controllers);};
+    stick(-1);RSO::HBMInit();stick(-1);stick(0);press(WPAD_BUTTON_A);require(RSO::HBMGetSelectBtnNum()==HBM_SELECT_HOMEBTN,"stick held while opening does not move the selection");
+    RSO::HBMInit();stick(0);stick(-1);stick(-1);stick(0);stick(-1);stick(0);press(WPAD_BUTTON_A);press(WPAD_BUTTON_A);
+    require(RSO::HBMGetSelectBtnNum()==HBM_SELECT_BTN1,"stick edges move the selection once each");
+        require(effects>=7,"real sound callback dispatch");galaxy::platform::shutdown_native_home_menu();std::puts("native HOME menu state, controls and bounded geometry passed");
 }

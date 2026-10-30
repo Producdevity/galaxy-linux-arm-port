@@ -8,7 +8,7 @@
 
 namespace {
 struct Menu {
-    std::thread::id owner{};bool created=false,active=false,opening=false,confirming=false,wide=false;unsigned focus=0;
+    std::thread::id owner{};bool created=false,active=false,opening=false,confirming=false,wide=false;unsigned focus=0;int stick=0;
     HBMSelectBtnNum selection=HBM_SELECT_NULL;HBMSoundCallback sound=nullptr;
 } menu;
 void owner(){if(menu.owner!=std::this_thread::get_id())throw std::logic_error("HOME menu requires its game/render owner");}
@@ -33,12 +33,18 @@ void RSO::HBMCreate(const HBMDataInfo* info){owner();if(!info)throw std::invalid
 void RSO::HBMInit(){created();menu.active=true;menu.opening=true;menu.confirming=false;menu.focus=0;menu.selection=HBM_SELECT_NULL;sound(HBMSE_HOME_BUTTON);}
 void RSO::HBMCalc(const HBMControllerData* controllers){
     created();if(!controllers)throw std::invalid_argument("null HOME controllers");if(!menu.active)return;
-    u32 trigger=0;for(const auto& controller:controllers->wiiCon)if(controller.kpad&&controller.kpad->wpad_err==0)trigger|=controller.kpad->trig;
+    u32 trigger=0;int stick=0;
+    for(const auto& controller:controllers->wiiCon)if(controller.kpad&&controller.kpad->wpad_err==0){
+        trigger|=controller.kpad->trig;
+        // Handheld D-pads drive the Nunchuk stick, so it moves the selection like the Remote's D-pad.
+        if(controller.kpad->dev_type==WPAD_DEV_FREESTYLE){const float y=controller.kpad->ex_status.fs.stick.y;if(y>.5f)stick=1;else if(y<-.5f)stick=-1;}
+    }
+    const int moved=menu.opening||stick==menu.stick?0:stick;menu.stick=stick;
     if(menu.opening){trigger&=~WPAD_BUTTON_HOME;menu.opening=false;}
     if((trigger&WPAD_BUTTON_B)&&menu.confirming){menu.confirming=false;return;}
     if(trigger&(WPAD_BUTTON_HOME|WPAD_BUTTON_B)){menu.selection=HBM_SELECT_HOMEBTN;menu.active=false;sound(HBMSE_RETURN_APP);return;}
-    if(trigger&WPAD_BUTTON_DOWN){menu.focus=(menu.focus+1)%3;menu.confirming=false;sound(HBMSE_FOCUS);}
-    else if(trigger&WPAD_BUTTON_UP){menu.focus=(menu.focus+2)%3;menu.confirming=false;sound(HBMSE_FOCUS);}
+    if((trigger&WPAD_BUTTON_DOWN)||moved<0){menu.focus=(menu.focus+1)%3;menu.confirming=false;sound(HBMSE_FOCUS);}
+    else if((trigger&WPAD_BUTTON_UP)||moved>0){menu.focus=(menu.focus+2)%3;menu.confirming=false;sound(HBMSE_FOCUS);}
     if(trigger&WPAD_BUTTON_A){if(menu.focus&&!menu.confirming){menu.confirming=true;sound(HBMSE_SELECT);return;}constexpr HBMSelectBtnNum choices[]{HBM_SELECT_HOMEBTN,HBM_SELECT_BTN2,HBM_SELECT_BTN1};menu.selection=choices[menu.focus];menu.active=false;sound(HBMSE_SELECT);}
 }
 HBMSelectBtnNum RSO::HBMGetSelectBtnNum(){created();return menu.selection;}
