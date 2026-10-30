@@ -84,6 +84,10 @@ void depth() {
     auto captured=f.capture();auto plan=plan_gles_raster(*captured.snapshot);
     check(bool(plan) && plan.plan.depth_range==std::array<float,2>{{.25f,.75f}},"original viewport depth units map to normalized near/far");
     f.xf(0x101f,33554432);captured=f.capture();check(!plan_gles_raster(*captured.snapshot),"out-of-range depth viewport rejected");
+    // Freezeflame's star select: far just past the 24-bit maximum clamps like GX's per-pixel depth.
+    f.xf(0x101c,16777200);f.xf(0x101f,16777400);captured=f.capture();plan=plan_gles_raster(*captured.snapshot);
+    check(bool(plan) && plan.plan.depth_range[1]==1.0f && plan.plan.depth_range[0]>0 && plan.plan.depth_range[0]<1e-4f,
+          "a depth range within 1/256 of [0,1] is clamped");
     Fixture texture;texture.bp(0xf5,10);texture.bp(0x40,15);captured=texture.capture();
     check(bool(plan_gles_raster(*captured.snapshot)),"always-pass read-only depth is independent of Z texture");
     texture.bp(0x40,7);captured=texture.capture();check(!plan_gles_raster(*captured.snapshot),"Z-texture comparison explicitly unsupported");

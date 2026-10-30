@@ -81,10 +81,15 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
         return reject("flat shading, multisampling or Z-freeze is not implemented");
     if ((r.pixel_control & 0x3f) != (rgba6_copy ? 1u : 0u))
         return reject("GLES requires RGB8/RGBA6 with linear Z encoding");
-    const float far_depth = r.viewport.xf[5]/16777216.0f;
-    const float near_depth = far_depth-r.viewport.xf[2]/16777216.0f;
-    if ((r.z_mode & ~0x1fu) || near_depth<0 || near_depth>1 || far_depth<0 || far_depth>1)
+    float far_depth = r.viewport.xf[5]/16777216.0f;
+    float near_depth = far_depth-r.viewport.xf[2]/16777216.0f;
+    // GX clamps each depth to 24 bits, so a range just past [0,1] (Freezeflame's star
+    // select ends at 1.00001) clamps the same; GL clamps the whole range instead.
+    constexpr float slack = 1.0f / 256;
+    if ((r.z_mode & ~0x1fu) || near_depth<-slack || near_depth>1+slack || far_depth<-slack || far_depth>1+slack)
         return reject("unsupported GX depth mode or viewport depth range");
+    near_depth = std::clamp(near_depth, 0.0f, 1.0f);
+    far_depth = std::clamp(far_depth, 0.0f, 1.0f);
     if ((r.field_mask & 3) != 3 || (r.texture_field_mode & 1) || (r.line_point & (1u << 22)))
         return reject("interlaced field state is not implemented");
     if ((r.fog[0] & (1u << 10)) || (r.fog[9] & (7u << 21)))
