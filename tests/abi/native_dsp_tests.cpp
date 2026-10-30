@@ -126,6 +126,38 @@ int main(){
             if(!frame)require(JASDsp::CH_BUF[0]._74==20,"filtered voice retains sample consumption");
         }
     }
+    // Distortion, then FIR, then biquad, each against a reference with floor rounding.
+    const auto floor_div=[](std::int64_t v,unsigned shift){const std::int64_t d=std::int64_t(1)<<shift;return v/d-(v<0&&v%d!=0);};
+    struct Chain{s16 distortion;unsigned taps;std::array<s16,8> fir;std::array<s16,8> iir;};
+    for(const Chain chain:{Chain{128,0,{},{}},Chain{64,0,{},{}},Chain{4096,0,{},{}},Chain{32767,0,{},{}},
+                           Chain{0,8,{0x7fff},{}},Chain{0,8,{0x1000,0x1000,0x1000,0x1000,0x1000,0x1000,0x1000,0x1000},{}},
+                           Chain{0,8,{-0x4000,0,0,0,0,0,0,0x7fff},{}},Chain{0,1,{0x4000},{}},
+                           Chain{200,8,{0x2000,-0x1000,0,0x0800,0,0,0x3000,0x4000},{15374,1581,10870,4702}}}){
+        prepare(0,pcm_offset,3,100);
+        auto& channel=JASDsp::CH_BUF[0];
+        if(chain.iir[0])channel.setIIRFilterParam(const_cast<s16*>(chain.iir.data()));
+        if(chain.taps)channel.setFIR8FilterParam(const_cast<s16*>(chain.fir.data()));
+        channel.setFilterMode((chain.iir[0]?0x20:0)|chain.taps);
+        channel.setDistFilter(chain.distortion);
+        std::int64_t dx=0,dy=0,bx1=0,bx2=0,by1=0,by2=0;std::array<std::int64_t,8> inputs{};
+        for(unsigned frame=0;frame<2;++frame){
+            subframe();
+            for(unsigned i=0;i<80;++i){
+                std::int64_t y=frame*80+i<100?std::int64_t(frame*80+i+1)*101:0;
+                if(chain.distortion){const auto x=y;y=std::clamp<std::int64_t>(dy+floor_div((x-dx)*chain.distortion,7),-32768,32767);dx=x;dy=y;}
+                if(chain.taps){
+                    std::copy(inputs.begin()+1,inputs.end(),inputs.begin());inputs.back()=y;
+                    std::int64_t sum=0;for(unsigned k=0;k<chain.taps;++k)sum+=chain.fir[k]*inputs[8-chain.taps+k];
+                    y=std::clamp<std::int64_t>(floor_div(sum,15),-32768,32767);
+                }
+                if(chain.iir[0]){
+                    const auto x=y,sum=chain.iir[0]*bx1+chain.iir[1]*bx2+chain.iir[2]*by1+chain.iir[3]*by2;
+                    y=std::clamp<std::int64_t>(floor_div(sum,15),-32768,32767);bx2=bx1;bx1=x;by2=by1;by1=y;
+                }
+                require(left[i+1]==half(y)&&right[i+1]==half(-y),"voice distortion, FIR and biquad chain keeps history across subframes");
+            }
+        }
+    }
     const auto afc_offset=ARAlloc(32); std::array<u8,18> afc; afc.fill(0x11);afc[0]=afc[9]=1;
     ARStartDMA(0,reinterpret_cast<uintptr_t>(afc.data()),afc_offset,afc.size());
     prepare(0,afc_offset,0,100,true,5,21); subframe();
@@ -265,13 +297,13 @@ int main(){
     galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
     JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
     rejected=false;try{JASDsp::releaseHalt(1);}catch(const std::runtime_error&){rejected=true;}require(rejected&&completions==baseline,"voice-group ordering enforced");
-    for(unsigned unsupported=0;unsupported<13;++unsupported){
+    for(unsigned unsupported=0;unsupported<12;++unsupported){
         galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
         if(unsupported>=8)prepare(0,pcm_offset,3,100,true,0,100,200);else prepare(0,pcm_offset,3,100);
         if(unsupported==0)JASDsp::CH_BUF[1].mIsActive=1;
         if(unsupported==1)JASDsp::CH_BUF[0].mPitch=0x8000;
         if(unsupported==2)JASDsp::CH_BUF[0].setAutoMixer(16384,64,1,0,0);
-        if(unsupported==3)JASDsp::CH_BUF[0].setFilterMode(1);
+        if(unsupported==3)JASDsp::CH_BUF[0].setFilterMode(9);
         if(unsupported==4)JASDsp::CH_BUF[0]._10[0][3]=0x100;
         if(unsupported==5)JASDsp::CH_BUF[0].setBusConnect(0,7);
         if(unsupported==6)JASDsp::CH_BUF[0].mForcedStop=2;
@@ -280,8 +312,7 @@ int main(){
         if(unsupported==8)JASDsp::CH_BUF[0]._74=101;
         if(unsupported==9)JASDsp::CH_BUF[0]._70=1;
         if(unsupported==10)JASDsp::CH_BUF[0]._64=1;
-        if(unsupported==11){JASDsp::CH_BUF[0].setFilterMode(0x20);JASDsp::CH_BUF[0].iir_filter_params[4]=1;}
-        if(unsupported==12)JASDsp::CH_BUF[0].setFilterMode(0x28);
+        if(unsupported==11)JASDsp::CH_BUF[0].setFilterMode(0x34);
         std::array<u8,sizeof(JASDsp::TChannel)> before_channel;std::memcpy(before_channel.data(),&JASDsp::CH_BUF[0],before_channel.size());
         left.fill(1234);right.fill(-1234);
         JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));

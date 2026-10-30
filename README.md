@@ -17,8 +17,8 @@ The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
 (spruce), with 60 Hz game logic, every second frame drawn, and the original
 640x456 framebuffer shown at 4:3. It is experimental. Known gaps:
 
-- The DSP does not implement FIR or distortion voice filters, or surround
-  mixing; a sound that uses them stops the game with an error.
+- Sound is stereo only: the port reports the console's stereo sound mode, and
+  the DSP has no surround mixing.
 - Only RVZ and WIA disc images are accepted.
 
 ## Build and test on the host

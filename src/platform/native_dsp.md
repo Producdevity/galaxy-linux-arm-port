@@ -35,17 +35,23 @@ encoded ARAM offset are published to the CPU-visible fields. Tests cover impulse
 response, phase/progress, pan endpoints, ramps and saturation. Bit-exact DSP
 microcode equivalence has not been established.
 
-Filter mode bit 5 runs each resampled voice sample through a biquad on the first
-four IIR coefficients: y[n] = (c0 x[n-1] + c1 x[n-2] + c2 y[n-1] + c3 y[n-2]) >> 15,
-floored and saturated to s16, with history kept per voice across subframes. The
-identity set {0x7fff, 0, 0, 0} passes samples through unchanged. The sequence
-cutoff table and the voices seen in Gateway Galaxy are low-pass filters of this
-form with unity-range DC gain. FIR taps (the low five mode bits) and distortion
-(IIR slot 4) remain unsupported. Patch0159 bounds JASTrack::setIIR to the four
-coefficients supplied by both primary callers and clears the remaining slots; it
-previously read past those inputs. Tests cover the identity, gains, a low-pass
-set, saturation, history across subframes, source consumption and rejection
-before output or voice progress.
+Each resampled voice sample passes through up to three stages, in the
+microcode's order, all floored and saturated to s16 with history kept per voice
+across subframes. A nonzero IIR slot 4 (JASTrack's distortion parameter) applies
+y[n] = y[n-1] + ((x[n] - x[n-1]) * c >> 7) with c unsigned: a gain of c/128 on
+every step whose saturation clips loud input. The low five mode bits give an FIR
+length over the eight FIR coefficients, c[0] on the oldest of the newest N inputs
+as in the effect-line filter; reversing the taps would only change the phase
+response. JASTrack::setFIR only ever selects eight taps, so longer lengths are
+rejected. Mode bit 5 runs a biquad on the first four IIR coefficients:
+y[n] = (c0 x[n-1] + c1 x[n-2] + c2 y[n-1] + c3 y[n-2]) >> 15. The identity set
+{0x7fff, 0, 0, 0} passes samples through unchanged. The sequence cutoff table
+and the voices seen in Gateway Galaxy are low-pass filters of this form with
+unity-range DC gain. Patch0159 bounds JASTrack::setIIR to the four coefficients
+supplied by both primary callers and clears the remaining slots; it previously
+read past those inputs. Tests check each stage and the full chain against
+reference arithmetic, history across subframes, saturation, source consumption
+and rejection before output or voice progress.
 
 Effect lines are delays of `_2` subframes over their registered histories. Each
 subframe a line reads the block it wrote that long ago, preceded by the previous
@@ -54,7 +60,7 @@ mode bit 0 filters before the line's two weighted outputs, bit 1 after. The
 result seeds the line's input bus, voice sends add to it, and the bus is written
 back as the newest block. The window makes an unfiltered return trail its block
 by eight samples. Outputs to the main buses are supported; outputs to effect
-inputs or rear buses, other modes, surround, FIR and distortion voice filters, invalid stop
+inputs or rear buses, other modes, surround, FIR lengths over eight, invalid stop
 flags, work-token commands and four-channel output remain explicit failures. These limits are incomplete
 integration, not optional gameplay settings or successful silent fallbacks.
 No wave-ready flags are fabricated. Tests prove supported output and rejection
