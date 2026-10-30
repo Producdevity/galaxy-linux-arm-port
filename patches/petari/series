@@ -171,3 +171,4 @@
 0171-native-texture-object-threads.patch
 0172-native-file-cache-budget.patch
 0173-native-nonfinite-matrix-loads.patch
+0174-native-main-thread-resource-holders.patch
