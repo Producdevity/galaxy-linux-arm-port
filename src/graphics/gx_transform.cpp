@@ -87,8 +87,6 @@ TransformStatus validate(const TransformPipeline& p) {
             return fail(TransformError::unsupported_state, "reserved lighting function");
         if (c.enabled && c.attenuation == TransformAttenuation::specular && c.diffuse != TransformDiffuse::none)
             return fail(TransformError::unsupported_state, "specular channel has non-SDK diffuse mode");
-        if ((c.material_vertex || (c.enabled && c.ambient_vertex)) && !(p.vertex_colors & (1u << (i%2))))
-            return fail(TransformError::missing_input, "channel requires an absent vertex color");
         if (needs_normal(c) && !p.normal_components)
             return fail(TransformError::missing_input, "lighting requires a normal attribute");
     }
@@ -126,6 +124,17 @@ TransformStatus lighting_factor(const TransformChannel& c, const TransformLight&
     return {};
 }
 std::string index(unsigned i) { return std::to_string(i); }
+// The XF numbers vertex colors in the order present: channel 0 reads color 1 when color 0
+// is absent, and channel 1 reads color 1 only beside color 0. A channel without a vertex
+// color reads white, as Dolphin models it. Returns the CP color index, or 2 for white.
+unsigned vertex_color_source(const TransformPipeline& p, unsigned channel) {
+    if (channel == 0) return (p.vertex_colors & 1) ? 0 : (p.vertex_colors & 2) ? 1 : 2;
+    return p.vertex_colors == 3 ? 1 : 2;
+}
+std::string vertex_color_glsl(const TransformPipeline& p, unsigned channel) {
+    const auto source = vertex_color_source(p, channel);
+    return source < 2 ? "round(a_color" + index(source) + "*255.0)" : "vec4(255.0)";
+}
 } // namespace
 
 static_assert(sizeof(TransformLight) == 80 && sizeof(TransformUniforms) == 3328, "std140 uniform layout");
@@ -180,8 +189,10 @@ TransformEvaluation evaluate_prepared(const TransformPipeline& p, const Transfor
             for (unsigned k = 0; k < 4; ++k) sum[k] += factor*u.lights[light].color[k];
         }
         for (unsigned k = (i < 2 ? 0 : 3); k < (i < 2 ? 3 : 4); ++k) {
-            const float material = c.material_vertex ? float(v.colors[channel][k]) : u.material[channel][k];
-            const float ambient = c.ambient_vertex ? float(v.colors[channel][k]) : u.ambient[channel][k];
+            const auto source = vertex_color_source(p, channel);
+            const float vertex = source < 2 ? float(v.colors[source][k]) : 255.0f;
+            const float material = c.material_vertex ? vertex : u.material[channel][k];
+            const float ambient = c.ambient_vertex ? vertex : u.ambient[channel][k];
             if (!std::isfinite(sum[k]) || !std::isfinite(material) || !std::isfinite(ambient) ||
                 material < 0 || material > 255 || ambient < 0 || ambient > 255) {
                 r.status = fail(TransformError::unsupported_arithmetic, "invalid lighting color arithmetic"); return r;
@@ -451,6 +462,7 @@ TransformShader generate_transform_glsl(const TransformPipeline& p, TransformAri
         if (!(p.computed_colors & (1u << channel)) || (i >= 2 && channel >= p.color_count)) continue;
         const auto& c = p.channels[i];
         r.key.insert(r.key.end(), {std::uint8_t(c.material_vertex), std::uint8_t(c.enabled)});
+        if (c.material_vertex || (c.enabled && c.ambient_vertex)) r.key.push_back(std::uint8_t(vertex_color_source(p, channel)));
         if (c.enabled) {
             r.key.insert(r.key.end(), {std::uint8_t(c.ambient_vertex), c.light_mask});
             if (c.light_mask) r.key.insert(r.key.end(), {std::uint8_t(c.diffuse), std::uint8_t(c.attenuation)});
@@ -553,12 +565,12 @@ void main() {
         const unsigned channel = i%2;
         if (!(p.computed_colors & (1u << channel)) || (i >= 2 && channel >= p.color_count)) continue;
         const auto& c = p.channels[i];
-        g << "    {\n        vec4 material = " << (c.material_vertex ? "round(a_color"+index(channel)+"*255.0)" : "u_material["+index(channel)+"]") << ";\n";
+        g << "    {\n        vec4 material = " << (c.material_vertex ? vertex_color_glsl(p, channel) : "u_material["+index(channel)+"]") << ";\n";
         if (c.enabled) {
             g << "        vec4 sum = vec4(0.0);\n";
             for (unsigned light = 0; light < 8; ++light) if (c.light_mask & (1u << light))
                 g << "        sum += lightFactor(" << light << ',' << unsigned(c.diffuse) << ',' << unsigned(c.attenuation) << ")*u_light[" << light << "].color;\n";
-            g << "        vec4 ambient = " << (c.ambient_vertex ? "round(a_color"+index(channel)+"*255.0)" : "u_ambient["+index(channel)+"]") << ";\n";
+            g << "        vec4 ambient = " << (c.ambient_vertex ? vertex_color_glsl(p, channel) : "u_ambient["+index(channel)+"]") << ";\n";
             g << "        vec4 result = (material/255.0)*(clamp(ambient+trunc(sum),0.0,255.0)/255.0);\n";
         } else g << "        vec4 result = material/255.0;\n";
         g << "        gx_color" << channel << (i < 2 ? ".rgb = result.rgb;" : ".a = result.a;") << "\n    }\n";

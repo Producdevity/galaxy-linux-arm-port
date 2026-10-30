@@ -274,7 +274,7 @@ void failures_and_keys() {
     Fixture missing(false,0,0); auto mv=vertex(); missing.texgen(0,1,true); require(missing.capture(mv).status.error==TransformError::missing_input,"absent normals are not zeros");
     missing.texgen(0,5,false); require(missing.capture(mv).status.error==TransformError::missing_input,"absent ST rejected");
     missing.xf(0x103f,0); missing.xf(0x1009,1); missing.channel(0,false,true,false,0,0,0);
-    require(missing.capture(mv).status.error==TransformError::missing_input,"absent color rejected");
+    require(bool(missing.capture(mv)),"an absent color reads white instead of failing");
     f.xf(0x103f,0); v=vertex(); auto c=f.capture(v); ok(c); auto p=c.snapshot->pipeline;
     const auto shader=generate_transform_glsl(p,TransformArithmetic::float32_candidate_v1); ok(shader);
     require(shader.source.find("#version 310 es")!=std::string::npos,"standalone GLES3.1 source");
@@ -428,12 +428,21 @@ void unused_raster_colors() {
     Fixture f(false, 0, 0);auto v=vertex();
     f.xf(0x1009,1);f.channel(0,false,true,false,0,0,0);f.channel(2,false,true,false,0,0,0);
     auto vertices=f.vertices({v});require(bool(vertices),"no-color vertex capture");
-    require(!capture_transform(f.decoder.state(),*vertices.snapshot),"live missing color must fail");
+    // A live channel without a vertex color reads white.
+    const auto live=capture_transform(f.decoder.state(),*vertices.snapshot);ok(live);
+    const auto white=evaluate(live,vertices.snapshot->vertices()[0]);
+    require(white.colors[0]==std::array<float,4>{{1,1,1,1}},"missing vertex color reads white");
+    require(generate_transform_glsl(live.snapshot->pipeline,TransformArithmetic::float32_candidate_v1).source.find("material = vec4(255.0)")!=std::string::npos,
+            "the shader supplies white for the absent color");
+    auto second_only=live.snapshot->pipeline; second_only.vertex_colors=2;
+    require(generate_transform_glsl(second_only,TransformArithmetic::float32_candidate_v1).source.find("material = round(a_color1*255.0)")!=std::string::npos,
+            "channel 0 reads color 1 when it is the only vertex color");
     auto dead=capture_transform(f.decoder.state(),*vertices.snapshot,0);ok(dead);
     require(dead.snapshot->pipeline.computed_colors==0,"dead channel must not be evaluated");
     ok(generate_transform_glsl(dead.snapshot->pipeline,TransformArithmetic::float32_candidate_v1));
     f.texgen(0,2,false,false,2);vertices=f.vertices({v});
-    require(!capture_transform(f.decoder.state(),*vertices.snapshot,0),"color texgen retains missing-color dependency");
+    const auto texgen=capture_transform(f.decoder.state(),*vertices.snapshot,0);
+    require(bool(texgen) && texgen.snapshot->pipeline.computed_colors==1,"a color texgen keeps its channel, which reads white");
 }
 int main(int argc,char** argv) {
     try {

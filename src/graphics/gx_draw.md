@@ -12,6 +12,11 @@ implicit matrix selections; per-draw revisions and state remain separate.
 Unavailable scoped array views bypass caching. Caller-owned snapshots can outlive
 eviction, so cache payload and queued-packet retention have separate budgets.
 
+Lighting channels read vertex colors in the order the vertex supplies them: XF
+channel 0 takes CP color 1 when color 0 is absent, and channel 1 takes color 1
+only beside color 0. A channel with no vertex color reads white (Deep Dark's
+star select draws one), following Dolphin's default for this case.
+
 GX front faces are clockwise on screen. The SDK swaps its public cull-mode
 bits into BP hardware encoding; the renderer maps that encoding to GLES face
 rejection with clockwise front faces. Culling disables the full-replacement
