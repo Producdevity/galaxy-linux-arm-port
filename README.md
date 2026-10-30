@@ -43,7 +43,9 @@ See [upstream maintenance](docs/upstream.md).
 
 The cross build needs an aarch64 sysroot with SDL2 and GLES 3 development files,
 Clang, LLD, and FFmpeg 4.4 headers (movie playback loads the device's matching
-`libavcodec.so.58`).
+`libavcodec.so.58`). Release builds use link-time optimization, which needs an
+LLD from the same LLVM release as Clang; with another linker CMake warns and
+links without it.
 
 ```sh
 cmake -S . -B build/aarch64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
