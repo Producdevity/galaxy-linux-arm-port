@@ -1,4 +1,5 @@
 #include "compat/native_heap.hpp"
+#include "platform/native_video.hpp"
 #include <Game/System/FunctionAsyncExecutor.hpp>
 #include <Game/Util/Functor.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
@@ -253,6 +254,64 @@ void main_dispatch_heap_context() {
     main_heap->destroy(); caller->destroy();
 }
 
+void idle_main_dispatch() {
+    FunctionAsyncExecutor executor;
+    std::atomic<unsigned> destroys{0}, frame_calls{0}, idle_calls{0};
+    std::atomic<bool> frame_queued{false}, idle_queued{false};
+    std::thread frame([&] {
+        TrackedFunctor callback(increment, &frame_calls, destroys);
+        require(executor.startOnMainThread(callback, "frame-ordered"), "frame callback queued");
+        frame_queued = true;
+        executor.waitForEnd("frame-ordered");
+    });
+    until([&] { return frame_queued.load(); }, "frame callback publication");
+    std::thread idle([&] {
+        TrackedFunctor callback(increment, &idle_calls, destroys);
+        require(executor.startOnMainThread(callback, "idle-ordered", true), "idle callback queued");
+        idle_queued = true;
+        executor.waitForEnd("idle-ordered");
+    });
+    until([&] { return idle_queued.load(); }, "idle callback publication");
+    require(!executor.mMainThreadExec->updateIdle() && !frame_calls && !idle_calls, "idle time neither runs nor reorders a frame-ordered head");
+    executor.update();
+    require(frame_calls == 1 && !idle_calls, "update keeps queue order");
+    require(executor.mMainThreadExec->updateIdle() && idle_calls == 1, "idle head runs at idle time");
+    require(!executor.mMainThreadExec->updateIdle(), "empty queue has no idle work");
+    frame.join();
+    idle.join();
+    require(destroys == 2 && holders(executor) == 0, "idle and frame callbacks complete once");
+}
+
+struct StepClock : galaxy::platform::VideoBackend {
+    std::uint64_t now = 1000, sleeps = 0;
+    std::uint64_t monotonic_ns() override { return now; }
+    void wait_until_ns(std::uint64_t deadline) override { now = deadline; ++sleeps; }
+    void retrace(const galaxy::platform::VideoOutput&) override {}
+};
+void idle_retrace_wait() {
+    StepClock clock;
+    galaxy::platform::start_native_video(clock);
+    {
+        FunctionAsyncExecutor executor;
+        std::atomic<unsigned> destroys{0}, calls{0};
+        std::atomic<bool> queued{false};
+        std::thread producer([&] {
+            TrackedFunctor callback(increment, &calls, destroys);
+            require(executor.startOnMainThread(callback, "retrace-idle", true), "idle callback queued");
+            queued = true;
+            executor.waitForEnd("retrace-idle");
+        });
+        until([&] { return queued.load(); }, "idle callback publication");
+        VIWaitForRetrace();
+        require(calls == 1 && clock.sleeps == 1, "retrace wait runs idle callbacks before sleeping");
+        producer.join();
+        require(destroys == 1 && holders(executor) == 0, "retrace idle callback completes once");
+    }
+    VIWaitForRetrace();
+    require(clock.sleeps == 2, "destroyed executor removes its idle work");
+    galaxy::platform::stop_native_video();
+}
+
 struct MainBatchItem {
     unsigned index;
     unsigned* count;
@@ -478,6 +537,8 @@ int main() {
     real_functors();
     main_dispatch_ownership();
     main_dispatch_heap_context();
+    idle_main_dispatch();
+    idle_retrace_wait();
     full_main_queue();
     named_suspend();
     record_capacity();

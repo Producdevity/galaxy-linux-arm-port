@@ -1,6 +1,7 @@
 #include "platform/native_video.hpp"
 #include <chrono>
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -20,6 +21,10 @@ struct VideoState {
 };
 std::mutex lifecycle_mutex;
 std::unique_ptr<VideoState> video;
+std::atomic<galaxy::platform::RetraceIdleWork> idle_work{nullptr};
+std::mutex idle_mutex;
+std::condition_variable idle_changed;
+bool idle_signalled = false;
 constexpr u32 query_bound = 0x100;
 std::atomic<u32> query_snapshot{0};
 [[noreturn]] void fail(const char* message) {
@@ -65,7 +70,14 @@ std::uint64_t VideoBackend::monotonic_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 void VideoBackend::wait_until_ns(std::uint64_t target) {
-    std::this_thread::sleep_until(std::chrono::steady_clock::time_point(std::chrono::nanoseconds(target)));
+    std::unique_lock<std::mutex> lock(idle_mutex);
+    idle_changed.wait_until(lock, std::chrono::steady_clock::time_point(std::chrono::nanoseconds(target)), [] { return idle_signalled; });
+    idle_signalled = false;
+}
+void set_retrace_idle_work(RetraceIdleWork work) { idle_work.store(work, std::memory_order_release); }
+void signal_retrace_idle_work() {
+    { std::lock_guard<std::mutex> lock(idle_mutex); idle_signalled = true; }
+    idle_changed.notify_one();
 }
 void start_native_video(VideoBackend& backend) {
     std::lock_guard<std::mutex> lock(lifecycle_mutex);
@@ -108,7 +120,11 @@ VIRetraceCallback VISetPostRetraceCallback(VIRetraceCallback callback) {
 u32 VIGetRetraceCount() {auto& v=state();return static_cast<u32>(elapsed(v));}
 void VIWaitForRetrace() {
     auto& v=state(); if(v.dispatching) fail("wait during retrace callback");
-    while(elapsed(v)<=v.dispatched) v.backend.wait_until_ns(deadline(v,v.dispatched+1));
+    while(elapsed(v)<=v.dispatched) {
+        const auto work=idle_work.load(std::memory_order_acquire);
+        if(work && work()) continue;
+        v.backend.wait_until_ns(deadline(v,v.dispatched+1));
+    }
     dispatch(v);
 }
 u32 VIGetTvFormat() {query_state();return VI_NTSC;}

@@ -112,6 +112,44 @@ struct Real : VideoBackend {
     std::uint64_t fields=0;
     void retrace(const VideoOutput& output) override {fields=output.retrace;}
 };
+Fake* idle_clock=nullptr;
+unsigned idle_runs=0, idle_budget=0;
+std::uint64_t idle_slept=0;
+bool idle_step() {
+    require(std::this_thread::get_id()==owner,"idle work runs on the video owner");
+    if(!idle_budget) return false;
+    require(idle_clock->sleeps==idle_slept,"queued idle work runs before the owner sleeps");
+    --idle_budget;++idle_runs;idle_clock->now+=4000000;return true;
+}
+void idle_work() {
+    Fake clock;idle_clock=&clock;owner=std::this_thread::get_id();
+    start_native_video(clock);
+    set_retrace_idle_work(idle_step);
+    idle_budget=2;idle_slept=clock.sleeps;VIWaitForRetrace();
+    require(idle_runs==2&&clock.sleeps==idle_slept+1&&VIGetRetraceCount()==1,"idle work drains, then the wait sleeps once");
+    idle_budget=10;idle_slept=clock.sleeps;VIWaitForRetrace();
+    require(idle_runs==7&&clock.sleeps==idle_slept&&VIGetRetraceCount()==2,"idle work stops at the retrace deadline");
+    idle_budget=0;
+    set_retrace_idle_work(nullptr);
+    stop_native_video();
+}
+std::atomic<bool> queued{false};
+std::atomic<std::uint64_t> ran_at{0};
+bool queued_step() {
+    if(!queued.exchange(false)) return false;
+    ran_at=std::chrono::steady_clock::now().time_since_epoch().count();return true;
+}
+void idle_wakeup() {
+    Real backend;owner=std::this_thread::get_id();start_native_video(backend);VIWaitForRetrace();
+    set_retrace_idle_work(queued_step);
+    const auto start=std::chrono::steady_clock::now();
+    std::thread producer([]{std::this_thread::sleep_for(std::chrono::milliseconds(3));queued=true;signal_retrace_idle_work();});
+    VIWaitForRetrace();producer.join();
+    const auto ran=std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(ran_at.load()));
+    require(ran_at&&ran>start&&ran-start<std::chrono::microseconds(16683),"a signalled wait runs new idle work before its retrace");
+    set_retrace_idle_work(nullptr);
+    stop_native_video();
+}
 void paced() {
     Real backend;start_native_video(backend);auto config=mode();VIConfigure(&config);VIFlush();
     const auto begin=std::chrono::steady_clock::now();
@@ -122,4 +160,4 @@ void paced() {
     stop_native_video();
 }
 }
-int main(){deterministic();worker_queries();paced();std::puts("native VI clock, callbacks, flush and owner-thread pacing passed");}
+int main(){deterministic();worker_queries();idle_work();idle_wakeup();paced();std::puts("native VI clock, callbacks, flush, idle work and owner-thread pacing passed");}

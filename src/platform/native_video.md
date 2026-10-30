@@ -28,6 +28,13 @@ retraces behind (loading stalls), the schedule restarts instead of
 fast-forwarding. Scenario-select star models clear their J3D draw buffers
 before entering, since only a drawn frame would clear them.
 
+Before sleeping, VIWaitForRetrace runs the registered idle work on the owner
+thread until it reports nothing left or the retrace is due. A producer on another
+thread signals after queueing idle work; the default backend wait then returns
+early, so the work starts within the current retrace instead of the next frame.
+Patch 0177 registers the main-thread executor here. Idle work that overruns the
+deadline delays the frame like any other late frame.
+
 Configuration, black state and framebuffer selection are copied at VIFlush and
 latched after the pre-retrace callback, before presentation and the post callback.
 VIGetNextFrameBuffer reports the flushed selection. Current/next framebuffer
