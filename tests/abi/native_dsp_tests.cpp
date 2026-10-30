@@ -3,6 +3,7 @@
 #include <JSystem/JAudio2/JASDSPInterface.hpp>
 #include <JSystem/JAudio2/JASWaveInfo.hpp>
 #include <JSystem/JAudio2/JASChannel.hpp>
+#include <algorithm>
 #include <cstring>
 #include <JSystem/JAudio2/JASHeapCtrl.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
@@ -103,17 +104,27 @@ int main(){
     for(unsigned i=0;i<80;++i){const int value=i<20?(i+81)*101:0;require(left[i+1]==value/2&&right[i+1]==-(value+1)/2,"finite PCM finishes with bounded zero tail");}
     require(JASDsp::CH_BUF[0].isFinish()&&JASDsp::CH_BUF[0]._74==0&&JASDsp::CH_BUF[0]._70==s32(pcm_offset+200),"finite voice exposes real completion");
     JASDsp::CH_BUF[0].replyFinishRequest(); require(!JASDsp::CH_BUF[0].isActive()&&!JASDsp::CH_BUF[0].isFinish(),"primary completion acknowledgement");
-    for(s16 coefficient:{s16(0x4000),s16(-0x4000),s16(0x7fff)}){
+    const auto half=[](std::int64_t v){return v/2-(v<0&&v%2!=0);};
+    for(const std::array<s16,8> filter:{std::array<s16,8>{0x7fff},std::array<s16,8>{0x4000},std::array<s16,8>{-0x4000},
+                                         std::array<s16,8>{15374,1581,10870,4702},std::array<s16,8>{0x7fff,0x7fff,0x7fff,0x7fff}}){
         prepare(0,pcm_offset,3,100);
-        std::array<s16,8> filter{};filter[0]=coefficient;
-        JASDsp::CH_BUF[0].setIIRFilterParam(filter.data());JASDsp::CH_BUF[0].setFilterMode(0x20);subframe();
-        for(unsigned i=0;i<80;++i){
-            const int value=(i+1)*101;
-            const int filtered=coefficient==0x4000 ? value/2 : coefficient==-0x4000 ? -(value+1)/2 : value-1;
-            const auto half=[](int v){return v/2-(v<0&&v%2!=0);};
-            require(left[i+1]==half(filtered)&&right[i+1]==half(-filtered),"zero-feedback IIR gain preserves signed PCM and bus rounding");
+        JASDsp::CH_BUF[0].setIIRFilterParam(const_cast<s16*>(filter.data()));JASDsp::CH_BUF[0].setFilterMode(0x20);
+        const bool identity=filter[0]==0x7fff&&!filter[1]&&!filter[2]&&!filter[3];
+        std::int64_t x1=0,x2=0,y1=0,y2=0;
+        for(unsigned frame=0;frame<2;++frame){
+            subframe();
+            for(unsigned i=0;i<80;++i){
+                const std::int64_t x=frame*80+i<100?std::int64_t(frame*80+i+1)*101:0;
+                std::int64_t y=x;
+                if(!identity){
+                    const auto sum=filter[0]*x1+filter[1]*x2+filter[2]*y1+filter[3]*y2;
+                    y=std::clamp<std::int64_t>(sum/32768-(sum<0&&sum%32768!=0),-32768,32767);
+                    x2=x1;x1=x;y2=y1;y1=y;
+                }
+                require(left[i+1]==half(y)&&right[i+1]==half(-y),"voice biquad keeps its history across subframes, saturates and rounds down");
+            }
+            if(!frame)require(JASDsp::CH_BUF[0]._74==20,"filtered voice retains sample consumption");
         }
-        require(JASDsp::CH_BUF[0]._74==20,"scalar filter retains sample consumption");
     }
     const auto afc_offset=ARAlloc(32); std::array<u8,18> afc; afc.fill(0x11);afc[0]=afc[9]=1;
     ARStartDMA(0,reinterpret_cast<uintptr_t>(afc.data()),afc_offset,afc.size());
@@ -215,6 +226,22 @@ int main(){
             require(left[i+1]==returned/2&&right[i+1]==0,"an effect returns its delayed block through the filter and output gain");
         }
     }
+    {
+        // Automatic mixing sends its front-left and front-right signal, scaled by the
+        // reverb amount, to the inputs of effect lines 2 and 3.
+        galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();JASDsp::setDSPMixerLevel(1.0f);
+        JASDsp::FxlineConfig_ fx{1,0,0,0,0,0,0,1,{0x7fff}};
+        for(unsigned line:{2u,3u}){histories[line].fill(1234);JASDsp::setFXLine(line,histories[line].data()+1,&fx);}
+        prepare(0,pcm_offset,3,100);
+        auto& automatic=JASDsp::CH_BUF[0];automatic.initAutoMixer();automatic.setAutoMixer(16384,0,0,64,0);
+        require(automatic._52==0x4080,"primary reverb send encoding");
+        subframe();
+        for(unsigned i=0;i<80;++i){
+            const auto expected=left[i+1]*0x4080/32768;
+            require(std::abs(histories[2][i+1]-expected)<=1&&histories[3][i+1]==0,"automatic mixing sends front reverb to effect lines 2 and 3");
+        }
+        require(left[80]>0,"automatic reverb test has signal");
+    }
     JASDsp::CH_BUF[0].init();
     const auto baseline=completions;
     left.fill(1234);right.fill(-1234);JASDsp::CH_BUF[0].mIsActive=1;
@@ -253,7 +280,8 @@ int main(){
         if(unsupported==8)JASDsp::CH_BUF[0]._74=101;
         if(unsupported==9)JASDsp::CH_BUF[0]._70=1;
         if(unsupported==10)JASDsp::CH_BUF[0]._64=1;
-        if(unsupported>=11){JASDsp::CH_BUF[0].setFilterMode(0x20);JASDsp::CH_BUF[0].iir_filter_params[unsupported==11?1:4]=1;}
+        if(unsupported==11){JASDsp::CH_BUF[0].setFilterMode(0x20);JASDsp::CH_BUF[0].iir_filter_params[4]=1;}
+        if(unsupported==12)JASDsp::CH_BUF[0].setFilterMode(0x28);
         std::array<u8,sizeof(JASDsp::TChannel)> before_channel;std::memcpy(before_channel.data(),&JASDsp::CH_BUF[0],before_channel.size());
         left.fill(1234);right.fill(-1234);
         JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));

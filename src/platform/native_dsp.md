@@ -20,7 +20,9 @@ rate conversion. Signed Q15 bus products accumulate in wide stereo sums; the
 master gain preserves unity for `setDSPMixerLevel(1)`, and final samples saturate
 to s16. Direct gain changes ramp over eighty samples. Automatic stereo panning
 uses the primary quarter-sine table and a separate volume ramp; direct-mode
-fields are ignored in that mode. Direct-mode sends may also target the inputs of
+fields are ignored in that mode. Its reverb amount (`_52`, Q15) sends the panned
+front-left and front-right signal to the inputs of effect lines 2 and 3 (0x0E80,
+0x0EE0); rear positions fail. Direct-mode sends may also target the inputs of
 the four effect lines (0x0DC0, 0x0E20, 0x0E80, 0x0EE0); rear and other buses fail.
 
 Pause retains source position. A forced stop ramps current direct/automatic gains
@@ -33,13 +35,17 @@ encoded ARAM offset are published to the CPU-visible fields. Tests cover impulse
 response, phase/progress, pan endpoints, ramps and saturation. Bit-exact DSP
 microcode equivalence has not been established.
 
-Enabled IIR mode 0x20 supports the zero-feedback scalar case: coefficient zero
-applies a signed Q15 gain after resampling, with wide multiplication and s16
-saturation. Nonzero feedback or distortion coefficients remain unsupported.
-Patch0159 bounds JASTrack::setIIR to the four coefficients supplied by both
-primary callers and clears the remaining slots; it previously read past those
-inputs. Tests cover positive, negative and near-unity gains, signed rounding,
-source consumption and rejection before output or voice progress.
+Filter mode bit 5 runs each resampled voice sample through a biquad on the first
+four IIR coefficients: y[n] = (c0 x[n-1] + c1 x[n-2] + c2 y[n-1] + c3 y[n-2]) >> 15,
+floored and saturated to s16, with history kept per voice across subframes. The
+identity set {0x7fff, 0, 0, 0} passes samples through unchanged. The sequence
+cutoff table and the voices seen in Gateway Galaxy are low-pass filters of this
+form with unity-range DC gain. FIR taps (the low five mode bits) and distortion
+(IIR slot 4) remain unsupported. Patch0159 bounds JASTrack::setIIR to the four
+coefficients supplied by both primary callers and clears the remaining slots; it
+previously read past those inputs. Tests cover the identity, gains, a low-pass
+set, saturation, history across subframes, source consumption and rejection
+before output or voice progress.
 
 Effect lines are delays of `_2` subframes over their registered histories. Each
 subframe a line reads the block it wrote that long ago, preceded by the previous
@@ -48,7 +54,7 @@ mode bit 0 filters before the line's two weighted outputs, bit 1 after. The
 result seeds the line's input bus, voice sends add to it, and the bus is written
 back as the newest block. The window makes an unfiltered return trail its block
 by eight samples. Outputs to the main buses are supported; outputs to effect
-inputs or rear buses, other modes, surround, general voice filters, invalid stop
+inputs or rear buses, other modes, surround, FIR and distortion voice filters, invalid stop
 flags, work-token commands and four-channel output remain explicit failures. These limits are incomplete
 integration, not optional gameplay settings or successful silent fallbacks.
 No wave-ready flags are fabricated. Tests prove supported output and rejection

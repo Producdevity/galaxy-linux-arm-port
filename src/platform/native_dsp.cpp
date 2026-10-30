@@ -28,6 +28,8 @@ struct Voice {
     u16 cached = 0;
     unsigned fraction = 0, tail = 0;
     std::array<s16,4> resample_history{};
+    // x[n-1], x[n-2], y[n-1], y[n-2]
+    std::array<s16,4> biquad{};
     bool converted = false, exhausted = false;
 };
 struct State {
@@ -108,11 +110,14 @@ void validate_voice(unsigned index) {
     if (!voice.cursor) fail("native DSP active voice has no prepared sample source");
     if (channel.mPitch > 0x7fff || channel.mForcedStop > 1)
         fail("native DSP invalid stop flag or invalid pitch");
-    if (channel.mFilterMode && (channel.mFilterMode != 0x20 ||
-        std::any_of(channel.iir_filter_params + 1, channel.iir_filter_params + 8, [](s16 value) { return value != 0; })))
-        fail("native DSP recursive, FIR or distortion filtering is unsupported");
-    if (channel._58 && ((channel._50 >> 8) > 127 || (channel._50 & 255) || channel._52 || channel._54 > 32767 || channel._56 > 32767))
-        fail("native DSP automatic surround/effect routing or gain is unsupported");
+    // Bit 5 enables the biquad; the low five bits select FIR taps, and IIR slot 4
+    // holds the distortion amount.
+    if ((channel.mFilterMode & 0x1f) || channel.iir_filter_params[4])
+        fail("native DSP FIR or distortion filtering is unsupported");
+    // Automatic mixing: _50 is the left/right position over the front/back one, _52 the
+    // reverb send. Only front positions are mixed; the rear buses are not implemented.
+    if (channel._58 && ((channel._50 >> 8) > 127 || (channel._50 & 255) || channel._52 > 32767 || channel._54 > 32767 || channel._56 > 32767))
+        fail("native DSP automatic surround routing or gain is unsupported");
     if (cursor_changed(channel,voice)) {
         auto validated = voice;
         apply_stream_window(validated,channel);
@@ -163,6 +168,17 @@ s16 next_voice_sample(Voice& voice, u16 pitch) {
         sum += std::int64_t(voice.resample_history[i]) * coefficient;
     }
     return std::clamp<std::int64_t>(floor_shift(sum,15),-32768,32767);
+}
+// y[n] = (c0 x[n-1] + c1 x[n-2] + c2 y[n-1] + c3 y[n-2]) >> 15. The identity set
+// {0x7fff, 0, 0, 0} passes samples through without the one-sample delay.
+s16 biquad(Voice& voice, const s16* c, s16 x) {
+    if (c[0] == 0x7fff && !c[1] && !c[2] && !c[3]) return x;
+    auto& h = voice.biquad;
+    std::int64_t sum = 0;
+    for (unsigned i = 0; i < 4; ++i) sum += std::int64_t(c[i]) * h[i];
+    const auto y = static_cast<s16>(std::clamp<std::int64_t>(floor_shift(sum, 15), -32768, 32767));
+    h = {x, h[0], y, h[2]};
+    return y;
 }
 void validate_effect(unsigned index) {
     const auto& effect = state.effects[index];
@@ -234,14 +250,17 @@ void render_subframe(s16* left, s16* right) {
         if (!channel.mPauseFlag) {
             for (unsigned sample_index = 0; sample_index < 80; ++sample_index) {
                 auto sample = next_voice_sample(voice,channel.mPitch);
-                if (channel.mFilterMode == 0x20)
-                    sample = std::clamp<std::int64_t>(floor_shift(std::int64_t(sample) * channel.iir_filter_params[0],15),-32768,32767);
+                if (channel.mFilterMode & 0x20) sample = biquad(voice, channel.iir_filter_params, sample);
                 if (channel._58) {
                     const auto target = stopping ? 0 : s32(channel._56);
                     const auto volume = s32(channel._54) + (target - channel._54) * s32(sample_index + 1) / 80;
                     const auto scaled = std::int64_t(sample) * volume;
-                    mixed[0][sample_index] += floor_shift(scaled * left_gain,15);
-                    mixed[1][sample_index] += floor_shift(scaled * right_gain,15);
+                    const auto front_left = floor_shift(scaled * left_gain,15), front_right = floor_shift(scaled * right_gain,15);
+                    mixed[0][sample_index] += front_left;
+                    mixed[1][sample_index] += front_right;
+                    // The front reverb sends feed effect lines 2 and 3.
+                    mixed[4][sample_index] += floor_shift(front_left * channel._52,15);
+                    mixed[5][sample_index] += floor_shift(front_right * channel._52,15);
                 } else for (const auto& bus : channel._10) {
                     if (!bus[0] || (!bus[1] && !bus[2])) continue;
                     const auto output = bus_slot(bus[0]);
