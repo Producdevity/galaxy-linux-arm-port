@@ -11,6 +11,7 @@
 #undef gx
 
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <exception>
@@ -47,16 +48,20 @@ bool pointer_range(const void* source, std::size_t bytes) {
 }
 // Recursive ticket lock for the source registry. The owner and decode threads take
 // it for short lookups on every draw; a sleeping mutex turned that contention into
-// futex waits and wakes, so waiters spin briefly, in arrival order, before yielding.
+// futex waits and wakes, so waiters spin in arrival order and sleep only when a
+// wait outlasts any normal hold. Yielding let unrelated busy processes take the core.
 class RegistryMutex {
 public:
     void lock() {
         const auto self = std::this_thread::get_id();
         if (owner_.load(std::memory_order_relaxed) == self) { ++depth_; return; }
         const auto ticket = next_.fetch_add(1, std::memory_order_relaxed);
+        std::chrono::steady_clock::time_point deadline{};
         for (unsigned spins = 0; serving_.load(std::memory_order_acquire) != ticket;) {
-            if (++spins < 1024) relax();
-            else { spins = 0; std::this_thread::yield(); }
+            if (++spins % 256) { relax(); continue; }
+            const auto now = std::chrono::steady_clock::now();
+            if (deadline == std::chrono::steady_clock::time_point{}) deadline = now + spin_limit;
+            else if (now >= deadline) { sleep_until_served(ticket); break; }
         }
         owner_.store(self, std::memory_order_relaxed);
         depth_ = 1;
@@ -64,9 +69,14 @@ public:
     void unlock() {
         if (--depth_) return;
         owner_.store(std::thread::id{}, std::memory_order_relaxed);
-        serving_.store(serving_.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+        serving_.store(serving_.load(std::memory_order_relaxed) + 1, std::memory_order_seq_cst);
+        if (sleepers_.load(std::memory_order_seq_cst)) {
+            std::lock_guard<std::mutex> lock(sleep_mutex_);
+            served_.notify_all();
+        }
     }
 private:
+    static constexpr std::chrono::microseconds spin_limit{50};
     static void relax() {
 #if defined(__aarch64__)
         asm volatile("yield");
@@ -74,9 +84,17 @@ private:
         __builtin_ia32_pause();
 #endif
     }
-    std::atomic<unsigned> next_{0}, serving_{0};
+    void sleep_until_served(unsigned ticket) {
+        std::unique_lock<std::mutex> lock(sleep_mutex_);
+        sleepers_.fetch_add(1, std::memory_order_seq_cst);
+        served_.wait(lock, [&] { return serving_.load(std::memory_order_seq_cst) == ticket; });
+        sleepers_.fetch_sub(1, std::memory_order_relaxed);
+    }
+    std::atomic<unsigned> next_{0}, serving_{0}, sleepers_{0};
     std::atomic<std::thread::id> owner_{};
     unsigned depth_ = 0;
+    std::mutex sleep_mutex_;
+    std::condition_variable served_;
 };
 }
 

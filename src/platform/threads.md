@@ -8,11 +8,16 @@ changes return false. Callback services must establish their own thread ownershi
 and protect shared state; routing every callback to the game thread is unsafe.
 
 Cancellation and remote suspension are cooperative at owned blocking waits,
-yields and explicit checkpoints. Cancellation waits for worker quiescence before
-returning, including logically detached workers. A worker that cannot reach a
-safe point within five seconds causes an explicit failure; live thread storage
-is never silently freed. Cancel/join must have one owner. Stop producers before
-destroying queues, task objects, callback state or backing heaps.
+yields and explicit checkpoints. `OSYieldThread` is only such a checkpoint:
+ready guest threads already run on their own host threads, and a host
+`sched_yield` handed the core to whatever else was runnable. On a Miyoo Flip
+with two busy firmware processes, the game thread lost up to 18 ms per yield.
+
+Cancellation waits for worker quiescence before returning, including logically
+detached workers. A worker that cannot reach a safe point within five seconds
+causes an explicit failure; live thread storage is never silently freed.
+Cancel/join must have one owner. Stop producers before destroying queues, task
+objects, callback state or backing heaps.
 
 Allocation, deallocation and pool/disposer locking defer cancellation through
 cleanup. Deferral is nested and ending it never throws. A pending request is

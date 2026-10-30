@@ -15,7 +15,6 @@
 #include <mutex>
 #include <new>
 #include <pthread.h>
-#include <sched.h>
 #include <unordered_map>
 #include <vector>
 
@@ -427,13 +426,11 @@ extern "C" void OSWakeupThread(OSThreadQueue* queue) {
         state->changed.notify_all();
     }
 }
+// Ready guest threads already run in parallel, so a yield is only a safe point.
+// A host yield handed the core to unrelated busy processes for whole time slices.
 extern "C" void OSYieldThread() {
     Gate guard;
     if (local.scheduler_depth) return;
-    checkpoint(current());
-    kernel().gate.unlock();
-    sched_yield();
-    kernel().gate.lock();
     checkpoint(current());
 }
 extern "C" BOOL OSSetThreadPriority(OSThread* record, OSPriority priority) {
