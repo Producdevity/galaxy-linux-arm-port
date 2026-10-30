@@ -42,6 +42,14 @@ galaxy::gx::NativeGx& current() {
     if (!bound_context) std::abort();
     return *bound_context;
 }
+// The bound context, read by loading threads for the SDK's CPU-only object initializers.
+std::atomic<galaxy::gx::NativeGx*> process_context{nullptr};
+galaxy::gx::NativeGx& object_context() {
+    if (bound_context) return *bound_context;
+    auto* context = process_context.load(std::memory_order_acquire);
+    if (!context) std::abort();
+    return *context;
+}
 bool pointer_range(const void* source, std::size_t bytes) {
     const auto address = reinterpret_cast<std::uintptr_t>(source);
     return source && bytes && bytes <= std::numeric_limits<std::uintptr_t>::max() - address;
@@ -185,7 +193,7 @@ struct SourceRegistry {
     // Owner-thread hook decoding staged commands that may still name a released source.
     std::function<void()> before_release;
     std::vector<std::pair<std::uint32_t, std::size_t>> released_writable;
-    NativeError mutation_error = NativeError::none;
+    std::atomic<NativeError> mutation_error{NativeError::none};
     unsigned reading = 0;
 };
 
@@ -631,9 +639,11 @@ void NativeGx::fail(NativeError error) noexcept {
 NativeError NativeGx::error() const {
     const auto latched = impl_->error.load(std::memory_order_acquire);
     if (latched != NativeError::none) return latched;
-    if (impl_->registry->mutation_error != NativeError::none) return impl_->registry->mutation_error;
-    // The decode thread latches decoder failures into error itself.
-    if (impl_->threaded) return NativeError::none;
+    const auto mutation = impl_->registry->mutation_error.load(std::memory_order_acquire);
+    if (mutation != NativeError::none) return mutation;
+    // The decode thread latches decoder failures into error itself; without it the
+    // decoder belongs to the owner, and loading threads see only latched failures.
+    if (impl_->threaded || std::this_thread::get_id() != impl_->thread) return NativeError::none;
     if (impl_->decoder.status().error == Error::processing_exception) return NativeError::processing_exception;
     return impl_->decoder.status() ? NativeError::none : NativeError::decoder_failure;
 }
@@ -878,7 +888,8 @@ bool NativeGx::end_resource_callback() noexcept {
 }
 std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes) noexcept {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    if (!enter_sdk()) return 0;
+    // Reentrancy is owner-thread state; loading threads only need a healthy context.
+    if (std::this_thread::get_id() == impl_->thread ? !enter_sdk() : error() != NativeError::none) return 0;
     if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
     const auto found = impl_->registry->containing(pointer);
@@ -896,7 +907,7 @@ std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes)
 void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return nullptr;
-    if (impl_->dispatching) { fail(NativeError::reentrant_call); return nullptr; }
+    if (impl_->dispatching && std::this_thread::get_id() == impl_->thread) { fail(NativeError::reentrant_call); return nullptr; }
     auto found = impl_->registry->regions.upper_bound(token);
     if (found == impl_->registry->regions.begin()) { fail(NativeError::missing_source); return nullptr; }
     --found;
@@ -1252,6 +1263,7 @@ NativeGxBinding::NativeGxBinding(NativeGx& context) : context_(context) {
     abort_requested.store(false, std::memory_order_release);
     sdk_data = context.impl_->cache;
     bound_context = &context;
+    process_context.store(&context, std::memory_order_release);
     { std::lock_guard<std::mutex> lock(write_report_mutex); write_report_context = &context; }
     galaxy::platform::cpu_write_report.store(&report_cpu_write, std::memory_order_release);
     context.impl_->bound = true;
@@ -1271,6 +1283,7 @@ NativeGxBinding::~NativeGxBinding() {
     context_.impl_->bound = false;
     galaxy::platform::cpu_write_report.store(nullptr, std::memory_order_release);
     { std::lock_guard<std::mutex> lock(write_report_mutex); write_report_context = nullptr; }
+    process_context.store(nullptr, std::memory_order_release);
     bound_context = nullptr;
     binding_mutex.unlock();
 }
@@ -1298,6 +1311,9 @@ int galaxy_gx_dirty_allowed(u32 state) {
     return current().error() == galaxy::gx::NativeError::none;
 }
 int galaxy_gx_sdk_guard(void) { return current().enter_sdk(); }
+int galaxy_gx_object_guard(void) {
+    return bound_context ? bound_context->enter_sdk() : object_context().error() == galaxy::gx::NativeError::none;
+}
 void galaxy_gx_clear_efb(int x, int y, int width, int height, u8 r, u8 g, u8 b, u8 a) {
     current().clear_efb(x,y,width,height,{{r,g,b,a}});
 }
@@ -1307,11 +1323,11 @@ int galaxy_gx_end_resource_callback(void) { return current().end_resource_callba
 void galaxy_gx_texture_unsupported(void) { current().fail(galaxy::gx::NativeError::unsupported_state); }
 void galaxy_gx_texture_exception(void) { current().fail(galaxy::gx::NativeError::processing_exception); }
 int galaxy_gx_texture_check(int condition) {
-    if (!condition) current().fail(galaxy::gx::NativeError::invalid_source);
-    return condition && current().error() == galaxy::gx::NativeError::none;
+    if (!condition) object_context().fail(galaxy::gx::NativeError::invalid_source);
+    return condition && object_context().error() == galaxy::gx::NativeError::none;
 }
-u32 galaxy_gx_texture_address(const void* source, u32 bytes) { return current().canonical_address(source, bytes); }
-void* galaxy_gx_texture_pointer(u32 token, u32 bytes) { return current().canonical_pointer(token, bytes); }
+u32 galaxy_gx_texture_address(const void* source, u32 bytes) { return object_context().canonical_address(source, bytes); }
+void* galaxy_gx_texture_pointer(u32 token, u32 bytes) { return object_context().canonical_pointer(token, bytes); }
 void galaxy_gx_write_u8(std::uint8_t value) { current().put(&value, 1); }
 void galaxy_gx_write_u16(std::uint16_t value) {
     const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};

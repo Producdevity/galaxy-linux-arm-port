@@ -11,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <thread>
 #include <vector>
 
 using namespace galaxy::gx;
@@ -93,6 +94,26 @@ void abi_copies_and_getters() {
     require(!std::memcmp(&object, &before, sizeof(object)) && !std::memcmp(&immutable_region, &region_before, sizeof(region)),
             "load mutated const texture or region");
     require(context.finish() && sink.words.size() == 48, "map loads failed or emitted extra commands");
+}
+// Scene setup builds texture objects on a loading thread, as WarpPod does for its JUTTextures.
+void loading_thread_objects() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    std::array<std::uint8_t, 64> image{}; int user = 7;
+    auto source = context.register_source(image.data(), image.size(), SourceEncoding::canonical_big_endian);
+    GXTexObj object{}; GXTexRegion region{};
+    std::thread([&] {
+        object = native_gx_c_texture(image.data() + 32, &user);
+        GXInitTexCacheRegion(&region, GX_FALSE, 0x10000, GX_TEXCACHE_128K, 0x90000, GX_TEXCACHE_NONE);
+    }).join();
+    void* pointer = nullptr; u16 width, height; GXTexFmt format; GXTexWrapMode s, t; GXBool mip;
+    GXGetTexObjAll(&object, &pointer, &width, &height, &format, &s, &t, &mip);
+    require(pointer == image.data() + 32 && width == 8 && height == 4 && format == GX_TF_I8 &&
+            native_gx_c_texture_user(&object) == &user, "loading-thread texture object resolves its image");
+    GXLoadTexObjPreLoaded(&object, &region, GX_TEXMAP0);
+    require(context.finish() && context.state().bp(0x94) == (source.token() + 32) / 32, "owner loads a loading-thread object");
+    std::array<std::uint8_t, 64> unregistered{};
+    std::thread([&] { native_gx_c_texture(unregistered.data(), &user); }).join();
+    require(context.error() == NativeError::missing_source, "loading-thread lookup failures latch on the context");
 }
 void samplers_and_mips() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
@@ -261,7 +282,7 @@ void boundaries() {
 }
 }
 int main() {
-    try { abi_copies_and_getters(); samplers_and_mips(); formats_and_snapshots(); palettes(); callbacks_and_recording(); automatic_su_state(); boundaries();
+    try { abi_copies_and_getters(); loading_thread_objects(); samplers_and_mips(); formats_and_snapshots(); palettes(); callbacks_and_recording(); automatic_su_state(); boundaries();
         std::cout << "native GX texture SDK tests passed\n"; return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

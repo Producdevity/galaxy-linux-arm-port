@@ -168,3 +168,4 @@
 0168-native-catch-up-frames.patch
 0169-native-xfb-exchange-retrace.patch
 0170-native-heap-disposal-order.patch
+0171-native-texture-object-threads.patch

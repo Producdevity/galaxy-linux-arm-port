@@ -27,7 +27,8 @@ functions, register/release sources, or mutate referenced data. Texture region
 callbacks may inspect pure object getters as documented in the texture boundary. Binding destruction
 preserves that context's SDK cache. Destroy the binding before its context.
 The eight CPU-only light initializers need no binding and may prepare
-independent objects on a loading worker. Null objects throw before accessing
+independent objects on a loading worker; texture, palette and region
+initializers may too while a binding exists (see the texture boundary). Null objects throw before accessing
 renderer state. Light uploads and other command writers still require the GX
 owner; scene-light startup uses Petari's main-thread task dispatcher.
 Unbound writers are programming errors and terminate. Call `finish()` at explicit

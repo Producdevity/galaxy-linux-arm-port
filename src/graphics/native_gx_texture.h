@@ -7,6 +7,9 @@
 extern "C" {
 #endif
 
+// GXTexObj, GXTlutObj and region initializers only fill the caller's object, so
+// loading threads may call them; see native_gx_texture.md.
+int galaxy_gx_object_guard(void);
 int galaxy_gx_begin_resource_callback(void);
 int galaxy_gx_end_resource_callback(void);
 void galaxy_gx_texture_exception(void);

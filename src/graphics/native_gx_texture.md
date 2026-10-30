@@ -35,7 +35,15 @@ long-session lease/epoch work remains required before full-game integration.
 `GXGetTexObjAll` resolves the token back to the live, full-width native pointer;
 expired sources fail. `GXGetTexObjUserData` preserves the native pointer without
 interpreting it. Pure object getters do not read source bytes and can be used by
-region callbacks; image-pointer lookup still requires the bound owning context.
+region callbacks.
+
+On the console the texture, palette and region initializers only fill the
+caller's object, and scene setup calls them on its loading thread (WarpPod builds
+JUTTextures there). Patch 0171 gives them an object guard: on the GX owner it is
+the ordinary SDK guard; on other threads it only requires a bound, healthy
+context. Image lookups then take the registry lock without the owner's
+reentrancy state, and failures latch on the context. Loads, state and command
+writers still require the owner.
 
 ## State, palettes and callbacks
 
