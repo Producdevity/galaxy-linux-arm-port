@@ -196,6 +196,26 @@ int main(){
     stream._74=6;stream._110=90;stream._114=100;subframe();
     require(stream._60==3456&&stream._74==6&&!stream.isFinish(),"dynamic stream controls retain FIR phase and actual source consumption");
     stream.init();
+    // Effect line 0: one-subframe delay, a single 0.5 tap one sample back, returned to main left at 0.5.
+    for(const u8 mode:{u8(1),u8(2)}){
+        galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();JASDsp::setDSPMixerLevel(1.0f);
+        JASDsp::FxlineConfig_ fx{mode,0,0,0x4000,11,0,0,1,{0,0,0,0,0,0,0,0x4000}};
+        histories[0].fill(1234);histories[0][81]=-1234;
+        JASDsp::setFXLine(0,histories[0].data()+1,&fx);
+        prepare(0,pcm_offset,3,100);JASDsp::CH_BUF[0].setBusConnect(0,3);JASDsp::CH_BUF[0].setMixerInitVolume(1,0);
+        subframe();
+        for(unsigned i=0;i<80;++i)require(left[i+1]==0&&right[i+1]==0,"an effect send is silent until its delay elapses");
+        std::array<int,80> sent;
+        for(unsigned i=0;i<80;++i){sent[i]=(i+1)*101/2;require(histories[0][i+1]==sent[i],"an effect send is written to the line's history");}
+        require(histories[0][0]==1234&&histories[0][81]==-1234,"effect history writes stay in their block");
+        subframe();
+        for(unsigned i=0;i<80;++i){
+            // The returned block starts with the previous block's last eight samples, the filter's window.
+            const int filtered=i?sent[i-1]/2:0,returned=mode==1?filtered:i<8?0:sent[i-8];
+            require(left[i+1]==returned/2&&right[i+1]==0,"an effect returns its delayed block through the filter and output gain");
+        }
+    }
+    JASDsp::CH_BUF[0].init();
     const auto baseline=completions;
     left.fill(1234);right.fill(-1234);JASDsp::CH_BUF[0].mIsActive=1;
     JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
@@ -207,13 +227,13 @@ int main(){
     for(unsigned kind=0;kind<4;++kind){
         galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
         JASDsp::setFXLine(0,histories[0].data()+1,&config);
-        if(kind==0)histories[0][17]=1;
+        if(kind==0)JASDsp::FX_BUF[0]._8=0x0dc8;
         if(kind==1)JASDsp::FX_BUF[0]._4=reinterpret_cast<s16*>(1);
-        if(kind==2)JASDsp::FX_BUF[0]._0=2;
+        if(kind==2)JASDsp::FX_BUF[0]._0=4;
         if(kind==3)JASDsp::FX_BUF[0]._2=65;
         JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
         rejected=false;try{release();}catch(const std::runtime_error&){rejected=true;}
-        require(rejected&&completions==baseline&&left[1]==1234,"nonzero/mismatched/unsupported effects reject before output or completion");
+        require(rejected&&completions==baseline&&left[1]==1234,"mismatched or unsupported effects reject before output or completion");
     }
     galaxy::platform::shutdown_native_dsp();JASDsp::boot(complete);JASDsp::initBuffer();
     JASDsp::syncFrame(1,reinterpret_cast<uintptr_t>(left.data()+1),reinterpret_cast<uintptr_t>(right.data()+1));
@@ -226,7 +246,7 @@ int main(){
         if(unsupported==2)JASDsp::CH_BUF[0].setAutoMixer(16384,64,1,0,0);
         if(unsupported==3)JASDsp::CH_BUF[0].setFilterMode(1);
         if(unsupported==4)JASDsp::CH_BUF[0]._10[0][3]=0x100;
-        if(unsupported==5)JASDsp::CH_BUF[0].setBusConnect(0,3);
+        if(unsupported==5)JASDsp::CH_BUF[0].setBusConnect(0,7);
         if(unsupported==6)JASDsp::CH_BUF[0].mForcedStop=2;
         if(unsupported==7)JASDsp::CH_BUF[0]._8=0;
         if(unsupported>=8){JASDsp::CH_BUF[0]._8=0;JASDsp::CH_BUF[0]._64=0;JASDsp::CH_BUF[0]._74=100;}
@@ -241,5 +261,5 @@ int main(){
         require(rejected&&completions==baseline&&left[1]==1234&&right[1]==-1234&&std::memcmp(before_channel.data(),&JASDsp::CH_BUF[0],before_channel.size())==0,"unsupported processing rejects whole subframe before source/output advancement");
     }
     galaxy::platform::shutdown_native_dsp();JASDram=nullptr;root->destroy();require(galaxy::platform::release_game_arenas(),"teardown");
-    std::puts("actual native JAS DSP idle and zero-history effects passed; prepared voices rendered; unprepared voices and nonzero histories rejected");
+    std::puts("actual native JAS DSP idle output, effect lines and prepared voices passed; unprepared voices and unsupported routing rejected");
 }

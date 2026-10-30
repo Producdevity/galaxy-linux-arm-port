@@ -20,7 +20,8 @@ rate conversion. Signed Q15 bus products accumulate in wide stereo sums; the
 master gain preserves unity for `setDSPMixerLevel(1)`, and final samples saturate
 to s16. Direct gain changes ramp over eighty samples. Automatic stereo panning
 uses the primary quarter-sine table and a separate volume ramp; direct-mode
-fields are ignored in that mode. Surround and effect sends remain unsupported.
+fields are ignored in that mode. Direct-mode sends may also target the inputs of
+the four effect lines (0x0DC0, 0x0E20, 0x0E80, 0x0EE0); rear and other buses fail.
 
 Pause retains source position. A forced stop ramps current direct/automatic gains
 to zero over one80-sample subframe and sets the finish flag; paused voices finish
@@ -40,10 +41,15 @@ primary callers and clears the remaining slots; it previously read past those
 inputs. Tests cover positive, negative and near-unity gains, signed rounding,
 source consumption and rejection before output or voice progress.
 
-Enabled mode-1 effect lines are admitted only with registered live zero
-histories and no nonzero input routing. Their zero fixed point produces no tail.
-Nonzero effects, auxiliary routing, surround, general filters, invalid stop flags, work-token commands
-and four-channel output remain explicit failures. These limits are incomplete
+Effect lines are delays of `_2` subframes over their registered histories. Each
+subframe a line reads the block it wrote that long ago, preceded by the previous
+block's last eight samples, and runs the 8-tap Q15 filter over that window:
+mode bit 0 filters before the line's two weighted outputs, bit 1 after. The
+result seeds the line's input bus, voice sends add to it, and the bus is written
+back as the newest block. The window makes an unfiltered return trail its block
+by eight samples. Outputs to the main buses are supported; outputs to effect
+inputs or rear buses, other modes, surround, general voice filters, invalid stop
+flags, work-token commands and four-channel output remain explicit failures. These limits are incomplete
 integration, not optional gameplay settings or successful silent fallbacks.
 No wave-ready flags are fabricated. Tests prove supported output and rejection
 boundaries; they do not prove game boot, streaming playback or audible device

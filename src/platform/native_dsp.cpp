@@ -15,9 +15,10 @@
 #include <cstring>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 
 namespace {
-struct EffectSpan { const s16* data=nullptr; std::size_t bytes=0; };
+struct EffectSpan { s16* data=nullptr; std::size_t bytes=0; };
 struct Voice {
     std::optional<galaxy::platform::JasWaveCursor> cursor;
     galaxy::platform::JasWavePlayback playback;
@@ -36,6 +37,9 @@ struct State {
     JASDsp::TChannel* channels=nullptr;
     JASDsp::FxBuf* effects=nullptr;
     std::array<EffectSpan,4> effect_spans{};
+    // Each effect line's next history block and the last eight samples it read.
+    std::array<unsigned,4> effect_block{};
+    std::array<std::array<s16,8>,4> effect_tail{};
     const void* resample=nullptr;
     const void* adpcm=nullptr;
     void* aram=nullptr;
@@ -61,6 +65,18 @@ unsigned voice_index(const JASDsp::TChannel* channel) {
     return (address - base) / sizeof(*channel);
 }
 int signed16(unsigned value) { return value < 32768 ? int(value) : int(value) - 65536; }
+// Mixing buses: main left/right, then the inputs of effect lines 0-3.
+int bus_slot(unsigned address) {
+    switch (address) {
+    case 0x0d00: return 0;
+    case 0x0d60: return 1;
+    case 0x0dc0: return 2;
+    case 0x0e20: return 3;
+    case 0x0e80: return 4;
+    case 0x0ee0: return 5;
+    default: return -1;
+    }
+}
 std::int64_t floor_shift(std::int64_t value, unsigned shift) {
     const auto scale = std::int64_t(1) << shift;
     return value / scale - (value < 0 && value % scale != 0);
@@ -103,8 +119,8 @@ void validate_voice(unsigned index) {
     }
     if (!channel._58) for (const auto& bus : channel._10) {
         if (bus[3]) fail("native DSP mixer control flags are unsupported");
-        if ((bus[1] || bus[2]) && bus[0] && bus[0] != 0x0d00 && bus[0] != 0x0d60)
-            fail("native DSP nonzero effect or auxiliary bus routing is not implemented");
+        if ((bus[1] || bus[2]) && bus[0] && bus_slot(bus[0]) < 0)
+            fail("native DSP rear or unknown bus routing is not implemented");
     }
 }
 unsigned pan_gain(unsigned pan) {
@@ -148,8 +164,64 @@ s16 next_voice_sample(Voice& voice, u16 pitch) {
     }
     return std::clamp<std::int64_t>(floor_shift(sum,15),-32768,32767);
 }
-void render_voices(s16* left, s16* right) {
-    std::array<std::array<std::int64_t,80>,2> mixed{};
+void validate_effect(unsigned index) {
+    const auto& effect = state.effects[index];
+    if (!effect._0) return;
+    const auto& span = state.effect_spans[index];
+    const auto samples = std::size_t(effect._2) * 80;
+    if (effect._0 > 3 || !samples || !span.data || effect._4 != span.data || samples > span.bytes / sizeof(s16))
+        fail("unsupported native DSP effect configuration or history span");
+    for (const unsigned destination : {unsigned(effect._8), unsigned(effect._C)})
+        if (destination && destination != 0x0d00 && destination != 0x0d60)
+            fail("native DSP effect output to an auxiliary or rear bus is not implemented");
+}
+// Effect lines are delays of `_2` subframes. Each subframe a line reads the block it
+// wrote that long ago, runs the 8-tap filter over it (bit 0: before its output, bit 1:
+// after), adds it to its two destinations and seeds its own input bus with the result.
+// Voice sends then add to that bus, and the bus is written back as the newest block.
+using Mix = std::array<std::int64_t,80>;
+void effect_returns(std::array<Mix,6>& mixed) {
+    for (unsigned index = 0; index < 4; ++index) {
+        const auto& effect = state.effects[index];
+        if (!effect._0) continue;
+        auto& tail = state.effect_tail[index];
+        const auto* block = state.effect_spans[index].data + (state.effect_block[index] % effect._2) * 80;
+        std::array<s16,88> buffer;
+        std::copy(tail.begin(), tail.end(), buffer.begin());
+        std::copy(block, block + 80, buffer.begin() + 8);
+        std::copy(buffer.begin() + 80, buffer.end(), tail.begin());
+        const auto filter = [&] {
+            for (unsigned i = 0; i < 80; ++i) {
+                std::int64_t sum = 0;
+                for (unsigned tap = 0; tap < 8; ++tap) sum += std::int64_t(buffer[i + tap]) * signed16(effect._10[tap]);
+                buffer[i] = std::clamp<std::int64_t>(floor_shift(sum, 15), -32768, 32767);
+            }
+        };
+        if (effect._0 & 1) filter();
+        for (const auto& [destination, gain] : {std::pair<unsigned,int>{effect._8, effect._A}, {effect._C, effect._E}}) {
+            if (!destination) continue;
+            auto& output = mixed[destination == 0x0d00 ? 0 : 1];
+            for (unsigned i = 0; i < 80; ++i) output[i] += std::int64_t(buffer[i]) * gain;
+        }
+        if (effect._0 & 2) filter();
+        for (unsigned i = 0; i < 80; ++i) mixed[2 + index][i] = std::int64_t(buffer[i]) << 15;
+    }
+}
+void effect_writes(const std::array<Mix,6>& mixed) {
+    for (unsigned index = 0; index < 4; ++index) {
+        const auto& effect = state.effects[index];
+        if (!effect._0) continue;
+        auto& position = state.effect_block[index];
+        position %= effect._2;
+        auto* block = state.effect_spans[index].data + position * 80;
+        for (unsigned i = 0; i < 80; ++i)
+            block[i] = std::clamp<std::int64_t>(floor_shift(mixed[2 + index][i], 15), -32768, 32767);
+        position = (position + 1) % effect._2;
+    }
+}
+void render_subframe(s16* left, s16* right) {
+    std::array<Mix,6> mixed{};
+    effect_returns(mixed);
     for (unsigned index = 0; index < state.voices; ++index) {
         auto& channel = state.channels[index];
         if (!channel.mIsActive || channel.mIsFinished) continue;
@@ -172,7 +244,7 @@ void render_voices(s16* left, s16* right) {
                     mixed[1][sample_index] += floor_shift(scaled * right_gain,15);
                 } else for (const auto& bus : channel._10) {
                     if (!bus[0] || (!bus[1] && !bus[2])) continue;
-                    const auto output = bus[0] == 0x0d00 ? 0 : 1;
+                    const auto output = bus_slot(bus[0]);
                     const auto initial = signed16(bus[2]), target = stopping ? 0 : signed16(bus[1]);
                     const auto volume = initial + (target - initial) * s32(sample_index + 1) / 80;
                     mixed[output][sample_index] += std::int64_t(sample) * volume;
@@ -190,6 +262,7 @@ void render_voices(s16* left, s16* right) {
         channel._114 = voice.control_end;
         if (stopping || (voice.converted ? voice.exhausted : voice.cursor->finished())) channel.mIsFinished = 1;
     }
+    effect_writes(mixed);
     const auto level = mixer_level.load();
     for (unsigned i = 0; i < 80; ++i) {
         left[i] = std::clamp<std::int64_t>(floor_shift(floor_shift(mixed[0][i],15) * level,14), -32768, 32767);
@@ -299,19 +372,9 @@ void DSPReleaseHalt2(u32 group) {
     owner();
     if(!state.frame || state.mail || group!=state.group)fail("out-of-order DSP voice-group release");
     if(group!=3){++state.group;return;}
-    // Zero input and zero delay/filter histories remain zero under linear effects.
     for (unsigned i=0;i<state.voices;++i) validate_voice(i);
-    for (unsigned i=0;i<4;++i) {
-        const auto& effect=state.effects[i];
-        if (!effect._0) continue;
-        const auto& span=state.effect_spans[i];
-        const auto samples=std::size_t(effect._2)*80;
-        if (effect._0!=1 || !samples || !span.data || effect._4!=span.data || samples>span.bytes/sizeof(s16))
-            fail("unsupported native DSP effect configuration or history span");
-        if (std::any_of(span.data,span.data+samples,[](s16 value){return value!=0;}))
-            fail("native DSP nonzero effect-history rendering is not implemented");
-    }
-    render_voices(state.left+state.completed*80,state.right+state.completed*80);
+    for (unsigned i=0;i<4;++i) validate_effect(i);
+    render_subframe(state.left+state.completed*80,state.right+state.completed*80);
     ++state.completed;++state.total;state.group=0;if(state.completed==state.subframes)state.frame=false;
     state.mail=true;state.callback(nullptr);
     if(state.mail)fail("DSP callback did not consume its completion mail");
