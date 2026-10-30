@@ -180,7 +180,6 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
         packet->texture_mask |= 1u << map;
         return {};
     };
-    std::uint8_t direct_maps = 0;
     for (unsigned i = 0; i < tev.material->pipeline.stage_count; ++i) {
         const auto& stage = tev.material->pipeline.stages[i];
         const auto use = tev_input_use(stage);
@@ -189,7 +188,6 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
         if (!use.texture) continue;
         if (stage.texture_coord >= transform.snapshot->pipeline.texgen_count)
             return failure(DrawError::missing_input, "TEV consumes an unavailable texture coordinate");
-        direct_maps |= 1u << stage.texture_map;
         const auto status = capture_map(stage.texture_map);
         if (!status) return failure(status.error, status.message);
     }
@@ -197,8 +195,7 @@ DrawCapture capture_draw(const State& state, const Draw& draw, MemoryReader& mem
         const auto& lookup = packet->indirect->lookups[i];
         if (lookup.coordinate >= transform.snapshot->pipeline.texgen_count)
             return failure(DrawError::missing_input, "indirect lookup consumes an unavailable coordinate");
-        if (direct_maps & (1u << lookup.map))
-            return failure(DrawError::unsupported_state, "a GX map cannot serve regular and indirect lookups together");
+        // A map may serve regular and indirect lookups alike; it is captured once.
         const auto status = capture_map(lookup.map);
         if (!status) return failure(status.error, status.message);
     }
@@ -240,7 +237,7 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
             static_cast<std::uint8_t>(plan.color_write | (plan.alpha_write << 1) | (plan.dither << 2) | (plan.force_alpha << 3))});
     }
     key_part(p.key, vertex.key); key_part(p.key, tev.key);
-    std::uint8_t maps = 0, direct_maps = 0, mip_maps = 0;
+    std::uint8_t maps = 0, mip_maps = 0;
     auto sampling = [&](unsigned map, unsigned coordinate) -> std::string {
         if (map >= 8 || coordinate >= packet.transform->pipeline.texgen_count || !packet.textures[map])
             return "texture sampling input is absent from packet";
@@ -279,7 +276,6 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
         const auto& scale = packet.raster->coordinates[stage.texture_coord];
         p.coordinate_scale[i] = {{float(scale.s) / desc.width, float(scale.t) / desc.height}};
         p.image_size[i] = {{float(desc.width), float(desc.height)}};
-        direct_maps |= 1u << stage.texture_map;
         const auto& indirect = packet.indirect->stages[i];
         if (indirect.matrix > 3 || indirect.lookup > 3 || indirect.bias > 7 ||
             (indirect.matrix && !(packet.indirect->lookup_mask & (1u << indirect.lookup))))
@@ -296,7 +292,6 @@ GlesDrawResult plan_gles_draw(const DrawPacket& packet, FramebufferFetch fetch, 
         if (lookup.shift_s > 15 || lookup.shift_t > 15) return reject("invalid indirect coordinate shift");
         const auto error = sampling(lookup.map, lookup.coordinate);
         if (!error.empty()) return reject(error);
-        if (direct_maps & (1u << lookup.map)) return reject("regular and indirect map roles overlap");
         const auto& scale = packet.raster->coordinates[lookup.coordinate];
         const auto& desc = packet.textures[lookup.map]->descriptor();
         p.indirect_scale[i] = {{float(scale.s)*128, float(scale.t)*128,

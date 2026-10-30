@@ -99,8 +99,6 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
         const auto& lookup = p->indirect.lookups[i];
         if (lookup.coordinate >= p->transform.texgen_count)
             return fail(DrawError::missing_input, "indirect lookup consumes an unavailable coordinate");
-        if (direct_maps & (1u << lookup.map))
-            return fail(DrawError::unsupported_state, "a GX map cannot serve regular and indirect lookups together");
         if (lookup.shift_s > 15 || lookup.shift_t > 15) return fail(DrawError::unsupported_state, "invalid indirect coordinate shift");
         p->maps |= 1u << lookup.map;
     }

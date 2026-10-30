@@ -225,7 +225,10 @@ void indirect_lookup_and_offsets() {
     check(pipeline(plan_gles_draw(packet(scaled))).key!=gpu.key,"coordinate downshift changes sampling program");
     f.bp(0x10,0x200); const auto unbiased=f.capture();
     check(pipeline(plan_gles_draw(packet(unbiased))).key!=newer.pipeline.key,"bias is part of lookup identity");
-    f.bp(0x27,3 | (1u<<3)); check(!f.capture(),"same map cannot serve both indirect and regular roles");
+    f.bp(0x27,3 | (1u<<3)); const auto shared=f.capture();
+    check(shared && packet(shared).texture_mask==8 &&
+          pipeline(plan_gles_draw(packet(shared))).fragment.find("indirectSample0=gxQuantize(texture(uGxTexture3")!=std::string::npos,
+          "one map serves indirect and regular lookups and is captured once");
     f.bp(0x27,1 | (7u<<3)); check(!f.capture(),"missing indirect coordinate rejected before source lookup");
     f.bp(0x27,1); f.bp(0,0x12); check(!f.capture(),"disabled indirect lookup rejected");
     f.bp(0,0x50012); check(!f.capture(),"more than four indirect lookups rejected");
@@ -411,6 +414,9 @@ void direct_parity_cases() {
       f.bp(6,0xc00200); f.bp(7,0xd00000); f.bp(8,0);
       f.bp(0x81,0); f.bp(0x85,0); f.bp(0x89,0x100c07); f.bp(0x95,0x8000>>5);
       direct_parity(f, FramebufferFetch::none, "direct indirect"); }
+    { Fixture f; f.bp(0,0x10012); f.bp(0x10,0x270); f.bp(0x27,3 | (1u<<3));
+      f.bp(6,0xc00200); f.bp(7,0xd00000); f.bp(8,0);
+      direct_parity(f, FramebufferFetch::none, "direct indirect sharing the regular map"); }
     { Fixture f; f.full_opaque_quad(); f.bp(0x43,1); f.bp(0x41,0xf7d9); direct_parity(f, FramebufferFetch::arm, "direct rgba6 fetch"); }
     { Fixture f; f.full_opaque_quad(); direct_parity(f, FramebufferFetch::none, "direct full quad"); }
     Fixture f; f.bp(0x41, 0xf4a9 & ~1u);

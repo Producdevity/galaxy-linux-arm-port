@@ -54,7 +54,8 @@ six-bit exponent; matrix values stay uniforms. Lookup routing, bias and coordina
 downshifts form shader identity. The implemented domain uses eight-bit ABG
 samples, optional per-component signed bias, and S17.7 offset arithmetic.
 Wrapping, feedback, dynamic matrices and bump-alpha modes remain explicit errors.
-The ordinary sampler filters apply to the indirect image too. Matrix-off stages without wrapping,
+The ordinary sampler filters apply to the indirect image too, and one map may serve
+regular and indirect lookups in the same draw. Matrix-off stages without wrapping,
 feedback, LOD changes or bump alpha remain direct lookups regardless of their
 unused indirect selector, format and bias bits.
 
