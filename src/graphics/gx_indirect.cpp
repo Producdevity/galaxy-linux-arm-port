@@ -26,15 +26,18 @@ IndirectCapture capture_indirect(const State& state, const TevPipeline& tev) {
         const auto word = state.bp(0x10 + i);
         // Lookup format and bias are unused when offset, wrapping and bump alpha are off.
         if (!(word & ~0x7fu)) continue;
-        const unsigned lookup = word & 3, matrix = (word >> 9) & 15, wrap_s = (word >> 13) & 7, wrap_t = (word >> 16) & 7;
-        if ((word & ~0x7fe73u) || ((word >> 2) & 3) || matrix < 1 || matrix > 3 || wrap_s == 7 || wrap_t == 7)
+        const unsigned lookup = word & 3, wrap_s = (word >> 13) & 7, wrap_t = (word >> 16) & 7;
+        unsigned matrix = (word >> 9) & 15;
+        if ((word & ~0x7fe73u) || ((word >> 2) & 3) || matrix > 3 || wrap_s == 7 || wrap_t == 7)
             return fail("indirect mapping requires 8-bit static matrices without feedback or bump alpha");
-        if (lookup >= count) return fail("indirect lookup is not enabled");
-        if (!tev_input_use(tev.stages[i]).texture) continue;
-        result->stages[i] = {static_cast<std::uint8_t>(lookup), static_cast<std::uint8_t>(matrix),
-                             static_cast<std::uint8_t>((word >> 4) & 7), static_cast<std::uint8_t>(wrap_s),
+        // A lookup beyond the enabled indirect stages is undefined on the console; it
+        // adds no offset here, while the wrap modes still apply.
+        if (lookup >= count) matrix = 0;
+        if (!tev_input_use(tev.stages[i]).texture || (!matrix && !wrap_s && !wrap_t)) continue;
+        result->stages[i] = {static_cast<std::uint8_t>(matrix ? lookup : 0), static_cast<std::uint8_t>(matrix),
+                             static_cast<std::uint8_t>(matrix ? (word >> 4) & 7 : 0), static_cast<std::uint8_t>(wrap_s),
                              static_cast<std::uint8_t>(wrap_t)};
-        result->lookup_mask |= 1u << lookup;
+        if (matrix) result->lookup_mask |= 1u << lookup;
     }
     for (unsigned i = 0; i < count; ++i) {
         const auto order = state.bp(0x27) >> (i * 6);

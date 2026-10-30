@@ -60,7 +60,9 @@ matrices and bump-alpha modes remain explicit errors.
 The ordinary sampler filters apply to the indirect image too, and one map may serve
 regular and indirect lookups in the same draw. Matrix-off stages without wrapping,
 feedback, LOD changes or bump alpha remain direct lookups regardless of their
-unused indirect selector, format and bias bits.
+unused indirect selector, format and bias bits; matrix-off stages that wrap take
+the S17.7 path with a zero offset. A stage selecting an indirect stage beyond the
+enabled count is undefined on the console; it adds no offset and keeps its wraps.
 
 The offset model truncates the matrix dot product to seven fractional bits before
 applying its exponent, then wraps the sum to signed24. This is a candidate model;

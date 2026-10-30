@@ -105,7 +105,8 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
     const unsigned fog_type = fog & 7;
     if (fog_type) f << "uniform highp vec4 uGxFog;\nuniform mediump vec3 uGxFogColor;\n";
     if (fog_type && (fog & 16)) f << "uniform highp float uGxFogCenter;\nuniform highp float uGxFogTable[10];\n";
-    if (indirect.lookup_mask) f << "uniform highp vec2 uGxImageSize[16];\nuniform highp vec4 uGxIndirectScale[4];\n"
+    if (indirect_coordinates(indirect)) f << "uniform highp vec2 uGxImageSize[16];\n";
+    if (indirect.lookup_mask) f << "uniform highp vec4 uGxIndirectScale[4];\n"
                                    "uniform highp ivec4 uGxIndirectRows[6];\n" << indirect_offset_glsl();
     f << "layout(location=0) out vec4 gxFragmentColor;\nvoid main() {\n";
     auto sample = [&](unsigned map, const std::string& uv) {
@@ -131,12 +132,14 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
             const auto c = std::to_string(unsigned(stage.texture_coord));
             const auto& s = indirect.stages[i];
             std::string uv;
-            if (s.matrix) {
-                f << "        ivec2 base=ivec2(" << uv_of(stage.texture_coord) << "*uGxCoordinateScale[" << i << "]*uGxImageSize[" << i << "]*128.0);\n"
-                  << "        ivec2 offset=gxIndirectOffset(indirectSample" << unsigned(s.lookup) << ",uGxIndirectRows[" << (s.matrix - 1) * 2
-                  << "],uGxIndirectRows[" << (s.matrix - 1) * 2 + 1 << "],ivec3(" << ((s.bias & 1) ? 128 : 0) << ","
-                  << ((s.bias & 2) ? 128 : 0) << "," << ((s.bias & 4) ? 128 : 0) << "));\n"
-                  << "        ivec2 fixedUV=(" << indirect_wrap_glsl(s, "base") << "+offset)&ivec2(0xffffff);\n"
+            if (indirect_coordinate(s)) {
+                f << "        ivec2 base=ivec2(" << uv_of(stage.texture_coord) << "*uGxCoordinateScale[" << i << "]*uGxImageSize[" << i << "]*128.0);\n";
+                if (s.matrix)
+                    f << "        ivec2 offset=gxIndirectOffset(indirectSample" << unsigned(s.lookup) << ",uGxIndirectRows[" << (s.matrix - 1) * 2
+                      << "],uGxIndirectRows[" << (s.matrix - 1) * 2 + 1 << "],ivec3(" << ((s.bias & 1) ? 128 : 0) << ","
+                      << ((s.bias & 2) ? 128 : 0) << "," << ((s.bias & 4) ? 128 : 0) << "));\n";
+                else f << "        ivec2 offset=ivec2(0);\n";
+                f << "        ivec2 fixedUV=(" << indirect_wrap_glsl(s, "base") << "+offset)&ivec2(0xffffff);\n"
                   << "        fixedUV=(fixedUV&ivec2(0x7fffff))-(fixedUV&ivec2(0x800000));\n";
                 uv = "vec2(fixedUV)/(128.0*uGxImageSize[" + std::to_string(i) + "])";
             } else uv = uv_of(stage.texture_coord) + "*uGxCoordinateScale[" + std::to_string(i) + "]";

@@ -186,9 +186,9 @@ void inactive_indirect_inputs() {
         check(pipeline(planned).key==pipeline(reference).key && planned.pipeline.fragment==reference.pipeline.fragment &&
             planned.pipeline.vertex==reference.pipeline.vertex,"inactive format, lookup and bias preserve direct shader identity");
     }
-    for(unsigned effect:{128u,256u,8192u,65536u,1u<<19,1u<<20}) {
+    for(unsigned effect:{128u,256u,1u<<19,1u<<20}) {
         f.bp(0x10,0x70|effect);
-        check(!f.capture(),"matrix-off does not bypass active unsupported wrap, feedback, LOD or bump alpha");
+        check(!f.capture(),"matrix-off does not bypass active unsupported feedback, LOD or bump alpha");
     }
 }
 
@@ -230,7 +230,15 @@ void indirect_lookup_and_offsets() {
           pipeline(plan_gles_draw(packet(shared))).fragment.find("indirectSample0=gxQuantize(texture(uGxTexture3")!=std::string::npos,
           "one map serves indirect and regular lookups and is captured once");
     f.bp(0x27,1 | (7u<<3)); check(!f.capture(),"missing indirect coordinate rejected before source lookup");
-    f.bp(0x27,1); f.bp(0,0x12); check(!f.capture(),"disabled indirect lookup rejected");
+    // A stage reading a disabled lookup gets no offset (undefined on the console); its wraps still apply.
+    f.bp(0x27,1); f.bp(0,0x12); const auto disabled=f.capture();
+    check(disabled && packet(disabled).indirect->lookup_mask==0 && packet(disabled).indirect->stages[0].matrix==0,
+          "a disabled indirect lookup adds no offset");
+    f.bp(0x10,0x270|(6u<<13)); const auto wrap_only=f.capture();
+    check(wrap_only && packet(wrap_only).indirect->stages[0].wrap_s==6 &&
+          pipeline(plan_gles_draw(packet(wrap_only))).fragment.find("offset0=ivec2(0)")!=std::string::npos,
+          "wrapping applies without an enabled lookup");
+    f.bp(0x10,0x270);
     f.bp(0,0x50012); check(!f.capture(),"more than four indirect lookups rejected");
     f.bp(0,0x10012);
     for (const auto extra : {4u,128u,7u<<13,7u<<16,1u<<19,1u<<20}) {
