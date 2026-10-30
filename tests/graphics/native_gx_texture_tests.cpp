@@ -112,6 +112,12 @@ void loading_thread_objects() {
             native_gx_c_texture_user(&object) == &user, "loading-thread texture object resolves its image");
     GXLoadTexObjPreLoaded(&object, &region, GX_TEXMAP0);
     require(context.finish() && context.state().bp(0x94) == (source.token() + 32) / 32, "owner loads a loading-thread object");
+    // Scene initialization allocates render-target texture storage on its loading thread.
+    alignas(32) std::array<std::uint8_t, 64> target{};
+    NativeSource storage;
+    std::thread([&] { storage = register_bound_texture_storage(target.data(), target.size()); }).join();
+    require(storage && context.error() == NativeError::none && context.canonical_address(target.data(), 32) == storage.token(),
+            "loading-thread texture storage registers on the owner's context");
     std::array<std::uint8_t, 64> unregistered{};
     std::thread([&] { native_gx_c_texture(unregistered.data(), &user); }).join();
     require(context.error() == NativeError::missing_source, "loading-thread lookup failures latch on the context");

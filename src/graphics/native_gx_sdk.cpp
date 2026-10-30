@@ -113,7 +113,8 @@ extern "C" { GXData* const __GXData = &sdk_data; }
 namespace galaxy::gx {
 NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().register_source(data, bytes, encoding); }
 std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().share_source(data, bytes, encoding); }
-NativeSource register_bound_texture_storage(void* data, std::size_t bytes) { return current().register_texture_storage(data, bytes); }
+// Scene initialization creates render-target textures on its loading thread.
+NativeSource register_bound_texture_storage(void* data, std::size_t bytes) { return object_context().register_texture_storage(data, bytes); }
 FramebufferView bound_framebuffer(const void* data) { return current().framebuffer(data); }
 bool bound_bloom_available() { return current().bloom_available(); }
 bool bound_bloom_open() { return current().bloom_open(); }
@@ -750,7 +751,10 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
     galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return {};
     auto& registry = *impl_->registry;
-    if (impl_->dispatching || registry.reading) { fail(NativeError::reentrant_call); return {}; }
+    // Reentrancy is owner-thread state; loading threads only need a healthy context.
+    if (std::this_thread::get_id() == impl_->thread && (impl_->dispatching || registry.reading)) {
+        fail(NativeError::reentrant_call); return {};
+    }
     const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
         (encoding == SourceEncoding::native_u32 || encoding == SourceEncoding::native_f32 ? 4u : 1u);
     if (!pointer_range(source, bytes) || bytes % unit ||
@@ -804,7 +808,9 @@ std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope allocations;
     if (error() != NativeError::none) return {};
-    if (impl_->dispatching || impl_->registry->reading) { fail(NativeError::reentrant_call); return {}; }
+    if (std::this_thread::get_id() == impl_->thread && (impl_->dispatching || impl_->registry->reading)) {
+        fail(NativeError::reentrant_call); return {};
+    }
     const auto key = reinterpret_cast<std::uintptr_t>(data);
     const auto found = impl_->registry->shared.find(key);
     if (found != impl_->registry->shared.end()) if (auto lease = found->second.lock()) {
