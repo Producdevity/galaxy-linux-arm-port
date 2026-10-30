@@ -1,7 +1,9 @@
 #pragma once
 
 #include "graphics/efb_clear.hpp"
+#include <array>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace galaxy::gx {
@@ -14,6 +16,12 @@ struct TextureCopy {
     unsigned format = 5;
     std::size_t stride = 0;
     bool rgba6 = false, half_scale = false, depth = false, luminance = false;
+    // Weights of the rows above, at and below each source row from the vertical copy
+    // filter; 64 is unity. They apply to RGB only. The clamp bits keep the outer rows
+    // inside the copied rectangle.
+    std::array<int, 3> filter{{0, 64, 0}};
+    bool clamp_top = false, clamp_bottom = false;
+    bool filtered() const { return filter[0] || filter[1] != 64 || filter[2]; }
     int destination_width() const { return half_scale ? width / 2 : width; }
     int destination_height() const { return half_scale ? height / 2 : height; }
     std::optional<EfbClear> clear;
@@ -23,6 +31,12 @@ std::size_t texture_copy_bytes(const TextureCopy&);
 // Input is the copied rectangle's RGBA8 pixels, with bottom-to-top rows.
 // Output is canonical GX tiled storage. Tile-row padding is preserved.
 void encode_texture_copy(const TextureCopy&, ByteView rgba, std::uint8_t*, std::size_t capacity);
+// The first and last EFB rows (top-based) the vertical filter reads.
+std::pair<int, int> texture_copy_filter_rows(const TextureCopy&);
+// Applies the vertical filter. Input: EFB rows [first, first + count) of the copied
+// columns, bottom-to-top as readback returns them, covering texture_copy_filter_rows.
+// Output: the copied rectangle, bottom-to-top, as encode_texture_copy takes it.
+std::vector<std::uint8_t> filter_texture_copy(const TextureCopy&, ByteView rows, int first);
 // GX texture format code the copy is sampled as: I8 (1) for one-byte outputs,
 // otherwise RGB565 (4), RGB5A3 (5) or RGBA8 (6).
 unsigned texture_copy_sample_format(const TextureCopy&);

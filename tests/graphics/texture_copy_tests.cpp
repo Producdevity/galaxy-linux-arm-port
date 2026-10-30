@@ -164,14 +164,49 @@ void sdk() {
     GXSetTexCopyDst(8,8,GX_TF_Z16,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"depth copy unsupported");
     GXSetTexCopyDst(8,8,GX_TF_IA8,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"unsupported conversion rejected");
     GXSetTexCopyDst(8,8,GX_TF_RGB5A3,GX_FALSE);
-    const u8 filter[7]{8,8,10,12,10,8,8};GXSetCopyFilter(GX_FALSE,nullptr,GX_TRUE,filter);
-    rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"non-identity filter unsupported");
-    GXSetCopyFilter(GX_FALSE,nullptr,GX_FALSE,nullptr);
-    require(backend.calls==8 && context.error()==NativeError::none,"validation has no copy side effects");
+    const u8 game[7]{32,0,32,0,0,0,0};GXSetCopyFilter(GX_FALSE,nullptr,GX_TRUE,game);
+    GXCopyTex(output.data()+32,GX_FALSE);
+    require(backend.last.filtered() && backend.last.filter==std::array<int,3>{{32,32,0}},"game's two-row copy filter reaches the backend");
+    const u8 deflicker[7]{8,8,10,12,10,8,8};GXSetCopyFilter(GX_FALSE,nullptr,GX_TRUE,deflicker);
+    GXSetTexCopyDst(4,4,GX_TF_RGB5A3,GX_TRUE);GXCopyTex(output.data()+32,GX_FALSE);
+    require(backend.last.half_scale && backend.last.filter==std::array<int,3>{{16,32,16}},"filtered half-scale copy reaches the backend");
+    GXSetTexCopyDst(8,8,GX_TF_Z8,GX_FALSE);GXCopyTex(output.data()+32,GX_FALSE);
+    require(backend.last.depth && backend.last.filtered(),"filtered depth copy reaches the backend");
+    GXSetCopyFilter(GX_FALSE,nullptr,GX_FALSE,nullptr);GXSetTexCopyDst(8,8,GX_TF_RGB5A3,GX_FALSE);
+    require(backend.calls==11 && context.error()==NativeError::none,"validation has no copy side effects");
     lease.reset();rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"expired destination rejected");
     lease=context.register_texture_storage(output.data()+32,256);require(bool(lease),"lease replacement");
     backend.fail=true;rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"backend error propagates");
     require(context.error()==NativeError::processing_exception,"driver failure latches GX context");
 }
 }
-int main() { encoding();reduced_and_partial();channel_copies();sdk();std::puts("Texture copy: fixed format bytes, tiling, bounds, actual SDK, writable leases, clear masks and failure passed"); }
+// Each output channel is (above*w0 + row*w1 + below*w2) >> 6, kept to nine bits and
+// saturated; alpha is the row's own. Outer rows clamp to the rectangle or the EFB edge.
+void vertical_filter() {
+    for (const bool top : {false, true}) for (const bool bottom : {false, true})
+    for (const auto weights : {std::array<int,3>{{32,32,0}}, std::array<int,3>{{16,32,16}}, std::array<int,3>{{63,126,126}}}) {
+        TextureCopy p;p.x=0;p.y=0;p.width=2;p.height=3;p.format=6;p.stride=64;p.rgba6=true;
+        p.filter=weights;p.clamp_top=top;p.clamp_bottom=bottom;
+        for (const int y0 : {0, 5, 453}) {
+            p.y=y0;
+            const auto [first,last]=texture_copy_filter_rows(p);
+            require(first==(top||!y0?y0:y0-1) && last==(bottom||y0+3>455?y0+2:y0+3),"filter reads one row beyond each unclamped edge");
+            // Bottom-to-top rows; channel value depends on row, column and channel.
+            const int count=last-first+1;std::vector<std::uint8_t> rows(std::size_t(count)*2*4);
+            auto value=[&](int y,int x,int c){return std::uint8_t((y*37+x*11+c*53+200)&255);};
+            for (int y=first;y<=last;++y) for (int x=0;x<2;++x) for (int c=0;c<4;++c) rows[(std::size_t(last-y)*2+x)*4+c]=value(y,x,c);
+            const auto out=filter_texture_copy(p,{rows.data(),rows.size()},first);
+            for (int r=0;r<3;++r) for (int x=0;x<2;++x) {
+                const int y=y0+r, up=std::clamp(y-1,first,last), down=std::clamp(y+1,first,last);
+                for (int c=0;c<4;++c) {
+                    const int expected=c==3?value(y,x,3):std::min(((value(up,x,c)*weights[0]+value(y,x,c)*weights[1]+value(down,x,c)*weights[2])>>6)&0x1ff,255);
+                    require(out[(std::size_t(2-r)*2+x)*4+c]==expected,"vertical filter weights, clamping, overflow and alpha");
+                }
+            }
+        }
+    }
+    TextureCopy p;p.width=2;p.height=3;p.filter={{32,32,0}};p.y=5;
+    std::vector<std::uint8_t> short_rows(std::size_t(3)*2*4);
+    rejects([&]{filter_texture_copy(p,{short_rows.data(),short_rows.size()},5);},"missing neighbour rows rejected");
+}
+int main() { encoding();reduced_and_partial();channel_copies();vertical_filter();sdk();std::puts("Texture copy: fixed format bytes, tiling, bounds, actual SDK, writable leases, clear masks and failure passed"); }

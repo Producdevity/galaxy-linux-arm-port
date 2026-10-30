@@ -1,6 +1,8 @@
 #include "graphics/texture_copy.hpp"
+#include <algorithm>
 #include <array>
 #include <stdexcept>
+#include <string>
 
 namespace galaxy::gx {
 std::size_t texture_copy_bytes(const TextureCopy& p) {
@@ -30,10 +32,6 @@ TextureCopy plan_texture_copy(const State& state, TextureCopyRegisters r, bool c
         (conversion != 2 && conversion != 3) || (conversion == 3 && (r.depth || format != 1)) ||
         (r.depth && format != 1) || (state.bp(0) & (1u<<9)) || (state.bp(0x43) & 7) > 1 || (state.bp(0x43) & 0x38))
         throw std::runtime_error("unsupported native texture-copy AA/depth/scale/field/conversion");
-    const auto a = state.bp(0x53), b = state.bp(0x54);
-    if ((a & 63) + ((a >> 6) & 63) || ((b >> 6) & 63) + ((b >> 12) & 63) ||
-        ((a >> 12) & 63) + ((a >> 18) & 63) + (b & 63) != 64)
-        throw std::runtime_error("filtered native texture copy is not implemented");
     TextureCopy p;
     p.x = r.source & 1023; p.y = (r.source >> 10) & 1023;
     p.width = (r.size & 1023) + 1; p.height = ((r.size >> 10) & 1023) + 1;
@@ -43,9 +41,41 @@ TextureCopy plan_texture_copy(const State& state, TextureCopyRegisters r, bool c
     p.stride = (r.stride & 1023)*32;
     p.rgba6 = (state.bp(0x43) & 7) == 1;
     p.half_scale = (r.command & 0x200u) != 0;
+    const auto a = state.bp(0x53), b = state.bp(0x54);
+    p.filter = {{int((a & 63) + ((a >> 6) & 63)), int(((a >> 12) & 63) + ((a >> 18) & 63) + (b & 63)),
+                 int(((b >> 6) & 63) + ((b >> 12) & 63))}};
+    p.clamp_top = r.command & 1;
+    p.clamp_bottom = r.command & 2;
     texture_copy_bytes(p);
     if (clear) p.clear = plan_copy_clear(state,{p.x,efb_height-p.y-p.height,p.width,p.height});
     return p;
+}
+std::pair<int, int> texture_copy_filter_rows(const TextureCopy& p) {
+    return {p.clamp_top ? p.y : std::max(p.y - 1, 0),
+            p.clamp_bottom ? p.y + p.height - 1 : std::min(p.y + p.height, efb_height - 1)};
+}
+// Weighted rows are shifted down by six; the sum keeps nine bits, then saturates.
+std::vector<std::uint8_t> filter_texture_copy(const TextureCopy& p, ByteView rows, int first) {
+    const auto [top, bottom] = texture_copy_filter_rows(p);
+    const auto row_bytes = std::size_t(p.width) * 4;
+    if (!rows.data || !row_bytes || rows.size % row_bytes) throw std::invalid_argument("invalid texture-copy filter rows");
+    const int count = int(rows.size / row_bytes);
+    if (first > top || first + count - 1 < bottom) throw std::invalid_argument("texture-copy filter rows miss a neighbour");
+    const auto row = [&](int y) { return rows.data + std::size_t(first + count - 1 - y) * row_bytes; };
+    std::vector<std::uint8_t> result(row_bytes * p.height);
+    for (int r = 0; r < p.height; ++r) {
+        const int y = p.y + r;
+        const auto *above = row(std::clamp(y - 1, top, bottom)), *at = row(y), *below = row(std::clamp(y + 1, top, bottom));
+        auto* out = result.data() + std::size_t(p.height - 1 - r) * row_bytes;
+        for (std::size_t x = 0; x < row_bytes; x += 4) {
+            for (unsigned c = 0; c < 3; ++c) {
+                const int v = ((above[x + c] * p.filter[0] + at[x + c] * p.filter[1] + below[x + c] * p.filter[2]) >> 6) & 0x1ff;
+                out[x + c] = std::uint8_t(std::min(v, 255));
+            }
+            out[x + 3] = at[x + 3];
+        }
+    }
+    return result;
 }
 void encode_texture_copy(const TextureCopy& p, ByteView rgba, std::uint8_t* destination, std::size_t capacity) {
     const auto required = texture_copy_bytes(p);

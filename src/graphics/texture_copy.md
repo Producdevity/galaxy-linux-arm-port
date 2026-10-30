@@ -6,12 +6,21 @@ texture reads while keeping loaded assets read-only. Interior destinations
 remain bounded by the same lease; expired, unaligned and short spans fail
 before backend dispatch. Backend failure latches the GX context.
 
-The supported domain is RGB8/RGBA6 EFB color or high-byte D24 depth, non-AA,
-progressive, and an identity vertical filter. Copies may use unity size or the
-requested 2x2 box reduction. Color outputs include RGB565, RGB5A3, RGBA8, A8,
-R8/G8/B8 and video-range I8 luminance. Other depth formats and vertical filters
-remain explicit failures. The copy uses its configured rectangle and tile-row
-stride, independently of raster scissor.
+The supported domain is RGB8/RGBA6 EFB color or high-byte D24 depth, non-AA and
+progressive. Copies may use unity size or the requested 2x2 box reduction. Color
+outputs include RGB565, RGB5A3, RGBA8, A8, R8/G8/B8 and video-range I8 luminance.
+Other depth formats remain explicit failures. The copy uses its configured
+rectangle and tile-row stride, independently of raster scissor.
+
+The vertical filter's seven taps fold into weights for the rows above, at and below
+each source row, as for display copies. Each RGB channel becomes the weighted sum
+shifted right by six, kept to nine bits and saturated to 255; alpha is the row's
+own. Outer rows clamp to the rectangle when its clamp bits are set and always to
+the EFB. Depth copies filter the three D24 bytes the same way. Half-scale copies
+filter each source row before the 2x2 average; whether the hardware rounds before or
+after that average is not established. The game's render modes use {32,0,32,0,0,0,0},
+and the Comet Observatory copies with it enabled. Filtered copies run the exact copy
+shader or, without GPU residency, read the neighbouring rows back.
 Copy-clear honors separate RGB, alpha and depth masks and the configured 24-bit Z.
 
 The GLES backend reads only the source rectangle, then encodes canonical tiled

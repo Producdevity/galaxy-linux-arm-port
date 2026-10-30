@@ -279,7 +279,7 @@ struct GlesRenderer::Impl {
     std::unique_ptr<DrawPreparation> preparation;
     std::unique_ptr<GlesDirect> direct;
     // Resident copy programs specialized per format, scale and source; mode-keyed.
-    struct ResidentProgram { std::uint32_t mode = 0; GLuint name = 0; GLint rect = -1; };
+    struct ResidentProgram { std::uint32_t mode = 0; GLuint name = 0; GLint rect = -1, filter = -1, rows = -1; };
     GLuint copy_samplers[2] = {}; // Nearest and linear clamped EFB lookups for fast copies.
     // Host bloom: the scene kept aside while the mask is drawn, the masked 160x114
     // downsample, its 160x114 blur and the 80x57 blur of that.
@@ -842,7 +842,7 @@ void main(){
     // Fast shading copies colour formats without the 4/5/6-bit channel quantization
     // and box-filters half-scale copies with one bilinear lookup.
     bool fast_copy(const TextureCopy& p) const {
-        return limits.direct.shading == DirectShading::fast && !p.depth && (p.format == 1 || p.format == 4 || p.format == 6 ||
+        return limits.direct.shading == DirectShading::fast && !p.depth && !p.filtered() && (p.format == 1 || p.format == 4 || p.format == 6 ||
                                                                              (p.format >= 7 && p.format <= 10));
     }
     GLuint copy_sampler(bool linear) {
@@ -893,7 +893,8 @@ void main(){
             return;
         }
         const std::uint32_t mode = std::uint32_t(p.format) | (std::uint32_t(p.half_scale) << 8) | (std::uint32_t(p.rgba6) << 9) |
-                                   (std::uint32_t(p.luminance) << 10) | (std::uint32_t(p.depth) << 11) | (std::uint32_t(fast) << 12);
+                                   (std::uint32_t(p.luminance) << 10) | (std::uint32_t(p.depth) << 11) | (std::uint32_t(fast) << 12) |
+                                   (std::uint32_t(p.filtered()) << 13);
         auto found = std::find_if(resident_programs.begin(), resident_programs.end(), [&](const auto& r) { return r.mode == mode; });
         if (found == resident_programs.end()) {
             GlesDrawPipeline pipeline;
@@ -903,9 +904,14 @@ void main(){
             if (fast) pipeline.fragment = fast_copy_fragment(p);
             else pipeline.fragment = "#version 310 es\nprecision highp float;\nprecision highp int;\n#define FORMAT " + std::to_string(int(p.format)) +
                 "\n#define HALF " + std::to_string(int(p.half_scale)) + "\n#define RGBA6 " + std::to_string(int(p.rgba6)) +
-                "\n#define LUMINANCE " + std::to_string(int(p.luminance)) + "\n#define DEPTH " + std::to_string(int(p.depth)) + R"GLSL(
+                "\n#define LUMINANCE " + std::to_string(int(p.luminance)) + "\n#define DEPTH " + std::to_string(int(p.depth)) +
+                "\n#define FILTER " + std::to_string(int(p.filtered())) + R"GLSL(
 uniform highp sampler2D uImage;
 uniform ivec2 uRect;
+#if FILTER
+uniform ivec3 uFilter;
+uniform ivec2 uRows;
+#endif
 layout(location=0) out vec4 color;
 ivec4 efb(int x,int y){
  vec4 t=texelFetch(uImage,ivec2(x,455-y),0);
@@ -915,14 +921,23 @@ ivec4 efb(int x,int y){
  return ivec4(floor(t*255.0+0.5));
 #endif
 }
+// The vertical filter weighs each source row with its neighbours before any reduction.
+ivec4 source(int x,int y){
+ ivec4 c=efb(x,y);
+#if FILTER
+ ivec3 v=((efb(x,clamp(y-1,uRows.x,uRows.y)).rgb*uFilter.x+c.rgb*uFilter.y+efb(x,clamp(y+1,uRows.x,uRows.y)).rgb*uFilter.z)>>6)&0x1ff;
+ c=ivec4(min(v,ivec3(255)),c.a);
+#endif
+ return c;
+}
 int e4(int v){return v*17;}
 int e5(int v){return (v<<3)|(v>>2);}
 int e6(int v){return (v<<2)|(v>>4);}
 void main(){
  ivec2 o=ivec2(gl_FragCoord.xy);int x=uRect.x+o.x*(HALF+1);int y=uRect.y+o.y*(HALF+1);
- ivec4 c=efb(x,y);
+ ivec4 c=source(x,y);
 #if HALF
- c=(c+efb(x+1,y)+efb(x,y+1)+efb(x+1,y+1))/4;
+ c=(c+source(x+1,y)+source(x,y+1)+source(x+1,y+1))/4;
 #endif
  int alpha=RGBA6!=0?c.a:255;const int f=FORMAT;ivec4 d;
  if(f==1||f>=7){int v=f==7?alpha:(LUMINANCE!=0?(257*c.r+504*c.g+98*c.b+16000)/1000:(DEPTH!=0?c.r:c[clamp(f-8,0,3)]));d=ivec4(v);}
@@ -938,6 +953,8 @@ void main(){
             glUseProgram(created.name);
             glUniform1i(glGetUniformLocation(created.name, "uImage"), 0);
             created.rect = glGetUniformLocation(created.name, "uRect");
+            created.filter = glGetUniformLocation(created.name, "uFilter");
+            created.rows = glGetUniformLocation(created.name, "uRows");
             resident_programs.push_back(created);
             found = std::prev(resident_programs.end());
         }
@@ -957,6 +974,11 @@ void main(){
         } else {
             glBindSampler(0, 0);
             glUniform2i(found->rect, p.x, p.y);
+            if (p.filtered()) {
+                const auto [top, bottom] = texture_copy_filter_rows(p);
+                glUniform3i(found->filter, p.filter[0], p.filter[1], p.filter[2]);
+                glUniform2i(found->rows, top, bottom);
+            }
         }
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glBindSampler(0, 0);
@@ -1469,7 +1491,12 @@ void GlesRenderer::copy_texture(const TextureCopy& p, std::uint8_t* destination,
         throw std::invalid_argument("invalid texture-copy clear operation");
     std::vector<std::uint8_t> pixels(std::size_t(p.width)*p.height*4);
     try {
-        if (p.depth) {
+        if (p.depth && p.filtered()) {
+            const auto [top, bottom] = texture_copy_filter_rows(p);
+            std::vector<std::uint8_t> rows(std::size_t(p.width)*(bottom-top+1)*4);
+            g.read_depth(p.x,efb_height-1-bottom,p.width,bottom-top+1,rows.data(),g.selected_snapshot);
+            pixels = filter_texture_copy(p,{rows.data(),rows.size()},top);
+        } else if (p.depth) {
             g.read_depth(p.x,efb_height-p.y-p.height,p.width,p.height,pixels.data(),g.selected_snapshot);
         } else {
             g.reinterpret_format(p.rgba6);
@@ -1477,7 +1504,14 @@ void GlesRenderer::copy_texture(const TextureCopy& p, std::uint8_t* destination,
             glBindBuffer(GL_PIXEL_PACK_BUFFER,0);
             glPixelStorei(GL_PACK_ALIGNMENT,1); glPixelStorei(GL_PACK_ROW_LENGTH,0);
             glPixelStorei(GL_PACK_SKIP_ROWS,0); glPixelStorei(GL_PACK_SKIP_PIXELS,0);
-            glReadPixels(p.x,efb_height-p.y-p.height,p.width,p.height,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+            if (p.filtered()) {
+                const auto [top, bottom] = texture_copy_filter_rows(p);
+                std::vector<std::uint8_t> rows(std::size_t(p.width)*(bottom-top+1)*4);
+                glReadPixels(p.x,efb_height-1-bottom,p.width,bottom-top+1,GL_RGBA,GL_UNSIGNED_BYTE,rows.data());
+                pixels = filter_texture_copy(p,{rows.data(),rows.size()},top);
+            } else {
+                glReadPixels(p.x,efb_height-p.y-p.height,p.width,p.height,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+            }
             gl_check("native EFB texture-copy readback");
         }
         encode_texture_copy(p,{pixels.data(),pixels.size()},destination,capacity);
