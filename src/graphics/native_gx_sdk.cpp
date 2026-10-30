@@ -702,6 +702,10 @@ void NativeGx::signal_draw_done() {
     wait_until_gpu_idle();
     if (impl_->draw_done) impl_->draw_done();
 }
+void NativeGx::complete_draw_syncs() {
+    wait_until_gpu_idle();
+    run_deferred_syncs(true);
+}
 NativeGx::~NativeGx() {
     if (impl_->bound) std::abort();
     // Leases released during teardown have no staged commands left to protect.
@@ -1412,6 +1416,7 @@ void galaxy_gx_clear_efb(int x, int y, int width, int height, u8 r, u8 g, u8 b, 
     current().clear_efb(x,y,width,height,{{r,g,b,a}});
 }
 void galaxy_gx_request_abort(void) { galaxy::gx::request_gpu_abort(); }
+void galaxy_gx_complete_draw_syncs(void) { current().complete_draw_syncs(); }
 int galaxy_gx_begin_resource_callback(void) { return current().begin_resource_callback(); }
 int galaxy_gx_end_resource_callback(void) { return current().end_resource_callback(); }
 void galaxy_gx_texture_unsupported(void) { current().fail(galaxy::gx::NativeError::unsupported_state); }

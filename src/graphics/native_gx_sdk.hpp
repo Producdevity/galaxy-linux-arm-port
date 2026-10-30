@@ -108,6 +108,9 @@ public:
     void wait_until_gpu_idle();
     void signal_draw_sync(std::uint16_t token);
     void signal_draw_done();
+    // Waits for the GPU, then runs every deferred draw-sync callback, as the console had
+    // by the end of the frame that issued them. Scene teardown needs this.
+    void complete_draw_syncs();
     std::size_t source_count() const;
     std::size_t source_bytes() const;
 

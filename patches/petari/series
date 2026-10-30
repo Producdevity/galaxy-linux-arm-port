@@ -177,3 +177,4 @@
 0177-native-idle-main-thread-tasks.patch
 0178-native-dsp-oscillator-voices.patch
 0179-native-water-vertex-arrays.patch
+0180-native-scene-draw-sync-completion.patch

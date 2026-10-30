@@ -167,7 +167,11 @@ they wait at least two frames, and up to six while the backend reports the
 snapshot not yet readable, so peeks never wait for queued GPU work. The game
 only reads their results on later frames: GXPeekZ for the pointer and talk
 targets, GXPeekARGB for the alpha that bright light sources write where they are
-visible. GXPeekARGB applies the GXPokeAlphaRead mode to the stored alpha.
+visible. Before a scene is destroyed, patch 0180 runs every deferred callback
+(`galaxy_gx_complete_draw_syncs`): the console delivered them within their frame,
+and the next scene reuses the scene token range, so a late callback would reach
+its new owner before that scene has a camera.
+GXPeekARGB applies the GXPokeAlphaRead mode to the stored alpha.
 GXPixModeSync and GXTexModeSync order GPU work only and never wait. An absent backend or failed wait never reports
 completion.
 

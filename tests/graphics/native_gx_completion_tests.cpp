@@ -98,6 +98,10 @@ void deferred_draw_syncs() {
         require(backend.released==2 && backend.selected==-1,"snapshots are released and live reads restored");
         GXDrawDone();
         require(events.size()==8,"callbacks run once");
+        GXSetDrawSync(7);
+        galaxy_gx_complete_draw_syncs();
+        require(events.size()==11&&events[8]==3&&events[9]==2&&events[10]==0x10007&&depths.back()==0x100002,
+                "completing draw syncs runs a pending callback against its snapshot at once");
     }
 }
 void snapshot_peeks() {
