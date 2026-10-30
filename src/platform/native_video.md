@@ -13,20 +13,23 @@ not replay old presentations. MainLoop's empty-queue wait pumps VI on the owner
 thread, and its tick-duration path also pumps callbacks. This keeps callback GPU
 work on the context thread without blocking forever on an undelivered callback.
 
-Game logic advances once per retrace. MainLoopFramework renders only every
-`GALAXY_RENDER_INTERVAL`-th frame (CMake cache, 1 or 2, default 2): frames between
-renders run update and animation but issue no scene drawing, EFB clear or display
-copy, and the VI keeps showing the last copied XFB. The H700's Mali-G31 cannot draw
-full scenes within one 16.7 ms retrace, so the default keeps game speed exact at
-29.97 presented frames per second instead of slowing the game with the renderer.
-A render frame may overrun its retrace as long as it and the following
-logic-only frame fit in two. Frames that start late keep the retrace schedule
-instead of dropping retraces: the next frames start at once, and a late frame
-due to render runs logic only, at most once per rendered frame, so game speed
-stays exact and the overrun shows as one frame held longer. More than four
-retraces behind (loading stalls), the schedule restarts instead of
-fast-forwarding. Scenario-select star models clear their J3D draw buffers
-before entering, since only a drawn frame would clear them.
+Game logic advances once per retrace. Frames draw at a steady cadence of one
+drawn frame per 1 to 4 retraces, chosen by RenderPacer (`render_pacing.hpp`):
+the shortest interval whose averaged costs fit, a drawn frame plus the
+logic-only frames after it, measured as busy time before each retrace wait. A
+logic-only frame issues no scene drawing, EFB clear or display copy, so the VI
+keeps showing the last copied XFB. A longer interval takes effect at once; a
+shorter one needs a second of headroom, and twice that if the previous
+shortening was soon undone. One stall moves the averages by at most an eighth.
+A frame that starts a retrace or more behind its schedule skips drawing even at
+its turn, so game speed holds, but every fourth frame draws: below 14.99
+presented frames per second the game slows instead. `GALAXY_RENDER_INTERVAL`
+(CMake cache, 1 or 2, default 1) is the shortest interval; 2 caps presentation
+at 29.97 frames per second. Late frames keep the retrace schedule instead of dropping retraces, so
+the frames after a late one start at once. More than four retraces behind
+(loading stalls), the schedule restarts instead of fast-forwarding.
+Scenario-select star models clear their J3D draw buffers before entering, since
+only a drawn frame would clear them.
 
 Before sleeping, VIWaitForRetrace runs the registered idle work on the owner
 thread until it reports nothing left or the retrace is due. A producer on another

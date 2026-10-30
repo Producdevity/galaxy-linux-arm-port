@@ -39,8 +39,8 @@ endforeach()
 list(REMOVE_DUPLICATES petari_native_game_sources)
 
 # These compile targets retain unresolved platform services for the executable.
-# Game logic advances every retrace; only every GALAXY_RENDER_INTERVAL-th frame draws.
-set(GALAXY_RENDER_INTERVAL 2 CACHE STRING "Retraces per rendered frame (1 or 2)")
+# Game logic advances every retrace; frames draw at most every GALAXY_RENDER_INTERVAL-th retrace.
+set(GALAXY_RENDER_INTERVAL 1 CACHE STRING "Minimum retraces per rendered frame (1 or 2)")
 if(NOT GALAXY_RENDER_INTERVAL MATCHES "^[12]$")
     message(FATAL_ERROR "GALAXY_RENDER_INTERVAL must be 1 or 2")
 endif()

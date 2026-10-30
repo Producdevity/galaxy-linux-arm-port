@@ -1,0 +1,35 @@
+#pragma once
+
+#include <cstdint>
+
+namespace galaxy::platform {
+// Chooses which frames draw when drawing cannot keep up with every retrace. Game logic runs
+// every retrace; a drawn frame and the logic-only frames after it span `interval()`
+// retraces. The interval is the shortest whose averaged frame costs fit, so presentation
+// keeps a steady cadence instead of alternating, and a frame that starts late still skips
+// drawing so game speed holds.
+class RenderPacer {
+public:
+    static constexpr unsigned max_interval = 4;
+    explicit RenderPacer(unsigned min_interval = 1, std::uint64_t retrace_ns = 16683333) noexcept;
+    // Whether the frame starting now draws; on_time is false when it starts a retrace or more
+    // behind its schedule.
+    bool begin_frame(bool on_time) noexcept;
+    // Time the frame begun last spent before waiting for the next retrace. Calls without a
+    // frame begun since the last one are ignored.
+    void end_frame(std::uint64_t busy_ns) noexcept;
+    unsigned interval() const noexcept { return interval_; }
+
+private:
+    bool fits(unsigned interval, double share) const noexcept;
+    unsigned min_interval_, interval_;
+    double retrace_ns_;
+    double drawn_ns_ = 0, logic_ns_ = 0;
+    bool drawn_measured_ = false, logic_measured_ = false;
+    bool pending_ = false, drawing_ = false;
+    unsigned since_draw_ = 0;
+    // Frames the next shorter interval has fitted with headroom, how many it must, and
+    // frames since the last shortening; a shortening undone soon after waits longer next time.
+    unsigned headroom_frames_ = 0, headroom_required_ = 60, since_shortened_ = ~0u;
+};
+}
