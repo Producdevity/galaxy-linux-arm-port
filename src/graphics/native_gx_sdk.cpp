@@ -111,8 +111,9 @@ private:
 extern "C" { GXData* const __GXData = &sdk_data; }
 
 namespace galaxy::gx {
-NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().register_source(data, bytes, encoding); }
-std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return current().share_source(data, bytes, encoding); }
+// Loading threads register the sources of objects they create (fur, flags) as well.
+NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return object_context().register_source(data, bytes, encoding); }
+std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return object_context().share_source(data, bytes, encoding); }
 // Scene initialization creates render-target textures on its loading thread.
 NativeSource register_bound_texture_storage(void* data, std::size_t bytes) { return object_context().register_texture_storage(data, bytes); }
 FramebufferView bound_framebuffer(const void* data) { return current().framebuffer(data); }

@@ -118,6 +118,11 @@ void loading_thread_objects() {
     std::thread([&] { storage = register_bound_texture_storage(target.data(), target.size()); }).join();
     require(storage && context.error() == NativeError::none && context.canonical_address(target.data(), 32) == storage.token(),
             "loading-thread texture storage registers on the owner's context");
+    // Objects created there (fur layers, flags) register their vertex data the same way.
+    std::array<float, 8> positions{};
+    NativeSource vertices;
+    std::thread([&] { vertices = register_bound_source(positions.data(), sizeof positions, SourceEncoding::native_f32); }).join();
+    require(vertices && context.error() == NativeError::none, "loading-thread vertex source registers on the owner's context");
     std::array<std::uint8_t, 64> unregistered{};
     std::thread([&] { native_gx_c_texture(unregistered.data(), &user); }).join();
     require(context.error() == NativeError::missing_source, "loading-thread lookup failures latch on the context");
