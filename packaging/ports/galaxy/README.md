@@ -44,7 +44,7 @@ git submodule update --init
 cmake -S . -B build/aarch64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux.cmake \
     -DGALAXY_SYSROOT=/path/to/aarch64/sysroot -DGALAXY_CLANG=clang -DGALAXY_CLANGXX=clang++ \
-    -DGALAXY_LLD=/path/to/ld.lld -DGALAXY_THP_HEADERS=/path/to/ffmpeg-4.4/include \
+    -DGALAXY_LLD=/path/to/ld.lld \
     -DGALAXY_GLES=ON -DGALAXY_SDL_AUDIO=ON -DGALAXY_SDL_INPUT=ON
 cmake --build build/aarch64 --target galaxy galaxy-setup
 tools/package-portmaster.sh build/aarch64 build/portmaster

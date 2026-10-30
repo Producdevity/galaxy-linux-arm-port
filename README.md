@@ -19,13 +19,11 @@ The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
 
 - The DSP does not implement FIR or distortion voice filters, or surround
   mixing; a sound that uses them stops the game with an error.
-- Movies use the firmware's FFmpeg 4 `libavcodec.so.58`.
 - Only RVZ and WIA disc images are accepted.
 
 ## Build and test on the host
 
-Requirements: CMake 3.24+, Ninja, Python 3.9+, Git, a C++17 compiler, pkg-config
-and FFmpeg development headers (`libavcodec` and `libavutil`).
+Requirements: CMake 3.24+, Ninja, Python 3.9+, Git and a C++17 compiler.
 
 ```sh
 git submodule update --init
@@ -42,16 +40,15 @@ See [upstream maintenance](docs/upstream.md).
 ## Build for a handheld
 
 The cross build needs an aarch64 sysroot with SDL2 and GLES 3 development files,
-Clang, LLD, and FFmpeg 4.4 headers (movie playback loads the device's matching
-`libavcodec.so.58`). Release builds use link-time optimization, which needs an
-LLD from the same LLVM release as Clang; with another linker CMake warns and
-links without it.
+Clang and LLD. Release builds use link-time optimization, which needs an LLD
+from the same LLVM release as Clang; with another linker CMake warns and links
+without it.
 
 ```sh
 cmake -S . -B build/aarch64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux.cmake \
     -DGALAXY_SYSROOT=/path/to/aarch64/sysroot -DGALAXY_CLANG=clang -DGALAXY_CLANGXX=clang++ \
-    -DGALAXY_LLD=/path/to/ld.lld -DGALAXY_THP_HEADERS=/path/to/ffmpeg-4.4/include \
+    -DGALAXY_LLD=/path/to/ld.lld \
     -DGALAXY_GLES=ON -DGALAXY_SDL_AUDIO=ON -DGALAXY_SDL_INPUT=ON
 cmake --build build/aarch64 --target galaxy galaxy-setup
 tools/package-portmaster.sh build/aarch64 build/portmaster
