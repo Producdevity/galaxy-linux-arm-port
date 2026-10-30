@@ -1280,6 +1280,10 @@ extern "C" {
 void galaxy_gx_register_framebuffer(void* data, size_t capacity) { current().register_framebuffer(data,capacity); }
 
 void GXPeekZ(u16 x, u16 y, u32* output) { current().peek_depth(x,y,output); }
+// BrightObj samples EFB alpha around a light source every frame. A live readback
+// per sample would stall the GPU queue, so this needs the deferred-snapshot
+// design depth reads use.
+void GXPeekARGB(u16, u16, u32*) { throw std::runtime_error("native EFB colour reads are not implemented"); }
 void GXCopyTex(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid texture-copy clear flag");current().copy_texture(data,clear!=GX_FALSE); }
 void GXCopyDisp(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid display-copy clear flag");current().copy_display(data,clear!=GX_FALSE); }
 void galaxy_gx_check_cpu_pointer(const void* pointer) {

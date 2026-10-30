@@ -1,6 +1,7 @@
 #include "platform/native_input.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <revolution/kpad.h>
+#include <revolution/wenc.h>
 #include <revolution/os/OSInterrupt.h>
 #include <algorithm>
 #include <array>
@@ -247,6 +248,8 @@ u8 WPADGetSpeakerVolume() { return 0; }
 s32 WPADControlSpeaker(s32 index, u32, WPADCallback) { InputAccess access; return connected(channel(index)) ? WPAD_ERR_NOPERM : WPAD_ERR_NO_CONTROLLER; }
 BOOL WPADCanSendStreamData(s32 index) { InputAccess access; channel(index); return FALSE; }
 s32 WPADSendStreamData(s32 index, void*, u16) { InputAccess access; return connected(channel(index)) ? WPAD_ERR_NOPERM : WPAD_ERR_NO_CONTROLLER; }
+// No Remote accepts stream data, so the game never reaches its speaker encoder.
+s32 WENCGetEncodeData(WENCInfo*, u32, const s16*, s32, u8*) { throw std::logic_error("Wii Remote speaker encoding requires stream data"); }
 s32 PetariKPADRead(s32, KPADStatus[], u32);
 s32 KPADRead(s32 index, KPADStatus output[], u32 capacity) {
     InputAccess access;

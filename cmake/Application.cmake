@@ -6,7 +6,16 @@ add_executable(galaxy_bootstrap_check "${CMAKE_CURRENT_LIST_DIR}/../src/applicat
 target_link_libraries(galaxy_bootstrap_check PRIVATE galaxy_native_boot petari_scoped_new)
 add_executable(petari_game_link_check EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/../src/application/game_link.cpp")
 target_link_libraries(petari_game_link_check PRIVATE petari_native_game_objects petari_scoped_new ${petari_native_runtime_targets})
-foreach(target galaxy_bootstrap_check petari_game_link_check)
+set(galaxy_link_targets galaxy_bootstrap_check petari_game_link_check)
+# The game itself: firmware SDL video, input and audio over the GLES renderer.
+if(GALAXY_GLES AND GALAXY_SDL_AUDIO AND GALAXY_SDL_INPUT)
+    add_executable(galaxy "${CMAKE_CURRENT_LIST_DIR}/../src/application/galaxy_main.cpp")
+    target_include_directories(galaxy PRIVATE "${GLES_INCLUDE_DIR}" "${SDL_AUDIO_INCLUDE_DIR}")
+    target_link_libraries(galaxy PRIVATE galaxy_native_boot galaxy_gles_renderer galaxy_native_gx_sdk galaxy_sdl_audio
+        galaxy_sdl_input petari_native_game_objects petari_scoped_new ${petari_native_runtime_targets})
+    list(APPEND galaxy_link_targets galaxy)
+endif()
+foreach(target IN LISTS galaxy_link_targets)
     if(APPLE)
         target_link_options(${target} PRIVATE -Wl,-dead_strip)
     else()
