@@ -61,11 +61,12 @@ void ownership(JKRExpHeap* heap) {
         require(font.SetResource(bytes.data(),bytes.size()),"reattachment initial font");
         writer.SetFont(font);charwriter_fixture::inherited_state();writer.SetupGX();writer.Print('A');
         require(context.finish(),"reattachment initial draw");
-        const auto previous=context.canonical_address(parsed.glyphs.sheets.data(),1);
+        const auto previous=context.source_generation(parsed.glyphs.sheets.data());
         font.RemoveResource();require(context.source_count()==0,"reattachment retires old source");
         require(font.SetResource(bytes.data(),bytes.size()),"same-address font reattachment");
         writer.Print('A');require(context.finish(),"same writer and glyph reload after token retirement");
-        require(context.canonical_address(parsed.glyphs.sheets.data(),1)!=previous,"font cache follows fresh native token");
+        require(context.canonical_address(parsed.glyphs.sheets.data(),1) &&
+                context.source_generation(parsed.glyphs.sheets.data())!=previous,"font cache follows the new registration");
     }
     require(context.source_count()==0,"reattached source released");
     auto* child=JKRExpHeap::create(65536,heap,false);require(child,"font child heap");
@@ -80,6 +81,19 @@ void ownership(JKRExpHeap* heap) {
         child->freeAll();require(context.source_count()==0&&child->getTotalFreeSize()==child_before,"scene disposal releases font metadata and source leases");
     }
     child->destroy();
+    // A release that leaves a hole in the token space records it in host storage, never in
+    // the scene heap that happens to be active, which may be destroyed while it is listed.
+    {
+        auto* scene=JKRExpHeap::create(65536,heap,false);require(scene,"registry scene heap");
+        std::array<std::array<u8,32>,3> blocks{};std::array<NativeSource,3> sources;
+        for(unsigned i=0;i<3;++i)sources[i]=context.register_source(blocks[i].data(),blocks[i].size(),SourceEncoding::canonical_big_endian);
+        const auto token=sources[1].token();const auto before=scene->getTotalFreeSize();
+        {galaxy::compat::HeapAllocationScope allocation(scene);sources[1].reset();}
+        require(scene->getTotalFreeSize()==before,"registry bookkeeping allocated from the active game heap");
+        scene->destroy();
+        auto again=context.register_source(blocks[1].data(),blocks[1].size(),SourceEncoding::canonical_big_endian);
+        require(again&&again.token()==token&&context.error()==NativeError::none,"released range not reused after its scene heap");
+    }
 }
 void exercise(std::vector<u8>& bytes,const char* name) {
     const auto original=bytes;

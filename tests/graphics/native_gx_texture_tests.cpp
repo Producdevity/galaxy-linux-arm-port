@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
+#include <sys/mman.h>
 
 using namespace galaxy::gx;
 extern "C" GXTexObj native_gx_c_texture(void*, void*);
@@ -276,9 +277,22 @@ void boundaries() {
     },callback==throw_callback?NativeError::processing_exception:NativeError::reentrant_call);
     run([](NativeGx& context,Sink&){ std::array<u8,32> image{};auto source=context.register_source(image.data(),image.size(),SourceEncoding::canonical_big_endian);
         GXTexObj object;GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);GXSetTexRegionCallback(nullptr);GXLoadTexObj(&object,GX_TEXMAP0); },NativeError::invalid_source);
-    run([](NativeGx& context,Sink&){ std::vector<u8> image(1024*1024);for(unsigned i=0;i<512;++i){auto source=context.register_source(image.data(),image.size(),SourceEncoding::canonical_big_endian);require(bool(source),"token boundary fixture exhausted early");}
-        auto source=context.register_source(image.data(),32,SourceEncoding::canonical_big_endian);require(source.token()>=0x20000000,"high BP token fixture failed");
-        GXTexObj object;GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE); },NativeError::invalid_source);
+    // A token past the 24-bit BP image address: a live 512 MiB source, an address reservation
+    // that is never read, puts the next registration beyond it.
+    {
+        constexpr std::size_t span=0x20000000;
+        void* reservation=mmap(nullptr,span,PROT_NONE,MAP_PRIVATE|MAP_ANON,-1,0);
+        require(reservation!=MAP_FAILED,"token boundary address reservation");
+        {
+            Sink sink; NativeLimits limits; limits.max_source_bytes=span+64; NativeGx context(sink,limits); NativeGxBinding binding(context);
+            auto large=context.register_source(reservation,span,SourceEncoding::canonical_big_endian);
+            std::array<u8,32> image{};auto source=context.register_source(image.data(),image.size(),SourceEncoding::canonical_big_endian);
+            require(large && source.token()>=0x20000000,"high BP token fixture failed");
+            GXTexObj object;GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);
+            require(context.error()==NativeError::invalid_source,"texture boundary returned wrong failure");
+        }
+        munmap(reservation,span);
+    }
 }
 }
 int main() {

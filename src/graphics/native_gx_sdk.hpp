@@ -24,10 +24,11 @@ enum class NativeError {
     recording_overflow, reentrant_call, decoder_failure, processing_exception
 };
 struct NativeLimits {
-    std::size_t max_sources = 4096;
+    // The castle garden after Bowser's attack holds over 4096 live ranges.
+    std::size_t max_sources = 16384;
     std::size_t max_source_bytes = 128 * 1024 * 1024;
     std::size_t max_recording_bytes = 16 * 1024 * 1024;
-    // Exclusive end; configurable downward for exhaustion tests. Never reused.
+    // Exclusive end; configurable downward for exhaustion tests. Released ranges are reused.
     std::uint32_t token_end = 0x40000000;
     Limits decoder;
 };

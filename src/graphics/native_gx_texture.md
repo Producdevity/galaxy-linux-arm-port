@@ -29,8 +29,8 @@ The native pointer itself need not be a GX physical address. Its token must fit
 BP's 24-bit address field after shifting by five; addresses at or above
 `0x20000000` and misaligned offsets fail instead of being truncated. The registry's
 larger CP address arena does not remove this texture restriction. Registrations
-are stable across frames; tokens are not recycled. The SDK bridge's documented
-long-session lease/epoch work remains required before full-game integration.
+are stable across frames. A released source's tokens may be reused by a later
+registration, which carries a new generation (see the SDK bridge notes).
 
 `GXGetTexObjAll` resolves the token back to the live, full-width native pointer;
 expired sources fail. `GXGetTexObjUserData` preserves the native pointer without

@@ -54,6 +54,8 @@ bool pointer_range(const void* source, std::size_t bytes) {
     const auto address = reinterpret_cast<std::uintptr_t>(source);
     return source && bytes && bytes <= std::numeric_limits<std::uintptr_t>::max() - address;
 }
+// GX addresses are 32-byte aligned, so each source reserves whole 32-byte units.
+std::uint64_t reserved_tokens(std::size_t bytes) { return (std::uint64_t{bytes} + 31) & ~std::uint64_t{31}; }
 // Recursive ticket lock for the source registry. The owner and decode threads take
 // it for short lookups on every draw; a sleeping mutex turned that contention into
 // futex waits and wakes, so waiters spin in arrival order and sleep only when a
@@ -136,7 +138,7 @@ struct SourceRegistry {
         std::size_t size;
         SourceEncoding encoding;
         std::uint8_t* writable = nullptr;
-        std::uint64_t generation = 1;
+        std::uint64_t generation = 0;
     };
     using Regions = std::map<std::uint32_t, Region>;
     Regions regions;
@@ -190,6 +192,58 @@ struct SourceRegistry {
     }
     std::size_t bytes = 0;
     std::uint64_t next = 32;
+    // Released token ranges, coalesced, by start and by size; registrations take the
+    // smallest that fits before advancing `next`.
+    std::map<std::uint64_t, std::uint64_t> free_by_start;
+    std::multimap<std::uint64_t, std::uint64_t> free_by_size;
+    // Unique across the registry's lifetime, so a cache keyed by a reused token or
+    // pointer never mistakes a new source for one it already checked.
+    std::uint64_t generations = 0;
+    std::uint64_t reserve_tokens(std::uint64_t reserved) {
+        const auto fit = free_by_size.lower_bound(reserved);
+        if (fit == free_by_size.end()) {
+            const auto token = next;
+            next += reserved;
+            return token;
+        }
+        const auto token = fit->second, size = fit->first;
+        free_by_size.erase(fit);
+        free_by_start.erase(token);
+        if (size > reserved) {
+            free_by_start.emplace(token + reserved, size - reserved);
+            free_by_size.emplace(size - reserved, token + reserved);
+        }
+        return token;
+    }
+    void erase_free(std::map<std::uint64_t, std::uint64_t>::iterator range) {
+        const auto sizes = free_by_size.equal_range(range->second);
+        for (auto it = sizes.first; it != sizes.second; ++it)
+            if (it->second == range->first) { free_by_size.erase(it); break; }
+        free_by_start.erase(range);
+    }
+    void release_tokens(std::uint64_t token, std::uint64_t reserved) {
+        if (!reserved) return;
+        auto after = free_by_start.lower_bound(token);
+        if (after != free_by_start.end() && after->first == token + reserved) {
+            reserved += after->second;
+            erase_free(after);
+        }
+        after = free_by_start.lower_bound(token);
+        if (after != free_by_start.begin()) {
+            const auto before = std::prev(after);
+            if (before->first + before->second == token) {
+                token = before->first;
+                reserved += before->second;
+                erase_free(before);
+            }
+        }
+        if (token + reserved == next) {
+            next = token;
+            return;
+        }
+        free_by_start.emplace(token, reserved);
+        free_by_size.emplace(reserved, token);
+    }
     // Owner-thread hook decoding staged commands that may still name a released source.
     std::function<void()> before_release;
     std::vector<std::pair<std::uint32_t, std::size_t>> released_writable;
@@ -222,11 +276,19 @@ void NativeSource::reset() noexcept {
             registry->mutation_error = NativeError::reentrant_call;
         const auto found = registry->regions.find(token_);
         if (found != registry->regions.end()) {
+            // Registry bookkeeping is host storage whatever heap the caller allocates from;
+            // a game heap may be destroyed while the registry still holds its nodes.
+            galaxy::compat::HostAllocationScope host;
             const auto pointer = reinterpret_cast<std::uintptr_t>(found->second.data);
             if (found->second.writable) {
-                // Host storage: a lost notice only delays freeing a resident copy's GPU texture.
-                galaxy::compat::HostAllocationScope host;
+                // Its tokens return to the free list only once the renderer has been told,
+                // so a resident copy made through a reused token cannot be released by it.
+                // A lost notice only delays freeing a resident copy's GPU texture and keeps
+                // the range reserved.
                 try { registry->released_writable.emplace_back(found->first, found->second.size); } catch (...) {}
+            } else {
+                // A failed allocation only keeps the range reserved.
+                try { registry->release_tokens(found->first, reserved_tokens(found->second.size)); } catch (...) {}
             }
             registry->shared.erase(pointer);
             registry->by_pointer.erase(pointer);
@@ -706,20 +768,23 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
         fail(NativeError::source_limit); return {};
     }
     if (bytes > impl_->limits.token_end) { fail(NativeError::token_exhausted); return {}; }
-    const auto reserved = (std::uint64_t{bytes} + 31) & ~std::uint64_t{31};
-    if (reserved > impl_->limits.token_end - registry.next) {
-        fail(NativeError::token_exhausted); return {};
-    }
-    const auto token = static_cast<std::uint32_t>(registry.next);
+    const auto reserved = reserved_tokens(bytes);
+    const bool fits = registry.free_by_size.lower_bound(reserved) != registry.free_by_size.end() ||
+                      reserved <= impl_->limits.token_end - registry.next;
+    if (!fits) { fail(NativeError::token_exhausted); return {}; }
+    const auto token = static_cast<std::uint32_t>(registry.reserve_tokens(reserved));
     try {
         const auto region = registry.regions.emplace(token, SourceRegistry::Region{
-            static_cast<const std::uint8_t*>(source), bytes, encoding}).first;
+            static_cast<const std::uint8_t*>(source), bytes, encoding, nullptr, ++registry.generations}).first;
         try {
             if (!registry.by_pointer.emplace(begin, region).second)
                 throw std::logic_error("duplicate native source index");
         } catch (...) { registry.regions.erase(region); throw; }
-    } catch (...) { fail(NativeError::processing_exception); throw; }
-    registry.next += reserved;
+    } catch (...) {
+        registry.release_tokens(token, reserved);
+        fail(NativeError::processing_exception);
+        throw;
+    }
     registry.bytes += bytes;
     ++registry.layout;
     return NativeSource(impl_->registry, token);
@@ -799,7 +864,7 @@ void NativeGx::note_cpu_write(const void* data, std::size_t bytes) {
     auto it = registry.by_pointer.upper_bound(begin);
     if (it != registry.by_pointer.begin()) --it;
     for (; it != registry.by_pointer.end() && it->first < begin + bytes; ++it)
-        if (it->first + it->second->second.size > begin) ++it->second->second.generation;
+        if (it->first + it->second->second.size > begin) it->second->second.generation = ++registry.generations;
 }
 
 bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
@@ -1118,16 +1183,25 @@ void NativeGx::stop_worker() {
 }
 
 void NativeGx::release_writable(bool here) {
+    galaxy::compat::HostAllocationScope host;
     std::vector<std::pair<std::uint32_t, std::size_t>> released;
     {
         std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
         released.swap(impl_->registry->released_writable);
     }
-    if (released.empty() || !impl_->texture_copy) return;
-    auto call = [this, released = std::move(released)] {
-        for (const auto& range : released) impl_->texture_copy->release_resident(range.first, range.second);
-    };
-    if (here || !impl_->threaded) call(); else post(std::move(call));
+    if (released.empty()) return;
+    std::vector<std::pair<std::uint32_t, std::size_t>> ranges;
+    if (impl_->texture_copy) {
+        ranges = released;
+        auto call = [this, released = std::move(released)] {
+            for (const auto& range : released) impl_->texture_copy->release_resident(range.first, range.second);
+        };
+        if (here || !impl_->threaded) call(); else post(std::move(call));
+    } else {
+        ranges = std::move(released);
+    }
+    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
+    for (const auto& range : ranges) impl_->registry->release_tokens(range.first, reserved_tokens(range.second));
 }
 
 bool NativeGx::finish() {

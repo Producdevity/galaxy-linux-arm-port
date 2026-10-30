@@ -66,6 +66,7 @@ void shared_sources() {
     std::array<u8,32> bytes{};
     auto first = context.share_source(bytes.data(), bytes.size(), SourceEncoding::canonical_big_endian);
     require(bool(first), "initial shared registration"); const auto token = first->token();
+    const auto generation = context.source_generation(bytes.data());
     for (unsigned repeat=0;repeat<2000;++repeat) {
         auto next = share_bound_source(bytes.data(), bytes.size(), SourceEncoding::canonical_big_endian);
         require(next == first && next->token() == token && context.source_count() == 1, "live shared resource consumes one token");
@@ -73,9 +74,10 @@ void shared_sources() {
     auto second = first; first.reset();
     require(context.source_count() == 1, "shared resource survives one owner");
     second.reset(); require(context.source_count() == 0, "last shared owner releases registry and weak cache");
-    auto replacement = context.share_source(bytes.data(), bytes.size(), SourceEncoding::canonical_big_endian);
-    require(replacement && replacement->token() != token, "retired token never aliases reused allocation");
     std::array<u8,1> output{}; require(!context.copy(token,output.data(),1), "retired shared token unreadable");
+    auto replacement = context.share_source(bytes.data(), bytes.size(), SourceEncoding::canonical_big_endian);
+    require(replacement && context.source_generation(bytes.data()) != generation,
+            "a replacement registration starts a new source generation");
     replacement.reset();
     require(context.source_count() == 0 && context.error() == NativeError::none, "shared teardown preserves context");
 }
@@ -278,11 +280,22 @@ void errors_and_bounds() {
       auto overlap=context.register_source(values.data(),4,SourceEncoding::canonical_big_endian);
       require(!overlap && context.error()==NativeError::overlapping_source,"ambiguous memory representation accepted"); }
     { Sink sink; NativeLimits limits; limits.token_end=96; NativeGx context(sink,limits);
-      std::uint8_t value=0;
-      auto a=context.register_source(&value,1,SourceEncoding::canonical_big_endian); const auto first=a.token(); a.reset();
-      auto b=context.register_source(&value,1,SourceEncoding::canonical_big_endian); require(b.token()!=first,"token reused"); b.reset();
-      auto c=context.register_source(&value,1,SourceEncoding::canonical_big_endian);
-      require(!c && context.error()==NativeError::token_exhausted,"token arena wrapped"); }
+      std::array<std::uint8_t,64> values{};
+      auto a=context.register_source(&values[0],1,SourceEncoding::canonical_big_endian);
+      auto b=context.register_source(&values[1],1,SourceEncoding::canonical_big_endian);
+      require(a && b && a.token()!=b.token(),"live sources share a token");
+      const auto first=a.token(); const auto generation=context.source_generation(&values[0]); a.reset();
+      auto c=context.register_source(&values[0],1,SourceEncoding::canonical_big_endian);
+      require(c && c.token()==first && context.source_generation(&values[0])!=generation,"released token not reused with a new generation");
+      { auto d=context.register_source(&values[2],1,SourceEncoding::canonical_big_endian);
+        require(!d && context.error()==NativeError::token_exhausted,"token arena overcommitted"); } }
+    { Sink sink; NativeLimits limits; limits.token_end=96; NativeGx context(sink,limits);
+      std::array<std::uint8_t,64> values{};
+      auto a=context.register_source(&values[0],1,SourceEncoding::canonical_big_endian);
+      auto b=context.register_source(&values[1],1,SourceEncoding::canonical_big_endian);
+      a.reset(); b.reset();
+      auto whole=context.register_source(values.data(),values.size(),SourceEncoding::canonical_big_endian);
+      require(whole && whole.token()==32 && context.error()==NativeError::none,"released neighbours not coalesced"); }
     { Sink sink; NativeLimits limits; limits.max_sources=1; NativeGx context(sink,limits);
       std::uint8_t a{},b{}; auto first=context.register_source(&a,1,SourceEncoding::canonical_big_endian);
       auto second=context.register_source(&b,1,SourceEncoding::canonical_big_endian);
@@ -410,10 +423,11 @@ void native_address_index() {
           if(i+1<storage.size())require(context.array_address(0,storage[i].data()+64)==leases[i+1].token(),"adjacent native ranges select the correct source");
       }
       for(unsigned i=0;i<storage.size();i+=3){
-          const auto previous=leases[i].token();leases[i].reset();std::uint8_t byte=0;
+          const auto previous=leases[i].token();const auto generation=context.source_generation(storage[i].data());
+          leases[i].reset();std::uint8_t byte=0;
           require(!context.copy(previous,&byte,1),"retired token is unavailable");
           leases[i]=context.register_source(storage[i].data(),storage[i].size(),SourceEncoding::canonical_big_endian);
-          require(leases[i]&&leases[i].token()!=previous&&context.array_address(0,storage[i].data())==leases[i].token(),"same native address publishes only its new source token");
+          require(leases[i]&&context.source_generation(storage[i].data())!=generation&&context.array_address(0,storage[i].data())==leases[i].token(),"same native address publishes only its new source");
       }
       require(context.error()==NativeError::none&&context.source_count()==storage.size(),"native index remains consistent after interior retire/rebind"); }
     { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);alignas(32)std::array<std::uint8_t,96> bytes{};

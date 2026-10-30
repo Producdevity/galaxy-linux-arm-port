@@ -114,20 +114,30 @@ Changing save-context does not copy or extend source lifetimes.
 
 ## Bounded first-stage limits
 
-Defaults permit 4096 live ranges, 128 MiB of registered borrowed sources, and
-16 MiB recording capacity. The decoder separately bounds command bytes, expanded
-lists, commands and nesting. Sink snapshot retention needs its own aggregate
-budget; registry accounting is not total renderer memory accounting.
+Defaults permit 16384 live ranges, 128 MiB of registered borrowed sources, and
+16 MiB recording capacity. The castle garden after Bowser's attack holds just over
+4096 ranges (about 23 MB), the previous default. The decoder separately bounds
+command bytes, expanded lists, commands and nesting. Sink snapshot retention needs
+its own aggregate budget; registry accounting is not total renderer memory
+accounting.
 
-Tokens are aligned, monotonically allocated and never recycled in a context.
-Exhaustion is deterministic and latches failure. This is deliberately not the
-final long-session allocator: allocating fresh registrations every frame would
-exhaust the arena. Before full-game integration, recycling needs explicit draw/list
-leases, invalidation of every SDK/CP/BP address reference and persistent display
-list, and retirement of retained snapshots/GPU resources. A generation attached
-only to a C++ handle cannot protect raw 32-bit tokens embedded in old lists.
-Replacing a context also requires rebuilding its token-bearing lists and clearing
-renderer caches or including a separate epoch key.
+Tokens are 32-byte aligned and allocated best-fit from released ranges, which are
+coalesced, before the arena end advances; a range released at the end lowers it.
+Exhaustion therefore depends on live ranges, not on how many were registered over
+a session, and remains deterministic and latching. Reuse is safe for these reasons:
+- Releasing a source on the owner thread first decodes or drains staged work that
+  may name it.
+- A writable texture range returns to the free list only after its release notice
+  has been posted to the renderer, so a resident copy made through the reused
+  token cannot be released by that notice.
+- Every registration and reported write takes a registry-wide unique generation,
+  so texture and geometry caches keyed by a token or native pointer always recheck
+  a new source.
+
+A display list that still embeds the token of a released source would now read
+whatever is registered there later, instead of failing; that is a lifetime bug in
+its owner, as on the console. Replacing a context still requires rebuilding its
+token-bearing lists and clearing renderer caches or including a separate epoch key.
 
 ## Remaining integration seams
 
