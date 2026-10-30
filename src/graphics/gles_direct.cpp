@@ -1,5 +1,6 @@
 #include "graphics/gles_direct.hpp"
 #include "graphics/gles_program_cache.hpp"
+#include "graphics/gx_line_point.hpp"
 
 #include <GLES3/gl32.h>
 #include <algorithm>
@@ -299,10 +300,10 @@ struct GlesDirect::Impl {
     // Batched draws share state, textures and uniform block while only TEV color
     // registers and their own position matrix change between them.
     struct { bool valid = false; std::uint64_t bp = 0, xf = 0, segment = 0, frame = 0; const Program* program = nullptr;
-             std::uint32_t state = 0; std::array<GLuint, 8> textures{}, samplers{}; } batch;
+             std::uint32_t state = 0; std::array<GLuint, 8> textures{}, samplers{}; bool expanded = false; } batch;
     struct { bool valid = false; std::uint64_t memory = 0, registers = 0, segment = 0; std::uint32_t offset = 0; unsigned pn = 0; } batch_uniform;
     TransformUniforms batch_block;
-    std::vector<std::uint8_t> batch_vertices;
+    std::vector<std::uint8_t> batch_vertices, expansion;
     void textures_changed() { last_textures.valid = false; batch.valid = false; }
     GLuint vao = 0, vbo = 0, ibo = 0, ubo = 0;
     GLint uniform_alignment = 256;
@@ -1081,9 +1082,52 @@ struct GlesDirect::Impl {
     }
     // Small draws stream eye-space positions with their TEV registers so that
     // consecutive ones differing only in those merge into a single GL draw.
+    static bool line_point(const Draw& draw) { return draw.primitive == 0xa8 || draw.primitive == 0xb0 || draw.primitive == 0xb8; }
+    // The setup unit's size and texture offsets for a line or point draw. An offset is
+    // applied to the input coordinate through the inverse of an affine texgen.
+    static LinePointSetup line_point_setup(const State& state, const DirectProgram& plan, std::uint8_t primitive) {
+        LinePointSetup setup;
+        const auto value = [&](std::uint16_t address) { const auto word = state.xf(address); float f; std::memcpy(&f, &word, 4); return f; };
+        for (unsigned i = 0; i < 6; ++i) setup.projection[i] = value(static_cast<std::uint16_t>(0x1020 + i));
+        setup.orthographic = state.xf(0x1026) != 0;
+        setup.viewport_x = value(0x101a);
+        setup.viewport_y = value(0x101b);
+        const bool points = primitive == 0xb8;
+        const auto sizes = state.bp(0x22);
+        setup.size = static_cast<float>((sizes >> (points ? 8 : 0)) & 255) / 6;
+        const float amount = line_point_texture_offset((sizes >> (points ? 19 : 16)) & 7);
+        if (!amount) return setup;
+        const auto& transform = plan.transform;
+        std::array<bool, 8> used{};
+        for (unsigned i = 0; i < transform.texgen_count; ++i) {
+            if (!((state.bp(static_cast<std::uint8_t>(0x30 + 2 * i)) >> (points ? 19 : 18)) & 1)) continue;
+            const auto& g = transform.texgens[i];
+            if (g.type != 0 || g.source_row < 5 || g.source_row > 12 || g.projected || g.normalize || g.input_abc1)
+                throw std::runtime_error("GX line and point texture offsets need an affine texgen from a texture coordinate");
+            float m[8], q[12];
+            std::memcpy(m, state.xf_data() + state.matrix_index(static_cast<std::uint8_t>(1 + i)) * 4, sizeof m);
+            float a = m[0], b = m[1], c = m[4], d = m[5];
+            if (transform.dual_texture) {
+                std::memcpy(q, state.xf_data() + 0x500 + g.post_row * 4, sizeof q);
+                if (q[8] || q[9]) throw std::runtime_error("GX line and point texture offsets need an affine post-transform");
+                const float pa = q[0] * a + q[1] * c, pb = q[0] * b + q[1] * d, pc = q[4] * a + q[5] * c, pd = q[4] * b + q[5] * d;
+                a = pa; b = pb; c = pc; d = pd;
+            }
+            const float det = a * d - b * c;
+            if (!std::isfinite(det) || !det) throw std::runtime_error("GX line and point texture offsets need an invertible texgen");
+            const std::array<float, 4> offset{{d * amount / det, -c * amount / det, -b * amount / det, a * amount / det}};
+            const unsigned input = g.source_row - 5u;
+            if (used[input] && setup.offsets[input] != offset)
+                throw std::runtime_error("GX line and point texture offsets disagree on a shared input coordinate");
+            used[input] = true;
+            setup.offsets[input] = offset;
+        }
+        return setup;
+    }
     bool draw_batched(Program& base, const State& state, const Draw& draw, MemoryReader& memory, TextureCmprModel cmpr) {
         const auto format = stream_format(draw.layout);
-        if (draw.vertex_count > 64 || format.normal_vectors || format.matrices) return false;
+        const bool expanded = line_point(draw);
+        if ((!expanded && draw.vertex_count > 64) || format.normal_vectors || format.matrices) return false;
         const unsigned pn = state.matrix_index(0);
         if (pn > 61) return false;
         const auto& transform = base.plan->transform;
@@ -1094,11 +1138,15 @@ struct GlesDirect::Impl {
         }
         Program* p = batched_program(base, state, draw);
         if (!p) return false;
+        const auto setup = expanded ? line_point_setup(state, *p->plan, draw.primitive) : LinePointSetup{};
         if (limits.verify_textures || !(batch.valid && batch.program == p && batch.bp == state.bp_state_revision() &&
-              batch.xf == state.xf_register_revision() && batch.segment == segment && batch.frame == frame)) {
+              batch.xf == state.xf_register_revision() && batch.segment == segment && batch.frame == frame &&
+              batch.expanded == expanded)) {
             states.emplace_back();
             const auto status = plan_direct_state(state, *p->plan, cmpr, states.back());
             if (!status) { states.pop_back(); throw std::runtime_error(status.message); }
+            // Culling applies to triangles only; the quads drawn for lines and points keep every face.
+            if (expanded) states.back().raster.cull = 0;
             ++stats.state_plans;
             std::array<GLuint, 8> names{}, samplers_used{};
             const auto& planned = states.back();
@@ -1107,7 +1155,7 @@ struct GlesDirect::Impl {
                 samplers_used[map] = sampler(planned.textures[map].sampler);
             }
             batch = {true, state.bp_state_revision(), state.xf_register_revision(), segment, frame, p,
-                     static_cast<std::uint32_t>(states.size() - 1), names, samplers_used};
+                     static_cast<std::uint32_t>(states.size() - 1), names, samplers_used, expanded};
         }
         // One XF memory write confined to the position rows the block zeroes keeps it valid.
         const auto write = state.last_xf_memory_write();
@@ -1142,16 +1190,19 @@ struct GlesDirect::Impl {
         auto& run = runs.back();
         const auto low = run.vertices;
         batch_vertices.clear();
-        const auto result = append_stream_vertices(state, draw, memory, format, batch_vertices, indices, run.vertices, nullptr);
+        const auto result = expanded ? append_stream_records(state, draw, memory, format, batch_vertices)
+                                     : append_stream_vertices(state, draw, memory, format, batch_vertices, indices, run.vertices, nullptr);
         if (!result) throw std::runtime_error(result.message);
         const auto registers = capture_tev_uniforms(state).registers;
         static_assert(sizeof registers == 32, "four signed RGBA registers");
         float m[12];
         std::memcpy(m, state.xf_data() + pn * 4, sizeof m);
-        const auto at = vertices.size();
-        vertices.resize(at + std::size_t{result.vertices} * batched.stride);
+        // Line and point records are expanded into quads after the eye transform.
+        auto& target = expanded ? expansion : vertices;
+        const auto at = expanded ? 0 : vertices.size();
+        target.resize(at + std::size_t{result.vertices} * batched.stride);
         for (std::uint32_t v = 0; v < result.vertices; ++v) {
-            auto* out = vertices.data() + at + std::size_t{v} * batched.stride;
+            auto* out = target.data() + at + std::size_t{v} * batched.stride;
             std::memcpy(out, batch_vertices.data() + std::size_t{v} * format.stride, format.stride);
             float position[3];
             std::memcpy(position, out, sizeof position);
@@ -1161,27 +1212,42 @@ struct GlesDirect::Impl {
             std::memcpy(out, eye, sizeof eye);
             std::memcpy(out + format.stride, registers.data(), sizeof registers);
         }
+        auto added = result.vertices;
+        auto added_indices = result.indices;
+        const auto vertex_end = vertices.size();
+        if (expanded) {
+            const auto quads = expand_lines_points(draw.primitive, expansion.data(), result.vertices, batched, setup,
+                                                   vertices, indices, run.vertices);
+            added = quads.vertices;
+            added_indices = quads.indices;
+        }
+        const auto first = expanded ? vertex_end : at;
         static constexpr float identity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-        if (result.indices && outside_clip(state, identity, bounds(vertices.data() + at, result.vertices, batched.stride))) {
-            vertices.resize(at);
-            indices.resize(indices.size() - result.indices);
+        if (added_indices && outside_clip(state, identity, bounds(vertices.data() + first, added, batched.stride))) {
+            vertices.resize(first);
+            indices.resize(indices.size() - added_indices);
             ++stats.culled_draws;
             return true;
         }
-        run.vertices += result.vertices;
-        stats.vertex_bytes += std::size_t{result.vertices} * batched.stride;
+        run.vertices += added;
+        stats.vertex_bytes += std::size_t{added} * batched.stride;
         ++stats.draws; ++stats.batched_draws;
         auto latches = stream_matrix_latches(state);
         latches[0] &= ~0xffu; // The PN row is unused.
-        if (result.indices) push_record(*p, nullptr, static_cast<std::uint32_t>(indices.size() - result.indices), result.indices,
-                                        low, low + result.vertices - 1, latches, batch.state, batch_uniform.offset,
-                                        batch.textures, batch.samplers);
+        if (added_indices) push_record(*p, nullptr, static_cast<std::uint32_t>(indices.size() - added_indices), added_indices,
+                                       low, low + added - 1, latches, batch.state, batch_uniform.offset,
+                                       batch.textures, batch.samplers);
         check_segment();
         return true;
     }
     void draw(const State& state, const Draw& draw, MemoryReader& memory, TextureCmprModel cmpr) {
         if (zero_area(draw)) { ++stats.zero_area; return; }
         auto& p = program(state, draw);
+        if (line_point(draw)) {
+            if (!p.batchable || !draw_batched(p, state, draw, memory, cmpr))
+                throw std::runtime_error("GX lines and points need a fast unlit program without per-vertex matrices");
+            return;
+        }
         if (p.batchable && draw_batched(p, state, draw, memory, cmpr)) return;
         const auto format = stream_format(draw.layout);
         // Resident geometry is found first, so draws outside the clip volume skip all state work.

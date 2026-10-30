@@ -48,6 +48,17 @@ textures and remaining XF matrix memory are unchanged share one state plan and
 uniform block, and merge into one GL draw; particles and layout panes otherwise
 cost a driver draw each.
 
+Lines and points go through the batched path at any vertex count: GX's setup
+unit draws them as screen-aligned quads, so after the eye transform each point
+becomes a square of the BP 0x22 point size in EFB pixels and each line segment
+widens by the line width along the screen axis its slope is further from
+(`expand_lines_points`, using the XF projection and viewport scale). Texture
+offsets enabled per coordinate (BP 0x30 + 2n) are applied to the input
+coordinate through the inverse of its affine texgen; other texgens fail. The
+quads ignore the cull mode, as GX culls triangles only. Lines and points in a
+program that cannot batch (lighting normals, per-vertex matrices, position
+texgens, exact shading) fail explicitly.
+
 Draws are dropped when all corners of their object-space bounds, under the
 draw's position matrix and the XF projection, lie beyond one clip plane (with
 a small relative margin); resident single-matrix geometry keeps its bounds, so

@@ -56,5 +56,9 @@ struct StreamArraySpans {
 StreamResult append_stream_vertices(const State&, const Draw&, MemoryReader&, const StreamFormat&,
                                     std::vector<std::uint8_t>& vertices, std::vector<std::uint32_t>& indices,
                                     std::uint32_t first_index, StreamArraySpans* spans = nullptr);
+// The same records for a GX line or point draw, without indices; the caller expands
+// them (gx_line_point.hpp). Index-disabled vertices are rejected.
+StreamResult append_stream_records(const State&, const Draw&, MemoryReader&, const StreamFormat&,
+                                   std::vector<std::uint8_t>& vertices);
 
 } // namespace galaxy::gx

@@ -137,9 +137,10 @@ std::array<std::uint32_t, 3> stream_matrix_latches(const State& state) {
     return words;
 }
 
-StreamResult append_stream_vertices(const State& state, const Draw& draw, MemoryReader& memory, const StreamFormat& format,
-                                    std::vector<std::uint8_t>& vertices, std::vector<std::uint32_t>& indices,
-                                    std::uint32_t first_index, StreamArraySpans* spans) {
+namespace {
+// Appends one record per vertex; index-disabled vertices keep zeroed slots and are marked.
+StreamResult convert_records(const State& state, const Draw& draw, MemoryReader& memory, const StreamFormat& format,
+                             std::vector<std::uint8_t>& vertices, StreamArraySpans* spans, std::vector<std::uint8_t>& disabled) {
     StreamResult result;
     auto fail = [&](VertexError error, const char* message) { result.error = error; result.message = message; return result; };
     const auto& layout = draw.layout;
@@ -149,15 +150,6 @@ StreamResult append_stream_vertices(const State& state, const Draw& draw, Memory
     for (const auto& a : layout.colors)
         if (a.mode != AttributeMode::none && ((a.format < 3) != (a.components == 3)))
             return fail(VertexError::unsupported_layout, "GX color format and component count disagree");
-    std::size_t index_count = 0;
-    if (draw.primitive == 0xa8 || draw.primitive == 0xb0 || draw.primitive == 0xb8) {
-        result.topology = draw.primitive == 0xb8 ? Topology::points : Topology::lines;
-        return fail(VertexError::unsupported_layout, "stream renderer admits triangle primitives only");
-    }
-    if (draw.primitive != 0x80 && draw.primitive != 0x90 && draw.primitive != 0x98 && draw.primitive != 0xa0)
-        return fail(VertexError::invalid_primitive, "unsupported GX primitive opcode");
-    if (!primitive_count(draw.primitive, draw.vertex_count, index_count))
-        return fail(VertexError::partial_primitive, "GX draw has an incomplete primitive");
 
     std::array<Input, 12> inputs;
     unsigned input_count = 0;
@@ -189,12 +181,9 @@ StreamResult append_stream_vertices(const State& state, const Draw& draw, Memory
     for (unsigned t = 0; t < 8; ++t) add_numbers(layout.texcoords[t], 4 + t, false, format.texcoord_offset(t));
 
     const auto vertex_start = vertices.size();
-    const auto index_start = indices.size();
     vertices.resize(vertex_start + std::size_t{draw.vertex_count} * format.stride);
-    auto restore = [&](VertexError error, const char* message) {
-        vertices.resize(vertex_start); indices.resize(index_start); return fail(error, message);
-    };
-    std::vector<std::uint8_t> disabled;
+    auto restore = [&](VertexError error, const char* message) { vertices.resize(vertex_start); return fail(error, message); };
+    disabled.clear();
     if (spans) *spans = {};
     Arrays arrays{state, memory, spans};
     const auto latches = stream_matrix_latches(state);
@@ -253,6 +242,33 @@ StreamResult append_stream_vertices(const State& state, const Draw& draw, Memory
             std::memcpy(out + in.output, values, width * 4);
         }
     }
+    result.vertices = draw.vertex_count;
+    return result;
+}
+}
+
+StreamResult append_stream_vertices(const State& state, const Draw& draw, MemoryReader& memory, const StreamFormat& format,
+                                    std::vector<std::uint8_t>& vertices, std::vector<std::uint32_t>& indices,
+                                    std::uint32_t first_index, StreamArraySpans* spans) {
+    StreamResult result;
+    auto fail = [&](VertexError error, const char* message) { result.error = error; result.message = message; return result; };
+    std::size_t index_count = 0;
+    if (draw.primitive == 0xa8 || draw.primitive == 0xb0 || draw.primitive == 0xb8) {
+        result.topology = draw.primitive == 0xb8 ? Topology::points : Topology::lines;
+        return fail(VertexError::unsupported_layout, "stream renderer admits triangle primitives only");
+    }
+    if (draw.primitive != 0x80 && draw.primitive != 0x90 && draw.primitive != 0x98 && draw.primitive != 0xa0)
+        return fail(VertexError::invalid_primitive, "unsupported GX primitive opcode");
+    if (!primitive_count(draw.primitive, draw.vertex_count, index_count))
+        return fail(VertexError::partial_primitive, "GX draw has an incomplete primitive");
+    const auto vertex_start = vertices.size();
+    const auto index_start = indices.size();
+    std::vector<std::uint8_t> disabled;
+    result = convert_records(state, draw, memory, format, vertices, spans, disabled);
+    if (!result) return result;
+    auto restore = [&](VertexError error, const char* message) {
+        vertices.resize(vertex_start); indices.resize(index_start); return fail(error, message);
+    };
     indices.reserve(index_start + index_count);
     bool partial = false;
     const auto emit = [&](std::size_t a, std::size_t b, std::size_t c) {
@@ -274,6 +290,31 @@ StreamResult append_stream_vertices(const State& state, const Draw& draw, Memory
     if (partial) return restore(VertexError::partially_disabled_primitive, "GX partially disabled primitive has undefined behavior");
     result.vertices = draw.vertex_count;
     result.indices = static_cast<std::uint32_t>(indices.size() - index_start);
+    return result;
+}
+
+
+StreamResult append_stream_records(const State& state, const Draw& draw, MemoryReader& memory, const StreamFormat& format,
+                                   std::vector<std::uint8_t>& vertices) {
+    StreamResult result;
+    if (draw.primitive != 0xa8 && draw.primitive != 0xb0 && draw.primitive != 0xb8) {
+        result.error = VertexError::invalid_primitive; result.message = "stream records are for GX lines and points"; return result;
+    }
+    result.topology = draw.primitive == 0xb8 ? Topology::points : Topology::lines;
+    if (draw.primitive == 0xa8 && draw.vertex_count % 2) {
+        result.error = VertexError::partial_primitive; result.message = "GX line list has an odd vertex count"; return result;
+    }
+    const auto start = vertices.size();
+    std::vector<std::uint8_t> disabled;
+    const auto topology = result.topology;
+    result = convert_records(state, draw, memory, format, vertices, nullptr, disabled);
+    result.topology = topology;
+    if (result && !disabled.empty()) {
+        vertices.resize(start);
+        result.error = VertexError::partially_disabled_primitive;
+        result.message = "GX records with index-disabled vertices are not supported";
+        result.vertices = 0;
+    }
     return result;
 }
 
