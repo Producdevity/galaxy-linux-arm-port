@@ -5,8 +5,15 @@ PortMaster. It opens the first recognized controller, supplies channel zero as a
 Remote/Nunchuk pair, and reports other channels disconnected. Sampling and hotplug
 handling stay on the application's input owner thread.
 
-SDL A/B map to Remote A/B, shoulders to C/Z, Start/Back to plus/minus, Guide to
-Home, and X/Y to 1/2. The left stick has a deadzone and bounded circular range;
+SDL A/B map to Remote A/B, shoulders to C/Z, Start/Back to plus/minus and Guide
+to Home. X and Y shake the Remote: Petari's WPadHVSwing reports a swing while the
+acceleration is at least 1 g from its value 20 samples (100 ms) earlier, and Mario
+spins on its rising edge. A press steps the Remote's X acceleration by 1.5 g,
+holds it for 100 ms and eases back over 190 ms, slower than a swing reads, so
+each press is exactly one swing. Successive presses alternate direction, so a
+press during the ease-back also steps by more than 1 g. Remote buttons 1 and 2
+are left unmapped; the game only reads them in "any button" checks and a 1+2
+combination. The left stick has a deadzone and bounded circular range;
 the D-pad supplies movement when that stick is neutral. The right stick moves a
 persistent virtual pointer. Physical input is observed once per native poll;
 samples expose that cached observation. Pointer integration is capped at50ms
@@ -15,15 +22,16 @@ The virtual IR pair inverts KPAD's1024x768 normalization and current sensor-heig
 scaling, keeping normalized screen corners reachable with the correct vertical
 polarity. Holding the right trigger routes the D-pad to the
 pointer instead of movement, allowing pointer use on the SP. Gravity stays
-neutral; spin, tilt and other motion gestures are not implemented here.
+neutral apart from the shake; tilt and other motion gestures are not implemented.
 
 The host ASan/UBSan fixture uses actual SDL virtual-controller APIs to check
-simultaneous A+B, movement/diagonal bounds, pointer modification/clamping and
-disconnection without video/audio. Older runtimes or builds without virtual
+simultaneous A+B, movement/diagonal bounds, pointer modification/clamping, one
+swing per spin press through the original KPAD, and disconnection without
+video/audio. Older runtimes or builds without virtual
 joysticks skip that fixture explicitly. The production backend uses SDL 2.0.9
-APIs; firmware SDL is neither replaced nor bundled. Homebrew sdl2-compat host
-checks need its SDL3 library discoverable, for example with
-DYLD_LIBRARY_PATH=/opt/homebrew/lib.
+APIs; firmware SDL is neither replaced nor bundled. On macOS, CTest points
+DYLD_FALLBACK_LIBRARY_PATH at the SDL2 library's directory, because Homebrew's
+sdl2-compat loads SDL3 from there.
 
 On muOS SP the actual inherited mapping identifies muOS-Keys and physical SDL-A
 arrives as native WPAD_BUTTON_A. Pointer direction/feel, all physical controls,

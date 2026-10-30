@@ -13,6 +13,32 @@ float axis(SDL_GameController* pad, SDL_GameControllerAxis name) {
     return float(value > 0 ? value - deadzone : value + deadzone) / float(32768 - deadzone);
 }
 bool button(SDL_GameController* pad, SDL_GameControllerButton name) { return SDL_GameControllerGetButton(pad, name) != 0; }
+// A face-button press stands in for shaking the Remote. The game reads a swing
+// when the acceleration moves at least 1 g from its value 100 ms earlier, so a
+// press steps 1.5 g sideways, holds past that window, then eases back too slowly
+// to read as a second swing. Presses alternate direction, so one made during the
+// ease-back still steps by more than 1 g.
+class Shake {
+public:
+    void press(std::uint64_t time) { previous_ = current_; current_ = {time, -current_.sign, true}; }
+    // In g, at any sample time up to the latest observation.
+    float acceleration(std::uint64_t time) const { return (time >= current_.start ? current_ : previous_).at(time); }
+private:
+    struct Gesture {
+        std::uint64_t start = 0;
+        float sign = -1;
+        bool active = false;
+        float at(std::uint64_t time) const {
+            constexpr std::uint64_t hold = 100000000, ease = 190000000;
+            if (!active || time < start) return 0;
+            const auto elapsed = time - start;
+            if (elapsed < hold) return sign * 1.5f;
+            if (elapsed >= hold + ease) return 0;
+            return sign * 1.5f * (1 - float(elapsed - hold) / float(ease));
+        }
+    };
+    Gesture current_, previous_;
+};
 }
 struct SdlInput::Impl {
     SDL_GameController* pad = nullptr;
@@ -20,6 +46,8 @@ struct SdlInput::Impl {
     std::uint64_t previous = 0;
     bool clock_started = false;
     float pointer_x = 0, pointer_y = 0, sensor_height = 0;
+    Shake shake;
+    bool spin_held = false;
     WPADFSStatus cached{};
     explicit Impl(int index) : requested(index) {
         cached.dev=WPAD_DEV_NOT_FOUND;cached.err=WPAD_ERR_NO_CONTROLLER;
@@ -52,11 +80,13 @@ void SdlInput::poll(std::uint64_t time) {
     if (state.clock_started && time < state.previous) throw std::invalid_argument("SDL input time moved backwards");
     const float elapsed = state.clock_started ? std::min(0.05f, float(time - state.previous) / 1.e9f) : 0;
     state.previous = time; state.clock_started = true;
-    if (!state.pad) return;
+    if (!state.pad) { state.spin_held = false; return; }
     raw.dev = WPAD_DEV_FREESTYLE; raw.err = WPAD_ERR_NONE; raw.accZ = raw.fsAccZ = 100;
+    const bool spin = button(state.pad, SDL_CONTROLLER_BUTTON_X) || button(state.pad, SDL_CONTROLLER_BUTTON_Y);
+    if (spin && !state.spin_held) state.shake.press(time);
+    state.spin_held = spin;
     const struct { SDL_GameControllerButton input; u16 output; } buttons[]{
         {SDL_CONTROLLER_BUTTON_A, WPAD_BUTTON_A}, {SDL_CONTROLLER_BUTTON_B, WPAD_BUTTON_B},
-        {SDL_CONTROLLER_BUTTON_X, WPAD_BUTTON_1}, {SDL_CONTROLLER_BUTTON_Y, WPAD_BUTTON_2},
         {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, WPAD_BUTTON_C}, {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, WPAD_BUTTON_Z},
         {SDL_CONTROLLER_BUTTON_START, WPAD_BUTTON_PLUS}, {SDL_CONTROLLER_BUTTON_BACK, WPAD_BUTTON_MINUS},
         {SDL_CONTROLLER_BUTTON_GUIDE, WPAD_BUTTON_HOME}};
@@ -83,6 +113,9 @@ WPADFSStatus SdlInput::sample(unsigned channel, std::uint64_t time) {
     if (channel != 0) { WPADFSStatus absent{};absent.dev=WPAD_DEV_NOT_FOUND;absent.err=WPAD_ERR_NO_CONTROLLER;return absent; }
     if (impl_->clock_started && time > impl_->previous)
         throw std::invalid_argument("SDL input sample requested before observation");
-    return impl_->cached;
+    auto status = impl_->cached;
+    // 100 raw units per g, as WPADGetAccGravityUnit reports.
+    if (status.dev == WPAD_DEV_FREESTYLE) status.accX = static_cast<s16>(std::lround(impl_->shake.acceleration(time) * 100));
+    return status;
 }
 }

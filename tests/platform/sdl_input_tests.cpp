@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
+#include <vector>
 namespace {
 void require(bool ok, const char* message) { if (!ok) { std::fprintf(stderr,"SDL input: %s (%s)\n",message,SDL_GetError()); std::abort(); } }
 using SetButton=int (*)(SDL_Joystick*,int,Uint8);
@@ -61,6 +62,44 @@ void verify_kpad_pointer(int index,SDL_Joystick* joystick,SetButton set_button,S
 }
 
 }
+// Mirrors WPadHVSwing: a swing while the latest acceleration is at least 1 g away
+// from the sample 20 before it, checked once per frame; Mario spins on its rising edge.
+void verify_kpad_spin(int index,SDL_Joystick* joystick,SetButton set_button,SetAxis set_axis){
+    for(int i=0;i<SDL_CONTROLLER_BUTTON_MAX;++i)set_button(joystick,i,0);
+    for(int i=0;i<SDL_CONTROLLER_AXIS_MAX;++i)set_axis(joystick,i,0);
+    set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERLEFT,-32768);set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,-32768);
+    alignas(64)std::array<unsigned char,1024*1024> arena{};
+    require(galaxy::compat::configure_heap_arena(arena.data(),arena.size()),"spin fixture arena");
+    auto* root=JKRExpHeap::createRoot(1,false);require(root,"spin fixture root");
+    work_heap=JKRExpHeap::create(WPADGetWorkMemorySize()+0xd0,root,false);require(work_heap,"spin fixture work heap");
+    {
+        TimedInput input(index);galaxy::platform::NativeInputBinding binding(input);
+        WPADRegisterAllocator(input_allocate,input_release);KPADInit();
+        KPADSetAccParam(0,0,.15f);  // WPadAcceleration's smoothing
+        std::array<KPADStatus,120> output{};KPADRead(0,output.data(),120);
+        std::vector<Vec> history;unsigned swings=0;bool swinging=false;
+        auto frame=[&]{
+            input.now+=16666667;
+            for(int i=KPADRead(0,output.data(),120)-1;i>=0;--i)history.push_back(output[i].acc);
+            if(history.size()<=20)return;
+            const auto& now=history.back();const auto& past=history[history.size()-21];
+            const bool swing=std::hypot(now.x-past.x,now.y-past.y,now.z-past.z)>=1;
+            swings+=swing&&!swinging;swinging=swing;
+        };
+        auto tap=[&](SDL_GameControllerButton button){set_button(joystick,button,1);frame();set_button(joystick,button,0);};
+        for(unsigned i=0;i<60;++i)frame();
+        require(swings==0,"no swing at rest");
+        tap(SDL_CONTROLLER_BUTTON_X);for(unsigned i=0;i<60;++i)frame();
+        require(swings==1&&!swinging,"one press reads as exactly one swing");
+        tap(SDL_CONTROLLER_BUTTON_Y);for(unsigned i=0;i<6;++i)frame();
+        tap(SDL_CONTROLLER_BUTTON_X);for(unsigned i=0;i<60;++i)frame();
+        require(swings==3,"a press during the ease-back is another single swing");
+        set_button(joystick,SDL_CONTROLLER_BUTTON_X,1);for(unsigned i=0;i<60;++i)frame();
+        require(swings==4,"holding the button spins once");
+        set_button(joystick,SDL_CONTROLLER_BUTTON_X,0);
+    }
+    root->destroy();require(galaxy::compat::reset_heap_arena_configuration(),"spin fixture teardown");work_heap=nullptr;
+}
 int main() {
     // The production backend supports SDL 2.0.9; this fixture needs the runtime's newer virtual-device API.
     const auto attach = reinterpret_cast<int (*)(SDL_JoystickType,int,int,int)>(dlsym(RTLD_DEFAULT,"SDL_JoystickAttachVirtual"));
@@ -97,9 +136,10 @@ int main() {
         raw = sample(); require(raw.fsStickX == -71 && raw.fsStickY == 0,"analog stick range");
         bool backwards=false; try { input.poll(0); } catch(const std::invalid_argument&) { backwards=true; } require(backwards,"time validation");
         verify_kpad_pointer(index,joystick,set_button,set_axis);
+        verify_kpad_spin(index,joystick,set_button,set_axis);
         require(detach(index)==0,"disconnect virtual device");
         require(sample().err==WPAD_ERR_NO_CONTROLLER,"physical disconnect propagated");
     }
     SDL_JoystickClose(joystick); SDL_Quit();
-    std::puts("SDL input: actual mapped buttons, A+B, D-pad/analog, pointer modifier, bounds and disconnect passed without video/audio");
+    std::puts("SDL input: actual mapped buttons, A+B, D-pad/analog, pointer modifier, spin, bounds and disconnect passed without video/audio");
 }

@@ -23,8 +23,7 @@ Saves are kept in `ports/galaxy/saves`.
 |--|--|
 | A | A |
 | B | B |
-| X | 1 |
-| Y | 2 |
+| X / Y | Spin (shake the Remote) |
 | L1 | C |
 | R1 | Z |
 | Start | + |
@@ -35,8 +34,7 @@ Saves are kept in `ports/galaxy/saves`.
 | R2 + D-Pad | Pointer |
 | Start + Select | Quit |
 
-Spinning (shaking the Remote) is not mapped yet, and the HOME menu can only
-resume the game for now. Quit with Start + Select.
+The HOME menu can only resume the game for now. Quit with Start + Select.
 
 ## Compile
 

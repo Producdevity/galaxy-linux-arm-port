@@ -17,7 +17,6 @@ The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
 (spruce), with 60 Hz game logic, every second frame drawn, and the original
 640x456 framebuffer shown at 4:3. It is experimental. Known gaps:
 
-- Spinning (shaking the Remote) is not mapped to a button.
 - The HOME menu can only resume the game; quit with Start + Select.
 - The native DSP does not mix effect or auxiliary-bus sends. A sound that uses
   them stops the game with an error.
