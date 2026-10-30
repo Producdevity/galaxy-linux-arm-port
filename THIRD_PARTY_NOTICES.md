@@ -17,3 +17,10 @@ Native movie video decoding uses FFmpeg's public libavcodec/libavutil API:
 https://ffmpeg.org/. The build uses external development headers and loads the
 matching installed runtime. FFmpeg is not vendored or redistributed here; its
 license and build options must be accounted for if a runtime is later bundled.
+
+## Zstandard
+
+`galaxy-setup` links the decompressor from the pinned `third_party/zstd`
+submodule (https://github.com/facebook/zstd), under its BSD license in
+`third_party/zstd/LICENSE`. The PortMaster package ships it as
+`licenses/LICENSE.zstd.txt`.

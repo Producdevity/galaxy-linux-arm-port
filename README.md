@@ -1,25 +1,35 @@
 # Galaxy Linux ARM
 
-An independently implemented Linux ARM platform layer for
-[Petari](https://github.com/SMGCommunity/Petari), SMGCommunity's Super Mario Galaxy
-decompilation. Petari supplies the game implementation and retains its CC0
-license and upstream credits. This project is not affiliated with Nintendo.
+A native Linux ARM port of Super Mario Galaxy for handhelds that run
+[PortMaster](https://portmaster.games). The game itself is
+[Petari](https://github.com/SMGCommunity/Petari), SMGCommunity's decompilation;
+this project supplies the platform underneath it: graphics, audio, input, disc
+and save services. Petari keeps its CC0 license and upstream credits. This
+project is not affiliated with Nintendo.
 
-Development is at the native-platform foundation stage. There is no playable
-build yet. The initial target is an H700 handheld running muOS, with
-original 640-wide rendering, 4:3 presentation and a 1 GB physical-memory limit.
-Full-speed gameplay and other firmware support require device validation.
+No game data is distributed. You need your own copy of Super Mario Galaxy (USA,
+revision 0, game ID RMGE01) as an RVZ or WIA disc image. The port prepares the
+game files from it on the device the first time it runs.
 
-No game assets are distributed. Original user-supplied RMGE01 revision 0 data
-will be required; earlier ports' converted data is not the input contract.
+## Status
 
-## Build the foundation tests
+The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
+(spruce), with 60 Hz game logic, every second frame drawn, and the original
+640x456 framebuffer shown at 4:3. It is experimental. Known gaps:
+
+- Spinning (shaking the Remote) is not mapped to a button.
+- The HOME menu can only resume the game; quit with Start + Select.
+- The native DSP does not mix effect or auxiliary-bus sends. A sound that uses
+  them stops the game with an error.
+- EFB colour reads (`GXPeekARGB`, used by bright light sources) are not
+  implemented and stop the game with an error.
+- Movies use the firmware's FFmpeg 4 `libavcodec.so.58`.
+- Only RVZ and WIA disc images are accepted.
+
+## Build and test on the host
 
 Requirements: CMake 3.24+, Ninja, Python 3.9+, Git, a C++17 compiler, pkg-config
-and FFmpeg development headers (`libavcodec` and `libavutil`). Native movie
-playback loads the matching installed FFmpeg runtime; it is not bundled.
-Cross builds set `GALAXY_THP_HEADERS` to public FFmpeg headers configured for the
-target architecture and matching its codec/util major ABI versions.
+and FFmpeg development headers (`libavcodec` and `libavutil`).
 
 ```sh
 git submodule update --init
@@ -28,47 +38,37 @@ cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
 
-The build verifies the Petari revision and applies the explicit compatibility
-patch series to a generated build tree. The submodule remains pristine. There
-is no automatic download during configuration and no fallback to original
-PowerPC objects. See [upstream maintenance](docs/upstream.md).
+The build verifies the Petari revision and applies the compatibility patches in
+`patches/petari` to a generated build tree; the submodule stays pristine. There
+is no download during configuration and no fallback to original PowerPC objects.
+See [upstream maintenance](docs/upstream.md).
 
-The startup and remaining game sources also have explicit object-build targets:
+## Build for a handheld
 
-```sh
-cmake --build build/host --target petari_native_first_boot_objects
-cmake --build build/host --target petari_native_game_objects
-```
-
-AArch64 object builds pass. The explicit
-`petari_game_link_check` target also retains the real `petari_main` call and all
-game objects; it is a non-running link check, not a launchable application.
-
-The shared native startup owner can be checked against original data:
+The cross build needs an aarch64 sysroot with SDL2 and GLES 3 development files,
+Clang, LLD, and FFmpeg 4.4 headers (movie playback loads the device's matching
+`libavcodec.so.58`).
 
 ```sh
-cmake --build build/host --target galaxy_bootstrap_check
-build/host/galaxy_bootstrap_check /path/to/extracted /path/to/embedded
+cmake -S . -B build/aarch64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE=cmake/aarch64-linux.cmake \
+    -DGALAXY_SYSROOT=/path/to/aarch64/sysroot -DGALAXY_CLANG=clang -DGALAXY_CLANGXX=clang++ \
+    -DGALAXY_LLD=/path/to/ld.lld -DGALAXY_THP_HEADERS=/path/to/ffmpeg-4.4/include \
+    -DGALAXY_GLES=ON -DGALAXY_SDL_AUDIO=ON -DGALAXY_SDL_INPUT=ON
+cmake --build build/aarch64 --target galaxy galaxy-setup
+tools/package-portmaster.sh build/aarch64 build/portmaster
 ```
 
-This headless check owns the clock, 32 MiB primary and 64 MiB secondary arenas,
-DVD worker, embedded resources and VI service. It exercises constructor rollback
-and two startup/shutdown lifetimes with actual Petari root heaps and a title
-archive read. It does not open the display/audio or boot the game. The arena
-sizes are a foundation allocation budget, not whole-game memory acceptance.
+`build/portmaster/galaxy` is the port folder in the layout PortMaster's
+repository uses, and `build/portmaster/galaxy.zip` installs like a PortMaster
+release. `galaxy` is the game; `galaxy-setup` turns the disc image into
+`gamedata/` and `embedded/` and checks every file against
+`tools/assets/RMGE01-rev0-gamedata.sha1`.
 
-## Prepare embedded game data
+## Licenses
 
-After extracting your RMGE01 revision 0 disc, retain its `files/` and `sys/`
-directories. Three resources also live inside `sys/main.dol`; extract them with:
+This project is licensed under the GNU General Public License v3.0; see
+[LICENSE](LICENSE). Petari is CC0-1.0 and the bundled Zstandard decoder is
+BSD-licensed; see [third-party notices](THIRD_PARTY_NOTICES.md).
 
-```sh
-python3 tools/extract_embedded_assets.py --dol /path/to/sys/main.dol --output /path/to/embedded
-```
-
-The tool verifies the original executable against Petari's pinned SHA-1 and
-uses its symbol map. It preserves existing files and rejects conflicting
-output. These extracted files are user-owned game data, not build inputs or
-redistributable port files. This step does not produce a playable port.
-
-Current proof and remaining requirements are recorded in [validation status](docs/validation.md).
+Validation history is in [validation status](docs/validation.md).
