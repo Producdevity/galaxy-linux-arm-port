@@ -26,7 +26,9 @@ The PowerPC matrix/projection/light FIFO writers are replaced with scalar typed
 writes in the same word order. Native destinations are null placeholders and
 are never dereferenced. Matrix IDs must fit their XF memory bank; indexed
 texture matrices still read only explicitly registered, bounded sources.
-Projection/matrix inputs and viewport parameters must be finite. The caller
+Projection inputs and viewport parameters must be finite. Position, normal and
+texture matrices take any float bits, as XF memory does (patch 0173): particles
+can produce NaN, which the console loads and its vertices clip. The caller
 provides valid fixed-size typed objects to these synchronous immediate APIs;
 those object pointers are never interpreted as command-stream addresses.
 

@@ -170,3 +170,4 @@
 0170-native-heap-disposal-order.patch
 0171-native-texture-object-threads.patch
 0172-native-file-cache-budget.patch
+0173-native-nonfinite-matrix-loads.patch

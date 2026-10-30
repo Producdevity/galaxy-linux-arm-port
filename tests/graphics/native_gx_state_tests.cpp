@@ -59,6 +59,10 @@ void matrices_and_light(){
  for(unsigned i=0;i<8;++i)require(context.state().xf(248+i)==bits(matrix[i/4][i%4]),"two-row texture matrix");
  GXLoadTexMtxImm(matrix,125,GX_MTX3x4);
  for(unsigned i=0;i<12;++i)require(context.state().xf(0x5f4+i)==bits(matrix[i/4][i%4]),"post matrix bank");
+ Mtx degenerate;std::memcpy(degenerate,matrix,sizeof degenerate);degenerate[0][3]=std::numeric_limits<float>::quiet_NaN();degenerate[1][1]=std::numeric_limits<float>::infinity();
+ GXLoadPosMtxImm(degenerate,3);GXLoadNrmMtxImm(degenerate,4);GXLoadTexMtxImm(degenerate,30,GX_MTX3x4);
+ require(context.finish()&&context.error()==NativeError::none&&context.state().xf(15)==bits(degenerate[0][3])&&context.state().xf(17)==bits(degenerate[1][1])&&
+         context.state().xf(0x400+12+4)==bits(degenerate[1][1])&&context.state().xf(123)==bits(degenerate[0][3]),"non-finite matrices load their bits as XF memory does");
  std::array<float,24> indexed{};for(unsigned i=0;i<24;++i)indexed[i]=i+.25f;
  auto source=context.register_source(indexed.data(),sizeof(indexed),SourceEncoding::native_f32);
  GXSetArray(GX_TEX_MTX_ARRAY,indexed.data(),48);GXLoadTexMtxIndx(1,64,GX_MTX3x4);
