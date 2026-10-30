@@ -53,7 +53,10 @@ one draw budget. Static two-row matrices decode signed11 coefficients and the
 six-bit exponent; matrix values stay uniforms. Lookup routing, bias and coordinate
 downshifts form shader identity. The implemented domain uses eight-bit ABG
 samples, optional per-component signed bias, and S17.7 offset arithmetic.
-Wrapping, feedback, dynamic matrices and bump-alpha modes remain explicit errors.
+Wrap modes apply to the stage's regular S17.7 coordinate before the offset is
+added: modulo 256, 128, 64, 32 or 16 texels, or zero (GX_ITW_0, which the
+depth-of-field blur uses to look up a ramp by depth alone). Feedback, dynamic
+matrices and bump-alpha modes remain explicit errors.
 The ordinary sampler filters apply to the indirect image too, and one map may serve
 regular and indirect lookups in the same draw. Matrix-off stages without wrapping,
 feedback, LOD changes or bump alpha remain direct lookups regardless of their

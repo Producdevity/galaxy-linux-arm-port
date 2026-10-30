@@ -90,7 +90,8 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
             return fail(DrawError::missing_input, "TEV consumes an unavailable texture coordinate");
         direct_maps |= 1u << stage.texture_map;
         const auto& s = p->indirect.stages[i];
-        if (s.matrix > 3 || s.lookup > 3 || s.bias > 7 || (s.matrix && !(p->indirect.lookup_mask & (1u << s.lookup))))
+        if (s.matrix > 3 || s.lookup > 3 || s.bias > 7 || s.wrap_s > 6 || s.wrap_t > 6 ||
+            (s.matrix && !(p->indirect.lookup_mask & (1u << s.lookup))))
             return fail(DrawError::unsupported_state, "invalid captured indirect stage");
     }
     if (p->indirect.lookup_mask & ~15u) return fail(DrawError::unsupported_state, "invalid indirect lookup mask");

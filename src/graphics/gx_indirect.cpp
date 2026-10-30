@@ -1,6 +1,7 @@
 #include "graphics/gx_indirect.hpp"
 
 #include <stdexcept>
+#include <string>
 
 namespace galaxy::gx {
 namespace {
@@ -25,13 +26,14 @@ IndirectCapture capture_indirect(const State& state, const TevPipeline& tev) {
         const auto word = state.bp(0x10 + i);
         // Lookup format and bias are unused when offset, wrapping and bump alpha are off.
         if (!(word & ~0x7fu)) continue;
-        const unsigned lookup = word & 3, matrix = (word >> 9) & 15;
-        if ((word & ~0x1e73u) || ((word >> 2) & 3) || matrix < 1 || matrix > 3)
-            return fail("indirect mapping requires 8-bit static matrices without wrap, feedback or bump alpha");
+        const unsigned lookup = word & 3, matrix = (word >> 9) & 15, wrap_s = (word >> 13) & 7, wrap_t = (word >> 16) & 7;
+        if ((word & ~0x7fe73u) || ((word >> 2) & 3) || matrix < 1 || matrix > 3 || wrap_s == 7 || wrap_t == 7)
+            return fail("indirect mapping requires 8-bit static matrices without feedback or bump alpha");
         if (lookup >= count) return fail("indirect lookup is not enabled");
         if (!tev_input_use(tev.stages[i]).texture) continue;
         result->stages[i] = {static_cast<std::uint8_t>(lookup), static_cast<std::uint8_t>(matrix),
-                             static_cast<std::uint8_t>((word >> 4) & 7)};
+                             static_cast<std::uint8_t>((word >> 4) & 7), static_cast<std::uint8_t>(wrap_s),
+                             static_cast<std::uint8_t>(wrap_t)};
         result->lookup_mask |= 1u << lookup;
     }
     for (unsigned i = 0; i < count; ++i) {
@@ -73,6 +75,16 @@ std::array<std::int32_t, 2> evaluate_indirect_offset(const IndirectMatrix& matri
         output[r] = static_cast<std::int32_t>(scaled & 0x7fffff) - static_cast<std::int32_t>(scaled & 0x800000);
     }
     return output;
+}
+
+std::string indirect_wrap_glsl(const IndirectStage& stage, const std::string& base) {
+    if (!stage.wrap_s && !stage.wrap_t) return base;
+    const auto lane = [&](unsigned code, const char* component) -> std::string {
+        if (!code) return base + "." + component;
+        if (code >= 6) return "0";
+        return "(" + base + "." + component + "&" + std::to_string((256 >> (code - 1)) * 128 - 1) + ")";
+    };
+    return "ivec2(" + lane(stage.wrap_s, "x") + "," + lane(stage.wrap_t, "y") + ")";
 }
 
 const char* indirect_offset_glsl() {

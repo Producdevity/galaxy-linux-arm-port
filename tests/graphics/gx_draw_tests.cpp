@@ -233,9 +233,14 @@ void indirect_lookup_and_offsets() {
     f.bp(0x27,1); f.bp(0,0x12); check(!f.capture(),"disabled indirect lookup rejected");
     f.bp(0,0x50012); check(!f.capture(),"more than four indirect lookups rejected");
     f.bp(0,0x10012);
-    for (const auto extra : {4u,128u,8192u,32768u,1u<<19,1u<<20}) {
+    for (const auto extra : {4u,128u,7u<<13,7u<<16,1u<<19,1u<<20}) {
         f.bp(0x10,0x270|extra); check(!f.capture(),"unimplemented indirect effects fail explicitly");
     }
+    // Wrapping keeps the regular coordinate modulo 256..16 texels, or drops it (GX_ITW_0).
+    f.bp(0x10,0x270|(6u<<13)|(1u<<16)); const auto wrapped=f.capture();
+    check(wrapped && packet(wrapped).indirect->stages[0].wrap_s==6 && packet(wrapped).indirect->stages[0].wrap_t==1 &&
+          pipeline(plan_gles_draw(packet(wrapped))).fragment.find("fixed0=(ivec2(0,(base0.y&32767))+offset0)")!=std::string::npos,
+          "indirect wrap modes apply to the regular coordinate");
     f.bp(0x10,0xa70); check(!f.capture(),"dynamic matrices remain explicit");
     f.bp(0x10,0x670); const auto matrix2=f.capture();
     pipeline(plan_gles_draw(packet(matrix2)));
@@ -417,6 +422,10 @@ void direct_parity_cases() {
     { Fixture f; f.bp(0,0x10012); f.bp(0x10,0x270); f.bp(0x27,3 | (1u<<3));
       f.bp(6,0xc00200); f.bp(7,0xd00000); f.bp(8,0);
       direct_parity(f, FramebufferFetch::none, "direct indirect sharing the regular map"); }
+    { Fixture f; f.bp(0,0x10012); f.bp(0x10,0x270|(6u<<13)|(6u<<16)); f.bp(0x27,1);
+      f.bp(6,0xc00200); f.bp(7,0xd00000); f.bp(8,0);
+      f.bp(0x81,0); f.bp(0x85,0); f.bp(0x89,0x100c07); f.bp(0x95,0x8000>>5);
+      direct_parity(f, FramebufferFetch::none, "direct indirect replacing the regular coordinate"); }
     { Fixture f; f.full_opaque_quad(); f.bp(0x43,1); f.bp(0x41,0xf7d9); direct_parity(f, FramebufferFetch::arm, "direct rgba6 fetch"); }
     { Fixture f; f.full_opaque_quad(); direct_parity(f, FramebufferFetch::none, "direct full quad"); }
     Fixture f; f.bp(0x41, 0xf4a9 & ~1u);

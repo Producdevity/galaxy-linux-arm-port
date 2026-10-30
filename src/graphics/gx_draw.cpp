@@ -435,7 +435,7 @@ std::string gles_fragment_source(const TevPipeline& tev_pipeline, const std::str
                 << ",uGxIndirectRows[" << (stage_indirect.matrix-1)*2 << "],uGxIndirectRows["
                 << (stage_indirect.matrix-1)*2+1 << "],ivec3(" << ((stage_indirect.bias&1)?128:0) << ","
                 << ((stage_indirect.bias&2)?128:0) << "," << ((stage_indirect.bias&4)?128:0) << "));\n"
-                << "    ivec2 fixed" << i << "=(base" << i << "+offset" << i << ")&ivec2(0xffffff);\n"
+                << "    ivec2 fixed" << i << "=(" << indirect_wrap_glsl(stage_indirect, "base" + std::to_string(i)) << "+offset" << i << ")&ivec2(0xffffff);\n"
                 << "    fixed" << i << "=(fixed" << i << "&ivec2(0x7fffff))-(fixed" << i << "&ivec2(0x800000));\n"
                 << "    samples[" << i << "]=gxQuantize(" << sample_expression(stage.texture_map,
                     "vec2(fixed" + std::to_string(i) + ")/(128.0*uGxImageSize[" + std::to_string(i) + "])") << ");\n";
