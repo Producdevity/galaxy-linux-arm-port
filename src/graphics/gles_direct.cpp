@@ -1080,6 +1080,71 @@ struct GlesDirect::Impl {
         std::memcpy(m, state.xf_data() + row * 4, sizeof m);
         return outside_clip(state, m, box);
     }
+    // Small draws without per-vertex matrices, such as particle quads, are tested from their
+    // positions alone, before any program, state or vertex conversion work. Positions are
+    // dequantized as conversion does. Larger draws keep their cached boxes.
+    bool early_outside_clip(const State& state, const Draw& draw, MemoryReader& memory) const {
+        const auto& position = draw.layout.position;
+        if (position.mode == AttributeMode::none || position.format > 4 || draw.vertex_count < 3 ||
+            draw.vertex_count > 64)
+            return false;
+        for (bool explicit_index : draw.layout.matrix_indices) if (explicit_index) return false;
+        const unsigned row = state.matrix_index(0);
+        if (row > 61 || draw.vertices.size < std::size_t{draw.vertex_count} * draw.layout.stride) return false;
+        const unsigned size = position.format < 2 ? 1 : position.format < 4 ? 2 : 4;
+        const bool direct = position.mode == AttributeMode::direct;
+        MemoryArrayView array;
+        std::uint32_t stride = 0;
+        if (!direct) {
+            array = memory.array_view(state.cp(0xa0));
+            stride = state.cp(0xb0) & 255;
+            if (!array.bytes.data || (array.native_unit && array.native_unit != size)) return false;
+        }
+        const bool native = array.native_unit != 0;
+        const float scale = std::ldexp(1.0f, -static_cast<int>(
+            position.format < 2 && !draw.layout.byte_dequant ? 0 : position.fraction_bits));
+        const auto component = [&](const std::uint8_t* b) {
+            switch (position.format) {
+            case 0: return b[0] * scale;
+            case 1: return static_cast<std::int8_t>(b[0]) * scale;
+            case 2: case 3: {
+                std::uint16_t word;
+                if (native) std::memcpy(&word, b, 2);
+                else word = static_cast<std::uint16_t>(b[0] << 8 | b[1]);
+                return (position.format == 3 ? int{static_cast<std::int16_t>(word)} : int{word}) * scale;
+            }
+            default: {
+                std::uint32_t word;
+                if (native) std::memcpy(&word, b, 4);
+                else word = std::uint32_t{b[0]} << 24 | std::uint32_t{b[1]} << 16 | std::uint32_t{b[2]} << 8 | b[3];
+                float value;
+                std::memcpy(&value, &word, 4);
+                return value;
+            }
+            }
+        };
+        const std::size_t bytes = std::size_t{size} * position.components;
+        // Two-component positions have z = 0.
+        const float z = position.components == 3 ? INFINITY : 0.0f;
+        std::array<float, 6> box{{INFINITY, INFINITY, z, -INFINITY, -INFINITY, -z}};
+        for (std::size_t v = 0; v < draw.vertex_count; ++v) {
+            const auto* data = draw.vertices.data + v * draw.layout.stride;
+            if (!direct) {
+                const bool short_index = position.mode == AttributeMode::index16;
+                const unsigned element = short_index ? unsigned{data[0]} << 8 | data[1] : data[0];
+                if (element == (short_index ? 0xffffu : 0xffu)) return false;
+                const std::uint64_t at = std::uint64_t{element} * stride;
+                if (at > array.bytes.size || bytes > array.bytes.size - at || (native && at % size)) return false;
+                data = array.bytes.data + at;
+            }
+            for (unsigned k = 0; k < position.components; ++k) {
+                const float value = component(data + size * k);
+                box[k] = std::min(box[k], value);
+                box[3 + k] = std::max(box[3 + k], value);
+            }
+        }
+        return outside_clip(state, row, box);
+    }
     // Small draws stream eye-space positions with their TEV registers so that
     // consecutive ones differing only in those merge into a single GL draw.
     static bool line_point(const Draw& draw) { return draw.primitive == 0xa8 || draw.primitive == 0xb0 || draw.primitive == 0xb8; }
@@ -1242,6 +1307,7 @@ struct GlesDirect::Impl {
     }
     void draw(const State& state, const Draw& draw, MemoryReader& memory, TextureCmprModel cmpr) {
         if (zero_area(draw)) { ++stats.zero_area; return; }
+        if (!line_point(draw) && early_outside_clip(state, draw, memory)) { ++stats.culled_draws; return; }
         auto& p = program(state, draw);
         if (line_point(draw)) {
             if (!p.batchable || !draw_batched(p, state, draw, memory, cmpr))

@@ -509,16 +509,72 @@ void direct_clip_culling() {
         auto s = renderer.stats().direct;
         check(s.culled_draws == 0 && s.submissions == 1, "visible draws are submitted");
         const auto bytes = s.vertex_bytes;
+        const auto plans = s.state_plans;
         f.f(3, 2000.0f);
         renderer.draw_direct(f.decoder.state(), command, f.memory);
         renderer.wait_until_idle();
         s = renderer.stats().direct;
         check(s.culled_draws == 1 && s.submissions == 1 && s.vertex_bytes == bytes, "draws beyond a clip plane are dropped");
+        check(s.state_plans == plans, "direct positions are culled before any state work");
         f.xf(0x1005, 1);
         renderer.draw_direct(f.decoder.state(), command, f.memory);
         renderer.wait_until_idle();
         check(renderer.stats().direct.culled_draws == 1, "clip-disabled draws are never culled");
     }
+}
+void direct_indexed_clip_culling() {
+    // Particle quads index a shared corner array and move through the position matrix.
+    struct Positions : Memory {
+        std::vector<std::uint8_t> corners;
+        MemoryArrayView array_view(std::uint32_t address) override {
+            if (address != 0x9000) return {};
+            return {{corners.data(), corners.size()}, 0, 1};
+        }
+    };
+    GlesLimits limits; limits.direct.shading = DirectShading::fast;
+    GlesRenderer renderer(limits); Fixture f;
+    Positions memory;
+    const float corners[4][3] = {{100, 100, -.5f}, {300, 100, -.5f}, {300, 200, -.5f}, {100, 200, -.5f}};
+    for (const auto& corner : corners) for (float value : corner) append_float(memory.corners, value);
+    f.cp(0x50, (2u << 9) | (1u << 13));
+    f.cp(0xa0, 0x9000); f.cp(0xb0, 12);
+    std::vector<std::uint8_t> records;
+    for (unsigned i = 0; i < 4; ++i) {
+        records.push_back(static_cast<std::uint8_t>(i));
+        records.insert(records.end(), f.vertices.begin() + i * 32 + 12, f.vertices.begin() + i * 32 + 32);
+    }
+    auto command = f.command();
+    command.vertices = {records.data(), records.size()};
+    check(command.layout.stride == 21, "indexed position layout");
+    renderer.draw_direct(f.decoder.state(), command, memory);
+    renderer.wait_until_idle();
+    auto s = renderer.stats().direct;
+    check(s.culled_draws == 0 && s.submissions == 1, "visible indexed draws are submitted");
+    const auto plans = s.state_plans;
+    f.f(3, 2000.0f);
+    renderer.draw_direct(f.decoder.state(), command, memory);
+    renderer.wait_until_idle();
+    s = renderer.stats().direct;
+    check(s.culled_draws == 1 && s.state_plans == plans, "indexed positions are culled before any state work");
+
+    // Signed bytes with one fraction bit, as particle corner arrays use.
+    GlesRenderer bytes_renderer(limits); Fixture g;
+    Positions small;
+    const std::int8_t halves[4][3] = {{20, 20, -1}, {120, 20, -1}, {120, 120, -1}, {20, 120, -1}};
+    for (const auto& corner : halves) for (auto value : corner) small.corners.push_back(static_cast<std::uint8_t>(value));
+    g.cp(0x50, (2u << 9) | (1u << 13));
+    g.cp(0x70, 1u | (1u << 1) | (1u << 4) | (1u << 13) | (5u << 14) | (1u << 21) | (4u << 22) | (1u << 30));
+    g.cp(0xa0, 0x9000); g.cp(0xb0, 3);
+    auto byte_command = g.command();
+    byte_command.vertices = {records.data(), records.size()};
+    bytes_renderer.draw_direct(g.decoder.state(), byte_command, small);
+    bytes_renderer.wait_until_idle();
+    s = bytes_renderer.stats().direct;
+    check(s.culled_draws == 0 && s.submissions == 1, "visible byte positions are submitted");
+    g.f(3, 2000.0f);
+    bytes_renderer.draw_direct(g.decoder.state(), byte_command, small);
+    bytes_renderer.wait_until_idle();
+    check(bytes_renderer.stats().direct.culled_draws == 1, "byte positions are dequantized and culled early");
 }
 void direct_submission_thread() {
     GlesLimits limits; limits.direct.shading = DirectShading::fast;
@@ -670,6 +726,7 @@ int main() {
         direct_geometry_cache();
         direct_batched_draws();
         direct_clip_culling();
+        direct_indexed_clip_culling();
         direct_submission_thread();
         host_bloom();
         shared_depth_snapshots();
