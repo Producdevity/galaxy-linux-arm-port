@@ -77,7 +77,7 @@ from pools that the GL thread refills, and copy resident geometry's draw
 parameters, since packing moves entries while earlier segments are queued.
 `Target::execute` decides where segments run: inline, or on the renderer's
 submission thread (`GlesRenderer::start_submission`), which also runs EFB
-clears, copies, display copies and presentation in call order. Depth
+clears, copies, display copies and presentation in call order. EFB
 snapshots are read back asynchronously there, so draw-sync peeks read CPU
 memory; live peeks and materialization wait for the queue.
 

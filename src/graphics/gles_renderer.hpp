@@ -3,7 +3,7 @@
 #include "graphics/gx_draw.hpp"
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
-#include "graphics/efb_depth.hpp"
+#include "graphics/efb_peek.hpp"
 #include "graphics/efb_bloom.hpp"
 #include "graphics/display_copy.hpp"
 #include "graphics/texture_copy.hpp"
@@ -24,9 +24,9 @@ struct GlesStats {
     std::uint64_t draws = 0, submissions = 0, shader_compiles = 0, texture_uploads = 0;
     std::size_t texture_bytes = 0;
     std::uint64_t display_copies = 0, texture_copies = 0, presentations = 0, format_conversions = 0, late_depth_snapshots = 0, blooms = 0;
-    // Depth peeks, those against the live EFB or waiting for a snapshot (both wait for
+    // EFB peeks, those against the live EFB or waiting for a snapshot (both wait for
     // queued GL work), and snapshot requests refused for want of a slot.
-    std::uint64_t depth_peeks = 0, live_depth_peeks = 0, depth_peek_waits = 0, refused_depth_snapshots = 0;
+    std::uint64_t peeks = 0, live_peeks = 0, peek_waits = 0, refused_snapshots = 0;
     TextureCacheStats capture_cache;
     VertexCacheStats geometry_cache;
     GlesDirectStats direct;
@@ -41,7 +41,7 @@ struct GlesStats {
 // sampler bindings are set explicitly. A failure after GL mutation latches:
 // only stats and destruction remain available, since driver state cannot be
 // rolled back reliably. Unsupported packet validation precedes GL mutation.
-class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend, public DisplayCopyBackend, public TextureCopyBackend, public EfbDepthBackend,
+class GlesRenderer : public GpuCompletionBackend, public EfbClearBackend, public DisplayCopyBackend, public TextureCopyBackend, public EfbPeekBackend,
                      public EfbBloomBackend {
 public:
     explicit GlesRenderer(GlesLimits = {});
@@ -59,13 +59,15 @@ public:
     void draw_direct(const State&, const Draw&, MemoryReader&, TextureCmprModel = TextureCmprModel::reject_unverified);
     void clear_efb(const EfbClear&) override;
     std::uint32_t peek_depth(int x, int y) override;
-    // With the direct path active, draw-sync callbacks are deferred against packed
-    // D24 snapshots of the EFB; otherwise snapshot_depth declines.
-    int snapshot_depth() override;
-    bool depth_snapshot_ready(int) const override;
+    std::uint32_t peek_color(int x, int y) override;
+    // With the direct path active, draw-sync callbacks are deferred against snapshots
+    // of the EFB's packed D24 depth and colour; otherwise snapshot_efb declines.
+    int snapshot_efb() override;
+    bool snapshot_ready(int) const override;
     bool peek_depth_snapshot(int index, int x, int y, std::uint32_t& value) const override;
-    void select_depth_snapshot(int) override;
-    void release_depth_snapshot(int) override;
+    bool peek_color_snapshot(int index, int x, int y, std::uint32_t& value) const override;
+    void select_snapshot(int) override;
+    void release_snapshot(int) override;
     // Moves ownership to the calling thread, which must have the GL context current.
     void adopt_thread();
     // Direct path: GL work moves to a submission thread that runs it in call order,
@@ -76,7 +78,7 @@ public:
     void start_submission(std::function<void()> release, std::function<void()> bind, std::function<void()> unbind);
     void stop_submission();
     void set_swap(std::function<void()>);
-    void release_depth_snapshots() override;
+    void release_snapshots() override;
     void present(int drawable_width, int drawable_height);
     void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override;
     void copy_texture(const TextureCopy&, std::uint8_t*, std::size_t) override;

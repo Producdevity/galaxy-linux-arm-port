@@ -90,6 +90,9 @@ capture still rejects CMPR until its caller selects a model.
 GXPeekZ flushes the native command stream and synchronously reads the requested
 D24 EFB pixel. The GLES depth attachment is a texture; a one-pixel shader packs
 the sampled code into a color readback, avoiding GLES depth-read format limits.
-Coordinates convert from native top-left to GLES bottom-left. Driver work runs
-in host allocation scope, including calls from the game's draw-sync callback.
-Invalid destinations and missing backends fail without publishing a result.
+GXPeekARGB reads the stored RGBA8 colour directly. Draw-sync snapshots pack both
+at quarter resolution with fast shading: each row holds the packed depth, then
+the colour. Coordinates convert from native top-left to GLES bottom-left. Driver
+work runs in host allocation scope, including calls from the game's draw-sync
+callback. Invalid destinations and missing backends fail without publishing a
+result.

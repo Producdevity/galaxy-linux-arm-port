@@ -16,6 +16,7 @@ extern GLuint current_program;
 extern std::map<std::pair<GLuint,std::string>,GLint> uniform_locations;
 extern std::map<GLint,std::array<double,4>> uniform_values;
 extern GLenum error, wait_result;
+extern bool map_pattern;
 extern unsigned clears, uploads, draws, draw_first, sampler_seen, pack_seen, unpack_seen, pack_pbo_seen, unpack_pbo_seen;
 extern std::size_t pack_required, unpack_required;
 extern std::map<GLuint, GLuint> color_attachments;
@@ -546,16 +547,41 @@ void shared_depth_snapshots() {
     GlesLimits limits; limits.direct.shading = DirectShading::fast;
     GlesRenderer renderer(limits); Fixture f; const auto command = f.command();
     renderer.draw_direct(f.decoder.state(), command, f.memory);
-    const int first = renderer.snapshot_depth();
-    check(first >= 0 && renderer.snapshot_depth() == first, "an unchanged EFB shares its depth snapshot");
-    renderer.release_depth_snapshot(first);
+    const int first = renderer.snapshot_efb();
+    check(first >= 0 && renderer.snapshot_efb() == first, "an unchanged EFB shares its snapshot");
+    renderer.release_snapshot(first);
     renderer.draw_direct(f.decoder.state(), command, f.memory);
-    const int second = renderer.snapshot_depth();
+    const int second = renderer.snapshot_efb();
     check(second >= 0 && second != first, "a shared snapshot stays held until every holder releases it");
-    renderer.release_depth_snapshot(first);
-    check(renderer.snapshot_depth() == second, "draws end sharing only for later snapshots");
-    renderer.release_depth_snapshots();
-    check(renderer.snapshot_depth() == first, "released slots are reused");
+    renderer.release_snapshot(first);
+    check(renderer.snapshot_efb() == second, "draws end sharing only for later snapshots");
+    renderer.release_snapshots();
+    check(renderer.snapshot_efb() == first, "released slots are reused");
+}
+void snapshot_layout() {
+    GlesLimits limits; limits.direct.shading = DirectShading::fast;
+    GlesRenderer renderer(limits); Fixture f; const auto command = f.command();
+    renderer.draw_direct(f.decoder.state(), command, f.memory);
+    const int index = renderer.snapshot_efb();
+    check(index >= 0 && fake::pack_required == 320 * 114 * 4, "snapshots read back quarter-resolution depth and colour");
+    fake::map_pattern = true;
+    renderer.select_snapshot(index);
+    // Byte offset of EFB (x, y) in the readback: bottom-up rows of 160 depth then 160 colour texels.
+    const auto at = [](int x, int y, bool color) { return std::uint32_t(((455 - y) / 4 * 320 + (color ? 160 : 0) + x / 4) * 4); };
+    const auto byte = [](std::uint32_t offset) { return offset % 251; };
+    const auto c = at(13, 7, true), d = at(13, 7, false), corner = at(639, 0, true);
+    check(renderer.peek_color(13, 7) == (byte(c + 3) << 24 | byte(c) << 16 | byte(c + 1) << 8 | byte(c + 2)),
+          "colour peeks read the second half of the row as ARGB");
+    check(renderer.peek_depth(13, 7) == (byte(d) << 16 | byte(d + 1) << 8 | byte(d + 2)), "depth peeks read the first half");
+    std::uint32_t value = 0;
+    check(renderer.peek_color_snapshot(index, 639, 0, value) &&
+          value == (byte(corner + 3) << 24 | byte(corner) << 16 | byte(corner + 1) << 8 | byte(corner + 2)),
+          "the top-right pixel is the last texel of the readback");
+    check(corner + 4 == 320 * 114 * 4, "the readback ends at the top-right colour texel");
+    check(!renderer.peek_color_snapshot(index, 640, 0, value), "snapshot peeks outside the EFB decline");
+    fake::map_pattern = false;
+    renderer.release_snapshots();
+    check(renderer.stats().live_peeks == 0 && renderer.stats().peeks == 2, "selected snapshots answer renderer peeks");
 }
 void host_bloom() {
     GlesLimits limits; limits.direct.shading = DirectShading::fast;
@@ -647,6 +673,7 @@ int main() {
         direct_submission_thread();
         host_bloom();
         shared_depth_snapshots();
+        snapshot_layout();
         std::cout << "GLES dispatch boundary tests passed (not GPU rendering proof)\n";
     } catch (const std::exception &e) {
         std::cerr << e.what() << '\n';

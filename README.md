@@ -17,8 +17,8 @@ The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
 (spruce), with 60 Hz game logic, every second frame drawn, and the original
 640x456 framebuffer shown at 4:3. It is experimental. Known gaps:
 
-- EFB colour reads (`GXPeekARGB`, used by bright light sources) are not
-  implemented and stop the game with an error.
+- The DSP does not implement FIR or distortion voice filters, or surround
+  mixing; a sound that uses them stops the game with an error.
 - Movies use the firmware's FFmpeg 4 `libavcodec.so.58`.
 - Only RVZ and WIA disc images are accepted.
 

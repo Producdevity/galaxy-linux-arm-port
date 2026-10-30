@@ -26,7 +26,7 @@ struct Backend : GpuCompletionBackend {
     bool fail=false, abort=false;
     void wait_until_idle() override { events.push_back(2);if(abort)request_gpu_abort();if(fail)throw std::runtime_error("driver wait failed"); }
 };
-struct DepthBackend : EfbDepthBackend {
+struct PeekBackend : EfbPeekBackend {
     unsigned calls=0;bool fail=false;
     std::uint32_t peek_depth(int x,int y) override {
         require(!galaxy::compat::heap_allocation_enabled(),"depth driver allocations use host scope");
@@ -34,9 +34,15 @@ struct DepthBackend : EfbDepthBackend {
         if(fail)throw std::runtime_error("depth read failed");
         return 0x123456;
     }
+    std::uint32_t peek_color(int x,int y) override {
+        require(!galaxy::compat::heap_allocation_enabled(),"colour driver allocations use host scope");
+        require(x==3&&y==4,"native colour coordinates retained");++calls;
+        if(fail)throw std::runtime_error("colour read failed");
+        return 0x80112233;
+    }
 };
 void depth_queries() {
-    Sink sink;DepthBackend backend;std::uint32_t output=99;
+    Sink sink;PeekBackend backend;std::uint32_t output=99;
     {
         NativeGx context(sink,{},nullptr,nullptr,nullptr,nullptr,&backend);NativeGxBinding binding(context);
         GXPeekZ(639,455,&output);require(output==0x123456&&backend.calls==1,"synchronous D24 result");
@@ -49,14 +55,26 @@ void depth_queries() {
      try{GXPeekZ(0,0,&output);}catch(const std::logic_error&){rejected=true;}
      require(rejected&&output==0x123456,"missing depth backend cannot fabricate a result");}
 }
+void color_queries() {
+    Sink sink;PeekBackend backend;std::uint32_t output=99;
+    NativeGx context(sink,{},nullptr,nullptr,nullptr,nullptr,&backend);NativeGxBinding binding(context);
+    GXPokeAlphaRead(GX_READ_NONE);GXPeekARGB(3,4,&output);require(output==0x80112233,"stored alpha read");
+    GXPokeAlphaRead(GX_READ_FF);GXPeekARGB(3,4,&output);require(output==0xff112233,"alpha read as 0xff");
+    GXPokeAlphaRead(GX_READ_00);GXPeekARGB(3,4,&output);require(output==0x00112233,"alpha read as 0x00");
+    bool rejected=false;try{GXPeekARGB(640,4,&output);}catch(const std::invalid_argument&){rejected=true;}
+    require(rejected&&output==0x00112233&&backend.calls==3,"bad colour query cannot publish or call driver");
+    backend.fail=true;rejected=false;try{GXPeekARGB(3,4,&output);}catch(const std::runtime_error&){rejected=true;}
+    require(rejected&&output==0x00112233&&context.error()==NativeError::processing_exception,"colour failure latches without result publication");
+}
 void deferred_draw_syncs() {
-    struct Snapshots : GpuCompletionBackend, EfbDepthBackend, DisplayCopyBackend {
+    struct Snapshots : GpuCompletionBackend, EfbPeekBackend, DisplayCopyBackend {
         int taken=0,selected=-1,released=0;
         void wait_until_idle() override { events.push_back(2); }
         std::uint32_t peek_depth(int,int) override { return selected<0?0xffffff:0x100000u+unsigned(selected); }
-        int snapshot_depth() override { events.push_back(3); return taken++; }
-        void select_depth_snapshot(int index) override { selected=index; }
-        void release_depth_snapshot(int) override { ++released; }
+        std::uint32_t peek_color(int,int) override { return 0; }
+        int snapshot_efb() override { events.push_back(3); return taken++; }
+        void select_snapshot(int index) override { selected=index; }
+        void release_snapshot(int) override { ++released; }
         void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override { events.push_back(4); }
     } backend;
     Sink sink; events.clear();
@@ -83,32 +101,38 @@ void deferred_draw_syncs() {
     }
 }
 void snapshot_peeks() {
-    struct Snapshots : GpuCompletionBackend, EfbDepthBackend, DisplayCopyBackend {
+    struct Snapshots : GpuCompletionBackend, EfbPeekBackend, DisplayCopyBackend {
         int taken=0,peeks=0;
         void wait_until_idle() override {}
         std::uint32_t peek_depth(int,int) override { ++peeks; return 0xffffff; }
-        int snapshot_depth() override { return taken++; }
+        std::uint32_t peek_color(int,int) override { ++peeks; return 0x10ffffff; }
+        int snapshot_efb() override { return taken++; }
         bool peek_depth_snapshot(int index,int x,int y,std::uint32_t& value) const override {
             if(index==1)return false;
             value=0x200000u+unsigned(x+y);return true;
         }
+        bool peek_color_snapshot(int index,int x,int y,std::uint32_t& value) const override {
+            if(index==1)return false;
+            value=0xf0000000u+unsigned(x+y);return true;
+        }
         void copy_display(const DisplayCopy&, std::uint8_t*, std::size_t) override {}
     } backend;
     Sink sink;
-    std::vector<std::uint32_t> depths;
-    static std::vector<std::uint32_t>* seen; seen=&depths;
+    std::vector<std::uint32_t> values;
+    static std::vector<std::uint32_t>* seen; seen=&values;
     {
         NativeGx context(sink,{},&backend,nullptr,&backend,nullptr,&backend);NativeGxBinding binding(context);
         alignas(32) static std::uint8_t xfb[512];
         galaxy_gx_register_framebuffer(xfb, sizeof xfb);
         GXSetDispCopySrc(0, 0, 16, 16); GXSetDispCopyDst(16, 16); GXSetDispCopyYScale(1);
-        GXSetDrawSyncCallback([](u16){ u32 z=0; GXPeekZ(1,2,&z); seen->push_back(z); });
+        GXPokeAlphaRead(GX_READ_NONE);
+        GXSetDrawSyncCallback([](u16){ u32 z=0,c=0; GXPeekZ(1,2,&z); GXPeekARGB(3,4,&c); seen->push_back(z); seen->push_back(c); });
         GXSetDrawSync(5); GXSetDrawSync(6);
         GXDrawDone(); GXCopyDisp(xfb, GX_FALSE); GXDrawDone();
-        require(depths==std::vector<std::uint32_t>{0x200003,0xffffff} && backend.peeks==1,
+        require(values==std::vector<std::uint32_t>{0x200003,0xf0000007,0xffffff,0x10ffffff} && backend.peeks==2,
                 "ready snapshots answer callback peeks directly; others peek through the backend");
         u32 live=0; GXPeekZ(1,2,&live);
-        require(live==0xffffff && backend.peeks==2,"peeks outside callbacks read the live EFB");
+        require(live==0xffffff && backend.peeks==3,"peeks outside callbacks read the live EFB");
     }
 }
 void driver_allocations() {
@@ -118,8 +142,9 @@ void driver_allocations() {
     auto* root=JKRExpHeap::createRoot(1,false);require(root,"root heap");
     auto* game=JKRExpHeap::create(16384,root,false);require(game,"small game heap");
     events.reserve(32);
-    struct AllocatingBackend : GpuCompletionBackend, EfbDepthBackend {
+    struct AllocatingBackend : GpuCompletionBackend, EfbPeekBackend {
         std::uint32_t peek_depth(int,int) override {wait_until_idle();return 0x123456;}
+        std::uint32_t peek_color(int,int) override {wait_until_idle();return 0;}
         void wait_until_idle() override {
             require(!galaxy::compat::heap_allocation_enabled(),"GPU driver wait must use host allocations");
             auto* allocation=::operator new(16576);
@@ -171,6 +196,6 @@ int main() {
         bool rejected=false;try{GXDrawDone();}catch(const std::logic_error&){rejected=true;}
         require(rejected&&events.empty(),"missing backend cannot report successful GPU completion");
     }
-    depth_queries(); driver_allocations(); deferred_draw_syncs(); snapshot_peeks();
+    depth_queries(); color_queries(); driver_allocations(); deferred_draw_syncs(); snapshot_peeks();
     std::puts("actual GX SDK completion ordering, callback ownership and backend failure passed");
 }

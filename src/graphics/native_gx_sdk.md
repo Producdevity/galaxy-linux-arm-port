@@ -149,19 +149,22 @@ also specifies flushing lazy state at display-list boundaries. These inputs join
 the independent GX core. No predecessor port implementation was used.
 
 Draw-done callbacks run on the GX owner thread only after the borrowed GPU
-completion backend retires preceding work. Draw-sync callbacks with a depth
-backend are deferred against a depth snapshot taken at their token and run at a
+completion backend retires preceding work. Draw-sync callbacks with an EFB peek
+backend are deferred against a snapshot of EFB depth and colour taken at their
+token and run at a
 completion wait or display copy one frame later, in token order; in worker mode
 they wait at least two frames, and up to six while the backend reports the
 snapshot not yet readable, so peeks never wait for queued GPU work. The game
-only reads their depth results on later frames. GXPixModeSync and GXTexModeSync order
-GPU work only and never wait. An absent backend or failed wait never reports
+only reads their results on later frames: GXPeekZ for the pointer and talk
+targets, GXPeekARGB for the alpha that bright light sources write where they are
+visible. GXPeekARGB applies the GXPokeAlphaRead mode to the stored alpha.
+GXPixModeSync and GXTexModeSync order GPU work only and never wait. An absent backend or failed wait never reports
 completion.
 
 ## Staging and the GX worker
 
 FIFO writes are staged and decoded at the next operation that observes decoder
-state or ordering (`finish`, copies, clears, depth reads, completion waits,
+state or ordering (`finish`, copies, clears, EFB reads, completion waits,
 display-list recording or unregistered list calls), or when 64 KiB accumulate;
 draws therefore read their sources when decoded, as the GPU does. Releasing a
 source on the owner thread first decodes staged commands that may name it, and
@@ -172,7 +175,7 @@ which `MemoryArrayView::generation` exposes to source-content caches.
 `start_worker` moves decoding and every backend call to one decode thread that
 the caller prepares (for GLES: making the context current there); SDK calls then
 only stage bytes, and staged work is queued in order with at most 256 pending
-jobs. Completion waits, depth reads, decoder-state reads and owner-thread source
+jobs. Completion waits, EFB reads, decoder-state reads and owner-thread source
 releases drain the queue. Decoder failures are latched asynchronously. In worker
 mode a completion wait clears GX watchdog requests raised before or while it
 drained, because queued decoding and shader builds delay staging and the wait

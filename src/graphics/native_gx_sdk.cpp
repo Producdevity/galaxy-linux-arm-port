@@ -252,7 +252,7 @@ struct NativeGx::Impl {
     GXDrawDoneCallback draw_done = nullptr;
     std::shared_ptr<SourceRegistry> registry = std::make_shared<SourceRegistry>();
     EfbClearBackend* clear = nullptr;
-    EfbDepthBackend* depth = nullptr;
+    EfbPeekBackend* peek = nullptr;
     EfbBloomBackend* bloom = nullptr;
     bool bloom_open = false;
     DisplayCopyBackend* display_copy = nullptr;
@@ -327,13 +327,13 @@ struct NativeGx::Impl {
     }
 };
 
-NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear, DisplayCopyBackend* copy, TextureCopyBackend* texture_copy, EfbDepthBackend* depth)
+NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear, DisplayCopyBackend* copy, TextureCopyBackend* texture_copy, EfbPeekBackend* peek)
     : impl_(std::make_unique<Impl>(*this, sink, limits, completion)) {
     impl_->registry->before_release = [this] { if (impl_->threaded) drain(); else submit_staged(); };
     impl_->clear = clear;
     impl_->display_copy = copy;
     impl_->texture_copy = texture_copy;
-    impl_->depth = depth;
+    impl_->peek = peek;
     if (!limits.max_sources || !limits.max_source_bytes || !limits.max_recording_bytes ||
         limits.token_end <= 32 || limits.token_end > 0x40000000 || (limits.token_end & 31)) {
         fail(NativeError::invalid_source);
@@ -390,24 +390,40 @@ FramebufferView NativeGx::framebuffer(const void *data) const {
             return {{f.data, f.capacity}, f.width, f.height, f.stride};
     throw std::runtime_error("VI framebuffer has no completed native display copy");
 }
-void NativeGx::peek_depth(std::uint16_t x, std::uint16_t y, std::uint32_t* output) {
+std::uint32_t NativeGx::peek_efb(std::uint16_t x, std::uint16_t y, const std::uint32_t* output, bool color) {
     if (!impl_->bound || !enter_sdk() || recording())
-        throw std::logic_error("invalid native depth-read boundary");
-    if (!output || x >= 640 || y >= 456) throw std::invalid_argument("invalid native depth-read destination");
-    if (!impl_->depth) throw std::logic_error("native depth-read backend required");
+        throw std::logic_error("invalid native EFB-read boundary");
+    if (!output || x >= 640 || y >= 456) throw std::invalid_argument("invalid native EFB-read destination");
+    auto* peek = impl_->peek;
+    if (!peek) throw std::logic_error("native EFB-read backend required");
+    std::uint32_t value = 0;
     // A deferred callback reads its ready snapshot here, not after the decode thread.
     if (impl_->running_syncs && impl_->sync_snapshot >= 0 &&
-        impl_->depth->peek_depth_snapshot(impl_->sync_snapshot, x, y, *output)) return;
+        (color ? peek->peek_color_snapshot(impl_->sync_snapshot, x, y, value)
+               : peek->peek_depth_snapshot(impl_->sync_snapshot, x, y, value))) return value;
     galaxy::compat::HostAllocationScope host;
     __GXSetDirtyState();
-    if (!finish()) throw std::runtime_error("native GX stream failed before depth read");
-    std::uint32_t value = 0;
-    backend([&] { value = impl_->depth->peek_depth(x, y); }, true);
-    if (value > 0xffffff || error() != NativeError::none) {
+    if (!finish()) throw std::runtime_error("native GX stream failed before EFB read");
+    backend([&] { value = color ? peek->peek_color(x, y) : peek->peek_depth(x, y); }, true);
+    if (error() != NativeError::none) throw std::runtime_error("native EFB read failed");
+    return value;
+}
+void NativeGx::peek_depth(std::uint16_t x, std::uint16_t y, std::uint32_t* output) {
+    const auto value = peek_efb(x, y, output, false);
+    if (value > 0xffffff) {
         fail(NativeError::processing_exception);
-        throw std::runtime_error("depth backend violated native D24 boundary");
+        throw std::runtime_error("EFB-read backend violated native D24 boundary");
     }
     *output = value;
+}
+void NativeGx::peek_color(std::uint16_t x, std::uint16_t y, std::uint32_t* output) {
+    const auto value = peek_efb(x, y, output, true);
+    // GXPokeAlphaRead: the stored alpha, or a constant 0x00 or 0xff.
+    switch (impl_->poke[4] & 3) {
+    case GX_READ_00: *output = value & 0x00ffffff; break;
+    case GX_READ_FF: *output = value | 0xff000000; break;
+    default: *output = value;
+    }
 }
 void NativeGx::copy_display(void *destination, bool clear) {
     if (!impl_->bound || !enter_sdk() || recording())
@@ -562,8 +578,8 @@ void NativeGx::run_deferred_syncs(bool all) {
     const std::uint64_t delay = impl_->threaded ? 2 : 1;
     while (count < syncs.size() && (all || syncs[count].frame + delay <= impl_->frame)) {
         const int snapshot = *syncs[count].snapshot;
-        if (!all && impl_->threaded && impl_->frame - syncs[count].frame < 6 && impl_->depth &&
-            (snapshot == -2 || (snapshot >= 0 && !impl_->depth->depth_snapshot_ready(snapshot)))) break;
+        if (!all && impl_->threaded && impl_->frame - syncs[count].frame < 6 && impl_->peek &&
+            (snapshot == -2 || (snapshot >= 0 && !impl_->peek->snapshot_ready(snapshot)))) break;
         ++count;
     }
     if (!count) return;
@@ -576,11 +592,11 @@ void NativeGx::run_deferred_syncs(bool all) {
         gx.impl_->sync_snapshot = -1;
         auto& syncs = gx.impl_->deferred_syncs;
         syncs.erase(syncs.begin(), syncs.begin() + static_cast<std::ptrdiff_t>(count));
-        auto* depth = gx.impl_->depth;
+        auto* peek = gx.impl_->peek;
         try {
-            gx.backend([depth, indices = taken] {
-                depth->select_depth_snapshot(-1);
-                for (const auto index : indices) depth->release_depth_snapshot(index);
+            gx.backend([peek, indices = taken] {
+                peek->select_snapshot(-1);
+                for (const auto index : indices) peek->release_snapshot(index);
             }, false);
         } catch (...) {}
     } } scope{*this, count, taken};
@@ -590,19 +606,19 @@ void NativeGx::run_deferred_syncs(bool all) {
         const auto sync = syncs[i];
         const int snapshot = *sync.snapshot;
         if (snapshot >= 0) taken.push_back(snapshot);
-        backend([this, snapshot] { impl_->depth->select_depth_snapshot(snapshot < 0 ? -1 : snapshot); }, false);
+        backend([this, snapshot] { impl_->peek->select_snapshot(snapshot < 0 ? -1 : snapshot); }, false);
         impl_->sync_snapshot = snapshot;
         if (sync.callback) sync.callback(sync.token);
     }
 }
 void NativeGx::signal_draw_sync(std::uint16_t token) {
-    if (impl_->draw_sync && impl_->depth && !impl_->running_syncs) {
+    if (impl_->draw_sync && impl_->peek && !impl_->running_syncs) {
         if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid native draw-sync boundary");
         galaxy::compat::HostAllocationScope host;
         GXFlush();
         if (!finish()) throw std::runtime_error("native GX command stream failed before draw sync");
         auto snapshot = std::make_shared<int>(-2);
-        auto take = [this, snapshot] { *snapshot = impl_->depth->snapshot_depth(); };
+        auto take = [this, snapshot] { *snapshot = impl_->peek->snapshot_efb(); };
         backend(take, false);
         if (!impl_->threaded && *snapshot < 0) {
             // Every snapshot is still pending: deliver them now, then retry once.
@@ -1293,10 +1309,7 @@ extern "C" {
 void galaxy_gx_register_framebuffer(void* data, size_t capacity) { current().register_framebuffer(data,capacity); }
 
 void GXPeekZ(u16 x, u16 y, u32* output) { current().peek_depth(x,y,output); }
-// BrightObj samples EFB alpha around a light source every frame. A live readback
-// per sample would stall the GPU queue, so this needs the deferred-snapshot
-// design depth reads use.
-void GXPeekARGB(u16, u16, u32*) { throw std::runtime_error("native EFB colour reads are not implemented"); }
+void GXPeekARGB(u16 x, u16 y, u32* output) { current().peek_color(x,y,output); }
 void GXCopyTex(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid texture-copy clear flag");current().copy_texture(data,clear!=GX_FALSE); }
 void GXCopyDisp(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid display-copy clear flag");current().copy_display(data,clear!=GX_FALSE); }
 void galaxy_gx_check_cpu_pointer(const void* pointer) {

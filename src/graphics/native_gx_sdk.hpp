@@ -5,7 +5,7 @@
 #include "graphics/gx_decoder.hpp"
 #include "graphics/gpu_completion.hpp"
 #include "graphics/efb_clear.hpp"
-#include "graphics/efb_depth.hpp"
+#include "graphics/efb_peek.hpp"
 #include "graphics/efb_bloom.hpp"
 #include "graphics/display_copy.hpp"
 #include "graphics/texture_copy.hpp"
@@ -67,7 +67,7 @@ public:
     // Borrowed sink and optional GPU backends outlive this context.
     explicit NativeGx(CommandSink& sink, NativeLimits limits = {}, GpuCompletionBackend* completion = nullptr,
                       EfbClearBackend* clear = nullptr, DisplayCopyBackend* copy = nullptr, TextureCopyBackend* texture_copy = nullptr,
-                      EfbDepthBackend* depth = nullptr);
+                      EfbPeekBackend* peek = nullptr);
     ~NativeGx();
     NativeGx(const NativeGx&) = delete;
     NativeGx& operator=(const NativeGx&) = delete;
@@ -94,6 +94,7 @@ public:
     void copy_display(void*, bool clear);
     void copy_texture(void*, bool clear);
     void peek_depth(std::uint16_t, std::uint16_t, std::uint32_t*);
+    void peek_color(std::uint16_t, std::uint16_t, std::uint32_t*);
     // Host bloom (efb_bloom.hpp), ordered after the commands submitted before each
     // call. The backend outlives this context; set it before first use, owner thread.
     void set_bloom_backend(EfbBloomBackend*);
@@ -137,7 +138,7 @@ public:
     // Worker mode, owner thread only. start runs first on the new decode thread
     // (make the GL context current there); stop runs last on it. Afterwards every
     // decode and backend call happens on that thread in submission order; SDK
-    // calls only stage FIFO bytes. Completion waits, depth reads and source
+    // calls only stage FIFO bytes. Completion waits, EFB reads and source
     // releases drain it. Stop before destroying backends or unbinding.
     void start_worker(std::function<void()> start, std::function<void()> stop);
     void stop_worker();
@@ -167,9 +168,12 @@ private:
     void release_writable(bool here = false);
     // Runs a backend operation inline, or on the worker (waiting when wait is set).
     void backend(std::function<void()> call, bool wait);
-    // Runs draw-sync callbacks deferred against depth snapshots, in token order:
+    // Runs draw-sync callbacks deferred against EFB snapshots, in token order:
     // those from earlier frames, or all of them.
     void run_deferred_syncs(bool all = false);
+    // Checks an SDK peek and reads the EFB depth or colour for it; the caller
+    // publishes the value to output.
+    std::uint32_t peek_efb(std::uint16_t x, std::uint16_t y, const std::uint32_t* output, bool color);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

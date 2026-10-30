@@ -18,6 +18,8 @@ std::map<std::pair<GLuint,std::string>,GLint> uniform_locations;
 std::map<GLint,std::array<double,4>> uniform_values;
 GLenum error = GL_NO_ERROR;
 GLenum wait_result = GL_ALREADY_SIGNALED;
+// Mapped pack buffers hold byte i % 251 instead of zeros.
+bool map_pattern = false;
 GLuint next = 0, active = 0, bound[16]{}, samplers[16]{}, pack_buffer = 0, unpack_buffer = 0;
 std::map<GLuint, unsigned char> first;
 std::map<GLenum, GLint> pixel;
@@ -63,7 +65,12 @@ void glBindBuffer(GLenum target, GLuint buffer) {
         fake::unpack_buffer = buffer;
 }
 void glBindBufferBase(GLenum target, GLuint index, GLuint buffer) {}
-void* glMapBufferRange(GLenum, GLintptr, GLsizeiptr length, GLbitfield) { static std::vector<unsigned char> mapped; mapped.assign(length, 0); return mapped.data(); }
+void* glMapBufferRange(GLenum, GLintptr, GLsizeiptr length, GLbitfield) {
+    static std::vector<unsigned char> mapped;
+    mapped.assign(length, 0);
+    if (fake::map_pattern) for (GLsizeiptr i = 0; i < length; ++i) mapped[i] = static_cast<unsigned char>(i % 251);
+    return mapped.data();
+}
 GLboolean glUnmapBuffer(GLenum) { return GL_TRUE; }
 void glFlush() {}
 void glBindBufferRange(GLenum target, GLuint index, GLuint buffer, GLintptr offset, GLsizeiptr size) { ++fake::uniform_ranges; }
