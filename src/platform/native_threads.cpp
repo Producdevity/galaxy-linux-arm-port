@@ -3,6 +3,7 @@
 #include <revolution/os/OSMessage.h>
 #include <revolution/os/OSMutex.h>
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <climits>
@@ -64,6 +65,10 @@ struct Kernel {
     std::unordered_map<OSThread*, State, std::hash<OSThread*>, std::equal_to<OSThread*>,
                        HostAllocator<std::pair<OSThread* const, State>>> threads;
     std::uint64_t tick_frequency = 0;
+    // Threads in OSLockMutex's contended path. An unlock that sees none skips the gate: a
+    // waiter counts itself before its last try, so that try sees the unlock or the unlocker
+    // sees the waiter.
+    std::atomic<unsigned> mutex_waiters{0};
 };
 Kernel& kernel() {
     static Kernel* instance = [] {
@@ -118,6 +123,25 @@ State current() {
     }
     return local.current;
 }
+// Registering a host thread needs the gate; finding an already registered one does not.
+ThreadState& self() {
+    if (!local.current) { Gate guard; current(); }
+    return *local.current;
+}
+class MutexWait {
+public:
+    MutexWait(ThreadState& state, OSMutex* mutex) : state_(state) {
+        state.waiting_mutex = mutex;
+        kernel().mutex_waiters.fetch_add(1);
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+    }
+    ~MutexWait() {
+        state_.waiting_mutex = nullptr;
+        kernel().mutex_waiters.fetch_sub(1);
+    }
+private:
+    ThreadState& state_;
+};
 void unlink_waiter(OSThread* record) {
     if (!record->queue) return;
     if (record->link.prev) record->link.prev->link.next = record->link.next;
@@ -234,11 +258,11 @@ void* thread_entry(void* argument) {
     local.current.reset();
     return nullptr;
 }
-void remember_mutex(const State& state, OSMutex* mutex) {
-    for (auto& owned : state->mutexes) {
+void remember_mutex(ThreadState& state, OSMutex* mutex) {
+    for (auto& owned : state.mutexes) {
         if (owned.mutex == mutex) { ++owned.count; return; }
     }
-    try { state->mutexes.push_back({mutex, 1}); }
+    try { state.mutexes.push_back({mutex, 1}); }
     catch (...) { fail("mutex ownership allocation failed"); }
 }
 }
@@ -516,44 +540,42 @@ extern "C" void OSInitMutex(OSMutex* mutex) {
 }
 extern "C" void OSDestroyMutex(OSMutex* mutex) { check(pthread_mutex_destroy(&mutex->native)); }
 extern "C" void OSLockMutex(OSMutex* mutex) {
+    if (!pthread_mutex_trylock(&mutex->native)) { remember_mutex(self(), mutex); return; }
     Gate guard;
     auto state = current();
     int result;
     while ((result = pthread_mutex_trylock(&mutex->native)) == EBUSY) {
         if (local.scheduler_depth) fail("contended mutex while the scheduler is disabled");
-        state->waiting_mutex = mutex;
+        MutexWait wait(*state, mutex);
         state->record->state = OS_THREAD_STATE_WAITING;
-        try {
-            checkpoint(state);
-            result = pthread_mutex_trylock(&mutex->native);
-            if (result != EBUSY) break;
-            state->record->state = OS_THREAD_STATE_WAITING;
-            wait_once(state);
-            checkpoint(state);
-        } catch (...) { state->waiting_mutex = nullptr; throw; }
-        state->waiting_mutex = nullptr;
+        checkpoint(state);
+        result = pthread_mutex_trylock(&mutex->native);
+        if (result != EBUSY) break;
+        state->record->state = OS_THREAD_STATE_WAITING;
+        wait_once(state);
+        checkpoint(state);
     }
-    state->waiting_mutex = nullptr;
     check(result);
-    remember_mutex(state, mutex);
+    remember_mutex(*state, mutex);
 }
 extern "C" BOOL OSTryLockMutex(OSMutex* mutex) {
-    Gate guard;
     const int result = pthread_mutex_trylock(&mutex->native);
     if (result == EBUSY) return FALSE;
     check(result);
-    remember_mutex(current(), mutex);
+    remember_mutex(self(), mutex);
     return TRUE;
 }
 extern "C" void OSUnlockMutex(OSMutex* mutex) {
-    Gate guard;
-    auto state = current();
-    auto& owned = state->mutexes;
+    if (!local.current) return;
+    auto& owned = local.current->mutexes;
     auto it = std::find_if(owned.begin(), owned.end(), [mutex](const OwnedMutex& value) { return value.mutex == mutex; });
     if (it == owned.end()) return;
     check(pthread_mutex_unlock(&mutex->native));
-    if (!--it->count) {
-        owned.erase(it);
+    if (--it->count) return;
+    owned.erase(it);
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    if (kernel().mutex_waiters.load(std::memory_order_relaxed)) {
+        Gate guard;
         notify_mutex_waiters(mutex);
     }
 }

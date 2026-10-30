@@ -172,6 +172,25 @@ void critical_and_mutex() {
     OSUnlockMutex(&mutex);
     OSDestroyMutex(&mutex);
 }
+void contended_mutex_handoff() {
+    OSMutex mutex;
+    OSInitMutex(&mutex);
+    unsigned counter = 0;
+    std::vector<std::thread> workers;
+    for (unsigned t = 0; t < 4; ++t)
+        workers.emplace_back([&] {
+            for (unsigned i = 0; i < 20000; ++i) {
+                OSLockMutex(&mutex);
+                OSLockMutex(&mutex);
+                ++counter;
+                OSUnlockMutex(&mutex);
+                OSUnlockMutex(&mutex);
+            }
+        });
+    for (auto& worker : workers) worker.join();
+    require(counter == 80000, "contended OS mutex excludes and hands off without lost wakes");
+    OSDestroyMutex(&mutex);
+}
 void cancel_waiting_with_mutex() {
     OSMutex mutex;
     OSInitMutex(&mutex);
@@ -701,6 +720,7 @@ int main() {
     producers_consumers();
     atomic_sleep_wake();
     critical_and_mutex();
+    contended_mutex_handoff();
     cancel_waiting_with_mutex();
     blocked_mutex_control();
     cancellation_before_mutex_wait();

@@ -7,6 +7,11 @@ masking, arbitrary preemption or the console's priority scheduler. Priority
 changes return false. Callback services must establish their own thread ownership
 and protect shared state; routing every callback to the game thread is unsafe.
 
+An uncontended OS mutex lock or unlock does not take the gate. A contended locker
+counts itself as a waiter before its last try under the gate, so an unlock that
+sees no waiter skips the gate without losing a wake. Petari locks a global model
+mutex around each model's animation, hundreds of times per frame.
+
 Cancellation and remote suspension are cooperative at owned blocking waits,
 yields and explicit checkpoints. `OSYieldThread` is only such a checkpoint:
 ready guest threads already run on their own host threads, and a host
@@ -41,7 +46,7 @@ provide that clock, alarms, DVD, DSP, audio or renderer callbacks.
 
 The tests link real JKRThread, JASTaskThread, OSThreadWrapper, native heaps and
 global allocation. They cover queue contention, join/detach/reuse, recursive
-mutex ownership, cancellation through memory operations, selected/inherited
+mutex ownership, contended mutex hand-off, cancellation through memory operations, selected/inherited
 heap routing, and pending-suspension event ordering. The deliberate subprocess
 abort checks rejection of an uncooperative worker. These tests do not establish
 whole-game shutdown or the safety of every original game callback.
