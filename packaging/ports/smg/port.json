@@ -1,9 +1,9 @@
 {
   "version": 4,
-  "name": "galaxy.zip",
+  "name": "smg.zip",
   "items": [
     "Super Mario Galaxy.sh",
-    "galaxy"
+    "smg"
   ],
   "items_opt": [],
   "attr": {
@@ -13,7 +13,7 @@
     ],
     "desc": "A native port of Super Mario Galaxy, built on Petari, SMGCommunity's decompilation of the game.",
     "desc_md": null,
-    "inst": "Copy your own RVZ image of Super Mario Galaxy (USA, revision 0, RMGE01) to ports/galaxy/gamefiles. The first launch prepares the game files on the device, which takes a few minutes and about 3.5 GB of free space.",
+    "inst": "Copy your own RVZ image of Super Mario Galaxy (USA, revision 0, RMGE01) to the smg/gamefiles folder, next to the Super Mario Galaxy launcher in your ports folder. The first launch prepares the game files on the device, which takes a few minutes and about 3.5 GB of free space.",
     "inst_md": null,
     "genres": [
       "platformer"

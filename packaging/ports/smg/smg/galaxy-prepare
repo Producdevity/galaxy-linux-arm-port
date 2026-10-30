@@ -20,7 +20,7 @@ if ! ./galaxy-setup gamefiles . galaxy-gamedata.sha1 | tee .setup-output; then
     message=$(sed -n 's/^ERROR: //p' .setup-output | tail -n 1)
     rm -f .setup-output
     [ -n "$message" ] && fail "$(printf '%s' "$message" | awk '{print toupper(substr($0, 1, 1)) substr($0, 2) "."}')"
-    fail 'Game setup failed. Check galaxy/setup.log.'
+    fail 'Game setup failed. Check smg/setup.log.'
 fi
 rm -f .setup-output
 echo 'Game files are ready.'

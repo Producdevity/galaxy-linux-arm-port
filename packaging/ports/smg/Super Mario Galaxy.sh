@@ -16,7 +16,7 @@ source $controlfolder/control.txt
 [ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
 get_controls
 
-GAMEDIR="/$directory/ports/galaxy"
+GAMEDIR="/$directory/ports/smg"
 cd "$GAMEDIR"
 > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
 
@@ -32,7 +32,7 @@ if ! prepared; then
   $ESUDO chmod +x "$PATCHER_FILE"
   source "$controlfolder/utils/patcher.txt"
   if ! prepared; then
-    pm_message "Game setup did not finish. See galaxy/setup.log."
+    pm_message "Game setup did not finish. See smg/setup.log."
     sleep 5
     pm_finish
     exit 1

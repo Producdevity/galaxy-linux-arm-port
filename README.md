@@ -54,8 +54,8 @@ cmake --build build/aarch64 --target galaxy galaxy-setup
 tools/package-portmaster.sh build/aarch64 build/portmaster
 ```
 
-`build/portmaster/galaxy` is the port folder in the layout PortMaster's
-repository uses, and `build/portmaster/galaxy.zip` installs like a PortMaster
+`build/portmaster/smg` is the port folder in the layout PortMaster's
+repository uses, and `build/portmaster/smg.zip` installs like a PortMaster
 release. `galaxy` is the game; `galaxy-setup` turns the disc image into
 `gamedata/` and `embedded/` and checks every file against
 `tools/assets/RMGE01-rev0-gamedata.sha1`.
