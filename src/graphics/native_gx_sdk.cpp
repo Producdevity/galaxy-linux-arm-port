@@ -129,13 +129,18 @@ struct SourceRegistry {
     const std::thread::id owner = std::this_thread::get_id();
     std::atomic<std::thread::id> decoder{owner};
     // Views read across reader calls (draw callbacks, in-place display lists);
-    // releases from threads other than the decoder wait until none remain.
-    unsigned borrowers = 0;
+    // releases from threads other than the decoder wait until none remain. Counting a
+    // borrow needs no lock: a release checks the count and erases under the lock, and
+    // views are looked up under it, so a borrow counted after that check finds no region.
+    // A waiting release counts itself first, so a return that sees none skips the notify.
+    std::atomic<unsigned> borrowers{0}, release_waiters{0};
     std::condition_variable_any borrows_done;
-    void borrow() { std::lock_guard<RegistryMutex> lock(mutex); ++borrowers; }
+    void borrow() { borrowers.fetch_add(1); }
     void return_borrow() {
-        std::lock_guard<RegistryMutex> lock(mutex);
-        if (!--borrowers) borrows_done.notify_all();
+        if (borrowers.fetch_sub(1) == 1 && release_waiters.load()) {
+            std::lock_guard<RegistryMutex> lock(mutex);
+            borrows_done.notify_all();
+        }
     }
     struct Region {
         const std::uint8_t* data;
@@ -146,9 +151,7 @@ struct SourceRegistry {
     };
     using Regions = std::map<std::uint32_t, Region>;
     Regions regions;
-    // Advances on every registration or release; validates the copy() lookup cache.
-    std::uint64_t layout = 0;
-    // Regions by 64 KiB chunk of an address space, each chunk's list sorted by start. A
+    // Regions by 4 KiB chunk of an address space, each chunk's list sorted by start. A
     // region is listed in every chunk it covers, so a lookup searches one short list: a frame
     // makes thousands of lookups among thousands of regions, and most CPU-write reports
     // name memory outside every region.
@@ -189,15 +192,19 @@ struct SourceRegistry {
             for (auto chunk = first; chunk <= last; ++chunk) {
                 const auto found = chunks_.find(chunk);
                 if (found == chunks_.end()) continue;
-                for (const auto& entry : found->second)
-                    if (entry.begin < begin + bytes && entry.begin + entry.bytes > begin &&
-                        (chunk == first || entry.begin >> shift == chunk) && visit(entry.region))
+                const auto& list = found->second;
+                // Regions never overlap, so none before the last one starting at or below begin reaches it.
+                auto entry = std::upper_bound(list.begin(), list.end(), begin, starts_after);
+                if (entry != list.begin()) --entry;
+                for (; entry != list.end() && entry->begin < begin + bytes; ++entry)
+                    if (entry->begin + entry->bytes > begin && (chunk == first || entry->begin >> shift == chunk) &&
+                        visit(entry->region))
                         return true;
             }
             return false;
         }
     private:
-        static constexpr unsigned shift = 16;
+        static constexpr unsigned shift = 12;
         static bool starts_after(std::uintptr_t key, const Entry& entry) { return key < entry.begin; }
         std::unordered_map<std::uintptr_t, std::vector<Entry>> chunks_;
     };
@@ -298,8 +305,11 @@ void NativeSource::reset() noexcept {
         if (token_ && registry->owner == std::this_thread::get_id() && !registry->reading && registry->before_release)
             registry->before_release();
         std::unique_lock<RegistryMutex> lock(registry->mutex);
-        if (registry->decoder.load() != std::this_thread::get_id())
+        if (registry->decoder.load() != std::this_thread::get_id()) {
+            ++registry->release_waiters;
             registry->borrows_done.wait(lock, [&] { return registry->borrowers == 0; });
+            --registry->release_waiters;
+        }
         if (registry->owner == std::this_thread::get_id() && registry->reading)
             registry->mutation_error = NativeError::reentrant_call;
         const auto found = registry->regions.find(token_);
@@ -323,7 +333,6 @@ void NativeSource::reset() noexcept {
             registry->by_token.erase(found->first, found->second.size);
             registry->bytes -= found->second.size;
             registry->regions.erase(found);
-            ++registry->layout;
         }
     }
     token_ = 0;
@@ -823,7 +832,6 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
         throw;
     }
     registry.bytes += bytes;
-    ++registry.layout;
     return NativeSource(impl_->registry, token);
 }
 
