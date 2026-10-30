@@ -25,6 +25,8 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <unordered_map>
+#include <vector>
 
 namespace {
 GXData sdk_data{};
@@ -146,51 +148,75 @@ struct SourceRegistry {
     Regions regions;
     // Advances on every registration or release; validates the copy() lookup cache.
     std::uint64_t layout = 0;
-    std::map<std::uintptr_t, Regions::iterator> by_pointer;
-    std::map<std::uintptr_t, std::weak_ptr<const NativeSource>> shared;
-    Regions::iterator native_region(std::uintptr_t pointer) {
-        auto next = by_pointer.upper_bound(pointer);
-        if (next == by_pointer.begin()) return regions.end();
-        const auto found = std::prev(next);
-        return pointer - found->first < found->second->second.size ? found->second : regions.end();
-    }
-    // Regions recently found by native address; a registration or release invalidates them.
-    struct Recent { std::uint64_t layout = ~std::uint64_t{0}; Regions::iterator region; };
-    std::array<Recent, 8> recent{};
-    unsigned next_recent = 0;
-    // The region containing [pointer, pointer + bytes), through the recent regions first.
-    Regions::iterator containing(std::uintptr_t pointer, std::size_t bytes = 1) {
-        for (const auto& r : recent) {
-            if (r.layout != layout) continue;
-            const auto base = reinterpret_cast<std::uintptr_t>(r.region->second.data), size = r.region->second.size;
-            if (pointer >= base && pointer - base < size && bytes <= size - (pointer - base)) return r.region;
+    // Regions by 64 KiB chunk of an address space, each chunk's list sorted by start. A
+    // region is listed in every chunk it covers, so a lookup searches one short list: a frame
+    // makes thousands of lookups among thousands of regions, and most CPU-write reports
+    // name memory outside every region.
+    class ChunkIndex {
+    public:
+        struct Entry { std::uintptr_t begin; std::size_t bytes; Regions::iterator region; };
+        void insert(std::uintptr_t begin, std::size_t bytes, Regions::iterator region) {
+            try {
+                for (auto chunk = begin >> shift; chunk <= (begin + bytes - 1) >> shift; ++chunk) {
+                    auto& list = chunks_[chunk];
+                    list.insert(std::upper_bound(list.begin(), list.end(), begin, starts_after), {begin, bytes, region});
+                }
+            } catch (...) { erase(begin, bytes); throw; }
         }
-        const auto found = native_region(pointer);
-        if (found != regions.end()) recent[next_recent++ % recent.size()] = {layout, found};
-        return found;
+        void erase(std::uintptr_t begin, std::size_t bytes) {
+            for (auto chunk = begin >> shift; chunk <= (begin + bytes - 1) >> shift; ++chunk) {
+                const auto found = chunks_.find(chunk);
+                if (found == chunks_.end()) continue;
+                auto& list = found->second;
+                list.erase(std::remove_if(list.begin(), list.end(), [begin](const Entry& entry) { return entry.begin == begin; }),
+                           list.end());
+                if (list.empty()) chunks_.erase(found);
+            }
+        }
+        const Entry* containing(std::uintptr_t key) const {
+            const auto found = chunks_.find(key >> shift);
+            if (found == chunks_.end()) return nullptr;
+            const auto& list = found->second;
+            const auto next = std::upper_bound(list.begin(), list.end(), key, starts_after);
+            if (next == list.begin()) return nullptr;
+            const auto& entry = *std::prev(next);
+            return key - entry.begin < entry.bytes ? &entry : nullptr;
+        }
+        // Visits each region overlapping [begin, begin + bytes) once, lowest first, until visit
+        // returns true; an empty range overlaps only a region strictly containing begin.
+        template <class Visit> bool overlapping(std::uintptr_t begin, std::size_t bytes, Visit&& visit) const {
+            const auto first = begin >> shift, last = (begin + std::max<std::size_t>(bytes, 1) - 1) >> shift;
+            for (auto chunk = first; chunk <= last; ++chunk) {
+                const auto found = chunks_.find(chunk);
+                if (found == chunks_.end()) continue;
+                for (const auto& entry : found->second)
+                    if (entry.begin < begin + bytes && entry.begin + entry.bytes > begin &&
+                        (chunk == first || entry.begin >> shift == chunk) && visit(entry.region))
+                        return true;
+            }
+            return false;
+        }
+    private:
+        static constexpr unsigned shift = 16;
+        static bool starts_after(std::uintptr_t key, const Entry& entry) { return key < entry.begin; }
+        std::unordered_map<std::uintptr_t, std::vector<Entry>> chunks_;
+    };
+    ChunkIndex by_pointer, by_token;
+    std::unordered_map<std::uintptr_t, std::weak_ptr<const NativeSource>> shared;
+    Regions::iterator containing(std::uintptr_t pointer) {
+        const auto* found = by_pointer.containing(pointer);
+        return found ? found->region : regions.end();
     }
-    std::array<Recent, 8> recent_addresses{};
-    unsigned next_address = 0;
-    // The last region starting at or below a GX address; the recent ones are tried first.
+    // The last region starting at or below a GX address.
     Regions::iterator at_address(std::uint32_t address) {
-        for (const auto& r : recent_addresses)
-            if (r.layout == layout && address >= r.region->first && address - r.region->first < r.region->second.size)
-                return r.region;
+        if (const auto* found = by_token.containing(address)) return found->region;
         auto found = regions.upper_bound(address);
-        if (found == regions.begin()) return regions.end();
-        --found;
-        if (address - found->first < found->second.size)
-            recent_addresses[next_address++ % recent_addresses.size()] = {layout, found};
-        return found;
+        return found == regions.begin() ? regions.end() : std::prev(found);
     }
     Regions::iterator native_overlap(std::uintptr_t pointer, std::size_t bytes) {
-        const auto next = by_pointer.lower_bound(pointer);
-        if (next != by_pointer.begin()) {
-            const auto previous = std::prev(next);
-            if (pointer < previous->first + previous->second->second.size && previous->first < pointer + bytes)
-                return previous->second;
-        }
-        return next != by_pointer.end() && next->first < pointer + bytes ? next->second : regions.end();
+        auto result = regions.end();
+        by_pointer.overlapping(pointer, bytes, [&](Regions::iterator region) { result = region; return true; });
+        return result;
     }
     std::size_t bytes = 0;
     std::uint64_t next = 32;
@@ -293,7 +319,8 @@ void NativeSource::reset() noexcept {
                 try { registry->release_tokens(found->first, reserved_tokens(found->second.size)); } catch (...) {}
             }
             registry->shared.erase(pointer);
-            registry->by_pointer.erase(pointer);
+            registry->by_pointer.erase(pointer, found->second.size);
+            registry->by_token.erase(found->first, found->second.size);
             registry->bytes -= found->second.size;
             registry->regions.erase(found);
             ++registry->layout;
@@ -540,7 +567,7 @@ void NativeGx::copy_texture(void* destination, bool clear) {
     std::size_t capacity = 0;
     std::uint32_t token = 0;
     // Registered ranges never overlap, so the containing region is the only candidate.
-    const auto found = impl_->registry->native_region(address);
+    const auto found = impl_->registry->containing(address);
     if (found != impl_->registry->regions.end() && found->second.writable) {
         const auto offset = address - reinterpret_cast<std::uintptr_t>(found->second.data);
         writable = found->second.writable + offset;
@@ -786,8 +813,9 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
         const auto region = registry.regions.emplace(token, SourceRegistry::Region{
             static_cast<const std::uint8_t*>(source), bytes, encoding, nullptr, ++registry.generations}).first;
         try {
-            if (!registry.by_pointer.emplace(begin, region).second)
-                throw std::logic_error("duplicate native source index");
+            registry.by_pointer.insert(begin, bytes, region);
+            try { registry.by_token.insert(token, bytes, region); }
+            catch (...) { registry.by_pointer.erase(begin, bytes); throw; }
         } catch (...) { registry.regions.erase(region); throw; }
     } catch (...) {
         registry.release_tokens(token, reserved);
@@ -819,8 +847,9 @@ std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std
     const auto key = reinterpret_cast<std::uintptr_t>(data);
     const auto found = impl_->registry->shared.find(key);
     if (found != impl_->registry->shared.end()) if (auto lease = found->second.lock()) {
-        const auto region = impl_->registry->regions.find(lease->token());
-        if (region != impl_->registry->regions.end() && region->second.size == bytes && region->second.encoding == encoding)
+        const auto region = impl_->registry->at_address(lease->token());
+        if (region != impl_->registry->regions.end() && region->first == lease->token() &&
+            region->second.size == bytes && region->second.encoding == encoding)
             return lease;
         fail(NativeError::overlapping_source); return {};
     }
@@ -872,10 +901,10 @@ void NativeGx::note_cpu_write(const void* data, std::size_t bytes) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     auto& registry = *impl_->registry;
     const auto begin = reinterpret_cast<std::uintptr_t>(data);
-    auto it = registry.by_pointer.upper_bound(begin);
-    if (it != registry.by_pointer.begin()) --it;
-    for (; it != registry.by_pointer.end() && it->first < begin + bytes; ++it)
-        if (it->first + it->second->second.size > begin) it->second->second.generation = ++registry.generations;
+    registry.by_pointer.overlapping(begin, bytes, [&](SourceRegistry::Regions::iterator region) {
+        region->second.generation = ++registry.generations;
+        return false;
+    });
 }
 
 bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) {
@@ -1303,7 +1332,7 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
     std::uint32_t token = 0;
     // Regions never overlap, so one containing the whole list is the only candidate.
-    auto found = bytes ? impl_->registry->containing(pointer, bytes) : impl_->registry->regions.end();
+    auto found = bytes ? impl_->registry->containing(pointer) : impl_->registry->regions.end();
     if (found == impl_->registry->regions.end()) found = impl_->registry->native_overlap(pointer, bytes);
     if (found != impl_->registry->regions.end()) {
         const auto base = reinterpret_cast<std::uintptr_t>(found->second.data);

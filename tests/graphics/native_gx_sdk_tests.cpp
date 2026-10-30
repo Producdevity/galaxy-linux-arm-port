@@ -430,6 +430,41 @@ void native_address_index() {
           require(leases[i]&&context.source_generation(storage[i].data())!=generation&&context.array_address(0,storage[i].data())==leases[i].token(),"same native address publishes only its new source");
       }
       require(context.error()==NativeError::none&&context.source_count()==storage.size(),"native index remains consistent after interior retire/rebind"); }
+    // Regions far apart, regions sharing an index chunk, and writes inside one region or across two.
+    { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
+      std::vector<std::uint8_t> span((32u<<20)+8192);
+      auto* first=span.data()+((4096-(reinterpret_cast<std::uintptr_t>(span.data())&4095))&4095);
+      auto* second=first+(32u<<20);
+      auto a=context.register_source(first,64,SourceEncoding::canonical_big_endian);
+      auto b=context.register_source(second,64,SourceEncoding::canonical_big_endian);
+      for(unsigned repeat=0;repeat<3;++repeat)
+          require(context.array_address(0,first+8)==a.token()+8&&context.array_address(0,second+8)==b.token()+8,"aliasing pages keep their own regions");
+      auto c=context.register_source(first+64,64,SourceEncoding::canonical_big_endian);
+      const auto ga=context.source_generation(first),gc=context.source_generation(first+64);
+      context.note_cpu_write(first+16,16);
+      require(context.source_generation(first)!=ga&&context.source_generation(first+64)==gc,"a write inside one region advances only that region");
+      const auto ga2=context.source_generation(first);
+      context.note_cpu_write(first+48,32);
+      require(context.source_generation(first)!=ga2&&context.source_generation(first+64)!=gc,"a write spanning two regions advances both");
+      b.reset();
+      require(context.array_address(0,first+8)==a.token()+8&&context.array_address(0,second+8)==0&&context.error()==NativeError::missing_source,"a released region leaves the table"); }
+    { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
+      std::vector<std::uint8_t> bytes(200000+64);
+      auto* below=bytes.data();auto* large=below+64;
+      auto low=context.register_source(below,64,SourceEncoding::canonical_big_endian);
+      auto big=context.register_source(large,200000,SourceEncoding::canonical_big_endian);
+      for(std::size_t offset:{std::size_t{0},std::size_t{70000},std::size_t{131072},std::size_t{199996}})
+          require(context.array_address(0,large+offset)==big.token()+offset,"a region spanning chunks is found in each");
+      const auto gl=context.source_generation(below),gb=context.source_generation(large);
+      context.note_cpu_write(large+130000,8);
+      require(context.source_generation(large)!=gb&&context.source_generation(below)==gl,"a write in a later chunk advances only its region");
+      const auto gb2=context.source_generation(large);
+      context.note_cpu_write(below,200000);
+      require(context.source_generation(large)!=gb2&&context.source_generation(below)!=gl,"a write across chunks advances each region");
+      big.reset();
+      require(context.source_generation(large+131072)==0&&context.source_generation(below)!=0,"a released region leaves every chunk");
+      auto again=context.register_source(large+65536,64,SourceEncoding::canonical_big_endian);
+      require(again&&context.array_address(0,large+65536)==again.token(),"a released range can be registered again"); }
     { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);alignas(32)std::array<std::uint8_t,96> bytes{};
       auto low=context.register_source(bytes.data(),32,SourceEncoding::canonical_big_endian);
       auto high=context.register_source(bytes.data()+64,32,SourceEncoding::canonical_big_endian);
