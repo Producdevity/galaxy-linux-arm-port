@@ -21,6 +21,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
@@ -38,14 +39,16 @@ struct Owner {
     }
     ~Owner() { std::lock_guard<std::mutex> lock(owner_mutex); owned = false; }
 };
+// Anonymous mappings start zeroed and take memory only as pages are touched, so
+// the unused part of the console-sized arenas never counts against the device.
 struct Arena {
     void* data = nullptr;
     std::size_t size;
     explicit Arena(std::size_t bytes) : size(bytes) {
-        if (posix_memalign(&data, 64, bytes)) throw std::bad_alloc();
-        std::memset(data, 0, bytes);
+        data = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (data == MAP_FAILED) throw std::bad_alloc();
     }
-    ~Arena() { std::free(data); }
+    ~Arena() { munmap(data, size); }
 };
 assets::Bytes read_fst(const std::string& path) {
     struct File { int fd; ~File() { if (fd >= 0) close(fd); } } file{open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)};
