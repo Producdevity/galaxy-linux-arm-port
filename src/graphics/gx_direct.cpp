@@ -11,6 +11,22 @@ unsigned texture_filter(const State& state, unsigned map) {
 }
 
 namespace {
+// Bit 2i: a colour component of TEV register i lies outside 0..255; bit 2i+1: its alpha
+// does. Only those registers need the fast program's 8-bit operand wrap.
+std::uint8_t wide_registers(const State& state) {
+    auto wide = [](std::uint32_t word, unsigned shift) {
+        const auto value = static_cast<std::int32_t>((word >> shift) & 0x7ff) - (((word >> shift) & 0x400) ? 0x800 : 0);
+        return value < 0 || value > 255;
+    };
+    std::uint8_t bits = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        const auto ra = state.tev_register(false, static_cast<std::uint8_t>(i * 2));
+        const auto bg = state.tev_register(false, static_cast<std::uint8_t>(i * 2 + 1));
+        if (wide(ra, 0) || wide(bg, 0) || wide(bg, 12)) bits |= 1u << (2 * i);
+        if (wide(ra, 12)) bits |= 1u << (2 * i + 1);
+    }
+    return bits;
+}
 // GX_PTIDENTITY (post-transform rows 61-63) holds the identity, as GXInit loads it.
 bool identity_post(const State& state) {
     static constexpr std::uint32_t identity[12] = {0x3f800000, 0, 0, 0, 0, 0x3f800000, 0, 0, 0, 0, 0x3f800000, 0};
@@ -56,6 +72,7 @@ void direct_program_words(const State& state, const VertexLayout& layout, Frameb
         words.push_back((state.bp(0x40) & 1u) | ((pixel & 7) == 1 ? (state.bp(0x42) & 0x100u) : 0u));
         words.push_back(identity_post(state));
         words.push_back(fast_fog(state));
+        words.push_back(wide_registers(state));
         return;
     }
     // RGBA6 programs fix blend/subtract, factors, masks, dither and the forced-alpha enable.
@@ -119,7 +136,8 @@ DirectProgramResult plan_direct_program(const State& state, const VertexLayout& 
         const auto vertex = generate_transform_glsl(p->transform, TransformArithmetic::float32_candidate_v1, true, batched, p->affine, true);
         if (!vertex) return fail(DrawError::transform, vertex.status.message);
         p->vertex = vertex.source;
-        p->fragment = fast_fragment_source(p->tev, p->indirect, p->maps, p->early_depth, p->constant_alpha, batched, p->affine, p->fog);
+        p->fragment = fast_fragment_source(p->tev, p->indirect, p->maps, p->early_depth, p->constant_alpha, batched, p->affine, p->fog,
+                                           wide_registers(state));
         return {{}, std::move(p)};
     }
     if (p->rgba6) {

@@ -79,7 +79,7 @@ std::string alpha_test(TevCompare op, unsigned index) {
 
 std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot& indirect, std::uint8_t maps,
                                  bool early_depth, bool constant_alpha, bool batched, std::uint8_t affine,
-                                 std::uint8_t fog) {
+                                 std::uint8_t fog, std::uint8_t wide_registers) {
     std::ostringstream f;
     f << "#version 310 es\n";
     if (early_depth) f << "layout(early_fragment_tests) in;\n";
@@ -108,7 +108,11 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
     if (indirect_coordinates(indirect)) f << "uniform highp vec2 uGxImageSize[16];\n";
     if (indirect.lookup_mask) f << "uniform highp vec4 uGxIndirectScale[4];\n"
                                    "uniform highp ivec4 uGxIndirectRows[6];\n" << indirect_offset_glsl();
-    f << "layout(location=0) out vec4 gxFragmentColor;\nvoid main() {\n";
+    // GX reads a register's low 8 bits as an a, b or c operand and as the final output, so
+    // k/255 becomes (k&255)/255 (Mario's eyes cut their holes with wrapped alphas). Exact on
+    // [0,1]; the offset absorbs mediump rounding of k/255.
+    f << "layout(location=0) out vec4 gxFragmentColor;\n"
+         "vec4 gxLow8(vec4 v) { return v-floor(v*(255.0/256.0)+(0.5/256.0))*(256.0/255.0); }\nvoid main() {\n";
     auto sample = [&](unsigned map, const std::string& uv) {
         return "texture(uGxTexture" + std::to_string(map) + "," + uv + ",uGxSamplerBias[" + std::to_string(map) + "])";
     };
@@ -122,9 +126,16 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
     }
     for (unsigned i = 0; i < 4; ++i)
         f << "    vec4 r" << i << "=" << (batched ? "gx_register" + std::to_string(i) : "uGxTevRegisters[" + std::to_string(i) + "]") << ";\n";
-    // Registers written by a clamping stage hold [0,1], as textures, rasterized colours
-    // and constants always do; only other operands need the 8-bit input clamp.
+    f << "    vec4 l0,l1,l2,l3;\n";
+    // Whether lN holds the low 8 bits of rN's current value.
+    std::array<bool, 4> low_current{};
+    // Registers loaded within 0..255 or written by a clamping stage hold [0,1], as textures,
+    // rasterized colours and constants always do; only other operands need their low 8 bits.
     std::array<bool, 4> unit_color{}, unit_alpha{};
+    for (unsigned i = 0; i < 4; ++i) {
+        unit_color[i] = !(wide_registers & (1u << (2 * i)));
+        unit_alpha[i] = !(wide_registers & (1u << (2 * i + 1)));
+    }
     for (unsigned i = 0; i < tev.stage_count; ++i) {
         const auto& stage = tev.stages[i];
         f << "    { // stage " << i << "\n";
@@ -149,15 +160,21 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
                                      : "gx_color" + std::to_string(code(stage.raster)) + "." + swizzle(stage.raster_swap)) << ";\n"
           << "        vec3 kc=" << konst(stage.color_konst, false) << ";\n"
           << "        float ka=" << konst(stage.alpha_konst, true) << ";\n";
+        auto low = [&](unsigned reg) {
+            if (!low_current[reg]) f << "        l" << reg << "=gxLow8(r" << reg << ");\n";
+            low_current[reg] = true;
+            return "l" + std::to_string(reg);
+        };
         for (unsigned input = 0; input < 4; ++input) {
             const char n = "abcd"[input];
-            const auto ce = color_input(stage.color.inputs[input]);
-            const auto ae = alpha_input(stage.alpha.inputs[input]);
+            auto ce = color_input(stage.color.inputs[input]);
+            auto ae = alpha_input(stage.alpha.inputs[input]);
             const unsigned cv = code(stage.color.inputs[input]), av = code(stage.alpha.inputs[input]);
             const bool color_unit = cv >= 8 || ((cv & 1) ? unit_alpha[cv / 2] : unit_color[cv / 2]);
             const bool alpha_unit = av >= 4 || unit_alpha[av];
-            f << "        vec3 c" << n << "=" << (input < 3 && !color_unit ? "clamp(" + ce + ",0.0,1.0)" : ce) << ";\n"
-              << "        float a" << n << "=" << (input < 3 && !alpha_unit ? "clamp(" + ae + ",0.0,1.0)" : ae) << ";\n";
+            if (input < 3 && !color_unit) ce = low(cv / 2) + ((cv & 1) ? ".aaa" : ".rgb");
+            if (input < 3 && !alpha_unit) ae = low(av) + ".a";
+            f << "        vec3 c" << n << "=" << ce << ";\n        float a" << n << "=" << ae << ";\n";
         }
         const auto& ce = stage.color;
         const std::string cmin = ce.clamp ? "0.0" : number(-1024.0f / 255.0f), cmax = ce.clamp ? "1.0" : number(1023.0f / 255.0f);
@@ -186,11 +203,12 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
         f << "        r" << code(ce.destination) << ".rgb=nextColor;\n        r" << code(ae.destination) << ".a=nextAlpha;\n    }\n";
         unit_color[code(ce.destination)] = ce.clamp;
         unit_alpha[code(ae.destination)] = ae.clamp;
+        low_current[code(ce.destination)] = low_current[code(ae.destination)] = false;
     }
     const char* logic[] = {" && ", " || ", " != ", " == "};
     const bool test = !(tev.alpha_compare[0] == TevCompare::always && tev.alpha_compare[1] == TevCompare::always &&
                         tev.alpha_logic == TevAlphaLogic::and_);
-    f << "    vec4 color=" << (unit_color[0] && unit_alpha[0] ? "r0" : "clamp(r0,0.0,1.0)") << ";\n";
+    f << "    vec4 color=" << (unit_color[0] && unit_alpha[0] ? "r0" : "gxLow8(r0)") << ";\n";
     if (test)
         f << "    int alpha=int(color.a*255.0+0.5);\n    if (!(" << alpha_test(tev.alpha_compare[0], 0) << logic[code(tev.alpha_logic)]
           << alpha_test(tev.alpha_compare[1], 1) << ")) discard;\n";
