@@ -179,3 +179,4 @@
 0179-native-water-vertex-arrays.patch
 0180-native-scene-draw-sync-completion.patch
 0181-native-capture-zero-divisions.patch
+0182-native-camera-shaker-horizontal-tasks.patch
