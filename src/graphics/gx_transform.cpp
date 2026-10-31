@@ -297,14 +297,18 @@ TransformStatus capture_transform_pipeline(const State& s, const VertexLayout& l
 
 void direct_transform_uniforms(const State& s, TransformUniforms& u) {
     const auto* xf = s.xf_data();
-    auto row = [xf](std::uint16_t base, unsigned width, TransformVector& v) { std::memcpy(v.data(), xf + base, width * 4); };
+    auto row = [xf](std::uint16_t base, unsigned width, TransformVector& v) {
+        std::memcpy(v.data(), xf + base, width * 4);
+        std::fill(v.begin() + width, v.end(), 0.0f);
+    };
+    static_assert(sizeof(TransformUniforms) == 208 * sizeof(TransformVector), "every uniform field is written");
     static_assert(sizeof(u.position) == 256 * 4 && sizeof(u.post) == 256 * 4, "XF matrix memory layout");
     std::memcpy(u.position.data(), xf, sizeof u.position);
     std::memcpy(u.post.data(), xf + 0x500, sizeof u.post);
     for (unsigned i = 0; i < 32; ++i) row(static_cast<std::uint16_t>(0x400+i*3), 3, u.normal[i]);
-    for (unsigned i = 0; i < 6; ++i) {
-        u.projection[i/4][i%4] = as_float(s.xf(static_cast<std::uint16_t>(0x1020+i)));
-        u.viewport[i/4][i%4] = as_float(s.xf(static_cast<std::uint16_t>(0x101a+i)));
+    for (unsigned i = 0; i < 8; ++i) {
+        u.projection[i/4][i%4] = i < 6 ? as_float(s.xf(static_cast<std::uint16_t>(0x1020+i))) : 0.0f;
+        u.viewport[i/4][i%4] = i < 6 ? as_float(s.xf(static_cast<std::uint16_t>(0x101a+i))) : 0.0f;
     }
     for (unsigned i = 0; i < 2; ++i) {
         u.ambient[i] = color(s.xf(static_cast<std::uint16_t>(0x100a+i)));

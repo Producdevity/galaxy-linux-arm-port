@@ -406,6 +406,8 @@ void direct_parity(Fixture& f, FramebufferFetch fetch, const char* name) {
     std::vector<std::uint32_t> words, changed;
     direct_program_words(f.decoder.state(), command.layout, fetch, DirectShading::exact, words);
     TransformUniforms uniforms; direct_transform_uniforms(f.decoder.state(), uniforms);
+    TransformUniforms reused; std::memset(&reused, 0xab, sizeof reused); direct_transform_uniforms(f.decoder.state(), reused);
+    check(!std::memcmp(&reused, &uniforms, sizeof reused), "direct uniforms write every byte of a reused block");
     for (const auto& v : draw.vertices->vertices()) {
         const unsigned row = v.matrix_indices[0];
         for (unsigned k = 0; k < 3; ++k)

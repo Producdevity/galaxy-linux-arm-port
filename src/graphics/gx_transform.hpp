@@ -94,6 +94,7 @@ TransformStatus capture_transform_pipeline(const State&, const VertexLayout&, st
                                            TransformPipeline&);
 // Every XF matrix row, light and register value in the uniform layout, unvalidated.
 // Rows a draw consumes equal capture_transform's; the GPU evaluates the values as given.
+// Every byte of the block is written, unused lanes as zero, so it may be reused unreset.
 void direct_transform_uniforms(const State&, TransformUniforms&);
 
 // Float32 numerical model derived from GX equations, not original-hardware

@@ -18,6 +18,15 @@
 
 namespace galaxy::gx {
 namespace {
+// Leaves resized elements uninitialized: uniform blocks are written whole after each resize.
+template <class T> struct UninitializedAllocator : std::allocator<T> {
+    template <class U> struct rebind { using other = UninitializedAllocator<U>; };
+    UninitializedAllocator() = default;
+    template <class U> UninitializedAllocator(const UninitializedAllocator<U>&) noexcept {}
+    template <class U> void construct(U* p) noexcept { ::new (static_cast<void*>(p)) U; }
+    template <class U, class... A> void construct(U* p, A&&... a) { ::new (static_cast<void*>(p)) U(std::forward<A>(a)...); }
+};
+using UniformBytes = std::vector<std::uint8_t, UninitializedAllocator<std::uint8_t>>;
 void gl_check(const char* operation) {
     const auto error = glGetError();
     if (error != GL_NO_ERROR) throw std::runtime_error(std::string(operation) + ": GLES error " + std::to_string(error));
@@ -253,7 +262,8 @@ struct GlesDirect::Impl {
         std::vector<Record> records;
         std::vector<DirectDrawState> states;
         std::vector<Run> runs;
-        std::vector<std::uint8_t> vertices, uniforms;
+        std::vector<std::uint8_t> vertices;
+        UniformBytes uniforms;
         std::vector<std::uint32_t> indices;
     };
     std::vector<std::function<void()>> pending, retiring;
@@ -286,7 +296,9 @@ struct GlesDirect::Impl {
     // rendering into a texture that pending draws still sample makes the driver wait.
     struct SpareTarget { int width, height; GLuint texture, framebuffer; std::uint64_t frame; };
     std::vector<SpareTarget> spare_targets;
-    std::vector<std::uint8_t> vertices, uniforms, scratch;
+    std::vector<std::uint8_t> vertices, scratch;
+    UniformBytes uniforms;
+    TransformUniforms transform_block;
     std::vector<std::uint32_t> indices, words;
     std::vector<Record> records;
     std::vector<DirectDrawState> states;
@@ -1339,9 +1351,8 @@ struct GlesDirect::Impl {
               last_uniform.registers == state.xf_register_revision() && last_uniform.segment == segment)) {
             const auto offset = (uniforms.size() + uniform_alignment - 1) / uniform_alignment * uniform_alignment;
             uniforms.resize(offset + sizeof(TransformUniforms));
-            TransformUniforms block;
-            direct_transform_uniforms(state, block);
-            std::memcpy(uniforms.data() + offset, &block, sizeof block);
+            direct_transform_uniforms(state, transform_block);
+            std::memcpy(uniforms.data() + offset, &transform_block, sizeof transform_block);
             last_uniform = {true, state.xf_memory_revision(), state.xf_register_revision(), segment, static_cast<std::uint32_t>(offset)};
             ++stats.uniform_blocks;
         }
