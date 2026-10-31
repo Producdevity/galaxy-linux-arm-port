@@ -10,10 +10,17 @@
 #include "platform/sdl_input.hpp"
 #include <GLES3/gl31.h>
 #include <SDL.h>
+#include <csignal>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <dlfcn.h>
+#include <execinfo.h>
+#include <link.h>
 #include <stdexcept>
 #include <string>
+#include <ucontext.h>
 #include <unistd.h>
 #undef gx
 
@@ -21,6 +28,85 @@ void petari_main();
 
 namespace {
 using namespace galaxy;
+
+// A fatal signal logs where it happened as offsets into each module, with the
+// executable's build ID, so a player's log.txt maps onto the unstripped build.
+char build_id[41];
+
+void write_text(const char* text) { (void)!write(STDERR_FILENO, text, std::strlen(text)); }
+
+void write_hex(std::uintptr_t value) {
+    char digits[17];
+    int n = 16;
+    digits[n] = 0;
+    do digits[--n] = "0123456789abcdef"[value & 15]; while (value >>= 4);
+    write_text(digits + n);
+}
+
+void write_frame(const char* label, std::uintptr_t address) {
+    write_text(label);
+    Dl_info module{};
+    if (dladdr(reinterpret_cast<void*>(address), &module) && module.dli_fname) {
+        const char* name = std::strrchr(module.dli_fname, '/');
+        write_text(name ? name + 1 : module.dli_fname);
+        write_text("+0x");
+        write_hex(address - reinterpret_cast<std::uintptr_t>(module.dli_fbase));
+    } else {
+        write_text("0x");
+        write_hex(address);
+    }
+    write_text("\n");
+}
+
+void fatal_signal(int signal, siginfo_t* info, void* context) {
+    const char number[] = {char('0' + signal / 10 % 10), char('0' + signal % 10), 0};
+    write_text("galaxy: fatal signal ");
+    write_text(number[0] == '0' ? number + 1 : number);
+    write_text(" at 0x");
+    write_hex(reinterpret_cast<std::uintptr_t>(info->si_addr));
+    write_text(", build ");
+    write_text(build_id);
+    write_text("\n");
+    const auto& registers = static_cast<ucontext_t*>(context)->uc_mcontext;
+    write_frame("  pc ", registers.pc);
+    write_frame("  lr ", registers.regs[30]);
+    void* frames[32];
+    const int count = backtrace(frames, 32);
+    for (int i = 0; i < count; ++i) write_frame("  at ", reinterpret_cast<std::uintptr_t>(frames[i]));
+    // SA_RESETHAND restored the default action, so the launcher still sees the signal.
+    raise(signal);
+}
+
+void report_fatal_signals() {
+    dl_iterate_phdr([](dl_phdr_info* module, std::size_t, void*) {
+        for (int i = 0; i < module->dlpi_phnum; ++i) {
+            const auto& header = module->dlpi_phdr[i];
+            if (header.p_type != PT_NOTE) continue;
+            auto* note = reinterpret_cast<const unsigned char*>(module->dlpi_addr + header.p_vaddr);
+            const auto* end = note + header.p_memsz;
+            while (note + sizeof(ElfW(Nhdr)) <= end) {
+                const auto* entry = reinterpret_cast<const ElfW(Nhdr)*>(note);
+                const auto* desc = note + sizeof(*entry) + ((entry->n_namesz + 3) & ~3u);
+                if (entry->n_type == NT_GNU_BUILD_ID && entry->n_namesz == 4 && !std::memcmp(note + sizeof(*entry), "GNU", 4))
+                    for (unsigned j = 0; j < entry->n_descsz && j < 20; ++j)
+                        std::snprintf(build_id + 2 * j, 3, "%02x", desc[j]);
+                note = desc + ((entry->n_descsz + 3) & ~3u);
+            }
+        }
+        return 1;  // The executable comes first.
+    }, nullptr);
+    void* warm[1];
+    backtrace(warm, 1);  // Loads the unwinder now rather than inside the handler.
+    static char alternate[65536];
+    stack_t stack{};
+    stack.ss_sp = alternate;
+    stack.ss_size = sizeof(alternate);
+    sigaltstack(&stack, nullptr);
+    struct sigaction action{};
+    action.sa_sigaction = fatal_signal;
+    action.sa_flags = SA_SIGINFO | SA_RESETHAND | SA_ONSTACK;
+    for (int signal : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) sigaction(signal, &action, nullptr);
+}
 
 class DrawSink final : public gx::CommandSink {
 public:
@@ -163,6 +249,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     setvbuf(stdout, nullptr, _IOLBF, 0);
+    report_fatal_signals();
     int status = 0;
     try {
         if (run(argv[1], argv[2], argv[3], argv[4]) == platform::ExitReason::restart) {
