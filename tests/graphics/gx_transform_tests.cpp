@@ -196,6 +196,10 @@ void lighting() {
     f.channel(0,true,false,false,1,0,1);
     f.light(0,{0,0,2,0},{0,0,1,0},{0,1,1,0},{1,1,1,0},0x64646464);
     o=evaluate(f.capture(v),v); close(o.colors[0][0],48.0f/255,"spot quadratic over distance quadratic, truncate sum");
+    f.light(0,{0,0,2,0},{0,0,1,0},{1,0,0,0},{1,0,0,0},0x64646464);
+    const float finite_direction=evaluate(f.capture(v),v).colors[0][0];
+    f.light(0,{0,0,2,0},{std::numeric_limits<float>::infinity(),0,std::numeric_limits<float>::quiet_NaN(),0},{1,0,0,0},{1,0,0,0},0x64646464);
+    close(evaluate(f.capture(v),v).colors[0][0],finite_direction,"a distance-only light ignores its uninitialized direction");
     f.channel(0,true,false,false,129,0,1);
     f.xf(0x100a,0); f.xf(0x100c,0x80808080);
     for (unsigned light : {0u,7u}) f.light(light,{0,0,2,0},{0,0,1,0},{3,0,0,0},{5,0,0,0},0x01010101);

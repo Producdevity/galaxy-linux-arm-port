@@ -30,7 +30,14 @@ bool normalize(V3& v) {
     for (auto& c : v) c /= length;
     return true;
 }
-float polynomial(const TransformVector& c, float x) { return (c[2]*x + c[1])*x + c[0]; }
+// GX scales each term by its coefficient, so without x terms the input never matters:
+// games leave the direction of a distance-only light uninitialized (actor light 2).
+float polynomial(const TransformVector& c, float x) { return !c[1] && !c[2] ? c[0] : (c[2]*x + c[1])*x + c[0]; }
+// Whether a light's direction reaches the attenuation: through the angle terms, or for
+// specular attenuation also through the distance terms, which take the same angle.
+bool direction_matters(const TransformLight& l, TransformAttenuation attenuation) {
+    return l.angle[1] || l.angle[2] || (attenuation == TransformAttenuation::specular && (l.distance[1] || l.distance[2]));
+}
 float coefficient(const TransformUniforms& u, unsigned i) { return u.projection[i/4][i%4]; }
 bool needs_normal(const TransformChannel& c) {
     return c.enabled && c.light_mask &&
@@ -115,7 +122,7 @@ TransformStatus lighting_factor(const TransformChannel& c, const TransformLight&
         }
         const float numerator = std::max(0.0f, polynomial(l.angle, angle));
         const float denominator = polynomial(l.distance, distance);
-        if (!finite(l.angle) || !finite(l.distance) || !finite(l.direction) ||
+        if (!finite(l.angle) || !finite(l.distance) || (direction_matters(l, c.attenuation) && !finite(l.direction)) ||
             !std::isfinite(numerator) || !std::isfinite(denominator) || std::abs(denominator) <= 1e-20f)
             return fail(TransformError::unsupported_arithmetic, "invalid light attenuation division");
         factor *= numerator / denominator;
@@ -331,7 +338,7 @@ TransformCapture capture_transform(const State& s, const VertexSnapshot& vertice
     TransformUniforms u;
     r.status = capture_transform_pipeline(s, vertices.layout(), raster_colors, p);
     if (!r.status) return r;
-    unsigned lights = 0, light_positions = 0, light_attenuation = 0;
+    unsigned lights = 0, light_positions = 0, light_attenuation = 0, light_specular = 0;
     for (unsigned i = 0; i < 4; ++i) {
         const auto& c = p.channels[i];
         if (!c.enabled) continue;
@@ -339,6 +346,7 @@ TransformCapture capture_transform(const State& s, const VertexSnapshot& vertice
         if (c.diffuse != TransformDiffuse::none || c.attenuation != TransformAttenuation::none)
             light_positions |= c.light_mask;
         if (c.attenuation != TransformAttenuation::none) light_attenuation |= c.light_mask;
+        if (c.attenuation == TransformAttenuation::specular) light_specular |= c.light_mask;
     }
     auto read_row = [&s](std::uint16_t base, unsigned row, unsigned width) {
         TransformVector v{};
@@ -404,7 +412,9 @@ TransformCapture capture_transform(const State& s, const VertexSnapshot& vertice
         l.angle = read_row(base+4, 0, 3); l.distance = read_row(base+7, 0, 3);
         l.position = read_row(base+10, 0, 3); l.direction = read_row(base+13, 0, 3);
         if (((light_positions & (1u << i)) && !finite(l.position)) ||
-            ((light_attenuation & (1u << i)) && (!finite(l.angle) || !finite(l.distance) || !finite(l.direction)))) {
+            ((light_attenuation & (1u << i)) && (!finite(l.angle) || !finite(l.distance) ||
+                (direction_matters(l, light_specular & (1u << i) ? TransformAttenuation::specular : TransformAttenuation::spot) &&
+                 !finite(l.direction))))) {
             r.status = fail(TransformError::invalid_input, "non-finite live light parameters"); return r;
         }
     }
@@ -518,7 +528,7 @@ out vec4 gx_gles_clip;
     return int((a_matrix[indexSlot/3] >> uint((indexSlot%3)*8)) & 63u);
 }
 vec3 unitVector(vec3 v) { return v / sqrt(dot(v,v)); }
-float polynomial(vec3 c, float x) { return (c.z*x+c.y)*x+c.x; }
+float polynomial(vec3 c, float x) { return c.y == 0.0 && c.z == 0.0 ? c.x : (c.z*x+c.y)*x+c.x; }
 float lightFactor(int light, int diffuse, int attenuation) {
     if (diffuse == 0 && attenuation == 0) return 1.0;
     vec3 ray = u_light[light].position.xyz;
