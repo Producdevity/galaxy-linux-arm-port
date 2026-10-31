@@ -30,6 +30,12 @@ void J3DMtxBuffer::bindNativeSources(Mtx33* normal) {
     const std::array<std::pair<const void*,std::size_t>,2> inputs{{
         {position,std::size_t(mNativeMatrixCount)*sizeof(Mtx)},
         {normal,std::size_t(mNativeMatrixCount)*sizeof(Mtx33)}}};
+    // A held lease keeps its range registered, so binding the same arrays again needs no registry call.
+    const auto held = [&](const std::pair<const void*,std::size_t>& input) {
+        return std::any_of(ranges.begin(),ranges.end(),
+            [&](const auto& range){return range.data==input.first && range.bytes>=input.second;});
+    };
+    if (held(inputs[0]) && held(inputs[1])) return;
     std::size_t needed = 0;
     for (unsigned i=0;i<inputs.size();++i) {
         const auto& input = inputs[i];
