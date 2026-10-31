@@ -1,22 +1,23 @@
---- a/src/Game/Scene/GameScene.cpp
-+++ b/src/Game/Scene/GameScene.cpp
+--- a/src/Game/LiveActor/LiveActor.cpp
++++ b/src/Game/LiveActor/LiveActor.cpp
 @@ -1,3 +1,4 @@
 +#include "platform/render_pacing.hpp"
- #include "Game/Scene/GameScene.hpp"
- #include "Game/AudioLib/AudSceneMgr.hpp"
- #include "Game/AudioLib/AudWrap.hpp"
-@@ -193,7 +194,10 @@
-         CategoryList::execute(MR::CalcAnimType_AnimParticleIgnorePause);
+ #include "Game/LiveActor/LiveActor.hpp"
+ #include "Game/AudioLib/AudAnmSoundObject.hpp"
+ #include "Game/LiveActor/ActorAnimKeeper.hpp"
+@@ -192,6 +193,12 @@
+         return;
      }
  
--    SceneFunction::executeCalcViewAndEntryList();
-+    // Only a frame that may draw next needs view matrices and draw entries.
-+    if (galaxy::platform::main_render_pacer().prepare_next_frame()) {
-+        SceneFunction::executeCalcViewAndEntryList();
++    // Only a frame that may draw next needs these view matrices. Actors overriding
++    // calcViewAndEntry, such as Mario with per-tick buffer swaps, still run every frame.
++    if (!galaxy::platform::main_render_pacer().prepare_next_frame()) {
++        return;
 +    }
++
+     mModelManager->calcView();
  }
  
- void GameScene::notifyEndScenarioStarter() {
 --- a/src/Game/LiveActor/ModelManager.cpp
 +++ b/src/Game/LiveActor/ModelManager.cpp
 @@ -1,3 +1,4 @@
