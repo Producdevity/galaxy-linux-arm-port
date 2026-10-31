@@ -84,6 +84,9 @@ void vector_operations() {
     close(a.z, 12.0L/13, 1e-7L, "normalize z");
     a.set(1.0f, 0.0f, 0.0f); b.set(0.0f, 1.0f, 0.0f);
     close(a.angle(b), std::acos(-1.0L)/2, 1e-7L, "native absolute-value angle seam");
+    a.set(-3.5e-20f, 0.0f, -3.9e-20f); b.zero();
+    close(a.length(), 5.24e-20L, 1e-22L, "subnormal squared magnitude stays finite");
+    close(a.distance(b), 5.24e-20L, 1e-22L, "subnormal squared distance stays finite");
     a.zero(); b.zero();
     require(a.length() == 0 && a.distance(b) == 0, "zero magnitude and distance");
     a.normalize();
