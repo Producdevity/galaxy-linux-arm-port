@@ -48,6 +48,13 @@ one stick, R2 + D-Pad moves the pointer.
 Guide opens the HOME menu: move with the D-pad and choose Exit to quit, or press
 Start + Select.
 
+## Display
+
+The game uses its own widescreen mode on wide screens (16:9, 16:10, 5:3) and
+4:3 on the others (4:3, 3:2, 1:1), with black bars where the screen's shape
+differs. To choose, add `export GALAXY_ASPECT=16:9` or `export GALAXY_ASPECT=4:3`
+to `Super Mario Galaxy.sh` before the line that starts the game.
+
 ## Compile
 
 ```sh

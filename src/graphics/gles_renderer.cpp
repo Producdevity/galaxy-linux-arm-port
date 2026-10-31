@@ -1556,7 +1556,8 @@ bool GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
         validate_framebuffer(f);
     if (width <= 0 || height <= 0 || width > g.max_viewport[0] || height > g.max_viewport[1])
         throw std::invalid_argument("invalid VI drawable extent");
-    if (!std::min(width, height * 4 / 3) * 3 / 4)
+    const int across = g.limits.widescreen ? 16 : 4, down = g.limits.widescreen ? 9 : 3;
+    if (!std::min(width, height * across / down) * down / across)
         throw std::invalid_argument("empty VI presentation viewport");
     if (g.direct) {
         const auto* data = black ? nullptr : f.bytes.data;
@@ -1570,7 +1571,8 @@ bool GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
 }
 void GlesRenderer::Impl::present_gl(const FramebufferView& f, int width, int height, bool black) {
     auto& g = *this;
-    const int w = std::min(width, height * 4 / 3), h = w * 3 / 4, left = (width - w) / 2,
+    const int across = g.limits.widescreen ? 16 : 4, down = g.limits.widescreen ? 9 : 3;
+    const int w = std::min(width, height * across / down), h = w * down / across, left = (width - w) / 2,
               bottom = (height - h) / 2;
     try {
         g.fullscreen_state();

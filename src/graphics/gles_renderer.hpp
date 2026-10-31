@@ -14,6 +14,8 @@
 namespace galaxy::gx {
 
 struct GlesLimits {
+    // Presents the VI output at 16:9 rather than 4:3, for the game's widescreen setting.
+    bool widescreen = false;
     std::size_t texture_bytes = 32 * 1024 * 1024;
     std::size_t programs = 128;
     std::size_t textures = 128;

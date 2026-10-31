@@ -1,9 +1,10 @@
 # Native system settings and CPU coherence
 
-The RMGE01 port currently selects English, stereo, progressive NTSC and 4:3.
-These are application settings; they do not modify firmware display or volume.
-The game keeps its original 640x456 EFB. Handheld presentation remains the
-responsibility of the native display backend.
+The RMGE01 port selects English, stereo and progressive NTSC. The application
+chooses the TV aspect setting, 4:3 or 16:9, before boot; in 16:9 the game uses its
+own widescreen camera, layouts and effects and renders them anamorphically into
+the same 640x456 EFB, which presentation then widens. These are application
+settings; they do not modify firmware display or volume.
 
 CPU cache-range requests validate spans and establish a full host memory fence.
 The native GX path snapshots CPU data instead of submitting CPU addresses to

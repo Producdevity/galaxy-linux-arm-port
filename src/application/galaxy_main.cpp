@@ -5,6 +5,7 @@
 #include "platform/native_ai.hpp"
 #include "platform/native_input.hpp"
 #include "platform/native_lifecycle.hpp"
+#include "platform/native_system.hpp"
 #include "platform/native_video.hpp"
 #include "platform/sdl_audio_output.hpp"
 #include "platform/sdl_input.hpp"
@@ -164,8 +165,9 @@ struct Display {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-        window = SDL_CreateWindow("Super Mario Galaxy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 640, 480,
-                                  SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN);
+        // The native mode: a requested 640x480 mode is emulated and rescaled on compositors.
+        window = SDL_CreateWindow("Super Mario Galaxy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 0, 0,
+                                  SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP);
         if (window) gl = SDL_GL_CreateContext(window);
         if (!gl) {
             const std::string error = SDL_GetError();
@@ -192,10 +194,26 @@ unsigned analog_sticks() {
     return value && value[0] >= '0' && value[0] <= '2' && value[1] == 0 ? unsigned(value[0] - '0') : 2;
 }
 
+// The game's 16:9 setting suits screens wider than the geometric mean of 4:3 and 16:9
+// (5:3, 16:10, 16:9); squarer ones (1:1, 4:3, 3:2) keep 4:3. GALAXY_ASPECT=4:3 or 16:9 overrides.
+bool widescreen_display(int width, int height) {
+    if (const char* forced = std::getenv("GALAXY_ASPECT")) {
+        if (!std::strcmp(forced, "16:9")) return true;
+        if (!std::strcmp(forced, "4:3")) return false;
+    }
+    return std::int64_t(width) * 1000 >= std::int64_t(height) * 1540;
+}
+
 platform::ExitReason run(const char* disc, const char* embedded, const char* saves, const char* programs) {
     Display display;
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+    int width = 0, height = 0;
+    SDL_GL_GetDrawableSize(display.window, &width, &height);
+    const bool widescreen = widescreen_display(width, height);
+    std::printf("Display: %dx%d, %s\n", width, height, widescreen ? "16:9" : "4:3");
+    platform::set_widescreen(widescreen);
     gx::GlesLimits limits;
+    limits.widescreen = widescreen;
     limits.direct.shading = gx::DirectShading::fast;
     limits.direct.program_cache = programs;
     gx::GlesRenderer renderer(limits);
