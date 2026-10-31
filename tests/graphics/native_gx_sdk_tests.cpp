@@ -435,6 +435,24 @@ void native_address_index() {
           require(leases[i]&&context.source_generation(storage[i].data())!=generation&&context.array_address(0,storage[i].data())==leases[i].token(),"same native address publishes only its new source");
       }
       require(context.error()==NativeError::none&&context.source_count()==storage.size(),"native index remains consistent after interior retire/rebind"); }
+    // Thousands of index chunks grow the chunk table; releases in scattered order keep every
+    // remaining region reachable and none of the released ones.
+    { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
+      constexpr unsigned count=3000;
+      std::vector<std::uint8_t> pages(std::size_t{count+1}*4096);
+      auto* first=pages.data()+((4096-(reinterpret_cast<std::uintptr_t>(pages.data())&4095))&4095);
+      std::vector<NativeSource> leases;
+      for(unsigned i=0;i<count;++i)leases.push_back(context.register_source(first+std::size_t{i}*4096+i%32,64,SourceEncoding::canonical_big_endian));
+      std::vector<bool> live(count,true);bool consistent=true;
+      for(unsigned step=0,at=0;step<count;++step,at=(at+1237)%count){
+          leases[at].reset();live[at]=false;
+          if(step%250==0)for(unsigned i=0;i<count;++i){
+              auto* pointer=first+std::size_t{i}*4096+i%32+8;
+              consistent=consistent&&(live[i]?context.array_address(0,pointer)==leases[i].token()+8:context.source_generation(pointer)==0);
+          }
+          if(!consistent)break;
+      }
+      require(consistent&&context.source_count()==0,"the chunk table keeps lookups exact through growth and scattered releases"); }
     // Regions far apart, regions sharing an index chunk, and writes inside one region or across two.
     { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
       std::vector<std::uint8_t> span((32u<<20)+8192);
