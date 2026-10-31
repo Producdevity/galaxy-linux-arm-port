@@ -24,6 +24,15 @@ if(GALAXY_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
     message(WARNING "The linker cannot link this compiler's LTO objects; building without LTO")
   endif()
 endif()
+set(GALAXY_PROFILE_USE "" CACHE FILEPATH
+  "Clang IR profile (.profdata) from an instrumented run of these sources, for profile-guided optimization")
+if(GALAXY_PROFILE_USE)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR NOT EXISTS "${GALAXY_PROFILE_USE}")
+    message(FATAL_ERROR "GALAXY_PROFILE_USE needs Clang and an existing .profdata file")
+  endif()
+  # Code the profile never reached is optimized as before.
+  add_compile_options("-fprofile-use=${GALAXY_PROFILE_USE}" -Wno-profile-instr-unprofiled)
+endif()
 set(PETARI_SOURCE_DIR "${CMAKE_BINARY_DIR}/petari")
 execute_process(
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/prepare_petari.py"

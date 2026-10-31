@@ -54,6 +54,10 @@ cmake --build build/aarch64 --target galaxy galaxy-setup
 tools/package-portmaster.sh build/aarch64 build/portmaster
 ```
 
+`-DGALAXY_PROFILE_USE=/path/to/galaxy.profdata` applies a Clang profile from an
+instrumented (`-fprofile-generate`) run of the same sources; code the profile
+did not reach is optimized as usual.
+
 `build/portmaster/smg` is the port folder in the layout PortMaster's
 repository uses, and `build/portmaster/smg.zip` installs like a PortMaster
 release. `galaxy` is the game; `galaxy-setup` turns the disc image into
