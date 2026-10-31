@@ -29,7 +29,11 @@ at 29.97 frames per second. Late frames keep the retrace schedule instead of dro
 the frames after a late one start at once. More than four retraces behind
 (loading stalls), the schedule restarts instead of fast-forwarding.
 Scenario-select star models clear their J3D draw buffers before entering, since
-only a drawn frame would clear them.
+only a drawn frame would clear them. Work that only feeds drawing (GameScene's
+view matrices and draw entries, models' material display lists, patch 0184) runs
+only in the frame before one that may draw; a frame after skipped preparation
+does not draw, even when the interval has just shortened. Loader-thread calls
+always run it.
 
 Before sleeping, VIWaitForRetrace runs the registered idle work on the owner
 thread until it reports nothing left or the retrace is due. A producer on another

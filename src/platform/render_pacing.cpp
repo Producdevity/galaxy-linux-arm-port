@@ -14,12 +14,32 @@ RenderPacer::RenderPacer(unsigned min_interval, std::uint64_t retrace_ns) noexce
     : min_interval_(std::clamp(min_interval, 1u, max_interval)), interval_(min_interval_),
       retrace_ns_(static_cast<double>(retrace_ns)) {}
 
+void RenderPacer::set_min_interval(unsigned min_interval) noexcept {
+    min_interval_ = std::clamp(min_interval, 1u, max_interval);
+    interval_ = std::max(interval_, min_interval_);
+}
+
 bool RenderPacer::begin_frame(bool on_time) noexcept {
+    frame_thread_.store(std::this_thread::get_id(), std::memory_order_relaxed);
+    const bool prepared = !unprepared_;
+    unprepared_ = false;
     since_draw_ = std::min(since_draw_ + 1, max_interval);
-    drawing_ = since_draw_ >= interval_ && (on_time || since_draw_ == max_interval);
+    drawing_ = prepared && since_draw_ >= interval_ && (on_time || since_draw_ == max_interval);
     if (drawing_) since_draw_ = 0;
     pending_ = true;
     return drawing_;
+}
+
+bool RenderPacer::prepare_next_frame() noexcept {
+    if (frame_thread_.load(std::memory_order_relaxed) != std::this_thread::get_id()) return true;
+    if (std::min(since_draw_ + 1, max_interval) >= interval_) return true;
+    unprepared_ = true;
+    return false;
+}
+
+RenderPacer& main_render_pacer() noexcept {
+    static RenderPacer pacer;
+    return pacer;
 }
 
 bool RenderPacer::fits(unsigned interval, double share) const noexcept {

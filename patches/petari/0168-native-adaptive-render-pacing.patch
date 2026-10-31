@@ -41,7 +41,7 @@
      void waitForTick(u32 tickDuration, u16 retraceCount) {
          if (tickDuration) {
              static s64 nextTime;
-@@ -466,18 +473,46 @@
+@@ -466,18 +473,50 @@
              }
  
              u32 count = retraceCount ? retraceCount : 1;
@@ -89,7 +89,11 @@
 +    }
 +
 +    galaxy::platform::RenderPacer& renderPacer() {
-+        static galaxy::platform::RenderPacer pacer(GALAXY_RENDER_INTERVAL);
++        static galaxy::platform::RenderPacer& pacer = []() -> galaxy::platform::RenderPacer& {
++            galaxy::platform::RenderPacer& shared = galaxy::platform::main_render_pacer();
++            shared.set_min_interval(GALAXY_RENDER_INTERVAL);
++            return shared;
++        }();
 +        return pacer;
 +    }
 +

@@ -2,6 +2,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <thread>
 
 using galaxy::platform::RenderPacer;
 namespace {
@@ -93,6 +94,36 @@ int main() {
         pacer.end_frame(10 * ms);
         pacer.end_frame(1000 * ms);
         require(run(pacer, 10, 10 * ms, 6 * ms) == std::string(10, 'D'), "a second end for one frame is ignored");
+    }
+    {
+        RenderPacer pacer(2);
+        require(!pacer.begin_frame(true) && pacer.prepare_next_frame(), "the frame before a draw is prepared");
+        require(pacer.begin_frame(true) && !pacer.prepare_next_frame(), "a drawn frame at interval 2 skips preparation");
+        require(!pacer.begin_frame(true) && pacer.prepare_next_frame() && pacer.begin_frame(true),
+                "preparation resumes for the frame before the next draw");
+    }
+    {
+        // Cheap frames shorten the interval from 2 to 1; a frame after a skipped preparation
+        // never draws, including the first one after the shortening.
+        RenderPacer pacer;
+        run(pacer, 8, 20 * ms, 8 * ms);
+        bool unprepared = false, shortened = false;
+        for (unsigned i = 0; i < 400; ++i) {
+            const bool draw = pacer.begin_frame(true);
+            require(!(unprepared && draw), "a frame after a skipped preparation does not draw");
+            unprepared = !pacer.prepare_next_frame();
+            pacer.end_frame(draw ? 12 * ms : 4 * ms);
+            shortened |= pacer.interval() == 1;
+        }
+        require(shortened, "the interval shortened during the preparation test");
+    }
+    {
+        RenderPacer pacer(2);
+        pacer.begin_frame(true);
+        pacer.begin_frame(true);
+        bool other = false;
+        std::thread([&] { other = pacer.prepare_next_frame(); }).join();
+        require(other && !pacer.prepare_next_frame(), "only the frame thread skips preparation");
     }
     std::puts("render pacing contracts passed");
 }

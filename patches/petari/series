@@ -181,3 +181,4 @@
 0181-native-capture-zero-divisions.patch
 0182-native-camera-shaker-horizontal-tasks.patch
 0183-native-xanime-motion-attributes.patch
+0184-native-skip-undrawn-preparation.patch
