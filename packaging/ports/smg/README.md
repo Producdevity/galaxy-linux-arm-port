@@ -38,6 +38,9 @@ Saves are kept in `smg/saves`.
 | D-Pad | Remote D-Pad (camera) |
 | Start + Select | Quit |
 
+The Star Ball and the Ray, which you steer by tilting the Remote on a Wii, steer
+with the stick.
+
 On devices without analog sticks, such as the RG35XX SP, the D-Pad moves Mario,
 L2 + D-Pad controls the camera and R2 + D-Pad moves the pointer. On devices with
 one stick, R2 + D-Pad moves the pointer.

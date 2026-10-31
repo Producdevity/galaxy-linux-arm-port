@@ -28,8 +28,8 @@ Pointer integration is capped at50ms per observation, so a newly seen direction
 cannot move through backfilled history. The virtual IR pair inverts
 KPAD's1024x768 normalization and current sensor-height scaling, keeping
 normalized screen corners reachable with the correct vertical polarity. Gravity
-stays neutral apart from the shake; tilt and other motion gestures are not
-implemented.
+stays neutral apart from the shake. Petari patch 0189 steers the Star Ball and
+the Ray, the game's tilt controls, with the Nunchuk stick instead.
 
 The host ASan/UBSan fixture uses actual SDL virtual-controller APIs to check
 simultaneous A+B, movement/diagonal bounds, pointer modification/clamping, one
