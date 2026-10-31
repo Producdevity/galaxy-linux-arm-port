@@ -129,9 +129,35 @@ private:
 
 // Retraces run on the game thread; presentation is queued behind the frame's GX
 // work on the decode thread, and the renderer's submission thread swaps.
+// Audio stutters leave no trace in the firmware's logs on most setups, so log.txt
+// notes new ones about every ten seconds and the totals on exit.
+class AudioReport {
+public:
+    explicit AudioReport(const platform::SdlAudioOutput& output) : output_(output) {}
+    ~AudioReport() { report(true); }
+    void retrace() {
+        if (++retraces_ % 600 == 0) report(false);
+    }
+private:
+    void report(bool final) {
+        const auto ai = platform::native_ai_stats();
+        const auto late = output_.stats().late_requests;
+        if (!final && ai.repeats == repeats_ && late == late_) return;
+        std::printf("audio%s: %llu repeated buffers (game audio late), %llu late device requests, %llu waits\n",
+                    final ? " totals" : "", static_cast<unsigned long long>(ai.repeats),
+                    static_cast<unsigned long long>(late), static_cast<unsigned long long>(ai.waits));
+        repeats_ = ai.repeats;
+        late_ = late;
+    }
+    const platform::SdlAudioOutput& output_;
+    unsigned retraces_ = 0;
+    std::uint64_t repeats_ = 0, late_ = 0;
+};
+
 class Video final : public platform::VideoBackend {
 public:
-    Video(SDL_Window* window, gx::GlesRenderer& renderer) : window_(window), renderer_(renderer) {}
+    Video(SDL_Window* window, gx::GlesRenderer& renderer, AudioReport& audio)
+        : window_(window), renderer_(renderer), audio_(audio) {}
     void attach(gx::NativeGx& context) { context_ = &context; }
     void retrace(const platform::VideoOutput& output) override {
         compat::HostAllocationScope host;
@@ -140,6 +166,7 @@ public:
         while (SDL_PollEvent(&event))
             if (event.type == SDL_QUIT) throw platform::ApplicationExit(platform::ExitReason::frontend);
         if (!context_) throw std::logic_error("retrace before the GX worker started");
+        audio_.retrace();
         context_->post([this, output] {
             compat::HostAllocationScope host;
             int width = 0, height = 0;
@@ -153,6 +180,7 @@ public:
 private:
     SDL_Window* window_;
     gx::GlesRenderer& renderer_;
+    AudioReport& audio_;
     gx::NativeGx* context_ = nullptr;
 };
 
@@ -222,7 +250,8 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     platform::SdlInput input(-1, analog_sticks());
     platform::NativeInputBinding input_binding(input);
     DrawSink sink(renderer);
-    Video video(display.window, renderer);
+    AudioReport audio_report(audio);
+    Video video(display.window, renderer, audio_report);
     application::NativeBoot boot(disc, embedded, video, saves);
     gx::NativeGx context(sink, {}, &renderer, &renderer, &renderer, &renderer, &renderer);
     gx::NativeGxBinding binding(context);
