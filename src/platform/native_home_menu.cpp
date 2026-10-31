@@ -36,7 +36,7 @@ void RSO::HBMCalc(const HBMControllerData* controllers){
     u32 trigger=0;int stick=0;
     for(const auto& controller:controllers->wiiCon)if(controller.kpad&&controller.kpad->wpad_err==0){
         trigger|=controller.kpad->trig;
-        // Handheld D-pads drive the Nunchuk stick, so it moves the selection like the Remote's D-pad.
+        // The D-pad drives the Nunchuk stick on stickless handhelds, so the stick also moves the selection.
         if(controller.kpad->dev_type==WPAD_DEV_FREESTYLE){const float y=controller.kpad->ex_status.fs.stick.y;if(y>.5f)stick=1;else if(y<-.5f)stick=-1;}
     }
     const int moved=menu.opening||stick==menu.stick?0:stick;menu.stick=stick;

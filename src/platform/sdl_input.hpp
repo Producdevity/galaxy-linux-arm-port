@@ -3,7 +3,8 @@
 namespace galaxy::platform {
 class SdlInput final : public InputBackend {
 public:
-    explicit SdlInput(int controller_index = -1);
+    // analog_sticks is the device's physical stick count; the D-pad moves Mario only without sticks.
+    explicit SdlInput(int controller_index = -1, unsigned analog_sticks = 2);
     ~SdlInput() override;
     void poll(std::uint64_t time_ns) override;
     void pointer_sensor_height(unsigned channel, float height) override;

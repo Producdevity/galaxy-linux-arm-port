@@ -24,18 +24,23 @@ Saves are kept in `smg/saves`.
 
 | Button | Wii control |
 |--|--|
-| A | A |
-| B | B |
-| X / Y | Spin (shake the Remote) |
-| L1 | C |
-| R1 | Z |
+| A / R1 | A |
+| B / R2 | B |
+| X | Spin (shake the Remote) |
+| Y | C (camera behind Mario) |
+| L1 | Z |
+| L2 | Slow pointer |
 | Start | + |
-| Select | − |
+| Select | Center the pointer |
 | Guide | HOME |
-| Left stick / D-Pad | Nunchuk stick |
+| Left stick | Nunchuk stick |
 | Right stick | Pointer |
-| R2 + D-Pad | Pointer |
+| D-Pad | Remote D-Pad (camera) |
 | Start + Select | Quit |
+
+On devices without analog sticks, such as the RG35XX SP, the D-Pad moves Mario,
+L2 + D-Pad controls the camera and R2 + D-Pad moves the pointer. On devices with
+one stick, R2 + D-Pad moves the pointer.
 
 Guide opens the HOME menu: move with the D-pad and choose Exit to quit, or press
 Start + Select.

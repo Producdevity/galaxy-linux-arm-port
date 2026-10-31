@@ -100,6 +100,12 @@ private:
     }
 };
 
+// PortMaster's device_info.txt exports the device's stick count; other launches get two.
+unsigned analog_sticks() {
+    const char* value = std::getenv("ANALOG_STICKS");
+    return value && value[0] >= '0' && value[0] <= '2' && value[1] == 0 ? unsigned(value[0] - '0') : 2;
+}
+
 platform::ExitReason run(const char* disc, const char* embedded, const char* saves, const char* programs) {
     Display display;
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
@@ -109,7 +115,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     gx::GlesRenderer renderer(limits);
     platform::SdlAudioOutput audio;
     platform::NativeAiBinding audio_binding(audio);
-    platform::SdlInput input;
+    platform::SdlInput input(-1, analog_sticks());
     platform::NativeInputBinding input_binding(input);
     DrawSink sink(renderer);
     Video video(display.window, renderer);
