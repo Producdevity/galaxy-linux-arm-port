@@ -78,8 +78,13 @@ void shared_sources() {
     auto replacement = context.share_source(bytes.data(), bytes.size(), SourceEncoding::canonical_big_endian);
     require(replacement && context.source_generation(bytes.data()) != generation,
             "a replacement registration starts a new source generation");
-    replacement.reset();
+    auto prefix = context.share_source(bytes.data(), 16, SourceEncoding::canonical_big_endian);
+    require(prefix == replacement && context.source_count() == 1, "a covered prefix shares the registration");
+    prefix.reset(); replacement.reset();
     require(context.source_count() == 0 && context.error() == NativeError::none, "shared teardown preserves context");
+    auto narrow = context.share_source(bytes.data(), 16, SourceEncoding::canonical_big_endian);
+    require(!context.share_source(bytes.data(), bytes.size(), SourceEncoding::canonical_big_endian) &&
+            context.error() == NativeError::overlapping_source, "a request beyond the shared extent is rejected");
 }
 void actual_sdk_and_inline_writers() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);

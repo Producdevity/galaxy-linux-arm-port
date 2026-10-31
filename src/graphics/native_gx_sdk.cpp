@@ -857,7 +857,7 @@ std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std
     if (found != impl_->registry->shared.end()) if (auto lease = found->second.lock()) {
         const auto region = impl_->registry->at_address(lease->token());
         if (region != impl_->registry->regions.end() && region->first == lease->token() &&
-            region->second.size == bytes && region->second.encoding == encoding)
+            bytes <= region->second.size && region->second.encoding == encoding)
             return lease;
         fail(NativeError::overlapping_source); return {};
     }

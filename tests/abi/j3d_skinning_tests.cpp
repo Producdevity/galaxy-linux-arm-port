@@ -157,6 +157,27 @@ void matrix_sources() {
         require(context.source_count()==10,"static fallback matrices shared across models");
         delete a;require(context.source_count()==10,"shared fallback remains until last owner");
         delete b;require(context.source_count()==8,"last fallback owner releases leases");
+        {
+            // Mario's models bind one model's extra matrix buffers with smaller matrix counts.
+            J3DModelData single;single.getJointTree().mDrawMtxData.mEntryNum=1;
+            auto* storage=new (0x20) Mtx[64];
+            for(unsigned row=0;row<3;++row)for(unsigned col=0;col<4;++col)storage[1][row][col]=row*4+col+.5f;
+            auto* owner=new J3DMtxBuffer;auto* user=new J3DMtxBuffer;
+            require(owner->createDoubleDrawMtx(&model,1)==kJ3DError_Success&&user->createDoubleDrawMtx(&single,1)==kJ3DError_Success,
+                    "extra matrix buffer users");
+            owner->reserveNativeMatrices(storage,64*sizeof(Mtx));
+            user->mpDrawMtxArr[1][0]=storage;user->bindNativeSources(user->getNrmMtxPtr());
+            owner->mpDrawMtxArr[1][0]=storage;owner->bindNativeSources(owner->getNrmMtxPtr());
+            require(context.error()==NativeError::none&&context.source_count()==11,"smaller matrix counts share the reserved buffer");
+            GXSetArray(GX_POS_MTX_ARRAY,storage,sizeof(Mtx));j3dSys.loadPosMtxIndx(0,1);GXFlush();
+            require(context.finish(),"indexed load from the reserved buffer");
+            for(unsigned row=0;row<3;++row)for(unsigned col=0;col<4;++col) {
+                u32 bits;std::memcpy(&bits,&storage[1][row][col],4);
+                require(context.state().xf(row*4+col)==bits,"reserved buffer matrix upload");
+            }
+            delete user;delete owner;require(context.source_count()==8,"reserved buffer released with its users");
+            delete[] storage;
+        }
         scene->freeAll();
         require(context.source_count()==0 && context.source_bytes()==0 && scene->getFreeSize()==initial_free,"scene disposal releases all matrix leases and host payloads");
     }

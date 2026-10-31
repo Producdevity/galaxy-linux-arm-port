@@ -35,7 +35,7 @@ void J3DMtxBuffer::bindNativeSources(Mtx33* normal) {
         const auto& input = inputs[i];
         const auto found = std::find_if(ranges.begin(),ranges.end(),
             [&](const auto& range){return range.data==input.first;});
-        if (found!=ranges.end() && found->bytes!=input.second)
+        if (found!=ranges.end() && found->bytes<input.second)
             throw std::logic_error("native J3D matrix allocation changed size");
         if (found==ranges.end()) ++needed;
         auto lease = galaxy::gx::share_bound_source(input.first,input.second,galaxy::gx::SourceEncoding::native_f32);
@@ -49,4 +49,16 @@ void J3DMtxBuffer::bindNativeSources(Mtx33* normal) {
         if (found==ranges.end()) ranges.push_back(std::move(range));
         else found->lease = std::move(range.lease);
     }
+}
+
+void J3DMtxBuffer::reserveNativeMatrices(const void* data, std::size_t bytes) {
+    galaxy::compat::HostAllocationScope allocation;
+    if (!data || !bytes || bytes%sizeof(f32)) throw std::invalid_argument("invalid native J3D matrix storage");
+    if (!mNativeSources) mNativeSources = std::make_shared<galaxy::compat::NativeMatrixSources>();
+    auto lease = galaxy::gx::share_bound_source(data,bytes,galaxy::gx::SourceEncoding::native_f32);
+    if (!lease) throw std::runtime_error("native J3D matrix reservation failed");
+    auto& ranges = mNativeSources->ranges;
+    const auto found = std::find_if(ranges.begin(),ranges.end(),[&](const auto& range){return range.data==data;});
+    if (found==ranges.end()) ranges.push_back({data,bytes,std::move(lease)});
+    else { found->bytes = std::max(found->bytes,bytes); found->lease = std::move(lease); }
 }
