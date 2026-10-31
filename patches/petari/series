@@ -183,3 +183,4 @@
 0183-native-xanime-motion-attributes.patch
 0184-native-skip-undrawn-preparation.patch
 0185-native-mario-shared-matrix-buffers.patch
+0186-native-overlap-draw-done-with-movement.patch

@@ -37,6 +37,12 @@ frame. A frame after skipped preparation
 does not draw, even when the interval has just shortened. Loader-thread calls
 always run it.
 
+A drawn frame does not wait for its GX work at its end (patch 0186). The decoder
+finishes it during the retrace wait and the next frame's movement, as the console's
+GPU drew while the CPU computed the next state; MainLoopFramework::completeDrawDone
+waits before that next frame animates or draws. Releasing a GX source drains the
+decoder first, and scene changes complete draw syncs before destroying a scene.
+
 Before sleeping, VIWaitForRetrace runs the registered idle work on the owner
 thread until it reports nothing left or the retrace is due. A producer on another
 thread signals after queueing idle work; the default backend wait then returns
