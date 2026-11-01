@@ -190,3 +190,4 @@
 0190-native-fur-display-list-byte-order.patch
 0191-native-track-envelope-tables.patch
 0192-native-mario-sound-kinds.patch
+0193-native-binder-flag-bit-order.patch
