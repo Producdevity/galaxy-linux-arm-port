@@ -7,9 +7,8 @@ int signed16(unsigned value) { return value < 32768 ? int(value) : int(value) - 
 std::int16_t saturate(std::int64_t value) {
     return static_cast<std::int16_t>(std::clamp<std::int64_t>(value, -32768, 32767));
 }
-std::int64_t floor_q11(std::int64_t value) {
-    return value / 2048 - (value < 0 && value % 2048 != 0);
-}
+// Floor division by 2048.
+std::int64_t floor_q11(std::int64_t value) { return value >> 11; }
 }
 JasWaveBlock decode_jas_wave_block(std::uint8_t format, assets::ByteView source,
                                  AfcHistory history, assets::ByteView afc_table) {
@@ -86,7 +85,7 @@ void JasWaveCursor::set_pcm_window(bool loop, std::uint32_t start, std::uint32_t
     end_ = current_end;
     cache_index_ = cache_end_ = 0;
 }
-bool JasWaveCursor::read(std::int16_t& sample) {
+bool JasWaveCursor::read_frame(std::int16_t& sample) {
     if (position_ == end_) {
         if (!playback_.loop) return false;
         position_ = playback_.loop_start;
@@ -94,6 +93,16 @@ bool JasWaveCursor::read(std::int16_t& sample) {
         history_ = playback_.loop_history;
         cache_index_ = cache_end_ = 0;
         ++loops_;
+    }
+    if (cache_index_ == cache_end_ && playback_.format != 0) {
+        // PCM frames are single samples inside the extent validated on construction and
+        // by set_pcm_window; read them without the general block decoder.
+        const auto* at = source_ + std::size_t(position_) * (playback_.format == 3 ? 2 : 1);
+        sample = playback_.format == 3 ? static_cast<std::int16_t>((at[0] << 8) | at[1])
+                                       : static_cast<std::int16_t>(static_cast<std::int8_t>(at[0]) * 256);
+        encoded_offset_ = std::size_t(at - source_) + (playback_.format == 3 ? 2 : 1);
+        ++position_;
+        return true;
     }
     if (cache_index_ == cache_end_) {
         const unsigned frame_samples = playback_.format == 0 ? 16 : 1;

@@ -73,7 +73,7 @@ unsigned voice_index(const JASDsp::TChannel* channel) {
         fail("native DSP voice does not belong to the registered table");
     return (address - base) / sizeof(*channel);
 }
-int signed16(unsigned value) { return value < 32768 ? int(value) : int(value) - 65536; }
+int signed16(unsigned value) { return static_cast<std::int16_t>(value); }
 // Mixing buses: main left/right, then the inputs of effect lines 0-3.
 int bus_slot(unsigned address) {
     switch (address) {
@@ -86,10 +86,8 @@ int bus_slot(unsigned address) {
     default: return -1;
     }
 }
-std::int64_t floor_shift(std::int64_t value, unsigned shift) {
-    const auto scale = std::int64_t(1) << shift;
-    return value / scale - (value < 0 && value % scale != 0);
-}
+// Floor division by 2^shift: an arithmetic right shift.
+std::int64_t floor_shift(std::int64_t value, unsigned shift) { return value >> shift; }
 bool cursor_changed(const JASDsp::TChannel& channel, const Voice& voice) {
     return !channel._8 && (channel._74 != voice.remaining || channel._70 != voice.read_offset ||
         channel._64 != voice.cached || channel._114 != s32(voice.control_end) ||
@@ -166,14 +164,11 @@ s16 next_voice_sample(Voice& voice, u16 pitch) {
         for (unsigned j = 0; j < 3; ++j) voice.resample_history[j] = voice.resample_history[j + 1];
         voice.resample_history[3] = sample;
     }
-    const auto* table = static_cast<const u32*>(state.resample);
-    const unsigned phase = voice.fraction >> 6;
-    std::int64_t sum = 0;
-    for (unsigned i = 0; i < 4; ++i) {
-        const auto word = table[phase * 2 + i / 2];
-        const auto coefficient = signed16((word >> (i % 2 ? 0 : 16)) & 65535);
-        sum += std::int64_t(voice.resample_history[i]) * coefficient;
-    }
+    // Each phase holds its four taps as two words, the first tap of each pair in the high half.
+    const auto* taps = static_cast<const u32*>(state.resample) + (voice.fraction >> 6) * 2;
+    const auto& h = voice.resample_history;
+    const std::int64_t sum = std::int64_t(h[0]) * signed16(taps[0] >> 16) + std::int64_t(h[1]) * signed16(taps[0]) +
+                             std::int64_t(h[2]) * signed16(taps[1] >> 16) + std::int64_t(h[3]) * signed16(taps[1]);
     return std::clamp<std::int64_t>(floor_shift(sum,15),-32768,32767);
 }
 // Oscillators run at the output rate with the pitch as phase step: type 0 is a square
@@ -291,26 +286,32 @@ void render_subframe(s16* left, s16* right) {
         if (!channel.mPauseFlag) {
             std::array<s16,80> generated;
             if (voice.oscillator >= 0) oscillate(voice, channel.mPitch, generated);
+            // The JAS critical section held by the caller keeps the channel fixed for the subframe.
+            const u16 pitch = channel.mPitch, distortion = channel.iir_filter_params[4];
+            const unsigned taps = channel.mFilterMode & 0x1f;
+            const bool filtered = channel.mFilterMode & 0x20, automatic = channel._58;
+            const s32 start = channel._54, change = (stopping ? 0 : s32(channel._56)) - start, send = channel._52;
             for (unsigned sample_index = 0; sample_index < 80; ++sample_index) {
-                auto sample = voice.oscillator >= 0 ? generated[sample_index] : next_voice_sample(voice,channel.mPitch);
-                if (const u16 amount = channel.iir_filter_params[4]) sample = distort(voice, amount, sample);
-                if (const unsigned taps = channel.mFilterMode & 0x1f) sample = fir(voice, channel.fir_filter_params, taps, sample);
-                if (channel.mFilterMode & 0x20) sample = biquad(voice, channel.iir_filter_params, sample);
-                if (channel._58) {
-                    const auto target = stopping ? 0 : s32(channel._56);
-                    const auto volume = s32(channel._54) + (target - channel._54) * s32(sample_index + 1) / 80;
+                auto sample = voice.oscillator >= 0 ? generated[sample_index] : next_voice_sample(voice,pitch);
+                if (distortion) sample = distort(voice, distortion, sample);
+                if (taps) sample = fir(voice, channel.fir_filter_params, taps, sample);
+                if (filtered) sample = biquad(voice, channel.iir_filter_params, sample);
+                if (automatic) {
+                    const auto volume = change ? start + change * s32(sample_index + 1) / 80 : start;
                     const auto scaled = std::int64_t(sample) * volume;
                     const auto front_left = floor_shift(scaled * left_gain,15), front_right = floor_shift(scaled * right_gain,15);
                     mixed[0][sample_index] += front_left;
                     mixed[1][sample_index] += front_right;
                     // The front reverb sends feed effect lines 2 and 3.
-                    mixed[4][sample_index] += floor_shift(front_left * channel._52,15);
-                    mixed[5][sample_index] += floor_shift(front_right * channel._52,15);
+                    if (send) {
+                        mixed[4][sample_index] += floor_shift(front_left * send,15);
+                        mixed[5][sample_index] += floor_shift(front_right * send,15);
+                    }
                 } else for (const auto& bus : channel._10) {
                     if (!bus[0] || (!bus[1] && !bus[2])) continue;
                     const auto output = bus_slot(bus[0]);
-                    const auto initial = signed16(bus[2]), target = stopping ? 0 : signed16(bus[1]);
-                    const auto volume = initial + (target - initial) * s32(sample_index + 1) / 80;
+                    const auto initial = signed16(bus[2]), change = (stopping ? 0 : signed16(bus[1])) - initial;
+                    const auto volume = change ? initial + change * s32(sample_index + 1) / 80 : initial;
                     mixed[output][sample_index] += std::int64_t(sample) * volume;
                 }
             }

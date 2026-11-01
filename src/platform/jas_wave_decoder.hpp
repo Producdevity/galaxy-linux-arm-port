@@ -25,7 +25,11 @@ class JasWaveCursor {
 public:
     // Storage stays live; PCM-ring refills must be synchronized with its reader.
     JasWaveCursor(assets::ByteView, JasWavePlayback, assets::ByteView afc_table = {});
-    bool read(std::int16_t& sample);
+    bool read(std::int16_t& sample) {
+        // A decoded frame never extends past end_, so a cached sample is never a wrap.
+        if (cache_index_ < cache_end_) { sample = cache_[cache_index_++]; ++position_; return true; }
+        return read_frame(sample);
+    }
     void rewind() noexcept;
     void set_pcm_window(bool loop, std::uint32_t start, std::uint32_t end, std::uint32_t remaining);
     std::uint32_t remaining_samples() const noexcept { return end_ - position_; }
@@ -35,6 +39,7 @@ public:
     std::size_t encoded_offset() const noexcept { return encoded_offset_; }
     bool finished() const noexcept { return !playback_.loop && position_ == end_; }
 private:
+    bool read_frame(std::int16_t& sample);
     const std::uint8_t* source_;
     std::size_t source_bytes_;
     assets::ByteView coefficients_;
