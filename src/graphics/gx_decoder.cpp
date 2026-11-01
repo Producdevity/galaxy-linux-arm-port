@@ -210,14 +210,14 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
         if (input.size >= 3) {
             vertex_count = be16(input.data + 1);
             auto& cached = layouts_[opcode & 7];
-            if (cached.revision != state_.cp_revision_) {
+            if (cached.revision != state_.cp_layout_revision_) {
                 std::string error;
                 if (!state_.vertex_layout(opcode & 7, cached.layout, error)) {
                     cached.revision = ~std::uint64_t{0};
                     fail(Error::invalid_vertex_layout, error.c_str());
                     return Parse::failed;
                 }
-                cached.revision = state_.cp_revision_;
+                cached.revision = state_.cp_layout_revision_;
             }
             layout = &cached.layout;
             consumed += layout->stride * vertex_count;
@@ -251,6 +251,7 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
                 state_.cp_[address] = value;
                 ++state_.revision_;
                 ++state_.cp_revision_;
+                if (address < 0xa0) ++state_.cp_layout_revision_;
             }
         }
     } else if (opcode == 0x10) {
@@ -260,8 +261,16 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
             ok = fail(Error::invalid_xf_range, "GX XF transfer exceeds state memory");
         } else {
             bool memory_changed = false, register_changed = false;
-            for (std::size_t i = 0; i < count; ++i) {
-                const auto word = be32(input.data + 5 + i * 4);
+            const auto* words = input.data + 5;
+            auto* xf = state_.xf_.data() + address;
+            const std::size_t memory_words = address < 0x1000 ? std::min<std::size_t>(count, 0x1000 - address) : 0;
+            for (std::size_t i = 0; i < memory_words; ++i) {
+                const auto word = be32(words + i * 4);
+                memory_changed |= xf[i] != word;
+                xf[i] = word;
+            }
+            for (std::size_t i = memory_words; i < count; ++i) {
+                const auto word = be32(words + i * 4);
                 // Indexed draws latch their last vertex's matrix indices without touching
                 // the register image, so a rewrite of the same value still restores them.
                 if (address + i == 0x1018 || address + i == 0x1019) {
@@ -278,9 +287,8 @@ Decoder::Parse Decoder::command(ByteView input, std::size_t& consumed, unsigned 
                         ++state_.matrix_index_revision_;
                     }
                 }
-                if (state_.xf_[address + i] == word) continue;
-                (address + i < 0x1000 ? memory_changed : register_changed) = true;
-                state_.xf_[address + i] = word;
+                register_changed |= xf[i] != word;
+                xf[i] = word;
             }
             // Programs key on the GX_PTIDENTITY rows, so writes there act on registers too.
             if (memory_changed && address < 0x600 && address + count > 0x5f4) register_changed = true;

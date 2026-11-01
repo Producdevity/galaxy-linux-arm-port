@@ -195,6 +195,21 @@ void layouts_and_streaming() {
     ok(d.finish());
 }
 
+void layout_revision_ignores_arrays() {
+    Memory memory; Sink sink; Decoder d(memory, sink);
+    position_xy_u8(d);
+    point(d);
+    const auto layouts = d.state().cp_layout_revision(), all = d.state().cp_revision();
+    cp(d, 0xa0, 0x1000); cp(d, 0xb0, 12);
+    require(d.state().cp_layout_revision() == layouts && d.state().cp_revision() == all + 2, "array bindings leave the layout revision");
+    point(d);
+    cp(d, 0x70, 1);
+    require(d.state().cp_layout_revision() == layouts + 1, "VAT writes advance the layout revision");
+    ok(d.write_u8(0xb8)); ok(d.write_u16(1)); ok(d.write_u8(1)); ok(d.write_u8(2)); ok(d.write_u8(3));
+    require(sink.draws.size() == 3 && sink.draws[1].layout.stride == 2 && sink.draws[2].layout.stride == 3 &&
+            sink.draws[2].layout.position.components == 3, "draws decode with the current VAT layout");
+}
+
 void indexed_xf_and_bounds() {
     Memory memory; Sink sink; Decoder d(memory, sink);
     memory.regions[0x1000] = {0,0,0,0, 0,0,0,0, 0x3f,0x80,0,0, 0xc0,0,0,0};
@@ -424,10 +439,10 @@ void every_split_boundary() {
 
 int main() {
     try {
-        bp_mask_and_order(); tev_register_banks(); texgen_fields(); layouts_and_streaming(); indexed_xf_and_bounds();
+        bp_mask_and_order(); tev_register_banks(); texgen_fields(); layouts_and_streaming(); layout_revision_ignores_arrays(); indexed_xf_and_bounds();
         palettes_snapshot_and_reload(); lists_mutation_and_shared_state(); rejected_inputs_and_limits(); failed_memory_is_not_applied(); immutable_list_during_execution();
         callback_reentry_is_rejected(); processing_exceptions_latch(); every_split_boundary();
-        std::cout << "GX core: 13 test groups passed\n";
+        std::cout << "GX core: 14 test groups passed\n";
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {
         std::cerr << "GX core failure: " << error.what() << '\n';

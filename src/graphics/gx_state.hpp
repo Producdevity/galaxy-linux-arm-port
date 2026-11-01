@@ -74,6 +74,8 @@ public:
     // BP changes other than regular-bank TEV color registers (E0..E7 with bit23 clear).
     std::uint64_t bp_state_revision() const { return bp_state_revision_; }
     std::uint64_t cp_revision() const { return cp_revision_; }
+    // CP changes other than array bases and strides (A0..BF), which no vertex layout reads.
+    std::uint64_t cp_layout_revision() const { return cp_layout_revision_; }
     std::uint64_t xf_memory_revision() const { return xf_memory_revision_; } // XF below 0x1000.
     std::uint64_t xf_register_revision() const { return xf_register_revision_; }
     std::uint64_t matrix_index_revision() const { return matrix_index_revision_; }
@@ -93,7 +95,7 @@ private:
     std::uint64_t palette_generation_ = 0;
     std::uint64_t revision_ = 0;
     std::uint64_t bp_revision_ = 0, bp_state_revision_ = 0, cp_revision_ = 0, xf_memory_revision_ = 0, xf_register_revision_ = 0;
-    std::uint64_t matrix_index_revision_ = 0;
+    std::uint64_t cp_layout_revision_ = 0, matrix_index_revision_ = 0;
     XfWrite last_xf_memory_write_;
 };
 
