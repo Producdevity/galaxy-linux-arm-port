@@ -252,6 +252,8 @@ struct GlesRenderer::Impl {
     bool rgba6 = false;
     FramebufferFetch fetch = FramebufferFetch::none;
     GLuint framebuffer = 0, color_framebuffer = 0, color = 0, depth = 0, vao = 0, vbo = 0, ibo = 0, ubo = 0;
+    // EFB rows below the displayed frame.
+    GLuint strip_framebuffer = 0, strip_color = 0, strip_depth = 0;
     GLuint clear_program = 0, format_program = 0;
     GLint format_source = -1;
     GLuint depth_read_program = 0;
@@ -453,6 +455,9 @@ struct GlesRenderer::Impl {
         if (color) glDeleteTextures(1, &color);
         if (framebuffer) glDeleteFramebuffers(1, &framebuffer);
         if (color_framebuffer) glDeleteFramebuffers(1, &color_framebuffer);
+        if (strip_framebuffer) glDeleteFramebuffers(1, &strip_framebuffer);
+        if (strip_color) glDeleteTextures(1, &strip_color);
+        if (strip_depth) glDeleteTextures(1, &strip_depth);
     }
     void ensure_direct() {
         if (direct) return;
@@ -467,7 +472,7 @@ struct GlesRenderer::Impl {
             if (rgba6 == g.rgba6) return false;
             g.reinterpret_format(rgba6); return true;
         }, [&g](const GlesResidentCopy& copy) { g.execute([&g, &copy] { g.materialize(copy); }, true); },
-        [&g](std::function<void()> op, bool wait) { g.execute(std::move(op), wait); }});
+        [&g](std::function<void()> op, bool wait) { g.execute(std::move(op), wait); }, strip_framebuffer});
     }
     void flush_direct() {
         if (!direct) return;
@@ -516,6 +521,17 @@ struct GlesRenderer::Impl {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, depth, 0);
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             throw std::runtime_error("GX RGBA8/D24 EFB allocation failed");
+        glGenFramebuffers(1, &strip_framebuffer); glBindFramebuffer(GL_FRAMEBUFFER, strip_framebuffer);
+        glGenTextures(1, &strip_color); glBindTexture(GL_TEXTURE_2D, strip_color);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, efb_width, efb_strip_height);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, strip_color, 0);
+        glGenTextures(1, &strip_depth); glBindTexture(GL_TEXTURE_2D, strip_depth);
+        glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, efb_width, efb_strip_height);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, strip_depth, 0);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            throw std::runtime_error("EFB strip allocation failed");
+        glClearColor(0, 0, 0, 1); glClearDepthf(1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         glGenVertexArrays(1, &vao); glBindVertexArray(vao);
         glGenBuffers(1, &vbo); glBindBuffer(GL_ARRAY_BUFFER, vbo);
         auto attribute = [](unsigned location, int count, GLenum type, bool normalized, std::size_t offset) {
@@ -878,11 +894,14 @@ void main(){
         // Fast copies other than luminance are blits: the EFB colour already holds the
         // texel the copy decodes to, and the target's swizzle selects the copied channel
         // (one where the copy format or EFB has none).
+        if (p.strip && !(fast && !(p.format == 1 && p.luminance)))
+            throw std::runtime_error("EFB copies below the displayed frame need the fast blit");
         if (fast && !(p.format == 1 && p.luminance)) {
             fullscreen_state();
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, color_framebuffer ? color_framebuffer : framebuffer);
+            const int top = p.strip ? efb_strip_top + efb_strip_height : efb_height;
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, p.strip ? strip_framebuffer : color_framebuffer ? color_framebuffer : framebuffer);
             glBindFramebuffer(GL_DRAW_FRAMEBUFFER, target.framebuffer);
-            glBlitFramebuffer(p.x, efb_height - p.y - p.height, p.x + p.width, efb_height - p.y,
+            glBlitFramebuffer(p.x, top - p.y - p.height, p.x + p.width, top - p.y,
                               0, p.destination_height(), p.destination_width(), 0, GL_COLOR_BUFFER_BIT,
                               p.half_scale ? GL_LINEAR : GL_NEAREST);
             const GLint alpha = p.rgba6 ? GL_ALPHA : GL_ONE;
@@ -1493,6 +1512,7 @@ void GlesRenderer::copy_texture(const TextureCopy& p, std::uint8_t* destination,
         p.clear->rectangle.x != p.x || p.clear->rectangle.y != efb_height-p.y-p.height ||
         p.clear->rectangle.width != p.width || p.clear->rectangle.height != p.height))
         throw std::invalid_argument("invalid texture-copy clear operation");
+    if (p.strip) throw std::runtime_error("EFB copies below the displayed frame need the direct renderer");
     std::vector<std::uint8_t> pixels(std::size_t(p.width)*p.height*4);
     try {
         if (p.depth && p.filtered()) {

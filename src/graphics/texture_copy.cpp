@@ -9,8 +9,10 @@ std::size_t texture_copy_bytes(const TextureCopy& p) {
     const auto tile_bytes = p.format == 6 ? 64u : 32u;
     const auto tile_width = p.format == 1 || p.format >= 7 ? 8u : 4u;
     const auto width = p.destination_width(), height = p.destination_height();
-    if (p.x < 0 || p.y < 0 || p.width <= 0 || p.height <= 0 || p.x > efb_width || p.y > efb_height ||
-        p.width > efb_width-p.x || p.height > efb_height-p.y || width <= 0 || height <= 0 ||
+    const int first_row = p.strip ? efb_strip_top : 0, end_row = p.strip ? efb_strip_top + efb_strip_height : efb_height;
+    if (p.x < 0 || p.y < first_row || p.width <= 0 || p.height <= 0 || p.x > efb_width || p.y > end_row ||
+        p.width > efb_width-p.x || p.height > end_row-p.y || width <= 0 || height <= 0 ||
+        (p.strip && (p.depth || p.filtered() || p.clear)) ||
         (p.half_scale && ((p.width & 1) || (p.height & 1))) ||
         (p.format != 1 && (p.format < 4 || p.format > 10)) || (p.depth && p.format != 1) ||
         (p.format == 1 && !p.depth && !p.luminance) ||
@@ -46,6 +48,8 @@ TextureCopy plan_texture_copy(const State& state, TextureCopyRegisters r, bool c
                  int(((b >> 6) & 63) + ((b >> 12) & 63))}};
     p.clamp_top = r.command & 1;
     p.clamp_bottom = r.command & 2;
+    p.strip = p.y >= efb_strip_top;
+    if (p.strip && clear) throw std::runtime_error("EFB clears below the displayed frame are not implemented");
     texture_copy_bytes(p);
     if (clear) p.clear = plan_copy_clear(state,{p.x,efb_height-p.y-p.height,p.width,p.height});
     return p;

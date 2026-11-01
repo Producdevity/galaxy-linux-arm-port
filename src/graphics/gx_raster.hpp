@@ -14,8 +14,10 @@ struct RasterScale {
     std::uint32_t s = 1, t = 1;
 };
 struct RasterSnapshot {
-    RasterViewport viewport;
-    RasterRect scissor; // Clipped to the EFB, GLES lower-left origin.
+    RasterViewport viewport; // In the rows of the target the draw lands in.
+    RasterRect scissor; // Clipped to that target, GLES lower-left origin.
+    // The scissor lies wholly in the EFB rows below the displayed frame.
+    bool strip = false;
     std::array<int, 2> quad_offset{};
     std::array<std::uint32_t, 2> scissor_words{};
     std::array<RasterScale, 8> coordinates{};
@@ -40,6 +42,9 @@ struct RasterCapture {
 
 inline constexpr int efb_width = 640;
 inline constexpr int efb_height = 456;
+// EFB rows 456..527 sit below the displayed frame. Software uses them as scratch
+// space, as FullScreenBlur does; they live in a separate target of this height.
+inline constexpr int efb_strip_top = efb_height, efb_strip_height = 528 - efb_height;
 
 // Owns raster registers at the draw boundary. No clipping of the viewport:
 // clipping it would change interpolation. Only the scissor intersects the EFB.
@@ -48,6 +53,7 @@ RasterCapture capture_raster(const State&);
 
 struct GlesRasterPlan {
     RasterRect viewport, scissor;
+    bool strip = false; // Renders into the target for EFB rows below the frame.
     bool blend = false, color_write = false, depth_test = false, depth_write = false, early_depth = false;
     std::array<float,2> depth_range{{0,1}};
     std::uint8_t depth_compare = 7;
@@ -72,7 +78,7 @@ struct GlesRasterResult {
     GlesRasterPlan plan;
     explicit operator bool() const { return static_cast<bool>(status); }
 };
-// Explicit initial GLES domain: default quad offset, integral viewport, RGB8, smooth
+// Explicit initial GLES domain: integral viewport, RGB8, smooth
 // triangles, GX face culling and linear depth, no field/fog/logic/dither/constant-alpha effects. RGB8 EFB
 // alpha is kept opaque and cannot be used as a blend factor in this domain.
 // rgba6_copy selects shader pixel arithmetic: blending, masks, forced alpha and

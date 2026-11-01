@@ -2,11 +2,18 @@
 
 `capture_raster` owns the draw's viewport, clipped scissor, SU coordinate scales,
 pixel/depth/blend controls, field state and fog registers. The quad offset is
-subtracted from both viewport and scissor. GX inclusive scissor endpoints become
-a half-open lower-left rectangle. The viewport is not clipped or rounded.
+subtracted from both viewport and scissor modulo 2048: a pixel e is drawn when
+(e + offset) mod 2048 lies inside the scissor. `MR::drawFullScreenBlur` relies on
+this, drawing at y - 1584 to reach EFB row 464 below the 456-line frame. The default
+offset never reaches the wrapped interval; a scissor reaching both sides of the wrap
+fails explicitly. A scissor wholly in EFB rows 456..527 marks a strip draw, planned
+in that 72-row target's coordinates; texture copies wholly inside those rows read the
+same target (unfiltered colour copies on the direct renderer only). GX inclusive
+scissor endpoints become a half-open lower-left rectangle. The viewport is not
+clipped or rounded.
 
 `plan_gles_raster` is the initial GPU integration domain, not complete GX support.
-It admits integral viewports with default quad offset, scissor contained inside
+It admits integral viewports, scissor contained inside
 the viewport, smooth unculled RGB8 triangles and ordinary blending. Depth,
 interlace, fog, logic operations, reduced EFB formats and other unsupported
 settings fail explicitly. The draw layer also validates topology and sampling.

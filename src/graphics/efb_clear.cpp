@@ -14,7 +14,7 @@ EfbClear plan_efb_clear(const State& state, int x, int y, int width, int height,
     const auto& r = *captured.snapshot;
     const auto format = r.pixel_control & 7;
     if (format > 1 || (r.pixel_control & 0x38) || (r.gen_mode & ((1u<<9)|(1u<<19))) ||
-        r.quad_offset != std::array<int,2>{{342,342}} ||
+        r.quad_offset != std::array<int,2>{{342,342}} || r.strip ||
         r.viewport.left != 0 || r.viewport.top != 0 ||
         r.viewport.width != efb_width || r.viewport.height != efb_height ||
         (r.z_mode & 0x1f) != 0x1f || state.bp(0xf4) != 0 || (state.bp(0xf5) & 15) != 10 ||

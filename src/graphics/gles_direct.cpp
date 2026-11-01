@@ -1509,7 +1509,9 @@ struct GlesDirect::Impl {
     }
     void fixed_state(bool depth = true) {
         gl.valid = false;
-        glBindFramebuffer(GL_FRAMEBUFFER, depth || !target.color_framebuffer ? target.framebuffer : target.color_framebuffer);
+        efb_framebuffer = depth || !target.color_framebuffer ? target.framebuffer : target.color_framebuffer;
+        glBindFramebuffer(GL_FRAMEBUFFER, efb_framebuffer);
+        gl.strip = false;
         glBindVertexArray(vao);
         glDisable(GL_DITHER); glDisable(GL_STENCIL_TEST); glDisable(GL_RASTERIZER_DISCARD);
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE); glDisable(GL_SAMPLE_COVERAGE);
@@ -1518,8 +1520,9 @@ struct GlesDirect::Impl {
     }
     // GL raster state as last set within the current flush; Mali revalidates draw
     // state on every call, so only changed fields are sent.
+    GLuint efb_framebuffer = 0;
     struct GlRaster {
-        bool valid = false;
+        bool valid = false, strip = false;
         RasterRect viewport, scissor;
         std::array<float, 2> depth_range{};
         bool depth_mask = false, depth_test = false, cull = false, blend = false, subtract = false;
@@ -1534,6 +1537,11 @@ struct GlesDirect::Impl {
         const auto& r = s.raster;
         const bool fresh = !gl.valid;
         gl.valid = true;
+        if (gl.strip != r.strip) {
+            if (r.strip && !target.strip_framebuffer) throw std::runtime_error("direct renderer has no EFB strip target");
+            glBindFramebuffer(GL_FRAMEBUFFER, r.strip ? target.strip_framebuffer : efb_framebuffer);
+            gl.strip = r.strip;
+        }
         if (fresh || !same(gl.viewport, r.viewport)) { glViewport(r.viewport.x, r.viewport.y, r.viewport.width, r.viewport.height); gl.viewport = r.viewport; }
         if (fresh || !same(gl.scissor, r.scissor)) { glScissor(r.scissor.x, r.scissor.y, r.scissor.width, r.scissor.height); gl.scissor = r.scissor; }
         if (fresh || gl.depth_range != r.depth_range) { glDepthRangef(r.depth_range[0], r.depth_range[1]); gl.depth_range = r.depth_range; }
@@ -1707,6 +1715,7 @@ struct GlesDirect::Impl {
         }
         for (unsigned map = 0; map < 8; ++map) glBindSampler(map, 0);
         glBindVertexArray(0);
+        if (gl.strip) { glBindFramebuffer(GL_FRAMEBUFFER, efb_framebuffer); gl.strip = false; }
         gl_check("direct GX segment");
         ++stats.segments;
     }

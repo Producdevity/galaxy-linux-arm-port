@@ -62,7 +62,20 @@ void baseline() {
     check(shifted.snapshot->viewport.left == -10 && shifted.snapshot->viewport.top == -2,
           "quad offset translates viewport as well as scissor");
     rect(shifted.snapshot->scissor, 0, 2, 630, 454);
-    check(!plan_gles_raster(*shifted.snapshot), "offset-wrap equivalence remains unverified");
+    const auto shifted_plan = plan_gles_raster(*shifted.snapshot);
+    check(bool(shifted_plan) && !shifted_plan.plan.strip, "small offsets plan as a translation");
+    rect(shifted_plan.plan.viewport, -10, 2, 640, 456);
+    // FullScreenBlur: GXSetScissorBoxOffset(0, 1584) puts screen row 0 on EFB row 464.
+    f.bp(0x59, (963u << 10) | 171u);
+    const auto blur = f.capture(); check(bool(blur) && blur.snapshot->strip, "blur offset wraps below the frame");
+    check(blur.snapshot->viewport.left == 0 && blur.snapshot->viewport.top == 8, "viewport in strip rows");
+    rect(blur.snapshot->scissor, 0, 0, 640, 64);
+    const auto blur_plan = plan_gles_raster(*blur.snapshot);
+    check(bool(blur_plan) && blur_plan.plan.strip, "strip draw plans");
+    rect(blur_plan.plan.viewport, 0, -392, 640, 456); rect(blur_plan.plan.scissor, 0, 0, 640, 64);
+    f.bp(0x20, 0x156000); f.bp(0x21, 0x3d57ff);
+    check(!f.capture(), "a scissor reaching both sides of the wrap fails explicitly");
+    f.bp(0x20, 0x156156); f.bp(0x21, 0x3d531d); f.bp(0x59, 0x02acab);
     rect(p.plan.viewport, 0, 0, 640, 456); rect(c.snapshot->scissor, 0, 0, 640, 456);
     check(c.snapshot->state_revision != shifted.snapshot->state_revision, "owned revision");
 }
@@ -129,14 +142,20 @@ void coverage_oracle() {
         f.bp(0x20, (unsigned(x0) << 12) | unsigned(y0));
         f.bp(0x21, (unsigned(x1) << 12) | unsigned(y1));
         f.bp(0x59, (unsigned(qy / 2) << 10) | unsigned(qx / 2));
-        const auto c = f.capture(); check(bool(c), "bounded scissor capture");
+        // A pixel e is drawn when (e + offset) mod 2048 is inside the scissor.
+        const auto inside = [](int e, int first, int last, int q) { const int s = (e + q) & 2047; return s >= first && s <= last; };
+        const auto split = [](int first, int last, int q, int extent) { return first <= last && last - q >= 0 && first - q + 2048 < extent; };
+        const auto c = f.capture();
+        if (!c) { check(split(x0, x1, qx, 640) || split(y0, y1, qy, 528), "only scissors split by the wrap fail"); continue; }
         const auto& r = c.snapshot->scissor;
+        const bool strip = c.snapshot->strip;
+        const int rows = strip ? 72 : 456, first_row = strip ? 456 : 0;
         check(r.x >= 0 && r.y >= 0 && r.width >= 0 && r.height >= 0 &&
-              r.x + r.width <= 640 && r.y + r.height <= 456, "scissor bounded to EFB");
+              r.x + r.width <= 640 && r.y + r.height <= rows, "scissor bounded to its target");
         for (unsigned sample = 0; sample < 64; ++sample) {
-            const int x = next() % 640, y = next() % 456;
-            const bool original = x + qx >= x0 && x + qx <= x1 && y + qy >= y0 && y + qy <= y1;
-            const int gl_y = 455 - y;
+            const int x = next() % 640, y = first_row + int(next() % unsigned(rows));
+            const bool original = inside(x, x0, x1, qx) && inside(y, y0, y1, qy);
+            const int gl_y = rows - 1 - (y - first_row);
             const bool captured = x >= r.x && x < r.x + r.width && gl_y >= r.y && gl_y < r.y + r.height;
             check(original == captured, "independent original-coordinate pixel membership");
         }

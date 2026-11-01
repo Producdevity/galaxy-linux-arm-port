@@ -209,4 +209,13 @@ void vertical_filter() {
     std::vector<std::uint8_t> short_rows(std::size_t(3)*2*4);
     rejects([&]{filter_texture_copy(p,{short_rows.data(),short_rows.size()},5);},"missing neighbour rows rejected");
 }
-int main() { encoding();reduced_and_partial();channel_copies();vertical_filter();sdk();std::puts("Texture copy: fixed format bytes, tiling, bounds, actual SDK, writable leases, clear masks and failure passed"); }
+// FullScreenBlur captures its 128x64 RGB565 strip from EFB row 464, below the frame.
+void strip_copies() {
+    TextureCopy p; p.x=0;p.y=464;p.width=128;p.height=64;p.format=4;p.stride=32*32;p.strip=true;
+    require(texture_copy_bytes(p)==15*1024+32*32,"strip copy within rows 456..528");
+    p.y=470;rejects([&]{texture_copy_bytes(p);},"strip copy past row 528 rejected");
+    p.y=450;rejects([&]{texture_copy_bytes(p);},"strip copy above row 456 rejected");
+    p.y=464;p.filter={{21,22,21}};rejects([&]{texture_copy_bytes(p);},"filtered strip copy rejected");
+    p.filter={{0,64,0}};p.strip=false;rejects([&]{texture_copy_bytes(p);},"rows below the frame need the strip");
+}
+int main() { encoding();reduced_and_partial();strip_copies();channel_copies();vertical_filter();sdk();std::puts("Texture copy: fixed format bytes, tiling, bounds, actual SDK, writable leases, clear masks and failure passed"); }

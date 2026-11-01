@@ -80,6 +80,8 @@ public:
         // Runs GL work on the context's thread after previously submitted work, waiting
         // for it when asked. Unset: inline on the calling thread.
         std::function<void(std::function<void()>, bool wait)> execute;
+        // The EFB rows below the displayed frame, for draws whose scissor lies there.
+        unsigned strip_framebuffer = 0;
     };
     GlesDirect(GlesDirectLimits, FramebufferFetch, Target);
     ~GlesDirect();

@@ -28,19 +28,40 @@ RasterCapture capture_raster(const State& state) {
     }
     const auto offset = state.bp(0x59);
     r.quad_offset = {{int(offset & 0x3ff) * 2, int((offset >> 10) & 0x3ff) * 2}};
+    r.scissor_words = {{state.bp(0x20), state.bp(0x21)}};
+    const int scissor[4] = {int((r.scissor_words[0] >> 12) & 0x7ff), int(r.scissor_words[0] & 0x7ff),
+                            int((r.scissor_words[1] >> 12) & 0x7ff), int(r.scissor_words[1] & 0x7ff)};
+    // The quad offset moves pixels to EFB coordinates modulo 2048: FullScreenBlur draws at
+    // y - 1584, which lands on row 464. A pixel e is drawn when (e + offset) mod 2048 is
+    // inside the scissor; the default offset never reaches the wrapped interval.
+    int shift[2];
+    for (unsigned axis = 0; axis < 2; ++axis) {
+        const int first = scissor[axis], last = scissor[axis + 2], q = r.quad_offset[axis];
+        const int extent = axis ? efb_strip_top + efb_strip_height : efb_width;
+        const bool direct = last - q >= 0, wrapped = first - q + 2048 < extent;
+        if (direct && wrapped && first <= last)
+            return {{RasterError::unsupported_state, "GX quad offset splits the scissor across the coordinate wrap"}, {}};
+        shift[axis] = wrapped ? 2048 - q : -q;
+    }
     const auto& v = r.viewport.xf;
-    r.viewport.left = double(v[3]) - v[0] - r.quad_offset[0];
-    r.viewport.top = double(v[4]) + v[1] - r.quad_offset[1];
+    r.viewport.left = double(v[3]) - v[0] + shift[0];
+    r.viewport.top = double(v[4]) + v[1] + shift[1];
     r.viewport.width = double(v[0]) * 2;
     r.viewport.height = double(v[1]) * -2;
-    r.scissor_words = {{state.bp(0x20), state.bp(0x21)}};
-    const int left = int((r.scissor_words[0] >> 12) & 0x7ff) - r.quad_offset[0];
-    const int top = int(r.scissor_words[0] & 0x7ff) - r.quad_offset[1];
-    const int right = int((r.scissor_words[1] >> 12) & 0x7ff) + 1 - r.quad_offset[0];
-    const int bottom = int(r.scissor_words[1] & 0x7ff) + 1 - r.quad_offset[1];
+    const int left = scissor[0] + shift[0], top = scissor[1] + shift[1];
+    const int right = scissor[2] + 1 + shift[0], bottom = scissor[3] + 1 + shift[1];
     const int x0 = std::clamp(left, 0, efb_width), x1 = std::clamp(right, 0, efb_width);
-    const int y0 = std::clamp(top, 0, efb_height), y1 = std::clamp(bottom, 0, efb_height);
-    r.scissor = {x0, efb_height - y1, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+    int y0 = std::clamp(top, 0, efb_strip_top + efb_strip_height), y1 = std::clamp(bottom, 0, efb_strip_top + efb_strip_height);
+    r.strip = y0 >= efb_strip_top && y1 > y0;
+    int height = efb_height;
+    if (r.strip) {
+        y0 -= efb_strip_top; y1 -= efb_strip_top;
+        r.viewport.top -= efb_strip_top;
+        height = efb_strip_height;
+    } else {
+        y0 = std::min(y0, efb_height); y1 = std::min(y1, efb_height);
+    }
+    r.scissor = {x0, height - y1, std::max(0, x1 - x0), std::max(0, y1 - y0)};
     for (unsigned i = 0; i < r.coordinates.size(); ++i) {
         auto& c = r.coordinates[i];
         c.words = {{state.bp(0x30 + i * 2), state.bp(0x31 + i * 2)}};
@@ -65,9 +86,7 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
     auto reject = [](const char* message) {
         return GlesRasterResult{{RasterError::unsupported_state, message}, {}};
     };
-    if (r.quad_offset != std::array<int, 2>{{342, 342}})
-        return reject("non-default GX quad-offset wrapping semantics remain unverified");
-    const double gl_y = efb_height - r.viewport.top - r.viewport.height;
+    const double gl_y = (r.strip ? efb_strip_height : efb_height) - r.viewport.top - r.viewport.height;
     if (!integral_int(r.viewport.left) || !integral_int(gl_y) ||
         !integral_int(r.viewport.width) || !integral_int(r.viewport.height) ||
         r.viewport.width <= 0 || r.viewport.height <= 0)
@@ -99,6 +118,7 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot& r, bool rgba6_copy) {
     if (r.destination_alpha & (rgba6_copy ? 0x600 : 0x700))
         return reject("constant alpha or YUV state is not implemented");
     GlesRasterPlan p;
+    p.strip = r.strip;
     p.viewport = {int(r.viewport.left), int(gl_y), int(r.viewport.width), int(r.viewport.height)};
     p.scissor = r.scissor;
     p.blend = !rgba6_copy && (r.color_mode & 1) != 0;
