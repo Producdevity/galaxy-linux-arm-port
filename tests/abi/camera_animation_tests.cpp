@@ -63,8 +63,9 @@ Buffer fixture(unsigned mode) {
 }
 void native_fields(ByteView source, u8 *native) {
     const auto info = source.be32(4) == 0x434b414e ? 96u : 64u;
-    for (unsigned i = 0; i < 8; ++i)
-        check(native[i] == source.u8(i), "camera identifiers unchanged");
+    check(!std::memcmp(native, "ANDN", 4), "converted camera animation marked");
+    for (unsigned i = 4; i < 8; ++i)
+        check(native[i] == source.u8(i), "camera type unchanged");
     for (std::size_t at = 8; at < 32 + info; at += 4) {
         u32 n;
         std::memcpy(&n, native + at, 4);
@@ -106,8 +107,16 @@ void fixtures(JKRHeap *heap) {
     for (unsigned mode = 0; mode < 3; ++mode) {
         const auto b = fixture(mode);
         const ByteView source(b.data(), b.size());
-        auto *native = galaxy::compat::load_native_camera_animation(source, heap);
+        auto file = b;
+        auto *native = galaxy::compat::native_camera_animation(file.data(), file.size());
+        check(native == file.data(), "camera animation converted in place");
         native_fields(source, native);
+        const auto converted = file;
+        check(galaxy::compat::native_camera_animation(file.data(), file.size()) == file.data() && file == converted,
+              "a converted camera animation is left as it is");
+        check(galaxy::compat::native_camera_animation_frames({file.data(), file.size()}) ==
+                  galaxy::compat::native_camera_animation_frames(source),
+              "frames read alike before and after conversion");
         for (float time : std::array<float, 3>{0, mode ? 15.f : .5f, mode ? 30.f : 2.f}) {
             std::array<float, 8> values;
             sample(source, native, time, values);
@@ -115,20 +124,27 @@ void fixtures(JKRHeap *heap) {
                 check(std::fabs(values[i] - (i * 100.f + (mode ? time : time * 10))) < .0001f,
                       "primary linear/Hermite camera values including final key");
         }
-        JKRHeap::free(native, heap);
-        check(heap->getTotalFreeSize() == before, "camera image releases without retained metadata");
+        auto convert = [](Buffer bad, std::size_t size) {
+            const auto original = bad;
+            try {
+                galaxy::compat::native_camera_animation(bad.data(), size);
+            } catch (...) {
+                check(bad == original, "rejected camera animation left unchanged");
+                throw;
+            }
+        };
         for (std::size_t n = 0; n < b.size(); ++n)
-            rejects([&] { galaxy::compat::load_native_camera_animation({b.data(), n}, heap); });
+            rejects([&] { convert(b, n); });
         auto bad = b;
         put(bad, 28, 0x60000000);
-        rejects([&] { galaxy::compat::load_native_camera_animation({bad.data(), bad.size()}, heap); });
+        rejects([&] { convert(bad, bad.size()); });
         bad = b;
         put(bad, 36, 0xffffffff);
-        rejects([&] { galaxy::compat::load_native_camera_animation({bad.data(), bad.size()}, heap); });
+        rejects([&] { convert(bad, bad.size()); });
         bad = b;
         put(bad, 32 + source.be32(28) + 4, 0x7fc00000);
-        rejects([&] { galaxy::compat::load_native_camera_animation({bad.data(), bad.size()}, heap); });
-        check(heap->getTotalFreeSize() == before, "camera rejection is allocation-transactional");
+        rejects([&] { convert(bad, bad.size()); });
+        check(heap->getTotalFreeSize() == before, "camera conversion allocates nothing from game heaps");
     }
 }
 void corpus(const char *root, JKRHeap *heap) {
@@ -154,14 +170,14 @@ void corpus(const char *root, JKRHeap *heap) {
             const ByteView source(data);
             if (source.be32(0) != 0x414e444f)
                 continue;
-            auto *native = galaxy::compat::load_native_camera_animation(source, heap);
+            Buffer file(source.data(), source.data() + source.size());
+            auto *native = galaxy::compat::native_camera_animation(file.data(), file.size());
             native_fields(source, native);
             const auto frames = galaxy::compat::native_camera_animation_frames(source);
             for (float time : {0.f, (frames - 1) * .5f, float(frames - 1)}) {
                 std::array<float, 8> values;
                 sample(source, native, time, values);
             }
-            JKRHeap::free(native, heap);
             ++animations;
             total += source.size();
             std::printf("CAMERA archive=%s name=%.*s frames=%u bytes=%zu\n", path.path().filename().string().c_str(),

@@ -1,10 +1,8 @@
 #include "compat/native_camera_animation.hpp"
 #include "compat/native_archive.hpp"
 #include "compat/native_heap.hpp"
-#include <JSystem/JKernel/JKRHeap.hpp>
 #include <cmath>
 #include <cstring>
-#include <new>
 
 namespace galaxy::compat {
 namespace {
@@ -55,23 +53,28 @@ Layout inspect(assets::ByteView source) {
             throw assets::AssetError("non-finite camera-animation value");
     return layout;
 }
+constexpr char native_magic[4] = {'A', 'N', 'D', 'N'};
 } // namespace
 std::uint32_t native_camera_animation_frames(assets::ByteView source) {
     HostAllocationScope host;
+    source.check(0, 32);
+    if (!std::memcmp(source.data(), native_magic, 4)) {
+        std::uint32_t frames;
+        std::memcpy(&frames, source.data() + 24, 4);
+        return frames;
+    }
     return inspect(source).frames;
 }
-std::uint8_t *load_native_camera_animation(assets::ByteView source, JKRHeap *heap) {
+std::uint8_t *native_camera_animation(std::uint8_t *file, std::size_t size) {
     HostAllocationScope host;
-    if (!heap)
-        throw assets::AssetError("native camera animation requires its owning heap");
+    const assets::ByteView source(file, size);
+    source.check(0, 4);
+    if (!std::memcmp(file, native_magic, 4))
+        return file;
     const auto layout = inspect(source);
-    auto *output = static_cast<std::uint8_t *>(JKRHeap::alloc(source.size(), 32, heap));
-    if (!output)
-        throw std::bad_alloc();
-    std::memcpy(output, source.data(), source.size());
     const auto convert = [&](std::size_t at) {
         const auto value = source.be32(at);
-        std::memcpy(output + at, &value, 4);
+        std::memcpy(file + at, &value, 4);
     };
     for (unsigned at = 8; at < 32; at += 4)
         convert(at);
@@ -80,6 +83,7 @@ std::uint8_t *load_native_camera_animation(assets::ByteView source, JKRHeap *hea
     convert(layout.value_word);
     for (std::size_t i = 0; i < layout.values; ++i)
         convert(layout.value_word + 4 + i * 4);
-    return output;
+    std::memcpy(file, native_magic, 4);
+    return file;
 }
 } // namespace galaxy::compat
