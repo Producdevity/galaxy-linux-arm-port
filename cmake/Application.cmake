@@ -7,6 +7,18 @@ target_link_libraries(galaxy_bootstrap_check PRIVATE galaxy_native_boot petari_s
 add_executable(petari_game_link_check EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/../src/application/game_link.cpp")
 target_link_libraries(petari_game_link_check PRIVATE petari_native_game_objects petari_scoped_new ${petari_native_runtime_targets})
 set(galaxy_link_targets galaxy_bootstrap_check petari_game_link_check)
+if(BUILD_TESTING)
+    add_executable(petari_track_envelope_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/track_envelope_tests.cpp")
+    target_link_libraries(petari_track_envelope_test PRIVATE petari_native_game_objects petari_scoped_new ${petari_native_runtime_targets})
+    list(APPEND galaxy_link_targets petari_track_envelope_test)
+    add_test(NAME petari_track_envelope COMMAND petari_track_envelope_test)
+    set_tests_properties(petari_track_envelope PROPERTIES TIMEOUT 10)
+    if(APPLE AND SDL_INPUT_LIBRARY)
+        # The game objects link Homebrew's sdl2-compat, which loads SDL3 from its own directory.
+        get_filename_component(galaxy_sdl_library_dir "${SDL_INPUT_LIBRARY}" DIRECTORY)
+        set_tests_properties(petari_track_envelope PROPERTIES ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${galaxy_sdl_library_dir}")
+    endif()
+endif()
 # The game itself: firmware SDL video, input and audio over the GLES renderer.
 if(GALAXY_GLES AND GALAXY_SDL_AUDIO AND GALAXY_SDL_INPUT)
     add_executable(galaxy "${CMAKE_CURRENT_LIST_DIR}/../src/application/galaxy_main.cpp")
