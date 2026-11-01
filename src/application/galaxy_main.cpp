@@ -343,6 +343,10 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
         petari_main();
     } catch (const platform::ApplicationExit& exit) {
         return exit.reason;
+    } catch (const std::exception& error) {
+        // The message may sit in a game arena that unwinding out of here releases.
+        compat::HostAllocationScope host;
+        throw std::runtime_error(error.what());
     }
     throw std::logic_error("the game returned without an exit request");
 }
