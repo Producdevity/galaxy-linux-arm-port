@@ -21,7 +21,13 @@ if(BUILD_TESTING)
 endif()
 # The game itself: firmware SDL video, input and audio over the GLES renderer.
 if(GALAXY_GLES AND GALAXY_SDL_AUDIO AND GALAXY_SDL_INPUT)
-    add_executable(galaxy "${CMAKE_CURRENT_LIST_DIR}/../src/application/galaxy_main.cpp")
+    # The release version and commit, rewritten on every build so log.txt names the exact source.
+    add_custom_target(galaxy_version_source
+        COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" "-DVERSION=${PROJECT_VERSION}"
+            "-DOUTPUT=${CMAKE_BINARY_DIR}/galaxy_version.cpp" -P "${CMAKE_CURRENT_LIST_DIR}/WriteVersion.cmake"
+        BYPRODUCTS "${CMAKE_BINARY_DIR}/galaxy_version.cpp")
+    add_executable(galaxy "${CMAKE_CURRENT_LIST_DIR}/../src/application/galaxy_main.cpp" "${CMAKE_BINARY_DIR}/galaxy_version.cpp")
+    add_dependencies(galaxy galaxy_version_source)
     target_include_directories(galaxy PRIVATE "${GLES_INCLUDE_DIR}" "${SDL_AUDIO_INCLUDE_DIR}")
     target_link_libraries(galaxy PRIVATE galaxy_native_boot galaxy_gles_renderer galaxy_native_gx_sdk galaxy_sdl_audio
         galaxy_sdl_input petari_native_game_objects petari_scoped_new ${petari_native_runtime_targets} ${CMAKE_DL_LIBS})

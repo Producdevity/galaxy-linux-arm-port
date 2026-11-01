@@ -28,6 +28,8 @@
 
 void petari_main();
 
+extern const char galaxy_version[];
+
 namespace {
 using namespace galaxy;
 
@@ -353,6 +355,7 @@ int main(int argc, char** argv) {
     }
     setvbuf(stdout, nullptr, _IOLBF, 0);
     report_fatal_signals();
+    std::printf("Super Mario Galaxy port %s, build %s\n", galaxy_version, build_id);
     int status = 0;
     try {
         if (run(argv[1], argv[2], argv[3], argv[4]) == platform::ExitReason::restart) {
