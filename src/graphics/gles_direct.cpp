@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <stdexcept>
 #include <list>
@@ -127,8 +128,9 @@ struct GlesDirect::Impl {
         // Small draws of a batchable program use its batched variant; see draw_batched.
         bool batchable = false;
         Program* batched = nullptr;
-        // GL thread: handed to the builder; the segment that last found it unbuilt.
-        bool requested = false;
+        // GL thread: handed to the builder; the segment that last found it unbuilt; the driver
+        // rejected it.
+        bool requested = false, rejected = false;
         std::uint64_t unbuilt = 0;
     };
     struct TextureKey {
@@ -259,7 +261,7 @@ struct GlesDirect::Impl {
     std::unique_ptr<GlesProgramBuilder> builder;
     std::unique_ptr<ProgramList> program_list; // GL thread.
     std::atomic<std::uint64_t> link_us{0}, unready_draws{0};
-    std::uint64_t gl_segments = 0; // GL thread.
+    std::uint64_t gl_segments = 0, rejected_programs = 0; // GL thread.
     std::unordered_multimap<std::uint64_t, Program*> program_index;
     std::vector<std::unique_ptr<Texture>> textures;
     std::unordered_multimap<std::uint64_t, Texture*> texture_index;
@@ -484,10 +486,17 @@ struct GlesDirect::Impl {
     // GL thread: links p once its binary can be loaded. Without one, the builder compiles it
     // while draws using p are skipped, instead of stalling frames on the compile.
     bool ready(Program& p) {
-        if (p.unbuilt == gl_segments) return false;
+        if (p.unbuilt == gl_segments || p.rejected) return false;
         const auto& v = p.plan->vertex; const auto& f = p.plan->fragment;
         if (!builder || !builder->running() || program_cache->contains(v, f) || (p.requested && !builder->building(v, f))) {
-            link_program(p);
+            try {
+                link_program(p);
+            } catch (const std::exception& e) {
+                // A driver that rejects one generated program costs that program's draws, not the game.
+                p.rejected = true;
+                if (++rejected_programs <= 8) std::fprintf(stderr, "Shader rejected by the driver, its draws are skipped: %s\n", e.what());
+                return false;
+            }
             return true;
         }
         if (!p.requested) { p.requested = true; builder->request(v, f); }

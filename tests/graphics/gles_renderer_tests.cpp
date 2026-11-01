@@ -16,6 +16,7 @@ extern GLuint current_program;
 extern std::map<std::pair<GLuint,std::string>,GLint> uniform_locations;
 extern std::map<GLint,std::array<double,4>> uniform_values;
 extern GLenum error, wait_result;
+extern GLboolean links;
 extern bool map_pattern;
 extern unsigned clears, uploads, draws, draw_first, sampler_seen, pack_seen, unpack_seen, pack_pbo_seen, unpack_pbo_seen;
 extern std::size_t pack_required, unpack_required;
@@ -394,6 +395,19 @@ void explicit_completion() {
     rejects([&] { renderer.clear({{0,0,0}}); }, "failed completion latches renderer failure");
     fake::wait_result = GL_ALREADY_SIGNALED;
 }
+void rejected_program_skips_draws() {
+    GlesRenderer renderer; Fixture f; const auto command=f.command();
+    fake::links=GL_FALSE;
+    const auto before=fake::draws;
+    renderer.draw_direct(f.decoder.state(),command,f.memory); renderer.wait_until_idle();
+    check(fake::draws==before && renderer.stats().direct.unready_draws==1,"a program the driver rejects skips its draws");
+    fake::links=GL_TRUE;
+    renderer.draw_direct(f.decoder.state(),command,f.memory); renderer.wait_until_idle();
+    check(fake::draws==before && renderer.stats().direct.unready_draws==2,"the rejected program is not linked again");
+    f.bp(0xc1,0x08fff0);
+    renderer.draw_direct(f.decoder.state(),f.command(),f.memory); renderer.wait_until_idle();
+    check(fake::draws==before+1,"other programs still draw after a rejection");
+}
 void direct_draw_path() {
     GlesRenderer renderer; Fixture f; const auto command=f.command();
     const auto before=fake::draws;
@@ -722,6 +736,7 @@ int main() {
         warm_shader_validation(); rgb8_replacement_boundary(); clear_boundary();
         display_copy_boundary(); repeated_presentation();
         direct_draw_path();
+        rejected_program_skips_draws();
         resident_copies();
         direct_geometry_cache();
         direct_batched_draws();

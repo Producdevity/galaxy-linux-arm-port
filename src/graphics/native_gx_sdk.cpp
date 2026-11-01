@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <condition_variable>
 #include <deque>
 #include <exception>
@@ -1167,6 +1168,13 @@ void NativeGx::run_sync(const std::function<void()>& call) {
     drain();
     if (failure) std::rethrow_exception(failure);
 }
+namespace {
+// The first failure's cause, for player logs: later errors only report the latched state.
+void report_failure(const char* message) noexcept {
+    static std::atomic<bool> reported{false};
+    if (!reported.exchange(true)) std::fprintf(stderr, "GX command stream failed: %s\n", message);
+}
+} // namespace
 void NativeGx::run_job(Job& job) noexcept {
     if (error() != NativeError::none) return;
     try {
@@ -1179,7 +1187,13 @@ void NativeGx::run_job(Job& job) noexcept {
         }
         if (at < job.bytes.size() && impl_->decoder.status()) impl_->decoder.feed({job.bytes.data() + at, job.bytes.size() - at});
         const auto& status = impl_->decoder.status();
-        if (!status) fail(status.error == Error::processing_exception ? NativeError::processing_exception : NativeError::decoder_failure);
+        if (!status) {
+            report_failure(status.message.c_str());
+            fail(status.error == Error::processing_exception ? NativeError::processing_exception : NativeError::decoder_failure);
+        }
+    } catch (const std::exception& e) {
+        report_failure(e.what());
+        fail(NativeError::processing_exception);
     } catch (...) { fail(NativeError::processing_exception); }
 }
 void NativeGx::start_worker(std::function<void()> start, std::function<void()> stop) {

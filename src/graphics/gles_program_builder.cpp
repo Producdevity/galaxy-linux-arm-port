@@ -159,8 +159,8 @@ void GlesProgramBuilder::build(const std::string& vertex, const std::string& fra
     try {
         glDeleteProgram(link_program(vertex, fragment, cache_));
         ++count;
-    } catch (const std::exception&) {
-        ++failed_;
+    } catch (const std::exception& e) {
+        if (++failed_ <= 4) std::fprintf(stderr, "Shader build failed: %s\n", e.what());
     }
 }
 

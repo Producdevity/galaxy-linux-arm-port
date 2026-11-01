@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
+#include <cstdio>
 #include <deque>
 #include <functional>
 #include <exception>
@@ -396,7 +397,10 @@ struct GlesRenderer::Impl {
             try { op(); if (!pending_reads.empty()) collect_snapshots(); }
             catch (...) {
                 std::lock_guard<std::mutex> lock(q.mutex);
-                if (!q.failure) q.failure = std::current_exception();
+                if (!q.failure) {
+                    q.failure = std::current_exception();
+                    try { throw; } catch (const std::exception& e) { std::fprintf(stderr, "GLES renderer failed: %s\n", e.what()); } catch (...) {}
+                }
                 failed = true;
             }
             op = nullptr;

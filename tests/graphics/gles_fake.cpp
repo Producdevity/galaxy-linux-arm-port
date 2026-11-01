@@ -32,7 +32,7 @@ unsigned uploads = 0, draws = 0, draw_first = 0, sampler_seen = 0, pack_seen = 0
          unpack_pbo_seen = 0;
 std::size_t pack_required = 0, unpack_required = 0;
 GLint program_binary_formats = 0;
-GLboolean binary_links = GL_TRUE, last_link = GL_TRUE;
+GLboolean binary_links = GL_TRUE, last_link = GL_TRUE, links = GL_TRUE;
 GLenum binary_format = 0x1234;
 std::vector<unsigned char> program_binary{1, 2, 3, 4, 5}, loaded_binary;
 unsigned retrievable_hints = 0;
@@ -230,7 +230,7 @@ GLint glGetUniformLocation(GLuint program, const GLchar *name) {
 }
 void glUniform4f(GLint l, GLfloat a, GLfloat b, GLfloat c, GLfloat d) { uniform(l,{a,b,c,d}); }
 void glUniform1f(GLint l, GLfloat a) { uniform(l,{a,0,0,0}); }
-void glLinkProgram(GLuint program) { fake::last_link = GL_TRUE; }
+void glLinkProgram(GLuint program) { fake::last_link = fake::links; }
 void glPixelStorei(GLenum pname, GLint param) {
     if (pname == 0xffffffffu)
         fake::error = GL_INVALID_ENUM;
