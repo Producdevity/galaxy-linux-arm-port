@@ -2,6 +2,8 @@
 
 #include "graphics/gx_vertex.hpp"
 
+#include <cstring>
+
 namespace galaxy::gx {
 
 // Interleaved vertex record holding only the attributes present in a layout, in
@@ -30,6 +32,13 @@ struct StreamFormat {
     bool operator!=(const StreamFormat& o) const { return !(*this == o); }
 };
 StreamFormat stream_format(const VertexLayout&);
+// 2^-fraction for a five-bit GX dequantization field; equals ldexp(1, -fraction).
+inline float fraction_scale(unsigned fraction) {
+    const std::uint32_t bits = (127u - fraction) << 23;
+    float scale;
+    std::memcpy(&scale, &bits, sizeof scale);
+    return scale;
+}
 // Effective PN/TEX matrix rows packed like the per-vertex words, for draws
 // whose layout carries no explicit matrix index.
 std::array<std::uint32_t, 3> stream_matrix_latches(const State&);

@@ -1,5 +1,6 @@
 #include "graphics/gx_vertex_stream.hpp"
 
+#include <cmath>
 #include <cstring>
 #include <iostream>
 #include <map>
@@ -178,6 +179,11 @@ void randomized() {
     require(compared > 3000, "too few randomized layouts");
 }
 
+void fraction_scales() {
+    for (unsigned fraction = 0; fraction < 32; ++fraction)
+        require(fraction_scale(fraction) == std::ldexp(1.0f, -static_cast<int>(fraction)), "fraction scale " + std::to_string(fraction));
+}
+
 void partial_disable() {
     Fixture f;
     f.cp(0x50, 2u << 9); f.cp(0x70, 1 | (4u << 1));
@@ -194,6 +200,7 @@ void partial_disable() {
 
 int main() {
     try {
+        fraction_scales();
         randomized();
         partial_disable();
     } catch (const std::exception& error) {

@@ -1147,8 +1147,7 @@ struct GlesDirect::Impl {
             if (!array.bytes.data || (array.native_unit && array.native_unit != size)) return false;
         }
         const bool native = array.native_unit != 0;
-        const float scale = std::ldexp(1.0f, -static_cast<int>(
-            position.format < 2 && !draw.layout.byte_dequant ? 0 : position.fraction_bits));
+        const float scale = fraction_scale(position.format < 2 && !draw.layout.byte_dequant ? 0 : position.fraction_bits);
         const auto component = [&](const std::uint8_t* b) {
             switch (position.format) {
             case 0: return b[0] * scale;
@@ -1180,7 +1179,7 @@ struct GlesDirect::Impl {
                 const unsigned element = short_index ? unsigned{data[0]} << 8 | data[1] : data[0];
                 if (element == (short_index ? 0xffffu : 0xffu)) return false;
                 const std::uint64_t at = std::uint64_t{element} * stride;
-                if (at > array.bytes.size || bytes > array.bytes.size - at || (native && at % size)) return false;
+                if (at > array.bytes.size || bytes > array.bytes.size - at || (native && (at & (size - 1)))) return false;
                 data = array.bytes.data + at;
             }
             for (unsigned k = 0; k < position.components; ++k) {
