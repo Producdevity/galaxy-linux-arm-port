@@ -1,5 +1,7 @@
 #include "compat/native_heap.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
+#include <algorithm>
+#include <array>
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
@@ -67,6 +69,14 @@ void separate_heap_ownership(JKRExpHeap* root) {
     require(heap && galaxy::compat::may_belong_to_heap(storage), "heap object prefix included");
     require(galaxy::compat::may_belong_to_heap(heap->mStart) &&
             galaxy::compat::may_belong_to_heap(heap->mEnd - 1), "full external data extent included");
+    std::array<void*, 3> blocks{};
+    for (auto& block : blocks) require(posix_memalign(&block, 32, 4096) == 0, "outer heap storage");
+    std::sort(blocks.begin(), blocks.end());
+    auto* low = JKRExpHeap::create(blocks[0], 4096, parent, false);
+    auto* high = JKRExpHeap::create(blocks[2], 4096, parent, false);
+    require(low && high && !galaxy::compat::may_belong_to_heap(blocks[1]), "host memory between heap spans is excluded");
+    high->destroy();
+    low->destroy();
     int* value;
     {
         galaxy::compat::HeapAllocationScope scope(heap);
@@ -79,6 +89,7 @@ void separate_heap_ownership(JKRExpHeap* root) {
     require(galaxy::compat::may_belong_to_heap(storage), "destroy keeps conservative lifetime bounds");
     parent->destroy();
     std::free(storage);
+    for (auto* block : blocks) std::free(block);
 }
 void external_heap_ownership(JKRExpHeap* root) {
     const auto initial = root->getTotalFreeSize();

@@ -23,9 +23,43 @@ bool in_game_arena(const void* pointer) noexcept {
     return false;
 }
 
+// Heap memory outside the game arenas, listed exactly: the bounds above may cover host
+// memory, and searching every heap for each host pointer freed is costly.
+constexpr std::size_t outside_limit = 64;
+std::atomic<std::uintptr_t> outside_spans[outside_limit][2];
+std::atomic<std::size_t> outside_count{0};
+std::atomic<bool> outside_overflow{false};
+std::atomic_flag outside_lock = ATOMIC_FLAG_INIT;
+
+bool in_outside_span(std::uintptr_t begin, std::uintptr_t end) noexcept {
+    const auto count = outside_count.load(std::memory_order_acquire);
+    for (std::size_t i = 0; i < count; ++i)
+        if (begin >= outside_spans[i][0].load(std::memory_order_relaxed) && end <= outside_spans[i][1].load(std::memory_order_relaxed))
+            return true;
+    return false;
+}
+
+void include_outside_span(std::uintptr_t begin, std::uintptr_t end) noexcept {
+    for (const auto& span : game_arenas)
+        if (begin >= span[0].load(std::memory_order_acquire) && end <= span[1].load(std::memory_order_acquire)) return;
+    while (outside_lock.test_and_set(std::memory_order_acquire)) {}
+    if (!in_outside_span(begin, end)) {
+        const auto count = outside_count.load(std::memory_order_relaxed);
+        if (count == outside_limit) {
+            outside_overflow.store(true, std::memory_order_release);
+        } else {
+            outside_spans[count][0].store(begin, std::memory_order_relaxed);
+            outside_spans[count][1].store(end, std::memory_order_relaxed);
+            outside_count.store(count + 1, std::memory_order_release);
+        }
+    }
+    outside_lock.clear(std::memory_order_release);
+}
+
 void include_heap_span(const void* pointer, std::size_t bytes) noexcept {
     const auto begin = reinterpret_cast<std::uintptr_t>(pointer);
     const auto end = bytes > UINTPTR_MAX - begin ? UINTPTR_MAX : begin + bytes;
+    include_outside_span(begin, end);
     auto lower = heap_begin.load(std::memory_order_relaxed);
     while (begin < lower && !heap_begin.compare_exchange_weak(lower, begin, std::memory_order_release,
                                                             std::memory_order_relaxed)) {}
@@ -72,7 +106,8 @@ void clear_game_arenas() noexcept {
 
 bool may_belong_to_heap(const void* pointer) noexcept {
     const auto address = reinterpret_cast<std::uintptr_t>(pointer);
-    return address >= heap_begin.load(std::memory_order_acquire) &&
+    if (in_game_arena(pointer) || in_outside_span(address, address + 1)) return true;
+    return outside_overflow.load(std::memory_order_acquire) && address >= heap_begin.load(std::memory_order_acquire) &&
            address < heap_end.load(std::memory_order_acquire);
 }
 
