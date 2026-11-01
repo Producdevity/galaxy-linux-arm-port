@@ -19,6 +19,11 @@ enum class DirectShading : std::uint8_t { exact, fast };
 // Registers and layout presence that define the program. Equal words always
 // plan to the same program; other registers reach the GPU as uniforms/state.
 void direct_program_words(const State&, const VertexLayout&, FramebufferFetch, DirectShading, std::vector<std::uint32_t>&);
+// Appended to a program's words for its batched variant.
+inline constexpr std::uint32_t batched_program_word = 0xba7c4ed1u;
+// Fast-shading words only: a State and layout whose words equal words, so the program
+// can be planned before a draw needs it. False for any other words.
+bool direct_program_state(const std::vector<std::uint32_t>& words, State&, VertexLayout&);
 
 struct DirectProgram {
     TransformPipeline transform;

@@ -20,6 +20,11 @@ No game data is included. You need your own copy of Super Mario Galaxy.
 
 Saves are kept in `smg/saves`.
 
+Shaders are built in the background and kept in `smg/shadercache`, so a new area
+may show an object a moment late the first time instead of pausing. The list of
+shaders your device has needed is `smg/shadercache/programs.list`; sharing it
+helps the next release prepare them for everyone.
+
 ## Controls
 
 | Button | Wii control |

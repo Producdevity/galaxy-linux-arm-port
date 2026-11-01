@@ -1,8 +1,11 @@
 #include "graphics/gles_program_cache.hpp"
+#include "graphics/program_list.hpp"
 #include <GLES3/gl32.h>
 #include <cstdio>
 #include <cstdlib>
 #include <dirent.h>
+#include <sys/stat.h>
+#include <sys/time.h>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -129,13 +132,61 @@ void disabled_without_support(const std::string& directory) {
     GlesProgramCache orphan(directory + "/missing/programs");
     check(!orphan.enabled(), "missing parent directory disables the cache");
 }
+void trims_oldest_entries(const std::string& directory) {
+    reset();
+    { GlesProgramCache cache(directory); check(cache.enabled(), "cache enabled for trimming"); }
+    const auto total = GlesProgramCache::max_entries + 8;
+    for (std::size_t i = 0; i < total; ++i) {
+        char name[64];
+        std::snprintf(name, sizeof name, "/%016zx.bin", i);
+        const auto path = directory + name;
+        std::fclose(std::fopen(path.c_str(), "wb"));
+        const timeval times[2] = {{static_cast<time_t>(1000 + i), 0}, {static_cast<time_t>(1000 + i), 0}};
+        utimes(path.c_str(), times);
+    }
+    GlesProgramCache cache(directory);
+    const auto kept = entries(directory);
+    check(kept.size() == GlesProgramCache::max_entries * 3 / 4, "trimmed to three quarters of the limit");
+    char newest[64];
+    std::snprintf(newest, sizeof newest, "/%016zx.bin", total - 1);
+    check(access((directory + newest).c_str(), F_OK) == 0, "newest entry kept");
+    check(access((directory + "/0000000000000000.bin").c_str(), F_OK) != 0, "oldest entry removed");
+    check(!cache.contains("x", "y"), "missing sources are not contained");
+}
+
+void records_program_lists(const std::string& directory) {
+    mkdir(directory.c_str(), 0755);
+    const auto path = directory + "/programs.list";
+    {
+        galaxy::gx::ProgramList list(path);
+        list.record({1, 0xba7c4ed1u, 0});
+        list.record({1, 0xba7c4ed1u, 0});
+        list.record({2, 3});
+    }
+    auto read = galaxy::gx::read_program_list(path);
+    check(read.size() == 2 && read[0] == std::vector<std::uint32_t>{1, 0xba7c4ed1u, 0} && read[1] == std::vector<std::uint32_t>{2, 3},
+          "recorded words read back once each");
+    auto* file = std::fopen(path.c_str(), "a");
+    std::fputs("4 5", file);
+    std::fclose(file);
+    {
+        galaxy::gx::ProgramList list(path);
+        list.record({2, 3});
+        list.record({6});
+    }
+    read = galaxy::gx::read_program_list(path);
+    check(read.size() == 4 && read[2] == std::vector<std::uint32_t>{4, 5} && read[3] == std::vector<std::uint32_t>{6},
+          "a cut line stays separate from later records");
+    check(galaxy::gx::read_program_list(directory + "/missing.list").empty(), "missing list reads empty");
+}
 } // namespace
 
 int main() {
     const auto directory = temporary_directory();
     try {
         for (auto test : {stores_and_loads, rejects_driver_refusal, rejects_corruption, keys_on_driver_identity,
-                          removes_stale_temporaries, disabled_without_support}) {
+                          removes_stale_temporaries, disabled_without_support, trims_oldest_entries,
+                          records_program_lists}) {
             clear(directory);
             test(directory);
         }

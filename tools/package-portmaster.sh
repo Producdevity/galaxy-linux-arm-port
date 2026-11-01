@@ -1,12 +1,18 @@
 #!/bin/bash
 # Builds the PortMaster port folder (the layout a ports/smg pull request uses)
-# and an installable smg.zip from an aarch64 build directory.
-# Usage: tools/package-portmaster.sh BUILD_DIR OUTPUT_DIR
+# and an installable smg.zip from an aarch64 build directory. PROGRAM_LIST, a
+# program list recorded on devices, ships as smg/programs.list so the game builds
+# those shaders in the background before they are first drawn.
+# Usage: [PROGRAM_LIST=FILE] tools/package-portmaster.sh BUILD_DIR OUTPUT_DIR
 set -euo pipefail
 
 if [ $# -ne 2 ]; then
-    echo "usage: $0 BUILD_DIR OUTPUT_DIR" >&2
+    echo "usage: [PROGRAM_LIST=FILE] $0 BUILD_DIR OUTPUT_DIR" >&2
     exit 2
+fi
+if [ -n "${PROGRAM_LIST:-}" ] && ! head -1 "$PROGRAM_LIST" | grep -qx '# galaxy program list 1'; then
+    echo "PROGRAM_LIST is not a program list: $PROGRAM_LIST" >&2
+    exit 1
 fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 build=$(cd "$1" && pwd)
@@ -24,6 +30,7 @@ cp -R "$root/packaging/ports/smg" "$port"
 "$strip" -o "$port/smg/galaxy.aarch64" "$build/galaxy"
 "$strip" -o "$port/smg/galaxy-setup" "$build/galaxy-setup"
 cp "$root/tools/assets/RMGE01-rev0-gamedata.sha1" "$port/smg/galaxy-gamedata.sha1"
+[ -z "${PROGRAM_LIST:-}" ] || cp "$PROGRAM_LIST" "$port/smg/programs.list"
 mkdir "$port/smg/licenses"
 cp "$root/LICENSE" "$port/smg/licenses/LICENSE.galaxy.txt"
 cp "$root/third_party/petari/LICENSE" "$port/smg/licenses/LICENSE.petari.txt"

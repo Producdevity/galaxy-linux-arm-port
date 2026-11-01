@@ -82,6 +82,72 @@ void direct_program_words(const State& state, const VertexLayout& layout, Frameb
     words.push_back(filters);
 }
 
+namespace {
+struct NoMemory : MemoryReader {
+    bool copy(std::uint32_t, std::uint8_t*, std::size_t) override { return false; }
+};
+struct NoDraws : CommandSink {
+    bool draw(const State&, const Draw&, MemoryReader&) override { return false; }
+    bool bp_write(const State&, std::uint8_t, std::uint32_t) override { return true; }
+    bool invalidate_vertices() override { return true; }
+};
+}
+
+bool direct_program_state(const std::vector<std::uint32_t>& words, State& state, VertexLayout& layout) {
+    if (words.size() != 101) return false;
+    const auto format = words[0];
+    const auto normals = format & 15, colors = (format >> 4) & 15, fetch = (format >> 16) & 15;
+    if ((format >> 20) != 1 || normals == 2 || normals > 3 || colors > 3 || fetch > 2) return false;
+    NoMemory memory;
+    NoDraws sink;
+    Decoder decoder(memory, sink);
+    bool ok = true;
+    auto u8 = [&](std::uint8_t v) { ok = ok && decoder.write_u8(v); };
+    auto u32 = [&](std::uint32_t v) { ok = ok && decoder.write_u32(v); };
+    auto xf = [&](std::uint16_t address, const std::uint32_t* values, unsigned count) {
+        u8(0x10); u32(((count - 1u) << 16) | address);
+        for (unsigned i = 0; i < count; ++i) u32(values[i]);
+    };
+    auto bp = [&](unsigned address, std::uint32_t value) { u8(0x61); u32((address << 24) | (value & 0xffffffu)); };
+    std::size_t at = 1;
+    for (std::uint16_t a : {0x1005, 0x1009, 0x100e, 0x100f, 0x1010, 0x1011, 0x1012, 0x1026, 0x103f}) xf(a, &words[at++], 1);
+    xf(0x1040, &words[at], 8); at += 8;
+    xf(0x1050, &words[at], 8); at += 8;
+    bp(0x00, words[at++]);
+    for (unsigned a = 0x10; a < 0x20; ++a) bp(a, words[at++]);
+    for (unsigned a = 0x25; a < 0x30; ++a) bp(a, words[at++]);
+    for (unsigned a = 0xc0; a < 0xe0; ++a) bp(a, words[at++]);
+    bp(0xf3, words[at++]);
+    for (unsigned a = 0xf5; a < 0xfe; ++a) bp(a, words[at++]);
+    bp(0x43, words[at++]);
+    const auto blend = words[at++];
+    bp(0x40, blend & 1u);
+    bp(0x42, blend & 0x100u);
+    if (words[at++]) {
+        static constexpr std::uint32_t identity[12] = {0x3f800000, 0, 0, 0, 0, 0x3f800000, 0, 0, 0, 0, 0x3f800000, 0};
+        xf(0x5f4, identity, 12);
+    }
+    const auto fog = words[at++];
+    bp(0xf1, ((fog & 7u) << 21) | (((fog >> 3) & 1u) << 20));
+    bp(0xe8, ((fog >> 4) & 1u) << 10);
+    // An out-of-range component stands for every one the wide flags cover.
+    const auto wide = words[at++];
+    for (unsigned i = 0; i < 4; ++i) {
+        const std::uint32_t color = wide & (1u << (2 * i)) ? 0x7ffu : 0, alpha = wide & (2u << (2 * i)) ? 0x7ffu : 0;
+        bp(0xe0 + 2 * i, color | (alpha << 12));
+        bp(0xe1 + 2 * i, 0);
+    }
+    if (!ok) return false;
+    state = decoder.state();
+    layout = {};
+    if (normals) { layout.normal.mode = AttributeMode::direct; layout.normal.components = normals == 3 ? 9 : 3; }
+    for (unsigned i = 0; i < 2; ++i) if (colors & (1u << i)) layout.colors[i].mode = AttributeMode::direct;
+    for (unsigned i = 0; i < 8; ++i) if (format & (0x100u << i)) layout.texcoords[i].mode = AttributeMode::direct;
+    std::vector<std::uint32_t> rebuilt;
+    direct_program_words(state, layout, static_cast<FramebufferFetch>(fetch), DirectShading::fast, rebuilt);
+    return rebuilt == words;
+}
+
 DirectProgramResult plan_direct_program(const State& state, const VertexLayout& layout, FramebufferFetch fetch, DirectShading shading,
                                         bool batched) {
     auto fail = [](DrawError error, const std::string& message) { return DirectProgramResult{reject(error, message), {}}; };

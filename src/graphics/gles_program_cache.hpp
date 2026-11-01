@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -11,12 +12,15 @@ struct GlesProgramCacheStats {
 };
 
 // Linked program binaries kept across runs in one directory, keyed by the GL
-// driver's identity and the exact shader sources. GL thread only, except stats().
+// driver's identity and the exact shader sources. Usable from any thread whose
+// current context shares objects with the constructing one.
 class GlesProgramCache {
 public:
     // An empty directory, a missing parent directory or a driver without program
     // binary formats disables the cache: every load misses and nothing is stored.
+    // Above max_entries, the least recently written entries are removed.
     explicit GlesProgramCache(std::string directory);
+    static constexpr std::size_t max_entries = 4096;
     GlesProgramCache(const GlesProgramCache&) = delete;
     GlesProgramCache& operator=(const GlesProgramCache&) = delete;
     bool enabled() const { return enabled_; }
@@ -26,6 +30,8 @@ public:
     // Before glLinkProgram, so the driver keeps the binary retrievable.
     void prepare(unsigned program) const;
     void store(unsigned program, const std::string& vertex, const std::string& fragment);
+    // Whether an entry for these sources exists; it may still be rejected on load.
+    bool contains(const std::string& vertex, const std::string& fragment) const;
     GlesProgramCacheStats stats() const;
 
 private:
@@ -34,5 +40,9 @@ private:
     bool enabled_ = false;
     std::atomic<std::uint64_t> hits_{0}, misses_{0}, rejected_{0}, stored_{0}, store_failures_{0};
 };
+
+// A linked program for these sources: the cached binary, or compiled, linked and
+// stored. Throws on compile or link errors.
+unsigned link_program(const std::string& vertex, const std::string& fragment, GlesProgramCache&);
 
 } // namespace galaxy::gx

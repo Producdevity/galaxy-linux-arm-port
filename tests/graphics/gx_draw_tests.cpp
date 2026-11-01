@@ -449,9 +449,35 @@ void direct_parity_cases() {
     check(before != after, "pixel format is program identity");
 }
 
+void fast_program_rebuild(Fixture& f, const char* name) {
+    const auto command = f.command();
+    for (bool batched : {false, true}) {
+        const auto fast = plan_direct_program(f.decoder.state(), command.layout, FramebufferFetch::none, DirectShading::fast, batched);
+        check(batched || bool(fast), name);
+        if (!fast) continue;
+        std::vector<std::uint32_t> words;
+        direct_program_words(f.decoder.state(), command.layout, FramebufferFetch::none, DirectShading::fast, words);
+        State state; VertexLayout layout;
+        check(direct_program_state(words, state, layout), name);
+        const auto rebuilt = plan_direct_program(state, layout, FramebufferFetch::none, DirectShading::fast, batched);
+        check(rebuilt && rebuilt.program->vertex == fast.program->vertex && rebuilt.program->fragment == fast.program->fragment, name);
+    }
+}
+void fast_program_rebuilds() {
+    { Fixture f; fast_program_rebuild(f, "fast program rebuilds from its words"); }
+    { Fixture f; f.bp(0xe2, 0x7ffu | (300u << 12)); fast_program_rebuild(f, "fast program with wide registers rebuilds"); }
+    { Fixture f; f.bp(0xf1, 4u << 21); f.bp(0xe8, 1u << 10); fast_program_rebuild(f, "fast program with fog rebuilds"); }
+    { Fixture f; f.bp(0,0x10012); f.bp(0x10,0x270); f.bp(0x27,1); f.bp(6,0xc00200); f.bp(7,0xd00000); f.bp(8,0);
+      f.bp(0x81,0); f.bp(0x85,0); f.bp(0x89,0x100c07); f.bp(0x95,0x8000>>5);
+      fast_program_rebuild(f, "fast indirect program rebuilds"); }
+    std::vector<std::uint32_t> words(101);
+    State state; VertexLayout layout;
+    check(!direct_program_state(words, state, layout), "words without the fast flag are refused");
+}
 int main(int argc, char** argv) {
     try {
         direct_parity_cases();
+        fast_program_rebuilds();
         clipped_texture_projection(); clip_disabled_draws(); offscreen_clip_disabled_draws(); deferred_shader_source(); mipmap_lod_controls(); perspective_integration(); inactive_indirect_inputs(); indirect_lookup_and_offsets(); rgb8_full_replacement(); rgb8_alpha_update(); rgba6_fetch_boundary(); depth_shader_order(); routing_ownership_and_keys(); automatic_repeat_coordinates(); shared_maps_and_dead_inputs(); rejection_and_limits();
         if (argc == 2) {
             Fixture f; const auto c = f.capture(); const auto p = plan_gles_draw(packet(c));

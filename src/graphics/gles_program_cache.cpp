@@ -1,6 +1,7 @@
 #include "graphics/gles_program_cache.hpp"
 
 #include <GLES3/gl32.h>
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -12,9 +13,6 @@
 namespace galaxy::gx {
 namespace {
 constexpr char magic[8] = {'G', 'X', 'P', 'R', 'O', 'G', '0', '1'};
-// Entries of older shader generators or drivers never match again, so the
-// directory is cleared once it holds more than this many.
-constexpr std::size_t max_entries = 4096;
 constexpr std::uint64_t fnv_basis = 14695981039346656037ull;
 
 std::uint64_t fnv(std::uint64_t h, const void* data, std::size_t size) {
@@ -108,8 +106,17 @@ GlesProgramCache::GlesProgramCache(std::string directory) : directory_(std::move
     }
     ::closedir(dir);
     for (const auto& name : temporaries) std::remove(name.c_str());
-    if (entries.size() > max_entries)
-        for (const auto& name : entries) std::remove(name.c_str());
+    // Entries of older shader generators or drivers never match again; they are the
+    // oldest, and anything removed by mistake is rebuilt on its next use.
+    if (entries.size() > max_entries) {
+        std::vector<std::pair<long long, const std::string*>> ages;
+        for (const auto& name : entries) {
+            struct stat s{};
+            ages.emplace_back(::stat(name.c_str(), &s) ? 0 : static_cast<long long>(s.st_mtime), &name);
+        }
+        std::sort(ages.begin(), ages.end());
+        for (std::size_t i = 0; i < entries.size() - max_entries * 3 / 4; ++i) std::remove(ages[i].second->c_str());
+    }
     enabled_ = true;
 }
 
@@ -194,8 +201,53 @@ void GlesProgramCache::store(unsigned program, const std::string& vertex, const 
     else ++store_failures_;
 }
 
+bool GlesProgramCache::contains(const std::string& vertex, const std::string& fragment) const {
+    struct stat s{};
+    return enabled_ && !::stat(path(vertex, fragment).c_str(), &s);
+}
+
 GlesProgramCacheStats GlesProgramCache::stats() const {
     return {hits_.load(), misses_.load(), rejected_.load(), stored_.load(), store_failures_.load()};
+}
+
+namespace {
+unsigned compile(GLenum kind, const std::string& source) {
+    const auto shader = glCreateShader(kind);
+    if (!shader) throw std::runtime_error("GLES shader allocation failed");
+    const char* text = source.c_str(); glShaderSource(shader, 1, &text, nullptr); glCompileShader(shader);
+    GLint ok = 0; glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[4096]{}; glGetShaderInfoLog(shader, sizeof log, nullptr, log); glDeleteShader(shader);
+        throw std::runtime_error(std::string("GLES shader: ") + log);
+    }
+    return shader;
+}
+} // namespace
+
+unsigned link_program(const std::string& vertex_source, const std::string& fragment_source, GlesProgramCache& cache) {
+    if (const auto cached = cache.load(vertex_source, fragment_source)) return cached;
+    GLuint vertex = 0, fragment = 0, program = 0;
+    try {
+        vertex = compile(GL_VERTEX_SHADER, vertex_source);
+        fragment = compile(GL_FRAGMENT_SHADER, fragment_source);
+        program = glCreateProgram();
+        if (!program) throw std::runtime_error("GLES program allocation failed");
+        glAttachShader(program, vertex); glAttachShader(program, fragment);
+        cache.prepare(program); glLinkProgram(program);
+        GLint ok = 0; glGetProgramiv(program, GL_LINK_STATUS, &ok);
+        if (!ok) {
+            char log[4096]{}; glGetProgramInfoLog(program, sizeof log, nullptr, log);
+            throw std::runtime_error(std::string("GLES link: ") + log);
+        }
+        glDeleteShader(vertex); glDeleteShader(fragment);
+        cache.store(program, vertex_source, fragment_source);
+        return program;
+    } catch (...) {
+        if (vertex) glDeleteShader(vertex);
+        if (fragment) glDeleteShader(fragment);
+        if (program) glDeleteProgram(program);
+        throw;
+    }
 }
 
 } // namespace galaxy::gx

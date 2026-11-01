@@ -1,5 +1,7 @@
 #include "graphics/gles_direct.hpp"
+#include "graphics/gles_program_builder.hpp"
 #include "graphics/gles_program_cache.hpp"
+#include "graphics/program_list.hpp"
 #include "graphics/gx_line_point.hpp"
 
 #include <GLES3/gl32.h>
@@ -30,42 +32,6 @@ using UniformBytes = std::vector<std::uint8_t, UninitializedAllocator<std::uint8
 void gl_check(const char* operation) {
     const auto error = glGetError();
     if (error != GL_NO_ERROR) throw std::runtime_error(std::string(operation) + ": GLES error " + std::to_string(error));
-}
-GLuint compile(GLenum kind, const std::string& source) {
-    const auto shader = glCreateShader(kind);
-    if (!shader) throw std::runtime_error("GLES shader allocation failed");
-    const char* text = source.c_str(); glShaderSource(shader, 1, &text, nullptr); glCompileShader(shader);
-    GLint ok = 0; glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[4096]{}; glGetShaderInfoLog(shader, sizeof log, nullptr, log); glDeleteShader(shader);
-        throw std::runtime_error(std::string("GLES shader: ") + log);
-    }
-    return shader;
-}
-GLuint link(const std::string& vertex_source, const std::string& fragment_source, GlesProgramCache& cache) {
-    if (const auto cached = cache.load(vertex_source, fragment_source)) return cached;
-    GLuint vertex = 0, fragment = 0, program = 0;
-    try {
-        vertex = compile(GL_VERTEX_SHADER, vertex_source);
-        fragment = compile(GL_FRAGMENT_SHADER, fragment_source);
-        program = glCreateProgram();
-        if (!program) throw std::runtime_error("GLES program allocation failed");
-        glAttachShader(program, vertex); glAttachShader(program, fragment);
-        cache.prepare(program); glLinkProgram(program);
-        GLint ok = 0; glGetProgramiv(program, GL_LINK_STATUS, &ok);
-        if (!ok) {
-            char log[4096]{}; glGetProgramInfoLog(program, sizeof log, nullptr, log);
-            throw std::runtime_error(std::string("GLES link: ") + log);
-        }
-        glDeleteShader(vertex); glDeleteShader(fragment);
-        cache.store(program, vertex_source, fragment_source);
-        return program;
-    } catch (...) {
-        if (vertex) glDeleteShader(vertex);
-        if (fragment) glDeleteShader(fragment);
-        if (program) glDeleteProgram(program);
-        throw;
-    }
 }
 std::uint64_t hash_words(const std::vector<std::uint32_t>& words) {
     std::uint64_t h = 14695981039346656037ull;
@@ -161,6 +127,9 @@ struct GlesDirect::Impl {
         // Small draws of a batchable program use its batched variant; see draw_batched.
         bool batchable = false;
         Program* batched = nullptr;
+        // GL thread: handed to the builder; the segment that last found it unbuilt.
+        bool requested = false;
+        std::uint64_t unbuilt = 0;
     };
     struct TextureKey {
         std::uint32_t address = 0, image = 0, levels = 0, palette = 0;
@@ -286,7 +255,11 @@ struct GlesDirect::Impl {
     std::vector<std::unique_ptr<Program>> programs;
     // GL thread.
     std::unique_ptr<GlesProgramCache> program_cache;
-    std::atomic<std::uint64_t> link_us{0};
+    // Declared after the cache it fills, so it stops first.
+    std::unique_ptr<GlesProgramBuilder> builder;
+    std::unique_ptr<ProgramList> program_list; // GL thread.
+    std::atomic<std::uint64_t> link_us{0}, unready_draws{0};
+    std::uint64_t gl_segments = 0; // GL thread.
     std::unordered_multimap<std::uint64_t, Program*> program_index;
     std::vector<std::unique_ptr<Texture>> textures;
     std::unordered_multimap<std::uint64_t, Texture*> texture_index;
@@ -324,6 +297,8 @@ struct GlesDirect::Impl {
 
     Impl(GlesDirectLimits l, FramebufferFetch f, Target t) : limits(l), fetch(f), target(std::move(t)) {
         if (!target.format) throw std::invalid_argument("direct renderer requires an EFB format callback");
+        if (limits.shading == DirectShading::fast && !limits.program_cache.empty())
+            program_list = std::make_unique<ProgramList>(limits.program_cache + "/programs.list");
         run_gl([this] {
             glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &uniform_alignment);
             if (uniform_alignment <= 0) uniform_alignment = 256;
@@ -331,6 +306,8 @@ struct GlesDirect::Impl {
             glBindVertexArray(vao); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo); glBindVertexArray(0);
             program_cache = std::make_unique<GlesProgramCache>(limits.program_cache);
             gl_check("direct renderer initialization");
+            if (limits.shading == DirectShading::fast && program_cache->enabled() && limits.background_programs)
+                builder = std::make_unique<GlesProgramBuilder>(*program_cache, limits.program_lists, fetch);
         }, true);
     }
     ~Impl() {
@@ -444,7 +421,7 @@ struct GlesDirect::Impl {
     Program* batched_program(Program& base, const State& state, const Draw& draw) {
         if (!base.batched) {
             words = base.words;
-            words.push_back(0xba7c4ed1u);
+            words.push_back(batched_program_word);
             const auto hash = hash_words(words);
             Program* found = nullptr;
             const auto range = program_index.equal_range(hash);
@@ -474,7 +451,9 @@ struct GlesDirect::Impl {
     // GL thread.
     void link_program(Program& p) {
         const auto start = std::chrono::steady_clock::now();
-        p.name = link(p.plan->vertex, p.plan->fragment, *program_cache);
+        p.name = gx::link_program(p.plan->vertex, p.plan->fragment, *program_cache);
+        // Programs of draws culled before reaching the GPU are never linked, nor listed.
+        if (program_list) program_list->record(p.words);
         link_us += std::uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count());
         const auto block = glGetUniformBlockIndex(p.name, "GXTransform");
         if (block == GL_INVALID_INDEX) throw std::runtime_error("missing GX transform uniform block");
@@ -501,6 +480,19 @@ struct GlesDirect::Impl {
         p.pixel.location = location("uGxPixel");
         for (unsigned i = 0; i < 8; ++i) glUniform1i(location("uGxTexture" + std::to_string(i)), i);
         gl_check("direct GX program");
+    }
+    // GL thread: links p once its binary can be loaded. Without one, the builder compiles it
+    // while draws using p are skipped, instead of stalling frames on the compile.
+    bool ready(Program& p) {
+        if (p.unbuilt == gl_segments) return false;
+        const auto& v = p.plan->vertex; const auto& f = p.plan->fragment;
+        if (!builder || !builder->running() || program_cache->contains(v, f) || (p.requested && !builder->building(v, f))) {
+            link_program(p);
+            return true;
+        }
+        if (!p.requested) { p.requested = true; builder->request(v, f); }
+        p.unbuilt = gl_segments;
+        return false;
     }
     void evict_programs(const Program* keep) {
         while (programs.size() > limits.programs) {
@@ -1603,6 +1595,7 @@ struct GlesDirect::Impl {
         if (spare_segments.size() < 4) spare_segments.push_back(segment_data);
     }
     void draw_segment(const Segment& seg) {
+        ++gl_segments;
         const auto& records = seg.records; const auto& states = seg.states; const auto& runs = seg.runs;
         glBindBuffer(GL_ARRAY_BUFFER, vbo);
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(seg.vertices.size()), seg.vertices.data(), GL_STREAM_DRAW);
@@ -1629,8 +1622,8 @@ struct GlesDirect::Impl {
                 for (unsigned i = 0; i < 8; ++i) { bound[i] = ~0u; bound_samplers[i] = ~0u; }
                 fresh = false;
             }
+            if (!r.program->name && !ready(*r.program)) { ++unready_draws; continue; }
             if (program != r.program) {
-                if (!r.program->name) link_program(*r.program);
                 glUseProgram(r.program->name); program = r.program;
             }
             const auto vertex_array = r.resident ? geometry_vao(r.geometry.buffer, r.geometry.format) : vao;
@@ -1704,6 +1697,7 @@ GlesDirectStats GlesDirect::stats() const {
     result.geometries = impl_->geometries.size();
     result.programs = impl_->programs.size();
     result.program_link_us = impl_->link_us.load();
+    result.unready_draws = impl_->unready_draws.load();
     if (impl_->program_cache) result.program_cache = impl_->program_cache->stats();
     return result;
 }

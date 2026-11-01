@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace galaxy::gx {
 
@@ -23,7 +24,13 @@ struct GlesDirectLimits {
     bool verify_textures = false;
     DirectShading shading = DirectShading::exact;
     // Directory for linked program binaries kept across runs; empty disables it.
+    // With fast shading, the words of every linked program are added to programs.list there.
     std::string program_cache;
+    // Program lists built into the cache in the background; see GlesProgramBuilder.
+    std::vector<std::string> program_lists;
+    // Fast shading with a cache: programs missing from it are built in the background while
+    // their draws are skipped. Otherwise the GL thread compiles them before the draw.
+    bool background_programs = true;
 };
 // An EFB texture copy held only on the GPU: texture holds the texels the copy's
 // sample format decodes, so memory at destination is stale until materialized.
@@ -46,6 +53,8 @@ struct GlesDirectStats {
     std::size_t texture_bytes = 0, textures = 0, programs = 0;
     // Time the GL thread spent compiling, linking or loading programs.
     std::uint64_t program_link_us = 0;
+    // Draws skipped while the program builder compiled their program.
+    std::uint64_t unready_draws = 0;
     GlesProgramCacheStats program_cache;
 };
 

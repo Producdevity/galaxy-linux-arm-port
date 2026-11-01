@@ -232,6 +232,15 @@ bool widescreen_display(int width, int height) {
     return std::int64_t(width) * 1000 >= std::int64_t(height) * 1540;
 }
 
+// The program list shipped beside the executable.
+std::string shipped_program_list() {
+    char path[4096];
+    const auto size = readlink("/proc/self/exe", path, sizeof path - 1);
+    if (size <= 0) return {};
+    std::string exe(path, static_cast<std::size_t>(size));
+    return exe.substr(0, exe.rfind('/') + 1) + "programs.list";
+}
+
 platform::ExitReason run(const char* disc, const char* embedded, const char* saves, const char* programs) {
     Display display;
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
@@ -244,6 +253,8 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     limits.widescreen = widescreen;
     limits.direct.shading = gx::DirectShading::fast;
     limits.direct.program_cache = programs;
+    // This device's own list first: what its player has already reached.
+    limits.direct.program_lists = {std::string(programs) + "/programs.list", shipped_program_list()};
     gx::GlesRenderer renderer(limits);
     platform::SdlAudioOutput audio;
     platform::NativeAiBinding audio_binding(audio);
