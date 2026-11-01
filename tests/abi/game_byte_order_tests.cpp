@@ -1,4 +1,6 @@
 #include <Game/LiveActor/Binder.hpp>
+#include <Game/Player/GhostPacket.hpp>
+#include <JSystem/JGeometry/TVec.hpp>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,5 +21,11 @@ int main() {
     flags = {}; flags._2 = 1; require(raw(flags) == 0x20, "_2 is bit 5");
     flags = {}; flags._5 = 1; require(raw(flags) == 0x04, "_5 is bit 2");
 
-    std::puts("binder flag bits match the console");
+    unsigned char data[] = {0x12, 0x34, 0x89, 0xab, 0xcd, 0xef, 0xff, 0xfe, 0x00, 0x7f, 0x80, 0x01};
+    GhostPacket packet(data, sizeof(data));
+    s16 half = 0; packet.read(&half); require(half == 0x1234, "s16 is big-endian");
+    u32 word = 0; packet.read(&word); require(word == 0x89abcdefu, "u32 is big-endian");
+    TVec3s position; packet.read(&position);
+    require(position.x == -2 && position.y == 0x7f && position.z == -32767, "positions are big-endian s16 triples");
+    std::puts("binder flag bits and ghost packet words match the console");
 }
