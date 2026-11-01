@@ -7,6 +7,7 @@ struct SdlAudioStats {
     // Device requests that came over twice the buffer period after the previous one,
     // so the device most likely ran dry: an audible gap.
     std::uint64_t late_requests;
+    unsigned buffer_frames; // The device buffer SDL granted.
 };
 // Uses the firmware SDL library and default audio route. Never changes system
 // volume/mute/mixer settings. Create/destroy outside native critical sections.

@@ -144,11 +144,14 @@ public:
 private:
     void report(bool final) {
         const auto ai = platform::native_ai_stats();
-        const auto late = output_.stats().late_requests;
+        const auto device = output_.stats();
+        const auto late = device.late_requests;
         if (!final && ai.repeats == repeats_ && late == late_) return;
-        std::printf("audio%s: %llu repeated buffers (game audio late), %llu late device requests, %llu waits\n",
+        std::printf("audio%s: %llu repeated buffers (game audio late), %llu late device requests, %llu waits (%llu ms), "
+                    "%u-frame device buffer\n",
                     final ? " totals" : "", static_cast<unsigned long long>(ai.repeats),
-                    static_cast<unsigned long long>(late), static_cast<unsigned long long>(ai.waits));
+                    static_cast<unsigned long long>(late), static_cast<unsigned long long>(ai.waits),
+                    static_cast<unsigned long long>(ai.wait_us / 1000), device.buffer_frames);
         repeats_ = ai.repeats;
         late_ = late;
     }

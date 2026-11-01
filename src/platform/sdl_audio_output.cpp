@@ -12,7 +12,7 @@ struct SdlAudioOutput::Impl {
     SDL_AudioDeviceID device=0;
     AudioPull pull=nullptr;
     void* context=nullptr;
-    std::atomic<unsigned> rate{0},peak{0};
+    std::atomic<unsigned> rate{0},peak{0},buffer{0};
     std::atomic<std::uint64_t> frames{0},nonzero{0},late{0};
     std::chrono::steady_clock::time_point last{};
     std::chrono::nanoseconds period{};
@@ -50,7 +50,8 @@ void SdlAudioOutput::configure(unsigned rate,AudioPull pull,void* context){
     if(!s.device){s.pull=nullptr;s.context=nullptr;throw std::runtime_error(std::string("SDL audio device: ")+SDL_GetError());}
     if(obtained.freq!=static_cast<int>(rate)||obtained.format!=AUDIO_S16SYS||obtained.channels!=2||!obtained.samples){close();throw std::runtime_error("SDL did not preserve native S16 stereo sample format");}
     s.period=std::chrono::nanoseconds(std::uint64_t(obtained.samples)*1000000000u/rate);
+    s.buffer=obtained.samples;
     SDL_PauseAudioDevice(s.device,0);
 }
-SdlAudioStats SdlAudioOutput::stats()const{return {impl_->rate.load(),impl_->peak.load(),impl_->frames.load(),impl_->nonzero.load(),impl_->late.load()};}
+SdlAudioStats SdlAudioOutput::stats()const{return {impl_->rate.load(),impl_->peak.load(),impl_->frames.load(),impl_->nonzero.load(),impl_->late.load(),impl_->buffer.load()};}
 }
