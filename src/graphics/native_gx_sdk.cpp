@@ -11,6 +11,7 @@
 #undef gx
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <condition_variable>
@@ -235,6 +236,11 @@ struct SourceRegistry {
     // Unique across the registry's lifetime, so a cache keyed by a reused token or
     // pointer never mistakes a new source for one it already checked.
     std::uint64_t generations = 0;
+    // Advanced by every region removal; regions never change once added, so a lookup
+    // cached under an unchanged value is still exact. The id tells registries apart.
+    std::atomic<std::uint64_t> removals{0};
+    const std::uint64_t id = next_id();
+    static std::uint64_t next_id() { static std::atomic<std::uint64_t> next{1}; return next.fetch_add(1); }
     std::uint64_t reserve_tokens(std::uint64_t reserved) {
         const auto fit = free_by_size.lower_bound(reserved);
         if (fit == free_by_size.end()) {
@@ -334,6 +340,7 @@ void NativeSource::reset() noexcept {
             registry->by_token.erase(found->first, found->second.size);
             registry->bytes -= found->second.size;
             registry->regions.erase(found);
+            registry->removals.fetch_add(1, std::memory_order_release);
         }
     }
     token_ = 0;
@@ -1287,20 +1294,38 @@ bool NativeGx::finish() {
     return error() == NativeError::none;
 }
 
+namespace {
+// The region each attribute last resolved to, per thread: J3D binds the same arrays draw
+// after draw, and this skips the registry lock and lookup.
+struct ArrayHit { std::uint64_t registry = 0, removals = 0; std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0, unit = 1; };
+thread_local std::array<ArrayHit, 16> array_hits;
+} // namespace
+
 std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) noexcept {
-    std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
+    const auto pointer = reinterpret_cast<std::uintptr_t>(source);
+    auto& registry = *impl_->registry;
+    if (attribute <= 15) {
+        const auto& hit = array_hits[attribute];
+        if (hit.registry == registry.id && hit.removals == registry.removals.load(std::memory_order_acquire) &&
+            pointer - hit.begin < hit.end - hit.begin && (pointer - hit.begin) % hit.unit == 0 && !impl_->dispatching &&
+            !impl_->resource_callback && error() == NativeError::none)
+            return hit.token + static_cast<std::uint32_t>(pointer - hit.begin);
+    }
+    std::lock_guard<RegistryMutex> lock(registry.mutex);
     if (error() != NativeError::none) return 0;
     if (attribute > 15 || impl_->dispatching || impl_->resource_callback) {
         fail(attribute > 15 ? NativeError::invalid_source : NativeError::reentrant_call); return 0;
     }
-    const auto pointer = reinterpret_cast<std::uintptr_t>(source);
-    const auto found = impl_->registry->containing(pointer);
-    if (found != impl_->registry->regions.end()) {
-        const auto offset = pointer - reinterpret_cast<std::uintptr_t>(found->second.data);
+    const auto found = registry.containing(pointer);
+    if (found != registry.regions.end()) {
+        const auto begin = reinterpret_cast<std::uintptr_t>(found->second.data);
+        const auto offset = pointer - begin;
         const auto encoding = found->second.encoding;
         const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
             (encoding == SourceEncoding::canonical_big_endian ? 1u : 4u);
         if (offset % unit) { fail(NativeError::invalid_source); return 0; }
+        array_hits[attribute] = {registry.id, registry.removals.load(std::memory_order_relaxed), begin, begin + found->second.size,
+                                 found->first, unit};
         return found->first + static_cast<std::uint32_t>(offset);
     }
     fail(NativeError::missing_source);

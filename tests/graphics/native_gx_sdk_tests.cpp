@@ -278,6 +278,22 @@ void immediate_list_snapshot() {
     GXCallDisplayList(list.data(),count);
     require(context.finish() && x(sink,1)==2 && x(sink,2)==3,"direct list bytes were not snapshotted");
 }
+void array_address_cache() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    std::array<float, 8> values{};
+    auto first = context.register_source(values.data(), 16, SourceEncoding::native_f32);
+    auto other = context.register_source(values.data() + 4, 16, SourceEncoding::native_f32);
+    require(context.array_address(0, values.data() + 1) == first.token() + 4, "array address inside a source");
+    require(context.array_address(0, values.data() + 1) == first.token() + 4, "repeated array address");
+    require(context.array_address(0, values.data() + 5) == other.token() + 4, "array address moving to another source");
+    first.reset();
+    auto replaced = context.register_source(values.data(), 12, SourceEncoding::native_f32);
+    require(replaced && context.array_address(1, values.data()) == replaced.token(), "address after re-registration");
+    require(context.array_address(0, values.data() + 1) == replaced.token() + 4, "attribute address after re-registration");
+    replaced.reset();
+    require(context.array_address(0, values.data() + 1) == 0 && context.error() == NativeError::missing_source,
+            "a released region is not served from the cache");
+}
 void errors_and_bounds() {
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
       std::array<float,3> values{};
@@ -614,7 +630,7 @@ int main() {
         shared_sources(); actual_sdk_and_inline_writers(); typed_arrays_and_lifetimes(); canonical_and_native_short_views();
         typed_source_copy_spans(); display_recording_and_context(); recording_without_save_and_signed_writers(); end_flush_and_recording_policy();
         nested_lists_and_borrow_snapshot();
-        immediate_list_snapshot(); errors_and_bounds(); list_budgets_and_empty_calls();
+        immediate_list_snapshot(); array_address_cache(); errors_and_bounds(); list_budgets_and_empty_calls();
         source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); native_address_index(); worker_source_retirement(); worker_decodes_in_order(); callbacks_latch_errors();
         std::cout << "native GX SDK contracts passed\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
