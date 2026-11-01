@@ -364,19 +364,25 @@ struct NativeGx::Impl {
         NativeGx& context;
         CommandSink& destination;
         ForwardSink(NativeGx& value, CommandSink& sink) : context(value), destination(sink) {}
+        // Runs after every BP write: a failure latched elsewhere only has to stop decoding
+        // soon, so these loads need no ordering. The decoder's own failures end it anyway.
+        bool failed() const {
+            return context.impl_->error.load(std::memory_order_relaxed) != NativeError::none ||
+                   context.impl_->registry->mutation_error.load(std::memory_order_relaxed) != NativeError::none;
+        }
         bool draw(const State& state, const Draw& command, MemoryReader& memory) override {
             auto& registry = *context.impl_->registry;
             registry.borrow();
             struct DrawScope { bool& active; SourceRegistry& registry; ~DrawScope() { active = false; registry.return_borrow(); } }
                 scope{context.impl_->drawing, registry};
             context.impl_->drawing = true;
-            return destination.draw(state, command, memory) && context.error() == NativeError::none;
+            return destination.draw(state, command, memory) && !failed();
         }
         bool bp_write(const State& state, std::uint8_t address, std::uint32_t value) override {
-            return destination.bp_write(state, address, value) && context.error() == NativeError::none;
+            return destination.bp_write(state, address, value) && !failed();
         }
         bool invalidate_vertices() override {
-            return destination.invalidate_vertices() && context.error() == NativeError::none;
+            return destination.invalidate_vertices() && !failed();
         }
     } forward;
     Decoder decoder;

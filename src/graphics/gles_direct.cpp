@@ -307,7 +307,9 @@ struct GlesDirect::Impl {
     std::vector<DirectDrawState> states;
     std::vector<Run> runs;
     std::uint64_t segment = 1, frame = 1, sequence = 0;
-    struct { bool valid = false; std::uint64_t bp = 0, cp = 0, xf = 0; std::uint8_t vat = 0; Program* program = nullptr; } last_program;
+    // Keyed by the BP revision that ignores TEV colour writes, which most draws make.
+    struct { bool valid = false; std::uint64_t bp = 0, cp = 0, xf = 0; std::uint32_t registers = 0; std::uint8_t vat = 0;
+             Program* program = nullptr; } last_program;
     struct { bool valid = false; std::uint64_t bp = 0, xf = 0, segment = 0; const Program* program = nullptr; std::uint32_t index = 0; } last_state;
     struct { bool valid = false; std::uint64_t memory = 0, registers = 0, segment = 0; std::uint32_t offset = 0; } last_uniform;
     struct { bool valid = false; std::uint64_t bp = 0, segment = 0, frame = 0; const Program* program = nullptr;
@@ -420,8 +422,9 @@ struct GlesDirect::Impl {
     }
     void retire_buffer(GLuint name) { if (name) retiring.push_back([this, name] { delete_buffer(name); }); }
     Program& program(const State& state, const Draw& draw) {
-        if (last_program.valid && last_program.bp == state.bp_revision() && last_program.cp == state.cp_revision() &&
-            last_program.xf == state.xf_register_revision() && last_program.vat == draw.vat) {
+        const auto registers = direct_program_register_word(state, limits.shading);
+        if (last_program.valid && last_program.bp == state.bp_state_revision() && last_program.cp == state.cp_revision() &&
+            last_program.xf == state.xf_register_revision() && last_program.vat == draw.vat && last_program.registers == registers) {
             last_program.program->used = ++sequence; last_program.program->segment = segment;
             return *last_program.program;
         }
@@ -437,7 +440,7 @@ struct GlesDirect::Impl {
             found->batchable = batchable(*found->plan);
         }
         found->used = ++sequence; found->segment = segment;
-        last_program = {true, state.bp_revision(), state.cp_revision(), state.xf_register_revision(), draw.vat, found};
+        last_program = {true, state.bp_state_revision(), state.cp_revision(), state.xf_register_revision(), registers, draw.vat, found};
         return *found;
     }
     // Eye-space positions are exact for any pipeline that reads no object-space

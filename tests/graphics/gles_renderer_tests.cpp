@@ -395,6 +395,19 @@ void explicit_completion() {
     rejects([&] { renderer.clear({{0,0,0}}); }, "failed completion latches renderer failure");
     fake::wait_result = GL_ALREADY_SIGNALED;
 }
+void program_reuse_across_tev_colours() {
+    GlesLimits limits; limits.direct.shading=DirectShading::fast;
+    GlesRenderer renderer(limits); Fixture f; const auto command=f.command();
+    const auto misses=[&]{renderer.draw_direct(f.decoder.state(),command,f.memory);renderer.wait_until_idle();return renderer.stats().direct.program_misses;};
+    const auto first=misses();
+    f.bp(0xe2,0x010020);
+    check(misses()==first,"in-range TEV colour writes keep the program");
+    f.bp(0xe2,0x0107ff);
+    const auto wide=misses();
+    check(wide>first,"an out-of-range TEV register selects the wrapping program");
+    f.bp(0xe2,0x010020);
+    check(misses()==wide,"back in range reuses the first program");
+}
 void rejected_program_skips_draws() {
     GlesRenderer renderer; Fixture f; const auto command=f.command();
     fake::links=GL_FALSE;
@@ -737,6 +750,7 @@ int main() {
         display_copy_boundary(); repeated_presentation();
         direct_draw_path();
         rejected_program_skips_draws();
+        program_reuse_across_tev_colours();
         resident_copies();
         direct_geometry_cache();
         direct_batched_draws();

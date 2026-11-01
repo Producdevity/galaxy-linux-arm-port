@@ -72,7 +72,7 @@ void direct_program_words(const State& state, const VertexLayout& layout, Frameb
         words.push_back((state.bp(0x40) & 1u) | ((pixel & 7) == 1 ? (state.bp(0x42) & 0x100u) : 0u));
         words.push_back(identity_post(state));
         words.push_back(fast_fog(state));
-        words.push_back(wide_registers(state));
+        words.push_back(direct_program_register_word(state, shading));
         return;
     }
     // RGBA6 programs fix blend/subtract, factors, masks, dither and the forced-alpha enable.
@@ -91,6 +91,10 @@ struct NoDraws : CommandSink {
     bool bp_write(const State&, std::uint8_t, std::uint32_t) override { return true; }
     bool invalidate_vertices() override { return true; }
 };
+}
+
+std::uint32_t direct_program_register_word(const State& state, DirectShading shading) {
+    return shading == DirectShading::fast ? wide_registers(state) : 0;
 }
 
 bool direct_program_state(const std::vector<std::uint32_t>& words, State& state, VertexLayout& layout) {
