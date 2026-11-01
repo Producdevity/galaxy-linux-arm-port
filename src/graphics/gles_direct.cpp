@@ -99,6 +99,34 @@ bool zero_area(const Draw& draw) {
         if (std::memcmp(draw.vertices.data, draw.vertices.data + i * draw.layout.stride, draw.layout.stride)) return false;
     return true;
 }
+// Byte-identical records shade to identical vertices: keeping one of each, in first-use
+// order, lets the GPU reuse a shaded vertex wherever strips and fans repeat it.
+void merge_identical_vertices(std::vector<std::uint8_t>& vertices, std::vector<std::uint32_t>& indices, std::size_t stride) {
+    const std::size_t count = vertices.size() / stride;
+    if (count < 2) return;
+    std::vector<std::uint32_t> remap(count);
+    std::unordered_multimap<std::uint64_t, std::uint32_t> seen;
+    seen.reserve(count);
+    std::size_t kept = 0;
+    for (std::size_t v = 0; v < count; ++v) {
+        const auto* record = vertices.data() + v * stride;
+        const auto hash = hash_bytes(record, stride);
+        std::uint32_t found = ~0u;
+        const auto range = seen.equal_range(hash);
+        for (auto it = range.first; it != range.second; ++it)
+            if (!std::memcmp(vertices.data() + std::size_t{it->second} * stride, record, stride)) { found = it->second; break; }
+        if (found == ~0u) {
+            found = static_cast<std::uint32_t>(kept);
+            if (kept != v) std::memcpy(vertices.data() + kept * stride, record, stride);
+            seen.emplace(hash, found);
+            ++kept;
+        }
+        remap[v] = found;
+    }
+    if (kept == count) return;
+    vertices.resize(kept * stride);
+    for (auto& i : indices) i = remap[i];
+}
 std::size_t palette_bytes(TextureFormat format) {
     return format == TextureFormat::ci4 ? 32 : format == TextureFormat::ci8 ? 512 : format == TextureFormat::ci14x2 ? 32768 : 0;
 }
@@ -984,6 +1012,8 @@ struct GlesDirect::Impl {
             g.volatile_data |= !view.generation || volatile_bases.count(base) != 0;
         }
         g.phase = static_cast<std::uint8_t>(hash & full_check_period);
+        merge_identical_vertices(geometry_vertices, geometry_indices, format.stride);
+        g.vertex_count = static_cast<std::uint32_t>(geometry_vertices.size() / format.stride);
         if (!format.matrices) {
             g.box = bounds(geometry_vertices.data(), g.vertex_count, format.stride); g.boxed = true;
             constexpr std::uint32_t cluster_indices = 3 * 256;
@@ -1383,14 +1413,16 @@ struct GlesDirect::Impl {
                 g = converted.indices ? insert_geometry(state, draw, memory, hash, format, converted) : nullptr;
                 if (!g) {
                     // Uncacheable conversion: stream the vertices just produced.
+                    // Counted from the buffer: insert_geometry may have merged identical vertices.
                     auto& run = runs.back();
                     const auto low = run.vertices, first = static_cast<std::uint32_t>(indices.size());
+                    const auto count = static_cast<std::uint32_t>(geometry_vertices.size() / format.stride);
                     vertices.insert(vertices.end(), geometry_vertices.begin(), geometry_vertices.end());
                     for (auto i : geometry_indices) indices.push_back(i + low);
-                    run.vertices += converted.vertices;
-                    stats.vertex_bytes += std::size_t{converted.vertices} * format.stride;
+                    run.vertices += count;
+                    stats.vertex_bytes += std::size_t{count} * format.stride;
                     ++stats.draws;
-                    if (converted.indices) push_record(p, nullptr, first, converted.indices, low, low + converted.vertices - 1, latches,
+                    if (converted.indices) push_record(p, nullptr, first, converted.indices, low, low + count - 1, latches,
                                                        last_state.index, last_uniform.offset, last_textures.textures, last_textures.samplers);
                     return check_segment();
                 }
