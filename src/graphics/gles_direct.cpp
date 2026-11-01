@@ -1691,6 +1691,14 @@ GlesDirect::ResidentTarget GlesDirect::resident_copy(const TextureCopy& p, std::
     return impl_->resident_copy(p, token, destination, capacity);
 }
 void GlesDirect::release(std::uint32_t token, std::size_t bytes) { impl_->release(token, bytes); }
+GlesProgramBuilderStats GlesDirect::program_builder() const {
+    return impl_->builder ? impl_->builder->stats() : GlesProgramBuilderStats{};
+}
+
+void GlesDirect::build_programs_in_background() {
+    if (impl_->builder) impl_->builder->background();
+}
+
 GlesDirectStats GlesDirect::stats() const {
     auto result = impl_->stats;
     result.textures = impl_->textures.size();

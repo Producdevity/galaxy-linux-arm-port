@@ -11,6 +11,7 @@
 #include "platform/sdl_input.hpp"
 #include <GLES3/gl31.h>
 #include <SDL.h>
+#include <algorithm>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -241,6 +242,49 @@ std::string shipped_program_list() {
     return exe.substr(0, exe.rfind('/') + 1) + "programs.list";
 }
 
+// Builds the listed shaders the cache lacks before the game starts, behind a progress bar
+// (first launch, new lists, driver updates): beside the running game, builds stall its
+// GL thread on Mali drivers and the audio callback falls behind.
+void prepare_programs(gx::GlesRenderer& renderer, SDL_Window* window) {
+    auto s = renderer.program_builder();
+    while (s.running && !s.planned) {
+        SDL_Delay(10);
+        s = renderer.program_builder();
+    }
+    // A few dozen finish in the background without a pause worth showing.
+    if (s.running && s.to_build > 40) {
+        std::printf("Preparing %zu shaders\n", s.to_build);
+        std::fflush(stdout);
+        int width = 0, height = 0;
+        SDL_GL_GetDrawableSize(window, &width, &height);
+        const int bar_width = width * 3 / 4, bar_height = std::max(height / 40, 4);
+        const int x = (width - bar_width) / 2, y = (height - bar_height) / 2;
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, width, height);
+        for (; s.running && !s.lists_done; s = renderer.program_builder()) {
+            for (SDL_Event event; SDL_PollEvent(&event);)
+                if (event.type == SDL_QUIT) throw platform::ApplicationExit(platform::ExitReason::frontend);
+            const int done = static_cast<int>(std::int64_t(bar_width) * s.finished / s.to_build);
+            glDisable(GL_SCISSOR_TEST);
+            glClearColor(0, 0, 0, 1);
+            glClear(GL_COLOR_BUFFER_BIT);
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(x, y, bar_width, bar_height);
+            glClearColor(0.25f, 0.25f, 0.25f, 1);
+            glClear(GL_COLOR_BUFFER_BIT);
+            if (done > 0) {
+                glScissor(x, y, done, bar_height);
+                glClearColor(1, 1, 1, 1);
+                glClear(GL_COLOR_BUFFER_BIT);
+            }
+            glDisable(GL_SCISSOR_TEST);
+            SDL_GL_SwapWindow(window);
+            SDL_Delay(30);
+        }
+    }
+    renderer.build_programs_in_background();
+}
+
 platform::ExitReason run(const char* disc, const char* embedded, const char* saves, const char* programs) {
     Display display;
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
@@ -256,6 +300,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     // This device's own list first: what its player has already reached.
     limits.direct.program_lists = {std::string(programs) + "/programs.list", shipped_program_list()};
     gx::GlesRenderer renderer(limits);
+    prepare_programs(renderer, display.window);
     platform::SdlAudioOutput audio;
     platform::NativeAiBinding audio_binding(audio);
     platform::SdlInput input(-1, analog_sticks());

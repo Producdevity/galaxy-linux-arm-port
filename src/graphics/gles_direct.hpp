@@ -1,5 +1,6 @@
 #pragma once
 
+#include "graphics/gles_program_builder.hpp"
 #include "graphics/gles_program_cache.hpp"
 #include "graphics/gx_direct.hpp"
 #include "graphics/texture_copy.hpp"
@@ -98,6 +99,10 @@ public:
     // The token range no longer names memory; its resident copies are dropped.
     void release(std::uint32_t token, std::size_t bytes);
     GlesDirectStats stats() const;
+    // The program builder's progress; not running without one.
+    GlesProgramBuilderStats program_builder() const;
+    // Ends the builder's start-up phase; see GlesProgramBuilder::background.
+    void build_programs_in_background();
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

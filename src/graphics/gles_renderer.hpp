@@ -104,6 +104,10 @@ public:
     // RGBA8 rows from the lower-left, for bounded development validation.
     std::vector<std::uint8_t> readback();
     GlesStats stats() const;
+    // Direct path: see GlesDirect::program_builder and build_programs_in_background. Owner
+    // thread; starts the direct path, and so its program builder, if no draw has yet.
+    GlesProgramBuilderStats program_builder();
+    void build_programs_in_background();
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

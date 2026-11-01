@@ -1844,6 +1844,16 @@ std::vector<std::uint8_t> GlesRenderer::readback() {
     } catch (...) { g.failed = true; throw; }
 }
 // Diagnostic counters; with a submission thread running they are read unsynchronized.
+GlesProgramBuilderStats GlesRenderer::program_builder() {
+    auto& g = *impl_; g.check_owner();
+    g.ensure_direct();
+    return g.direct->program_builder();
+}
+
+void GlesRenderer::build_programs_in_background() {
+    if (impl_->direct) impl_->direct->build_programs_in_background();
+}
+
 GlesStats GlesRenderer::stats() const {
     auto result = impl_->stats;
     result.capture_cache = impl_->capture_cache.stats();

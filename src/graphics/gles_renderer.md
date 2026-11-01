@@ -38,10 +38,13 @@ entries the least recently written are removed down to 3072. With fast shading,
 the words of each linked program are appended to `programs.list` in that
 directory (`ProgramList`); `direct_program_state` rebuilds a State whose words
 match, so such lists stay valid across shader-generator changes and devices.
-`GlesProgramBuilder` compiles listed programs into the cache on a low-priority
-thread with its own surfaceless or pbuffer EGL context in the renderer's share
-group, then programs the GL thread finds missing: draws using such a program are
-skipped until its binary can be loaded, instead of stalling on the compile.
+`GlesProgramBuilder` compiles listed programs the cache lacks on two threads, each
+with its own surfaceless or pbuffer EGL context in the renderer's share group, while
+the application shows progress before starting the game: on Mali, compiles beside the
+running game stall its GL thread. After `build_programs_in_background()`, one
+low-priority thread builds the rest and the programs the GL thread finds missing;
+draws using such a program are skipped until its binary can be loaded, instead of
+stalling on the compile.
 Projective
 coordinates first use the original-vertex proof. If that is inconclusive, a
 bounded homogeneous clipper checks the surviving polygons; offscreen singularities
