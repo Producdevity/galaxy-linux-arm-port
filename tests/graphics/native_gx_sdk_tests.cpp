@@ -606,6 +606,43 @@ void worker_decodes_in_order() {
     native_gx_c_draw(3);
     require(context.finish() && x(sink,3) == 3 && decoded == owner, "stopping restores inline decoding");
 }
+void worker_list_region_cache() {
+    Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
+    context.start_worker([] {}, [] {});
+    direct();
+    // State reads drain the worker.
+    auto drained=[&] { (void)context.state(); return context.error()==NativeError::none; };
+    std::array<std::uint8_t,128> lists{};
+    GXBeginDisplayList(lists.data(),64); native_gx_c_draw(1); const auto first=GXEndDisplayList();
+    GXBeginDisplayList(lists.data()+64,64); native_gx_c_draw(2); const auto second=GXEndDisplayList();
+    auto source=context.register_source(lists.data(),lists.size(),SourceEncoding::canonical_big_endian);
+    GXCallDisplayList(lists.data(),first); GXCallDisplayList(lists.data()+64,second); GXCallDisplayList(lists.data(),first);
+    require(drained() && x(sink,0)==1 && x(sink,1)==2 && x(sink,2)==1,
+            "lists in one region called repeatedly");
+    source.reset();
+    lists.fill(0);
+    GXBeginDisplayList(lists.data(),64); native_gx_c_draw(3); const auto third=GXEndDisplayList();
+    GXCallDisplayList(lists.data(),third);
+    require(drained() && x(sink,3)==3, "a released region's list is not called by its old token");
+    auto again=context.register_source(lists.data(),64,SourceEncoding::canonical_big_endian);
+    GXCallDisplayList(lists.data(),third); GXCallDisplayList(lists.data(),third);
+    require(drained() && x(sink,4)==3 && x(sink,5)==3, "list in a re-registered region");
+    again.reset();
+    // Unregistered lists are copied when called; registered ones are read when decoded.
+    std::array<std::uint8_t,64> loose{};
+    GXBeginDisplayList(loose.data(),loose.size()); native_gx_c_draw(5); const auto fifth=GXEndDisplayList();
+    GXCallDisplayList(loose.data(),fifth); GXCallDisplayList(loose.data(),fifth);
+    require(drained() && x(sink,6)==5 && x(sink,7)==5, "unregistered list called repeatedly");
+    auto late=context.register_source(loose.data(),loose.size(),SourceEncoding::canonical_big_endian);
+    GXCallDisplayList(loose.data(),fifth);
+    const std::array<std::uint8_t,4> five{0x40,0xa0,0,0};
+    const auto value=std::search(loose.begin(),loose.end(),five.begin(),five.end());
+    require(value!=loose.end(),"recorded position");
+    (*value)=0x40; *(value+1)=0xc0;
+    require(drained() && x(sink,8)==6, "a list registered after an unregistered call is called by token");
+    late.reset();
+    context.stop_worker();
+}
 void callbacks_latch_errors() {
     { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); direct();
       sink.on_draw=[] { throw std::runtime_error("callback"); };
@@ -631,7 +668,7 @@ int main() {
         typed_source_copy_spans(); display_recording_and_context(); recording_without_save_and_signed_writers(); end_flush_and_recording_policy();
         nested_lists_and_borrow_snapshot();
         immediate_list_snapshot(); array_address_cache(); errors_and_bounds(); list_budgets_and_empty_calls();
-        source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); native_address_index(); worker_source_retirement(); worker_decodes_in_order(); callbacks_latch_errors();
+        source_palette_reload_and_binding(); cache_only_entry_guards_and_first_error(); native_address_index(); worker_source_retirement(); worker_decodes_in_order(); worker_list_region_cache(); callbacks_latch_errors();
         std::cout << "native GX SDK contracts passed\n";
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

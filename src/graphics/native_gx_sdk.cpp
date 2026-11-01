@@ -239,6 +239,9 @@ struct SourceRegistry {
     // Advanced by every region removal; regions never change once added, so a lookup
     // cached under an unchanged value is still exact. The id tells registries apart.
     std::atomic<std::uint64_t> removals{0};
+    // Advanced by every region addition: memory found outside every region stays outside
+    // while it is unchanged.
+    std::atomic<std::uint64_t> additions{0};
     const std::uint64_t id = next_id();
     static std::uint64_t next_id() { static std::atomic<std::uint64_t> next{1}; return next.fetch_add(1); }
     std::uint64_t reserve_tokens(std::uint64_t reserved) {
@@ -846,6 +849,7 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
         throw;
     }
     registry.bytes += bytes;
+    registry.additions.fetch_add(1, std::memory_order_release);
     return NativeSource(impl_->registry, token);
 }
 
@@ -1299,6 +1303,12 @@ namespace {
 // after draw, and this skips the registry lock and lookup.
 struct ArrayHit { std::uint64_t registry = 0, removals = 0; std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0, unit = 1; };
 thread_local std::array<ArrayHit, 16> array_hits;
+// Display lists last called at each 32-byte slot, with the region holding them or, for
+// lists outside every region, their own range: models call the same shape and material
+// lists frame after frame. Used only in worker mode, where the lookup is the lock's only
+// purpose.
+struct ListHit { std::uint64_t registry = 0, stamp = 0; std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0; bool registered = false; };
+thread_local std::array<ListHit, 1024> list_hits;
 } // namespace
 
 std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) noexcept {
@@ -1373,32 +1383,45 @@ std::uint32_t NativeGx::end_list() noexcept {
 }
 
 void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
-    // Held only for the lookup: staging may wait on the worker, which locks it per draw.
-    std::unique_lock<RegistryMutex> lock(impl_->registry->mutex);
-    galaxy::compat::HostAllocationScope platform_allocations;
-    if (error() != NativeError::none) return;
-    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
-    if ((bytes && !pointer_range(source, bytes)) || bytes > std::numeric_limits<std::uint32_t>::max() ||
-        bytes > impl_->limits.decoder.max_display_list_bytes) {
-        fail(NativeError::invalid_source); return;
-    }
+    auto& registry = *impl_->registry;
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
+    auto& hit = list_hits[(pointer >> 5) % list_hits.size()];
+    // Held only for the lookup: staging may wait on the worker, which locks it per draw.
+    std::unique_lock<RegistryMutex> lock(registry.mutex, std::defer_lock);
+    galaxy::compat::HostAllocationScope platform_allocations;
     std::uint32_t token = 0;
-    // Regions never overlap, so one containing the whole list is the only candidate.
-    auto found = bytes ? impl_->registry->containing(pointer) : impl_->registry->regions.end();
-    if (found == impl_->registry->regions.end()) found = impl_->registry->native_overlap(pointer, bytes);
-    if (found != impl_->registry->regions.end()) {
-        const auto base = reinterpret_cast<std::uintptr_t>(found->second.data);
-        if (pointer < base || pointer - base > found->second.size || bytes > found->second.size - (pointer - base)) {
+    if (impl_->threaded && bytes && bytes <= impl_->limits.decoder.max_display_list_bytes && hit.registry == registry.id &&
+        hit.stamp == (hit.registered ? registry.removals : registry.additions).load(std::memory_order_acquire) &&
+        pointer - hit.begin < hit.end - hit.begin && bytes <= hit.end - pointer && !(recording() && !hit.registered) &&
+        !impl_->dispatching && !impl_->resource_callback && error() == NativeError::none) {
+        if (hit.registered) token = hit.token + static_cast<std::uint32_t>(pointer - hit.begin);
+    } else {
+        lock.lock();
+        if (error() != NativeError::none) return;
+        if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
+        if ((bytes && !pointer_range(source, bytes)) || bytes > std::numeric_limits<std::uint32_t>::max() ||
+            bytes > impl_->limits.decoder.max_display_list_bytes) {
             fail(NativeError::invalid_source); return;
         }
-        if (found->second.encoding != SourceEncoding::canonical_big_endian) {
-            fail(NativeError::wrong_encoding); return;
+        // Regions never overlap, so one containing the whole list is the only candidate.
+        auto found = bytes ? registry.containing(pointer) : registry.regions.end();
+        if (found == registry.regions.end()) found = registry.native_overlap(pointer, bytes);
+        if (found != registry.regions.end()) {
+            const auto base = reinterpret_cast<std::uintptr_t>(found->second.data);
+            if (pointer < base || pointer - base > found->second.size || bytes > found->second.size - (pointer - base)) {
+                fail(NativeError::invalid_source); return;
+            }
+            if (found->second.encoding != SourceEncoding::canonical_big_endian) {
+                fail(NativeError::wrong_encoding); return;
+            }
+            token = found->first + static_cast<std::uint32_t>(pointer - base);
+            hit = {registry.id, registry.removals.load(std::memory_order_relaxed), base, base + found->second.size, found->first, true};
+        } else if (bytes) {
+            hit = {registry.id, registry.additions.load(std::memory_order_relaxed), pointer, pointer + bytes, 0, false};
         }
-        token = found->first + static_cast<std::uint32_t>(pointer - base);
+        if (recording() && bytes && !token) { fail(NativeError::missing_source); return; }
+        if (impl_->threaded) lock.unlock();
     }
-    if (recording() && bytes && !token) { fail(NativeError::missing_source); return; }
-    if (impl_->threaded) lock.unlock();
     // A registered list is a FIFO call command, ordered with the staged bytes, as is a
     // worker-mode copy of an unregistered one.
     if (!recording() && !token && !impl_->threaded && !finish()) return;
