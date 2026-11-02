@@ -37,7 +37,9 @@ arena is written after its first draw.
 mediump fragment model of gx_fast_shader.hpp and GL blending: RGBA6 is stored as
 RGBA8, blended in all four channels with GX factors (destination alpha included)
 and never reinterpreted on pixel-format changes; samplers carry the GX LOD
-range. It targets visual fidelity, not GX bit equality.
+range. Constant alpha replaces only the stored alpha; colour still blends with
+the TEV alpha (gx_raster.hpp, premultiply). It targets visual fidelity, not GX
+bit equality.
 
 In fast mode, draws of at most 64 vertices whose program reads no normals and
 no position-sourced texgens are batched: their positions are transformed to eye

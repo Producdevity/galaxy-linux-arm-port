@@ -244,7 +244,7 @@ DrawStatus plan_direct_state(const State& state, const DirectProgram& program, T
     if (program.fast) {
         out.pixel_controls = {};
         out.alpha_write = out.raster.alpha_write;
-        out.constant_alpha = float(state.bp(0x42) & 0xff) / 255.0f;
+        out.constant_alpha = {float(state.bp(0x42) & 0xff) / 255.0f, out.raster.tev_alpha ? 1.0f : 0.0f, float(out.raster.premultiply)};
     } else if (program.rgba6) {
         const auto pixel = capture_pixel(state, PixelPolicy::candidate_v1);
         if (!pixel) return reject(DrawError::raster, pixel.status.message);

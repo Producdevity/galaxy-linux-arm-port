@@ -170,6 +170,20 @@ GlesRasterResult plan_gles_raster_fast(const RasterSnapshot& r) {
     }
     if (p.blend && !rgba6 && (p.source_factor >= 6 || p.destination_factor >= 6))
         return reject("destination-alpha blend factors require an alpha EFB");
+    if ((r.destination_alpha & 0x100) && (r.color_mode & ((1u << 11) | 1u))) {
+        const bool reads_alpha = !p.subtract && (p.source_factor == 4 || p.source_factor == 5 ||
+                                                 p.destination_factor == 4 || p.destination_factor == 5);
+        if (!p.alpha_write) p.tev_alpha = reads_alpha;
+        else if (!reads_alpha) p.alpha_factors = 1;
+        else if (p.destination_factor < 2 || p.destination_factor > 5) {
+            p.premultiply = static_cast<std::uint8_t>(p.source_factor - 3);
+            p.source_factor = 1;
+            p.alpha_factors = 1;
+        } else {
+            p.tev_alpha = true;
+            p.alpha_factors = 2;
+        }
+    }
     auto& fog = p.fog;
     fog.type = static_cast<std::uint8_t>((r.fog[9] >> 21) & 7);
     if (fog.type == 1 || fog.type == 3) return reject("unknown GX fog type");

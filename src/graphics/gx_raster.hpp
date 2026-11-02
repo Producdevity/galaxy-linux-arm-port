@@ -61,6 +61,13 @@ struct GlesRasterPlan {
     std::uint8_t cull = 0; // BP encoding: back=1, front=2, both=3.
     // Fast domain only: reverse subtraction, RGBA6 alpha blending and alpha writes.
     bool subtract = false, blend_alpha = false, alpha_write = false;
+    // Fast domain only, constant alpha while blending: GX blends colour with the TEV alpha and
+    // writes the constant. Without a second fragment output, a source-alpha source factor is
+    // applied by the fragment stage (premultiply 1: a, 2: 1-a) and the source factor becomes one;
+    // otherwise the fragment keeps TEV alpha (tev_alpha). alpha_factors: 0 as colour, 1 source
+    // only, 2 zero (TEV alpha with a destination factor that reads it: exact for constant 0).
+    std::uint8_t premultiply = 0, alpha_factors = 0;
+    bool tev_alpha = false;
     // Fast domain only: fog after TEV and alpha compare. With z the window depth,
     // x = a/(b - z*shift) - c (perspective) or a*z - c (orthographic); the eye-depth
     // term is scaled by the range table at 32-pixel steps from the center column.
@@ -89,7 +96,7 @@ GlesRasterResult plan_gles_raster(const RasterSnapshot&, bool rgba6_copy = false
 // Visual-fidelity domain: RGB8 or RGBA6 stored as RGBA8 and blended by GL. RGBA6
 // blends all four channels with the GX factors, including destination alpha;
 // subtraction is reverse subtraction; dither is not reproduced. Logic operations
-// admit copy, no-op and clear only. Constant alpha is applied by the fragment stage.
+// admit copy, no-op and clear only. Constant alpha is written by the fragment stage; see premultiply.
 GlesRasterResult plan_gles_raster_fast(const RasterSnapshot&);
 
 } // namespace galaxy::gx

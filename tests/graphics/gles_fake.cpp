@@ -83,6 +83,7 @@ void glBindSampler(GLuint unit, GLuint sampler) { fake::samplers[unit] = sampler
 void glBindTexture(GLenum target, GLuint texture) { fake::bound[fake::active] = texture; }
 void glBindVertexArray(GLuint array) {}
 void glBlendEquation(GLenum mode) {}
+void glBlendEquationSeparate(GLenum modeRGB, GLenum modeAlpha) {}
 void glFrontFace(GLenum) {}
 void glDepthFunc(GLenum) {}
 void glDepthRangef(GLfloat,GLfloat) {}

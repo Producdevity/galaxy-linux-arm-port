@@ -60,7 +60,7 @@ struct DirectDrawState {
     std::array<std::uint32_t, 4> pixel_controls{};
     std::array<TextureDescriptor, 8> textures{}; // Valid for program.maps.
     bool alpha_write = false;
-    float constant_alpha = 0; // Fast programs with constant_alpha.
+    std::array<float, 3> constant_alpha{}; // Fast programs with constant_alpha: uGxConstantAlpha.
 };
 DrawStatus plan_direct_state(const State&, const DirectProgram&, TextureCmprModel, DirectDrawState&);
 

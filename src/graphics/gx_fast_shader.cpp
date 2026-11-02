@@ -101,7 +101,8 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
     else f << "uniform vec4 uGxTevRegisters[4];\n";
     f << "uniform vec4 uGxTevKonst[4];\nuniform highp ivec2 uGxTevAlphaRef;\n"
          "uniform highp vec2 uGxCoordinateScale[16];\nuniform float uGxSamplerBias[8];\n";
-    if (constant_alpha) f << "uniform float uGxConstantAlpha;\n";
+    // x: the constant, y: keep TEV alpha, z: blend source factor applied here (1: a, 2: 1-a).
+    if (constant_alpha) f << "uniform vec3 uGxConstantAlpha;\n";
     const unsigned fog_type = fog & 7;
     if (fog_type) f << "uniform highp vec4 uGxFog;\nuniform mediump vec3 uGxFogColor;\n";
     if (fog_type && (fog & 16)) f << "uniform highp float uGxFogCenter;\nuniform highp float uGxFogTable[10];\n";
@@ -212,7 +213,7 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
     if (test)
         f << "    int alpha=int(color.a*255.0+0.5);\n    if (!(" << alpha_test(tev.alpha_compare[0], 0) << logic[code(tev.alpha_logic)]
           << alpha_test(tev.alpha_compare[1], 1) << ")) discard;\n";
-    if (constant_alpha) f << "    color.a=uGxConstantAlpha;\n";
+    if (constant_alpha) f << "    float blendAlpha=color.a;\n    color.a=uGxConstantAlpha.y>0.5?blendAlpha:uGxConstantAlpha.x;\n";
     if (fog_type) {
         // Depths behind the B plane are fully fogged, as the hardware's divide saturates.
         f << "    highp float fogDepth=" << (fog & 8 ? "uGxFog.x*gl_FragCoord.z"
@@ -225,6 +226,7 @@ std::string fast_fragment_source(const TevPipeline& tev, const IndirectSnapshot&
                              : fog_type == 6 ? "exp2(-8.0*(1.0-fogX))" : "exp2(-8.0*(1.0-fogX)*(1.0-fogX))";
         f << "    color.rgb=mix(color.rgb,uGxFogColor," << factor << ");\n";
     }
+    if (constant_alpha) f << "    color.rgb*=uGxConstantAlpha.z>1.5?1.0-blendAlpha:(uGxConstantAlpha.z>0.5?blendAlpha:1.0);\n";
     f << "    gxFragmentColor=color;\n}\n";
     return f.str();
 }

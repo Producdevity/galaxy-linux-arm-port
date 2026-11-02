@@ -147,7 +147,7 @@ struct GlesDirect::Impl {
         Cached<std::array<std::uint8_t, 2>> alpha;
         Cached<std::array<std::uint32_t, 4>> pixel;
         std::array<Cached<std::array<float, 1>>, 8> bias{};
-        Cached<std::array<float, 1>> constant_alpha;
+        Cached<std::array<float, 3>> constant_alpha;
         Cached<std::array<float, 4>> fog;
         Cached<std::array<float, 3>> fog_color;
         Cached<std::array<float, 1>> fog_center;
@@ -1528,6 +1528,7 @@ struct GlesDirect::Impl {
         bool depth_mask = false, depth_test = false, cull = false, blend = false, subtract = false;
         GLenum depth_func = 0, cull_face = 0, source = 0, destination = 0;
         bool blend_alpha = false;
+        std::uint8_t alpha_factors = 0;
         std::array<bool, 2> color_mask{};
     } gl;
     static bool same(const RasterRect& a, const RasterRect& b) {
@@ -1562,12 +1563,18 @@ struct GlesDirect::Impl {
         if (fresh || gl.color_mask != mask) { glColorMask(mask[0], mask[0], mask[0], mask[1]); gl.color_mask = mask; }
         if (fresh || gl.blend != r.blend) { if (r.blend) glEnable(GL_BLEND); else glDisable(GL_BLEND); gl.blend = r.blend; }
         if (r.blend) {
-            if (fresh || gl.subtract != r.subtract) { glBlendEquation(r.subtract ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD); gl.subtract = r.subtract; }
+            if (fresh || gl.subtract != r.subtract || gl.alpha_factors != r.alpha_factors) {
+                const GLenum colour = r.subtract ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD;
+                glBlendEquationSeparate(colour, r.alpha_factors ? GL_FUNC_ADD : colour);
+                gl.subtract = r.subtract;
+            }
             const auto source = factor(r.source_factor, true), destination = factor(r.destination_factor, false);
-            if (fresh || gl.source != source || gl.destination != destination || gl.blend_alpha != r.blend_alpha) {
-                if (r.blend_alpha) glBlendFunc(source, destination);
+            if (fresh || gl.source != source || gl.destination != destination || gl.blend_alpha != r.blend_alpha ||
+                gl.alpha_factors != r.alpha_factors) {
+                if (r.alpha_factors) glBlendFuncSeparate(source, destination, r.alpha_factors == 1 ? GL_ONE : GL_ZERO, GL_ZERO);
+                else if (r.blend_alpha) glBlendFunc(source, destination);
                 else glBlendFuncSeparate(source, destination, GL_ONE, GL_ZERO);
-                gl.source = source; gl.destination = destination; gl.blend_alpha = r.blend_alpha;
+                gl.source = source; gl.destination = destination; gl.blend_alpha = r.blend_alpha; gl.alpha_factors = r.alpha_factors;
             }
         }
     }
@@ -1578,7 +1585,8 @@ struct GlesDirect::Impl {
             if (p.konst[i].update(k)) glUniform4f(p.konst[i].location, k[0] / 255.0f, k[1] / 255.0f, k[2] / 255.0f, k[3] / 255.0f);
         }
         if (p.alpha.update(s.tev.alpha_reference)) glUniform2i(p.alpha.location, s.tev.alpha_reference[0], s.tev.alpha_reference[1]);
-        if (p.plan->constant_alpha && p.constant_alpha.update({{s.constant_alpha}})) glUniform1f(p.constant_alpha.location, s.constant_alpha);
+        if (p.plan->constant_alpha && p.constant_alpha.update(s.constant_alpha))
+            glUniform3f(p.constant_alpha.location, s.constant_alpha[0], s.constant_alpha[1], s.constant_alpha[2]);
         if (p.plan->fog & 7) {
             const auto& fog = s.raster.fog;
             if (p.fog.update(fog.parameters)) glUniform4fv(p.fog.location, 1, fog.parameters.data());

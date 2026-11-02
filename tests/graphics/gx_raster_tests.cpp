@@ -208,10 +208,41 @@ void fast_fog() {
     f.bp(0xf1, 1u << 21); c = f.capture();
     check(!plan_gles_raster_fast(*c.snapshot), "unknown fog type rejected");
 }
+void fast_constant_alpha() {
+    // Constant alpha only replaces the stored alpha; colour blends with the TEV alpha.
+    Fixture f;
+    f.bp(0x43, 1); f.bp(0x42, 0x100);
+    const auto plan = [&](std::uint32_t color_mode) {
+        f.bp(0x41, color_mode); const auto c = f.capture(); auto p = plan_gles_raster_fast(*c.snapshot);
+        check(bool(p), "fast constant alpha plan"); return p.plan;
+    };
+    constexpr std::uint32_t blend = 1, color = 8, alpha = 16;
+    auto p = plan(blend | color | alpha | (4u << 8) | (1u << 5));
+    check(p.premultiply == 1 && p.source_factor == 1 && p.destination_factor == 1 && p.alpha_factors == 1 && !p.tev_alpha,
+          "source-alpha source factor applied by the fragment stage, constant stored");
+    p = plan(blend | color | alpha | (5u << 8) | (7u << 5));
+    check(p.premultiply == 2 && p.source_factor == 1 && p.destination_factor == 7 && p.alpha_factors == 1,
+          "inverse source alpha with a destination-alpha factor");
+    p = plan(blend | color | alpha | (4u << 8) | (5u << 5));
+    check(!p.premultiply && p.source_factor == 4 && p.destination_factor == 5 && p.tev_alpha && p.alpha_factors == 2,
+          "a destination factor reading source alpha keeps TEV alpha and zeroes stored alpha");
+    p = plan(blend | color | (4u << 8) | (5u << 5));
+    check(!p.premultiply && p.tev_alpha && !p.alpha_factors && !p.alpha_write, "without alpha writes only TEV alpha matters");
+    p = plan(blend | color | alpha | (1u << 8) | (1u << 5));
+    check(!p.premultiply && !p.tev_alpha && p.alpha_factors == 1, "factors without source alpha store the constant");
+    p = plan(color | alpha | (1u << 11));
+    check(p.subtract && !p.tev_alpha && p.alpha_factors == 1, "subtraction stores the constant");
+    p = plan(color | alpha | (4u << 8) | (1u << 5));
+    check(!p.blend && !p.premultiply && !p.tev_alpha && !p.alpha_factors, "no blending: the fragment writes the constant");
+    f.bp(0x42, 0);
+    p = plan(blend | color | alpha | (4u << 8) | (1u << 5));
+    check(!p.premultiply && p.source_factor == 4 && !p.alpha_factors && !p.tev_alpha, "constant alpha disabled");
+}
 }
 int main() {
     try {
         baseline(); culling(); depth(); viewport_and_scissor(); coverage_oracle(); preserved_state_and_gates(); fast_fog();
+        fast_constant_alpha();
         std::cout << "GX raster tests passed: 128000 original-coordinate pixel membership checks\n";
     } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
