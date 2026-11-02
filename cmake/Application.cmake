@@ -13,10 +13,18 @@ if(BUILD_TESTING)
     list(APPEND galaxy_link_targets petari_track_envelope_test)
     add_test(NAME petari_track_envelope COMMAND petari_track_envelope_test)
     set_tests_properties(petari_track_envelope PROPERTIES TIMEOUT 10)
+    find_package(Threads REQUIRED)
+    add_executable(petari_track_list_thread_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/track_list_thread_tests.cpp")
+    target_link_libraries(petari_track_list_thread_test PRIVATE petari_native_game_objects petari_scoped_new
+        ${petari_native_runtime_targets} Threads::Threads)
+    list(APPEND galaxy_link_targets petari_track_list_thread_test)
+    add_test(NAME petari_track_list_threads COMMAND petari_track_list_thread_test)
+    set_tests_properties(petari_track_list_threads PROPERTIES TIMEOUT 60)
     if(APPLE AND SDL_INPUT_LIBRARY)
         # The game objects link Homebrew's sdl2-compat, which loads SDL3 from its own directory.
         get_filename_component(galaxy_sdl_library_dir "${SDL_INPUT_LIBRARY}" DIRECTORY)
-        set_tests_properties(petari_track_envelope PROPERTIES ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${galaxy_sdl_library_dir}")
+        set_tests_properties(petari_track_envelope petari_track_list_threads PROPERTIES
+            ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${galaxy_sdl_library_dir}")
     endif()
 endif()
 # The game itself: firmware SDL video, input and audio over the GLES renderer.

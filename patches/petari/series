@@ -192,3 +192,4 @@
 0192-native-mario-sound-kinds.patch
 0193-native-binder-flag-bit-order.patch
 0194-native-ghost-packet-byte-order.patch
+0195-native-track-list-audio-lock.patch
