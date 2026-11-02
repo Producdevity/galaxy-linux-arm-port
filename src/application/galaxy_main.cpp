@@ -208,6 +208,8 @@ struct Display {
             release();
             throw std::runtime_error(error);
         }
+        // SDL's default of 0 flips mid-scanout on KMS, so a frame shows torn across a line.
+        if (SDL_GL_SetSwapInterval(1) != 0) std::printf("Display: no vsync (%s)\n", SDL_GetError());
     }
     ~Display() { release(); }
     Display(const Display&) = delete;
