@@ -147,7 +147,7 @@ private:
         const auto device = output_.stats();
         const auto late = device.late_requests;
         if (!final && ai.repeats == repeats_ && late == late_) return;
-        std::printf("audio%s: %llu repeated buffers (game audio late), %llu late device requests, %llu waits (%llu ms), "
+        std::printf("audio%s: %llu repeated buffers (game audio late), %llu device underruns, %llu waits (%llu ms), "
                     "%u-frame device buffer\n",
                     final ? " totals" : "", static_cast<unsigned long long>(ai.repeats),
                     static_cast<unsigned long long>(late), static_cast<unsigned long long>(ai.waits),

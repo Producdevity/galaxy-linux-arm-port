@@ -4,8 +4,7 @@ namespace galaxy::platform {
 struct SdlAudioStats {
     unsigned sample_rate, peak;
     std::uint64_t device_frames, nonzero_samples;
-    // Device requests that came over twice the buffer period after the previous one,
-    // so the device most likely ran dry: an audible gap.
+    // Times the device's queue was found empty while playing: an audible gap.
     std::uint64_t late_requests;
     unsigned buffer_frames; // The device buffer SDL granted.
 };

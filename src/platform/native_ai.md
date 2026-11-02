@@ -14,7 +14,9 @@ scopes. Backend close drains callbacks before heap teardown.
 
 The primary JAS path interleaves its second/right DSP plane before its first/left
 plane (`JASAiCtrl.cpp`/`JASCalc::imixcopy`). The bridge supplies native S16 L/R to
-SDL. It uses SDL's consumed-sample clock rather than a separate software timer.
+SDL through its queue: a feeder thread pulls ~5 ms slices on a steady clock, so DMA
+completions stay evenly spaced even when the device takes a large buffer at once, and the
+queue level (device buffer plus four slices) keeps the device clock in charge of the rate.
 JASDriver's nominal rate times1.0008897 rounds to32028 or48043 integer Hz for
 SDL, within0.002% of the primary reported rate. This is a native transport model,
 not cycle-accurate AI-FIFO hardware emulation.
