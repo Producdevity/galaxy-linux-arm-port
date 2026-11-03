@@ -160,6 +160,8 @@ struct GlesDirect::Impl {
         // rejected it.
         bool requested = false, rejected = false;
         std::uint64_t unbuilt = 0;
+        // Recording thread: the segment that last queued it for warm-up.
+        std::uint64_t warmed = 0;
     };
     struct TextureKey {
         std::uint32_t address = 0, image = 0, levels = 0, palette = 0;
@@ -258,6 +260,7 @@ struct GlesDirect::Impl {
     static constexpr unsigned full_check_period = 63;
     struct Segment {
         std::vector<std::function<void()>> before, after;
+        std::vector<Program*> warm;
         std::vector<Record> records;
         std::vector<DirectDrawState> states;
         std::vector<Run> runs;
@@ -266,6 +269,7 @@ struct GlesDirect::Impl {
         std::vector<std::uint32_t> indices;
     };
     std::vector<std::function<void()>> pending, retiring;
+    std::vector<Program*> warming;
     // Executed segments return here with their storage kept for the next flush.
     std::mutex spare_mutex;
     std::vector<std::shared_ptr<Segment>> spare_segments;
@@ -489,7 +493,7 @@ struct GlesDirect::Impl {
     void link_program(Program& p) {
         const auto start = std::chrono::steady_clock::now();
         p.name = gx::link_program(p.plan->vertex, p.plan->fragment, *program_cache);
-        // Programs of draws culled before reaching the GPU are never linked, nor listed.
+        // Programs are listed when first linked: for a drawn record or a warm-up (see warm).
         if (program_list) program_list->record(p.words);
         link_us += std::uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count());
         const auto block = glGetUniformBlockIndex(p.name, "GXTransform");
@@ -537,6 +541,13 @@ struct GlesDirect::Impl {
         if (!p.requested) { p.requested = true; builder->request(v, f); }
         p.unbuilt = gl_segments;
         return false;
+    }
+    // Draws culled before the GPU still start their program's build, so geometry that moves into
+    // view, such as a model entering at a screen edge, does not stay missing while it builds.
+    void warm(Program& p) {
+        if (p.warmed == segment) return;
+        p.warmed = segment;
+        warming.push_back(&p);
     }
     void evict_programs(const Program* keep) {
         while (programs.size() > limits.programs) {
@@ -1341,6 +1352,7 @@ struct GlesDirect::Impl {
             vertices.resize(first);
             indices.resize(indices.size() - added_indices);
             ++stats.culled_draws;
+            warm(*p);
             return true;
         }
         run.vertices += added;
@@ -1374,7 +1386,7 @@ struct GlesDirect::Impl {
             cached = find_geometry_by_pointer(draw, memory);
             cache = cached || !unstable(hash = geometry_hash(draw));
             if (cache && !cached) cached = find_geometry(draw, memory, hash);
-            if (cached && cached->boxed && outside_clip(state, state.matrix_index(0), cached->box)) { ++stats.culled_draws; return; }
+            if (cached && cached->boxed && outside_clip(state, state.matrix_index(0), cached->box)) { ++stats.culled_draws; warm(p); return; }
         }
         if (!(last_state.valid && last_state.bp == state.bp_revision() && last_state.xf == state.xf_register_revision() &&
               last_state.program == &p && last_state.segment == segment)) {
@@ -1474,6 +1486,7 @@ struct GlesDirect::Impl {
             vertices.resize(at);
             indices.resize(indices.size() - result.indices);
             ++stats.culled_draws;
+            warm(p);
             return check_segment();
         }
         run.vertices += result.vertices;
@@ -1631,7 +1644,7 @@ struct GlesDirect::Impl {
             glUniform4f(p.sampler_lod[map].location, s.sampler_lod[map][0], s.sampler_lod[map][1], s.sampler_lod[map][2], s.sampler_lod[map][3]);
     }
     void flush() {
-        if (records.empty() && pending.empty() && retiring.empty()) { reset_segment(); return; }
+        if (records.empty() && pending.empty() && retiring.empty() && warming.empty()) { reset_segment(); return; }
         std::shared_ptr<Segment> segment_data;
         {
             std::lock_guard<std::mutex> lock(spare_mutex);
@@ -1640,6 +1653,7 @@ struct GlesDirect::Impl {
         if (!segment_data) segment_data = std::make_shared<Segment>();
         auto& seg = *segment_data;
         seg.before.swap(pending);
+        seg.warm.swap(warming);
         seg.records.swap(records); seg.states.swap(states); seg.runs.swap(runs);
         seg.vertices.swap(vertices); seg.uniforms.swap(uniforms); seg.indices.swap(indices);
         reset_segment();
@@ -1651,8 +1665,11 @@ struct GlesDirect::Impl {
         auto& seg = *segment_data;
         for (auto& op : seg.before) op();
         if (!seg.records.empty()) draw_segment(seg);
+        // After the visible draws, so their programs reach the builder first.
+        for (Program* p : seg.warm)
+            if (!p->name && !p->rejected && builder && builder->running()) ready(*p);
         for (auto& op : seg.after) op();
-        seg.before.clear(); seg.after.clear(); seg.records.clear(); seg.states.clear(); seg.runs.clear();
+        seg.before.clear(); seg.after.clear(); seg.warm.clear(); seg.records.clear(); seg.states.clear(); seg.runs.clear();
         seg.vertices.clear(); seg.uniforms.clear(); seg.indices.clear();
         std::lock_guard<std::mutex> lock(spare_mutex);
         if (spare_segments.size() < 4) spare_segments.push_back(segment_data);

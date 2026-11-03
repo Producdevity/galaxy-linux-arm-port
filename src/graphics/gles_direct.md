@@ -68,7 +68,9 @@ such draws also skip state, uniform and texture work. Resident meshes of at
 least 1024 triangles also keep bounds per 256-triangle run of their index
 buffer, and draw only the runs that are not beyond a clip plane (bridging
 single culled runs). Clip-disabled draws and per-vertex-matrix geometry are
-never culled.
+never culled. A culled draw's program is still handed to the builder after its
+segment's draws, so a model entering the view at a screen edge has its program
+ready instead of staying missing while it builds.
 
 EFB texture copies stay GPU-resident: a shader writes the texels the copy's
 sample format decodes (`decode_texture_copy`); in fast shading, copies other
