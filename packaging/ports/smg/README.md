@@ -62,6 +62,14 @@ The game uses its own widescreen mode on wide screens (16:9, 16:10, 5:3) and
 differs. To choose, add `export GALAXY_ASPECT=16:9` or `export GALAXY_ASPECT=4:3`
 to `Super Mario Galaxy.sh` before the line that starts the game.
 
+## Options
+
+Press Start during play and choose Options. Star Bit Reach sets how close the
+pointer must come to a Star Bit to collect it: one star is the original game,
+two to four stars reach further, and five stars collect every Star Bit on
+screen. Change it with left and right, or point at a star and press A. The
+setting is kept in `smg/saves/settings.txt`.
+
 ## Compile
 
 ```sh

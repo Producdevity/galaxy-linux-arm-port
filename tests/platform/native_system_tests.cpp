@@ -2,6 +2,7 @@
 #include <revolution/nand.h>
 #include <cstring>
 #include "platform/native_lifecycle.hpp"
+#include "platform/native_system.hpp"
 #include <Game/NWC24/NWC24System.hpp>
 #include <revolution/os/OSCache.h>
 #include <revolution/base/PPCArch.h>
@@ -9,7 +10,11 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
+#include <string>
+#include <unistd.h>
 namespace {
 void require(bool value) { if (!value) std::abort(); }
 unsigned resets = 0, powers = 0;
@@ -65,5 +70,25 @@ int main() {
     bool rejected = false;
     try { NANDInitBanner(nullptr, 0, title, empty); } catch (const std::invalid_argument&) { rejected = true; }
     require(rejected);
-    PPCSync();std::puts("native 4:3 system settings and coherent CPU cache spans passed");
+    {
+        using namespace galaxy::platform;
+        char directory[] = "/tmp/galaxy-settings-XXXXXX";
+        require(mkdtemp(directory) != nullptr);
+        const std::string path = std::string(directory) + "/settings.txt";
+        const auto saved = [&] { std::ifstream input(path); std::stringstream text; text << input.rdbuf(); return text.str(); };
+        require(star_bit_reach() == 1);
+        load_settings(directory);
+        require(star_bit_reach() == 1 && saved().empty());
+        set_star_bit_reach(4);
+        require(star_bit_reach() == 4 && saved() == "star_bit_reach=4\n");
+        set_star_bit_reach(9);
+        require(star_bit_reach() == star_bit_reach_levels && saved() == "star_bit_reach=5\n");
+        set_star_bit_reach(1);
+        { std::ofstream(path) << "star_bit_reach=0\nstar_bit_reach=3\nstar_bit_reach=6\n"; }
+        load_settings(directory);
+        require(star_bit_reach() == 3);
+        std::remove(path.c_str());
+        rmdir(directory);
+    }
+    PPCSync();std::puts("native 4:3 system settings, saved port settings and coherent CPU cache spans passed");
 }

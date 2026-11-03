@@ -300,6 +300,8 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     const bool widescreen = widescreen_display(width, height);
     std::printf("Display: %dx%d, %s\n", width, height, widescreen ? "16:9" : "4:3");
     platform::set_widescreen(widescreen);
+    platform::load_settings(saves);
+    std::printf("Star Bit reach: %d\n", platform::star_bit_reach());
     gx::GlesLimits limits;
     limits.widescreen = widescreen;
     limits.direct.shading = gx::DirectShading::fast;
