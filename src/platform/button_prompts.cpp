@@ -200,6 +200,39 @@ void adapt(PetariChar16* text, std::size_t units) {
         i += tag_bytes(text + i + 1) / 2;
     }
 }
+
+// Message text with '#x' as a picture-font tag of type x - '0' and '^n' as colour n.
+std::u16string encode(const char* text) {
+    std::u16string out;
+    for (const char* c = text; *c; ++c) {
+        if (*c == '#') out += {tag_start, picture_tag, PetariChar16(*++c - '0')};
+        else if (*c == '^') out += {tag_start, 0x08ff, 0, PetariChar16((*++c - '0') << 8)};
+        else out += PetariChar16(*c);
+    }
+    return out;
+}
+
+// The tilt lessons open by holding the Remote still in its basic position. With the stick, that
+// position is the stick at rest, and patch 0189 passes the step without any input.
+constexpr struct {
+    const char* identifier;
+    const char* original;
+    const char* adapted;
+} basic_positions[] = {
+    {"Common_SurfingTutorial001", "Point your #3 at the screen.", "Let go of #?."},
+    {"Common_TamakoroTutorial004", "All right, you're on! Now, ^1hold #3\nstraight up^0.", "All right, you're on!\nNow, ^1let go of #?^0."},
+};
+
+void adapt_basic_position(galaxy::assets::BmgFile& messages, const char* identifier, const char* original, const char* adapted) {
+    const int index = messages.find(identifier);
+    if (index < 0) return;
+    const auto from = encode(original), to = encode(adapted);
+    messages.edit_text(std::size_t(index), [&](PetariChar16* text, std::size_t units) {
+        if (units != from.size() || !std::equal(from.begin(), from.end(), text)) return;
+        std::copy(to.begin(), to.end(), text);
+        std::fill(text + to.size(), text + units, PetariChar16(0));
+    });
+}
 } // namespace
 
 void galaxy::platform::set_prompt_sticks(unsigned sticks) { prompt_sticks.store(sticks, std::memory_order_relaxed); }
@@ -244,5 +277,6 @@ void galaxy::platform::draw_button_texture(const char* name, void* resource, std
 }
 
 void galaxy::platform::adapt_button_prompts(assets::BmgFile& messages) {
+    for (const auto& line : basic_positions) adapt_basic_position(messages, line.identifier, line.original, line.adapted);
     for (std::size_t i = 0; i < messages.messages().size(); ++i) messages.edit_text(i, adapt);
 }

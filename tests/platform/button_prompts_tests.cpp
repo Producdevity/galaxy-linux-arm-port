@@ -33,8 +33,8 @@ std::uint32_t hash(const char* s) {
 }
 
 // One-message BMG and MessageId table in the shape BmgFile admits.
-std::vector<std::uint8_t> ids() {
-    std::vector<std::uint8_t> b(54);
+std::vector<std::uint8_t> ids(const char* name) {
+    std::vector<std::uint8_t> b(48 + std::strlen(name) + 1);
     put32(b, 0, 1);
     put32(b, 4, 2);
     put32(b, 8, 40);
@@ -45,7 +45,7 @@ std::vector<std::uint8_t> ids() {
     put32(b, 28, hash("Index"));
     put32(b, 32, 0xffffffff);
     put16(b, 36, 4);
-    std::memcpy(b.data() + 48, "Entry", 6);
+    std::memcpy(b.data() + 48, name, std::strlen(name) + 1);
     return b;
 }
 std::vector<std::uint8_t> message(const std::vector<PetariChar16>& text) {
@@ -69,9 +69,13 @@ std::vector<std::uint8_t> message(const std::vector<PetariChar16>& text) {
 std::vector<PetariChar16> words(const char* text) {
     std::vector<PetariChar16> out;
     for (const char* c = text; *c; ++c) {
-        // '#x' is a picture-font tag of type x - '0'.
+        // '#x' is a picture-font tag of type x - '0', '^n' colour n.
         if (*c == '#' && c[1]) {
             out.insert(out.end(), {0x1a, 0x0603, PetariChar16(*++c - '0')});
+            continue;
+        }
+        if (*c == '^' && c[1]) {
+            out.insert(out.end(), {0x1a, 0x08ff, 0, PetariChar16((*++c - '0') << 8)});
             continue;
         }
         out.push_back(PetariChar16(*c));
@@ -79,8 +83,8 @@ std::vector<PetariChar16> words(const char* text) {
     return out;
 }
 
-std::vector<PetariChar16> adapted(const char* text) {
-    BmgFile file{Bytes(message(words(text))), Bytes(ids())};
+std::vector<PetariChar16> adapted(const char* text, const char* name = "Entry") {
+    BmgFile file{Bytes(message(words(text))), Bytes(ids(name))};
     galaxy::platform::adapt_button_prompts(file);
     const auto* text_words = file.text(0);
     const std::vector<PetariChar16> out(text_words, text_words + file.messages()[0].units);
@@ -99,6 +103,10 @@ void messages() {
     check(adapted("Communications with #3 stopped.") == words("Communications with #3 stopped."));
     check(adapted("Unshake #3.") == words("Unshake #3."));
     check(adapted("Press #G or #H to pause. #G alone.") == words("Press #H to pause. #G alone."));
+    check(adapted("Point your #3 at the screen.", "Common_SurfingTutorial001") == words("Let go of #?."));
+    check(adapted("All right, you're on! Now, ^1hold #3\nstraight up^0.", "Common_TamakoroTutorial004") ==
+          words("All right, you're on!\nNow, ^1let go of #?^0."));
+    check(adapted("Point your #3 at it.", "Common_SurfingTutorial001") == words("Point your #6 at it."));
 }
 
 // A picture font shaped like RMGE01's: six 128x128 RGB5A3 sheets of 34x35 cells, codes

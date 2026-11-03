@@ -32,9 +32,14 @@ replacement. Colour tags are skipped and line breaks read as spaces.
 - "tilt", "twist", "hold", "hold your", "up your" and "up on" take the stick
   glyph, since patch 0189 steers the tilt controls with the stick.
 
+The Ray's and the Star Ball's lessons open by asking for the Remote's basic
+position ("Point your [Remote] at the screen", "hold [Remote] straight up"). With
+the stick that position is the stick at rest, so those two lines, found by their
+message labels, read "Let go of [stick]".
+
 The two-player and connection messages keep the Remote. "[minus] or [plus]"
 becomes "[plus]", because minus is unmapped. In the RMGE01 English messages, 45
-messages change: 27 Remote glyphs become X, 6 the pointer and 13 the stick, and 3
+messages change: 27 Remote glyphs become X, 5 the pointer and 14 the stick, and 3
 pause prompts lose the minus.
 
 A font or texture of another shape is left unchanged, with one log line.
@@ -56,7 +61,8 @@ tools/make-button-glyphs.py PATH/TO/kenney_input-prompts src/platform/button_gly
 ## Verification
 
 `galaxy_button_prompts_test` checks:
-- the message rules, including colour tags, word boundaries and minus removal;
+- the message rules, including colour tags, word boundaries, minus removal and
+  the two lesson lines;
 - the glyph cells for each stick count, with untouched neighbours and gaps;
 - idempotence;
 - the talk textures;
