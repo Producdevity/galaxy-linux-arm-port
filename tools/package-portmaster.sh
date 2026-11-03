@@ -30,6 +30,9 @@ cp -R "$root/packaging/ports/smg" "$port"
 "$strip" -o "$port/smg/galaxy.aarch64" "$build/galaxy"
 "$strip" -o "$port/smg/galaxy-setup" "$build/galaxy-setup"
 cp "$root/tools/assets/RMGE01-rev0-gamedata.sha1" "$port/smg/galaxy-gamedata.sha1"
+# The version and commit the game prints, so a log names the package even when the game never ran.
+sed -n 's/^extern const char galaxy_version\[\] = "\(.*\)";$/\1/p' "$build/galaxy_version.cpp" > "$port/smg/VERSION"
+[ -s "$port/smg/VERSION" ] || { echo "no version in $build/galaxy_version.cpp" >&2; exit 1; }
 [ -z "${PROGRAM_LIST:-}" ] || cp "$PROGRAM_LIST" "$port/smg/programs.list"
 mkdir "$port/smg/licenses"
 cp "$root/LICENSE" "$port/smg/licenses/LICENSE.galaxy.txt"

@@ -19,6 +19,7 @@ get_controls
 GAMEDIR="/$directory/ports/smg"
 cd "$GAMEDIR"
 > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
+echo "Package: $(cat VERSION 2>/dev/null || echo unknown)"
 echo "Device: $DEVICE_NAME ($DEVICE_CPU, ${DEVICE_RAM} GB), $CFW_NAME $CFW_VERSION, PortMaster $PM_VERSION, kernel $(uname -r)"
 
 prepared() {
