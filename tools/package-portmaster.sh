@@ -45,7 +45,7 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 cp "$port/Super Mario Galaxy.sh" "$stage/"
 cp -R "$port/smg" "$stage/smg"
-cp "$port/port.json" "$port/gameinfo.xml" "$port/screenshot.jpg" "$stage/smg/"
+cp "$port/port.json" "$port/gameinfo.xml" "$port/screenshot.jpg" "$port/cover.jpg" "$stage/smg/"
 cp "$port/README.md" "$stage/smg/smg.md"
 (cd "$stage" && COPYFILE_DISABLE=1 zip -qrX9 "$out/smg.zip" "Super Mario Galaxy.sh" smg)
 echo "$port"
