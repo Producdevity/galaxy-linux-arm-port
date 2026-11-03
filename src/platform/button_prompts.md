@@ -1,0 +1,66 @@
+# Handheld button prompts
+
+The game's button prompts show the handheld controls that `sdl_input.md` maps to
+the Wii controls. Petari patch 0198 calls this module at three load points, before
+anything is drawn. Each edit is made in place: in the picture font's archive bytes
+before ResFont attaches them, in the IconAButton archive's talk-icon textures when
+a LayoutHolder indexes them, and in MessageData's decoded copy of `message.bmg`.
+Nothing is copied.
+
+Messages are the only text that uses the font's button glyphs; no layout text box
+and no Petari code inserts them. Their cells are redrawn as follows:
+
+| Code | Wii glyph | Handheld glyph |
+|--|--|--|
+| `0` | A | A |
+| `1` | B | B |
+| `5` | 1 (unused) | X, the spin |
+| `6` | 2 (unused) | Right stick; D-pad with fewer than two sticks |
+| `?` | Nunchuk stick | Left stick; D-pad without sticks |
+| `C` | D-pad | D-pad |
+| `H` | + | Start |
+| `I` | Z | L1 |
+
+C, Home, the Remote and the Nunchuk keep their glyphs, since no message names
+their buttons. The talk icon's two A textures (48x48 with its shadow and
+40x40, IA4) are redrawn to match.
+
+A message's Remote glyph stands for a gesture, so the text before it decides the
+replacement. Colour tags are skipped and line breaks read as spaces.
+- "shake" becomes "press" and takes the X glyph.
+- "aim", "aim your", "point your" and "screen with" take the pointer glyph.
+- "tilt", "twist", "hold", "hold your", "up your" and "up on" take the stick
+  glyph, since patch 0189 steers the tilt controls with the stick.
+
+The two-player and connection messages keep the Remote. "[minus] or [plus]"
+becomes "[plus]", because minus is unmapped. In the RMGE01 English messages, 45
+messages change: 27 Remote glyphs become X, 6 the pointer and 13 the stick, and 3
+pause prompts lose the minus.
+
+A font or texture of another shape is left unchanged, with one log line.
+
+## Glyph images
+
+`button_glyphs/` holds the images as 8-bit PAM files, 46 KB in all. Only
+`cmake/EmbedFiles.cmake` reads them, compiling them into the executable. The
+shapes are Kenney's Input Prompts 1.5a Steam Deck vector icons (CC0,
+`button_glyphs/LICENSE.kenney.txt`). `tools/make-button-glyphs.py` draws them like
+the game's own buttons: white body, steel-blue rim lit from the upper right, black
+outline and a dark symbol, box-filtered down from 8x. The script needs
+ImageMagick 7 and the extracted pack:
+
+```sh
+tools/make-button-glyphs.py PATH/TO/kenney_input-prompts src/platform/button_glyphs
+```
+
+## Verification
+
+`galaxy_button_prompts_test` checks:
+- the message rules, including colour tags, word boundaries and minus removal;
+- the glyph cells for each stick count, with untouched neighbours and gaps;
+- idempotence;
+- the talk textures;
+- that fonts and textures of another shape are rejected.
+
+Given an original `message.bmg` and `messageid.tbl`, it prints every message it
+changes.

@@ -137,6 +137,18 @@ const PetariChar16* BmgFile::text(std::size_t index) const {
         throw AssetError("BMG message index outside INF1");
     return text_.data() + messages_[index].byte_offset / 2;
 }
+void BmgFile::edit_text(std::size_t index, const std::function<void(PetariChar16*, std::size_t)>& edit) {
+    if (index >= messages_.size())
+        throw AssetError("BMG message index outside INF1");
+    auto& message = messages_[index];
+    auto* text = text_.data() + message.byte_offset / 2;
+    edit(text, message.units);
+    try {
+        message.units = text::validate_message(text, message.units + 1);
+    } catch (const std::runtime_error& error) {
+        throw AssetError(error.what());
+    }
+}
 int BmgFile::find(std::string_view identifier) const noexcept {
     const auto found = std::lower_bound(identifiers_.begin(), identifiers_.end(), identifier,
                                         [](const auto& pair, std::string_view value) { return pair.first < value; });

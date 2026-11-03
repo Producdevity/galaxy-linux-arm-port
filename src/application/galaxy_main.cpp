@@ -2,6 +2,7 @@
 #include "compat/native_heap.hpp"
 #include "graphics/gles_renderer.hpp"
 #include "graphics/native_gx_sdk.hpp"
+#include "platform/button_prompts.hpp"
 #include "platform/native_ai.hpp"
 #include "platform/native_input.hpp"
 #include "platform/native_lifecycle.hpp"
@@ -313,6 +314,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     prepare_programs(renderer, display.window);
     platform::SdlAudioOutput audio;
     platform::NativeAiBinding audio_binding(audio);
+    platform::set_prompt_sticks(analog_sticks());
     platform::SdlInput input(-1, analog_sticks());
     platform::NativeInputBinding input_binding(input);
     DrawSink sink(renderer);

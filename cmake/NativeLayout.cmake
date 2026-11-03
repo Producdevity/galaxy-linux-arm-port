@@ -28,7 +28,7 @@ add_library(petari_native_layout STATIC
     "${PETARI_SOURCE_DIR}/src/Game/Screen/ReplaceTagProcessor.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/Screen/LayoutCoreUtil.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/Util/MessageUtil.cpp")
-target_link_libraries(petari_native_layout PUBLIC petari_native_arc petari_native_messages petari_native_charwriter petari_native_math petari_native_memory)
+target_link_libraries(petari_native_layout PUBLIC petari_native_arc petari_native_messages galaxy_button_prompts petari_native_charwriter petari_native_math petari_native_memory)
 target_compile_options(petari_native_layout PRIVATE -ffunction-sections -fdata-sections -ffp-contract=off)
 if(BUILD_TESTING)
     add_executable(petari_native_layout_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/native_layout_tests.cpp"

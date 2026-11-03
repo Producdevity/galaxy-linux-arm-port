@@ -17,3 +17,11 @@ Game data is user supplied and is not covered by Petari's source license.
 submodule (https://github.com/facebook/zstd), under its BSD license in
 `third_party/zstd/LICENSE`. The PortMaster package ships it as
 `licenses/LICENSE.zstd.txt`.
+
+## Kenney Input Prompts
+
+The handheld button glyphs in `src/platform/button_glyphs` are drawn from
+Kenney's Input Prompts 1.5a (https://kenney.nl/assets/input-prompts), dedicated
+to the public domain under CC0 1.0. Its licence file is kept as
+`src/platform/button_glyphs/LICENSE.kenney.txt`, and the PortMaster package ships
+it as `licenses/LICENSE.kenney.txt`.

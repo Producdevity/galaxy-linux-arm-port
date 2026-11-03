@@ -1,0 +1,248 @@
+#include "platform/button_prompts.hpp"
+#include "assets/bmg.hpp"
+#include "compat/message_tags.hpp"
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <stdexcept>
+#include <string>
+
+namespace galaxy::platform {
+// Generated from src/platform/button_glyphs by cmake/EmbedFiles.cmake.
+const unsigned char* button_glyph_file(const char* name, std::size_t& size);
+}
+
+namespace {
+std::atomic<unsigned> prompt_sticks{2};
+
+struct Image {
+    unsigned width, height, depth;
+    const unsigned char* pixels;
+};
+
+// The embedded glyphs are 8-bit PAM images made by tools/make-button-glyphs.py.
+Image image(const char* name) {
+    std::size_t size = 0;
+    const auto* data = galaxy::platform::button_glyph_file(name, size);
+    const std::string header(reinterpret_cast<const char*>(data), data ? std::min<std::size_t>(size, 128) : 0);
+    const auto end = header.find("ENDHDR\n");
+    unsigned width = 0, height = 0, depth = 0, maxval = 0;
+    if (end == std::string::npos ||
+        std::sscanf(header.c_str(), "P7\nWIDTH %u\nHEIGHT %u\nDEPTH %u\nMAXVAL %u", &width, &height, &depth, &maxval) != 4 ||
+        maxval != 255 || (depth != 2 && depth != 4) || size - end - 7 != std::size_t(width) * height * depth)
+        throw std::logic_error(std::string("invalid embedded button glyph ") + name);
+    return {width, height, depth, data + end + 7};
+}
+
+std::uint16_t be16(const unsigned char* p) { return std::uint16_t(p[0] << 8 | p[1]); }
+std::uint32_t be32(const unsigned char* p) { return std::uint32_t(be16(p)) << 16 | be16(p + 2); }
+
+unsigned scale(unsigned value, unsigned max) { return (value * max + 127) / 255; }
+
+// GX RGB5A3: opaque texels keep five bits per channel, translucent ones three alpha bits and four per channel.
+std::uint16_t rgb5a3(const unsigned char* rgba) {
+    const unsigned alpha = scale(rgba[3], 7);
+    if (alpha == 7)
+        return std::uint16_t(0x8000 | scale(rgba[0], 31) << 10 | scale(rgba[1], 31) << 5 | scale(rgba[2], 31));
+    if (alpha == 0) return 0;
+    return std::uint16_t(alpha << 12 | scale(rgba[0], 15) << 8 | scale(rgba[1], 15) << 4 | scale(rgba[2], 15));
+}
+
+struct Font {
+    unsigned char* bytes;
+    std::size_t size;
+    std::size_t glyphs = 0, cmaps[4] = {}, cmap_count = 0;
+
+    bool section(std::size_t at, std::size_t bytes_needed) const { return at <= size && bytes_needed <= size - at; }
+
+    // The glyph index ResFontBase maps the code to, or -1.
+    long glyph(std::uint16_t code) const {
+        for (std::size_t i = 0; i < cmap_count; ++i) {
+            const auto* map = bytes + cmaps[i];
+            const auto begin = be16(map + 8), end = be16(map + 10), method = be16(map + 12);
+            if (code < begin || code > end) continue;
+            if (method == 0) return be16(map + 20) + (code - begin);
+            if (method == 1 && section(cmaps[i] + 20, 2u * (end - begin + 1u))) {
+                const auto index = be16(map + 20 + 2 * (code - begin));
+                return index == 0xffff ? -1 : long(index);
+            }
+            if (method == 2 && section(cmaps[i] + 20, 2)) {
+                const auto count = be16(map + 20);
+                for (unsigned k = 0; k < count && section(cmaps[i] + 22 + 4u * k, 4); ++k)
+                    if (be16(map + 22 + 4 * k) == code) return be16(map + 24 + 4 * k);
+            }
+        }
+        return -1;
+    }
+};
+
+// Cells of the original RMGE01 picture font: 34x35 RGB5A3 cells, three by three on 128x128 sheets.
+constexpr unsigned cell_width = 34, cell_height = 35, sheet_side = 128, cells_per_row = 3, sheet_cells = 9;
+
+void draw_cell(unsigned char* sheet, unsigned cell, const Image& glyph) {
+    const unsigned left = cell % cells_per_row * (cell_width + 1), top = cell / cells_per_row * (cell_height + 1);
+    for (unsigned y = 0; y < cell_height; ++y)
+        for (unsigned x = 0; x < cell_width; ++x) {
+            const unsigned sx = left + x, sy = top + y;
+            const auto texel = rgb5a3(glyph.pixels + 4 * (y * cell_width + x));
+            unsigned char* out = sheet + ((sy / 4) * (sheet_side / 4) + sx / 4) * 32 + ((sy % 4) * 4 + sx % 4) * 2;
+            out[0] = std::uint8_t(texel >> 8);
+            out[1] = std::uint8_t(texel);
+        }
+}
+
+bool picture_font(Font& font) {
+    const auto* b = font.bytes;
+    if (font.size < 16 || std::memcmp(b, "RFNT", 4) || be16(b + 4) != 0xfeff) return false;
+    std::size_t at = be16(b + 12);
+    for (unsigned count = be16(b + 14); count && font.section(at, 8); --count) {
+        const auto length = be32(b + at + 4);
+        if (length < 8 || !font.section(at, length)) return false;
+        if (!std::memcmp(b + at, "TGLP", 4) && length >= 32) font.glyphs = at;
+        if (!std::memcmp(b + at, "CMAP", 4) && length >= 22 && font.cmap_count < 4) font.cmaps[font.cmap_count++] = at;
+        at += length;
+    }
+    if (!font.glyphs || !font.cmap_count) return false;
+    const auto* t = b + font.glyphs;
+    const auto sheets = be16(t + 16);
+    return t[8] == cell_width && t[9] == cell_height && be32(t + 12) == sheet_side * sheet_side * 2 &&
+           be16(t + 18) == 5 && be16(t + 20) == cells_per_row && be16(t + 22) == 3 && be16(t + 24) == sheet_side &&
+           be16(t + 26) == sheet_side && font.section(be32(t + 28), std::size_t(sheets) * be32(t + 12));
+}
+
+void report(const char* what) {
+    static std::atomic<bool> reported{false};
+    if (!reported.exchange(true)) std::fprintf(stderr, "Button prompts: %s; the Wii buttons stay.\n", what);
+}
+
+void draw_ia4(unsigned char* texels, const Image& glyph) {
+    for (unsigned y = 0; y < glyph.height; ++y)
+        for (unsigned x = 0; x < glyph.width; ++x) {
+            const auto* p = glyph.pixels + 2 * (y * glyph.width + x);
+            const auto alpha = scale(p[1], 15);
+            texels[((y / 4) * (glyph.width / 8) + x / 8) * 32 + (y % 4) * 8 + x % 8] =
+                std::uint8_t(alpha << 4 | (alpha ? scale(p[0], 15) : 0));
+        }
+}
+
+using galaxy::text::tag_bytes;
+constexpr PetariChar16 tag_start = 0x1a, picture_tag = 0x0603;
+// Picture-font tag types are the glyph's code minus '0'.
+enum : PetariChar16 { remote = 0x03, spin = 0x05, pointer = 0x06, stick = 0x0f, minus = 0x17, plus = 0x18 };
+
+// The text read so far, without tags (colour tags often wrap a verb). Lower-case ASCII, line
+// breaks as spaces, and a picture-font glyph as one non-letter.
+struct Recent {
+    static constexpr unsigned capacity = 16;
+    PetariChar16 letters[capacity] = {};
+    std::size_t positions[capacity] = {};
+    unsigned count = 0;
+
+    void push(PetariChar16 c, std::size_t at) {
+        if (count == capacity) {
+            std::copy(letters + 1, letters + capacity, letters);
+            std::copy(positions + 1, positions + capacity, positions);
+            --count;
+        }
+        letters[count] = c >= 'A' && c <= 'Z' ? PetariChar16(c + 32) : c == '\n' ? PetariChar16(' ') : c;
+        positions[count++] = at;
+    }
+    // The text ends with this phrase, starting at a word boundary.
+    bool ends(const char* phrase) const {
+        const unsigned length = unsigned(std::strlen(phrase));
+        if (length > count) return false;
+        for (unsigned i = 0; i < length; ++i)
+            if (letters[count - length + i] != PetariChar16(phrase[i])) return false;
+        return length == count || letters[count - length - 1] < 'a' || letters[count - length - 1] > 'z';
+    }
+};
+
+PetariChar16 remote_control(PetariChar16* text, const Recent& recent) {
+    if (recent.ends("shake ")) {
+        // "Shake [Remote]" becomes "Press [X]", the button that spins.
+        static const char press[] = "press";
+        for (unsigned i = 0; i < 5; ++i) {
+            PetariChar16& letter = text[recent.positions[recent.count - 6 + i]];
+            letter = i == 0 && letter == 'S' ? PetariChar16('P') : PetariChar16(press[i]);
+        }
+        return spin;
+    }
+    for (const char* phrase : {"aim ", "aim your ", "point your ", "screen with "})
+        if (recent.ends(phrase)) return pointer;
+    // Patch 0189 steers the game's tilt controls with the stick.
+    for (const char* phrase : {"tilt ", "twist ", "hold ", "hold your ", "up your ", "up on "})
+        if (recent.ends(phrase)) return stick;
+    return remote;
+}
+
+void adapt(PetariChar16* text, std::size_t units) {
+    Recent recent;
+    for (std::size_t i = 0; i < units;) {
+        if (text[i] != tag_start) {
+            recent.push(text[i], i);
+            ++i;
+            continue;
+        }
+        static const PetariChar16 minus_or_plus[] = {tag_start, picture_tag, minus, ' ', 'o', 'r', ' ', tag_start, picture_tag, plus};
+        constexpr std::size_t removed = 7, pattern = sizeof(minus_or_plus) / sizeof(minus_or_plus[0]);
+        if (units - i >= pattern && std::equal(minus_or_plus, minus_or_plus + pattern, text + i)) {
+            std::memmove(text + i, text + i + removed, (units + 1 - i - removed) * sizeof(PetariChar16));
+            std::fill(text + units + 1 - removed, text + units + 1, PetariChar16(0));
+            units -= removed;
+            continue;
+        }
+        if (text[i + 1] == picture_tag) {
+            if (text[i + 2] == remote) text[i + 2] = remote_control(text, recent);
+            recent.push('#', i);
+        }
+        i += tag_bytes(text + i + 1) / 2;
+    }
+}
+} // namespace
+
+void galaxy::platform::set_prompt_sticks(unsigned sticks) { prompt_sticks.store(sticks, std::memory_order_relaxed); }
+
+void galaxy::platform::draw_button_glyphs(void* resource, std::size_t size) {
+    Font font{static_cast<unsigned char*>(resource), size};
+    if (!resource || !picture_font(font)) return report("the picture font has an unexpected shape");
+    const unsigned sticks = prompt_sticks.load(std::memory_order_relaxed);
+    const struct { std::uint16_t code; const char* glyph; } glyphs[] = {
+        {'0', "a"}, {'1', "b"}, {'5', "x"}, {'6', sticks >= 2 ? "stick_r" : "dpad"},
+        {'?', sticks >= 1 ? "stick_l" : "dpad"}, {'C', "dpad"}, {'H', "start"}, {'I', "l1"}};
+    const auto* t = font.bytes + font.glyphs;
+    const unsigned cells = sheet_cells * be16(t + 16);
+    for (const auto& entry : glyphs) {
+        const long index = font.glyph(entry.code);
+        if (index < 0 || unsigned(index) >= cells) {
+            report("the picture font lacks a button glyph");
+            continue;
+        }
+        const auto glyph = image(entry.glyph);
+        if (glyph.width != cell_width || glyph.height != cell_height || glyph.depth != 4)
+            throw std::logic_error("embedded button glyph does not fit the picture font");
+        draw_cell(font.bytes + be32(t + 28) + (index / sheet_cells) * be32(t + 12), index % sheet_cells, glyph);
+    }
+}
+
+void galaxy::platform::draw_button_texture(const char* name, void* resource, std::size_t size) {
+    const char* glyph = !name ? nullptr : !std::strcmp(name, "myiconabutton00.tpl") ? "talk_a_48"
+                                        : !std::strcmp(name, "myiconabutton01.tpl") ? "talk_a_40" : nullptr;
+    if (!glyph || !resource) return;
+    auto* b = static_cast<unsigned char*>(resource);
+    const auto icon = image(glyph);
+    if (size < 12 || be32(b) != 0x0020af30 || be32(b + 4) != 1 || be32(b + 8) > size - 8) return;
+    const auto header = be32(b + be32(b + 8));
+    if (header > size - 12 || be16(b + header) != icon.height || be16(b + header + 2) != icon.width ||
+        be32(b + header + 4) != 2 || icon.depth != 2)
+        return report("the talk icon has an unexpected shape");
+    const auto texels = be32(b + header + 8);
+    if (texels > size || std::size_t(icon.width) * icon.height > size - texels)
+        return report("the talk icon has an unexpected shape");
+    draw_ia4(b + texels, icon);
+}
+
+void galaxy::platform::adapt_button_prompts(assets::BmgFile& messages) {
+    for (std::size_t i = 0; i < messages.messages().size(); ++i) messages.edit_text(i, adapt);
+}

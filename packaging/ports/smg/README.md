@@ -48,6 +48,8 @@ helps the next release prepare them for everyone.
 The Star Ball and the Ray, which you steer by tilting the Remote on a Wii, steer
 with the stick.
 
+The game's button prompts show these buttons instead of the Wii's.
+
 On devices without analog sticks, such as the RG35XX SP, the D-Pad moves Mario,
 L2 + D-Pad controls the camera and R2 + D-Pad moves the pointer. On devices with
 one stick, R2 + D-Pad moves the pointer.

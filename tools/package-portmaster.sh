@@ -38,6 +38,7 @@ mkdir "$port/smg/licenses"
 cp "$root/LICENSE" "$port/smg/licenses/LICENSE.galaxy.txt"
 cp "$root/third_party/petari/LICENSE" "$port/smg/licenses/LICENSE.petari.txt"
 cp "$root/third_party/zstd/LICENSE" "$port/smg/licenses/LICENSE.zstd.txt"
+cp "$root/src/platform/button_glyphs/LICENSE.kenney.txt" "$port/smg/licenses/LICENSE.kenney.txt"
 
 # PortMaster's release zips keep the launcher at the root and move the catalogue
 # files into the port folder, with the README renamed after the port.

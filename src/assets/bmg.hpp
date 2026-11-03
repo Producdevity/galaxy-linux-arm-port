@@ -3,6 +3,7 @@
 #include "assets/bytes.hpp"
 #include "compat/native_text.h"
 #include <array>
+#include <functional>
 #include <string>
 #include <utility>
 
@@ -31,6 +32,9 @@ public:
     const std::vector<BmgNode>& nodes() const noexcept { return nodes_; }
     const std::vector<std::uint16_t>& branches() const noexcept { return branches_; }
     const PetariChar16* text(std::size_t index) const;
+    // Rewrites one message in place: edit receives its text and length in units. The message may
+    // become shorter, never longer, and must stay valid.
+    void edit_text(std::size_t index, const std::function<void(PetariChar16*, std::size_t)>& edit);
     int find(std::string_view identifier) const noexcept;
     const std::vector<std::pair<std::string, int>>& identifiers() const noexcept { return identifiers_; }
 
