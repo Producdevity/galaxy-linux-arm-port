@@ -81,7 +81,8 @@ void fatal_signal(int signal, siginfo_t* info, void* context) {
     raise(signal);
 }
 
-void report_fatal_signals() {
+// Before the executable's other static constructors, so a crash in them is reported too.
+__attribute__((constructor(101))) void report_fatal_signals() {
     dl_iterate_phdr([](dl_phdr_info* module, std::size_t, void*) {
         for (int i = 0; i < module->dlpi_phnum; ++i) {
             const auto& header = module->dlpi_phdr[i];
@@ -365,7 +366,6 @@ int main(int argc, char** argv) {
         return 2;
     }
     setvbuf(stdout, nullptr, _IOLBF, 0);
-    report_fatal_signals();
     std::printf("Super Mario Galaxy port %s, build %s\n", galaxy_version, build_id);
     int status = 0;
     try {
