@@ -42,6 +42,9 @@ finishes it during the retrace wait and the next frame's movement, as the consol
 GPU drew while the CPU computed the next state; MainLoopFramework::completeDrawDone
 waits before that next frame animates or draws. Releasing a GX source drains the
 decoder first, and scene changes complete draw syncs before destroying a scene.
+The frame's XFB becomes the one retraces show only after that wait (patch 0197):
+a retrace that came earlier, such as one the XFB exchange waits for during a slow
+frame, would show the buffer before its display copy, three frames old.
 
 Before sleeping, VIWaitForRetrace runs the registered idle work on the owner
 thread until it reports nothing left or the retrace is due. A producer on another
