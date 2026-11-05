@@ -16,22 +16,29 @@ compressed with bzip2, LZMA or PURGE are rejected.
 
 The DATA partition is found through the disc partition table at 0x40000 and its
 header's data offset, then matched to the image's partition data entry. The
-partition's game ID must be RMGE01, disc 0, revision 0. The FST is parsed by the
-runtime's `assets::DiscTable`, so setup and game agree on names, sizes and
-offsets. `main.dol` must match the pinned SHA-1; the asset spans and that digest
-come from `tools/extract_embedded_assets.py --emit-header` at build time.
+partition's game ID must be RMGE01 or RMGP01, disc 0, and its `main.dol` must match
+that disc's SHA-1 in Petari's config, checked before anything is written. Another
+revision is therefore refused by its executable, and the error names the ID,
+revision and digest found. The FST is parsed by the runtime's `assets::DiscTable`,
+so setup and game agree on names, sizes and offsets. The asset spans and digests
+come from `tools/extract_embedded_assets.py --emit-header` at build time. Petari
+places the three assets at the same addresses on both discs.
 
 With a manifest (`tools/assets/RMGE01-rev0-gamedata.sha1`, SHA-1 per gamedata
-path), every written file must match and none may be missing. Output is written
+path), every written file of the USA disc must match and none may be missing. No
+manifest exists for RMGP01, so a PAL disc rests on the image's own hashes and
+its `main.dol`. Output is written
 under `PORT_DIR/.setup-work`, synced, then renamed over `gamedata` and
-`embedded`; `gamedata/.prepared` marks completion and makes reruns exit at once.
+`embedded`; `gamedata/.prepared` names the disc, marks completion and makes reruns
+exit at once.
 Progress and errors are single stdout lines (`ERROR: ...`, exit status 1), as
 PortMaster's patcher shows them.
 
 Host tests cover SHA-1 vectors, generator skipping, and a synthetic RVZ with a
 partition table, raw partition header, exception lists, a packed padding run,
-files crossing groups, manifest mismatch and a damaged header. The real RVZ of
-the supported disc extracted byte-identical to the reference tree (2,372 files).
+files crossing groups, manifest mismatch, a damaged header, both game IDs and a
+rejected one. The real USA RVZ extracted byte-identical to the reference tree
+(2,372 files). No real PAL image has been read.
 Zstandard decoding uses the pinned `third_party/zstd` (v1.5.6, BSD-3-Clause)
 decompressor, linked statically because some firmware ships no libzstd.
 

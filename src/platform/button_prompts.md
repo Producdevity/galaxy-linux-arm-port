@@ -44,6 +44,10 @@ pause prompts lose the minus.
 
 A font or texture of another shape is left unchanged, with one log line.
 
+The phrases were read from the USA disc's English, Spanish and French text. Glyphs
+change on any disc, but PAL text that words a gesture differently keeps the Remote
+glyph, as do German, Italian and Dutch, whose text hasn't been seen.
+
 ## Glyph images
 
 `button_glyphs/` holds the images as 8-bit PAM files, 46 KB in all. Only

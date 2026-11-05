@@ -8,7 +8,8 @@ and save services. Petari keeps its CC0 license and upstream credits. This
 project is not affiliated with Nintendo.
 
 No game data is distributed. You need your own copy of Super Mario Galaxy (USA,
-revision 0, game ID RMGE01) as an RVZ or WIA disc image. The port prepares the
+revision 0, game ID RMGE01, or Europe, game ID RMGP01) as an RVZ or WIA disc image.
+The European disc has not been tested on a real dump yet. The port prepares the
 game files from it on the device the first time it runs.
 
 ## Status

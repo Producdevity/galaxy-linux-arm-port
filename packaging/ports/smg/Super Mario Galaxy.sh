@@ -23,7 +23,10 @@ echo "Package: $(cat VERSION 2>/dev/null || echo unknown)"
 echo "Device: $DEVICE_NAME ($DEVICE_CPU, ${DEVICE_RAM} GB), $CFW_NAME $CFW_VERSION, PortMaster $PM_VERSION, kernel $(uname -r)"
 
 prepared() {
-  [ "$(cat gamedata/.prepared 2>/dev/null)" = "RMGE01 revision 0, setup 1" ]
+  case "$(cat gamedata/.prepared 2>/dev/null)" in
+    "RMGE01 revision 0, setup 1"|"RMGP01 revision 0, setup 1") return 0 ;;
+  esac
+  return 1
 }
 
 # The first launch builds gamedata/ from the disc image in gamefiles/.
@@ -41,6 +44,7 @@ if ! prepared; then
   fi
 fi
 
+echo "Game data: $(cat gamedata/.prepared)"
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 $ESUDO chmod +x "$GAMEDIR/galaxy.${DEVICE_ARCH}"
 mkdir -p saves shadercache

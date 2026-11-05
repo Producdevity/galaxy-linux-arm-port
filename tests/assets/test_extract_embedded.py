@@ -87,6 +87,19 @@ class EmbeddedTests(unittest.TestCase):
         self.assertEqual(digest, "9a71008ae1ee9010e267fa67d1f0b0d4f0e895dd")
         self.assertEqual(symbols["ErrorMessageArchive.arc"], (0x8053dfe0, 0x9ac0))
         self.assertEqual(set(symbols), set(module.ASSETS.values()))
+        digest, european = module.pinned_contract("RMGP01")
+        self.assertEqual(digest, "9bd1daa520bd1f573b6a4b82e03336e9c51b511f")
+        self.assertEqual(european, symbols)
+
+    def test_header_lists_every_disc(self):
+        header = module.contract_header({region: module.pinned_contract(region) for region in module.REGIONS})
+        self.assertIn('{"RMGE01", "9a71008ae1ee9010e267fa67d1f0b0d4f0e895dd", true, {', header)
+        self.assertIn('{"RMGP01", "9bd1daa520bd1f573b6a4b82e03336e9c51b511f", false, {', header)
+        self.assertEqual(header.count('{"ErrorMessageArchive.arc", 0x8053dfe0, 0x9ac0}'), 2)
+
+    def test_unknown_dol_names_no_contract(self):
+        with self.assertRaisesRegex(ValueError, "supported disc"):
+            module.contract_for(self.dol)
 
 
 if __name__ == "__main__":

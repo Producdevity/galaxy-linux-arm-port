@@ -16,8 +16,6 @@
 using namespace galaxy::setup;
 
 namespace {
-constexpr char marker_text[] = "RMGE01 revision 0, setup 1\n";
-
 bool exists(const std::string& path) { struct stat info {}; return ::lstat(path.c_str(), &info) == 0; }
 std::string read_text(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
@@ -59,7 +57,7 @@ std::string find_image(const std::string& directory) {
     if (supported.size() > 1) throw SetupError("put only one disc image in the gamefiles folder");
     if (supported.empty() && !other.empty())
         throw SetupError(other.front() + ": only RVZ (or WIA) disc images are supported so far");
-    if (supported.empty()) throw SetupError("put your Super Mario Galaxy (USA) disc image (.rvz) in the gamefiles folder");
+    if (supported.empty()) throw SetupError("put your Super Mario Galaxy (USA or Europe) disc image (.rvz) in the gamefiles folder");
     return supported.front();
 }
 void publish(const std::string& work, const std::string& port, const char* name) {
@@ -80,7 +78,7 @@ int main(int argc, char** argv) {
     const std::string gamefiles = argv[1], port = argv[2];
     const auto marker = port + "/gamedata/.prepared";
     try {
-        if (exists(marker) && read_text(marker) == marker_text) {
+        if (exists(marker) && valid_prepared_marker(read_text(marker))) {
             std::puts("Game files are already prepared.");
             return 0;
         }
@@ -101,7 +99,7 @@ int main(int argc, char** argv) {
         });
         {
             std::ofstream out(work + "/gamedata/.prepared", std::ios::binary);
-            out << marker_text;
+            out << prepared_marker(game.id);
             if (!out.flush()) throw SetupError("cannot write the preparation marker");
         }
         ::sync();

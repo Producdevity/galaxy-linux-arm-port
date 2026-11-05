@@ -67,13 +67,16 @@ struct Disc {
     std::uint8_t seed[68];
     Bytes file_a = pattern(0x1234, 1), file_b = pattern(0x9000, 2), file_c = pattern(0x100, 3), table_bytes;
 
-    Disc() {
-        std::memcpy(raw.data(), "RMGE01", 6);
+    explicit Disc(const char* id = "RMGE01") {
+        std::memcpy(raw.data(), id, 6);
         put32(raw, 0x40000, 1); put32(raw, 0x40004, 0x40020 >> 2);
         put32(raw, 0x40020, partition >> 2); put32(raw, 0x40024, 0);
         put32(raw, partition + 0x2b8, 0x20000 >> 2);
-        std::memcpy(part.data(), "RMGE01", 6);
+        std::memcpy(part.data(), id, 6);
         put32(part, 0x420, 0x2440 >> 2); put32(part, 0x424, 0x3000 >> 2);
+        // main.dol: one section of 0x40 bytes at 0x80004000.
+        put32(part, 0x2440, 0x100); put32(part, 0x2440 + 0x48, 0x80004000); put32(part, 0x2440 + 0x90, 0x40);
+        for (unsigned i = 0; i < 0x40; ++i) part[0x2540 + i] = static_cast<std::uint8_t>(i + 1);
         // Root, "Data" directory holding b.arc, then a.bin and c.bin at the root.
         const char names[] = "Data\0b.arc\0a.bin\0c.bin";
         const std::uint32_t entries = 5, table = entries * 12;
@@ -102,6 +105,7 @@ struct Disc {
         junk.generate(part.data() + 5 * 0x7c00 + 0x100, 0x7c00 - 0x100);
     }
     const Bytes& fst() const { return table_bytes; }
+    Bytes dol() const { return Bytes(part.begin() + 0x2440, part.begin() + 0x2580); }
 
     std::string write(const std::string& path, bool damage = false) const {
         Bytes file(0x48 + 0xdc), groups, payload;
@@ -183,9 +187,19 @@ void synthetic_disc(const std::string& dir) {
     Manifest manifest{{"sys/fst.bin", hex(disc.fst())}, {"files/Data/b.arc", hex(disc.file_b)},
                       {"files/a.bin", hex(disc.file_a)}, {"files/c.bin", hex(disc.file_c)}};
     const auto work = dir + "/work";
+    const auto dol_hash = hex(disc.dol());
+    const auto error = failure([&] { prepare_game(image, dir + "/unknown-dol", &manifest, {}); });
+    require(error == "main.dol of RMGE01 revision 0 is not a supported release (SHA-1 " + dol_hash + ")", "unknown DOL named");
+    require(read_file(dir + "/unknown-dol/gamedata/sys/fst.bin").empty(), "the DOL is checked before anything is extracted");
+
+    const SupportedDisc discs[] = {
+        {"RMGE01", dol_hash.c_str(), true, {{"one.bin", 0x80004000, 0x10}, {"two.bin", 0x80004010, 0x8}, {"three.bin", 0x80004038, 0x8}}},
+        {"RMGP01", dol_hash.c_str(), false, {{"one.bin", 0x80004000, 0x10}, {"two.bin", 0x80004010, 0x8}, {"three.bin", 0x80004038, 0x8}}},
+    };
     std::uint64_t reported = 0;
-    const auto error = failure([&] { prepare_game(image, work, &manifest, [&](std::uint64_t done, std::uint64_t) { reported = done; }); });
-    require(error == "main.dol differs from the supported revision", "verified files precede the pinned DOL check");
+    const auto game = prepare_game(image, work, &manifest, [&](std::uint64_t done, std::uint64_t) { reported = done; }, discs, 2);
+    require(!std::strcmp(game.id, "RMGE01"), "disc reported");
+    require(read_file(work + "/embedded/three.bin") == Bytes(disc.part.begin() + 0x2578, disc.part.begin() + 0x2580), "embedded span carved");
     require(reported == disc.file_a.size() + disc.file_b.size() + disc.file_c.size(), "progress covers all file bytes");
     require(read_file(work + "/gamedata/files/Data/b.arc") == disc.file_b, "file spanning groups extracted");
     require(read_file(work + "/gamedata/files/c.bin") == disc.file_c, "file inside a packed group extracted");
@@ -193,8 +207,24 @@ void synthetic_disc(const std::string& dir) {
 
     manifest["files/a.bin"] = std::string(40, '0');
     WiaImage again(path, nullptr);
-    const auto mismatch = failure([&] { prepare_game(again, dir + "/work2", &manifest, {}); });
+    const auto mismatch = failure([&] { prepare_game(again, dir + "/work2", &manifest, {}, discs, 2); });
     require(mismatch == "extracted file does not match the reference: files/a.bin", "manifest mismatch rejected");
+
+    const Disc european("RMGP01");
+    const auto european_path = european.write(dir + "/europe.rvz");
+    WiaImage pal(european_path, nullptr);
+    const auto pal_game = prepare_game(pal, dir + "/work3", &manifest, {}, discs, 2);
+    require(!std::strcmp(pal_game.id, "RMGP01"), "the PAL disc is accepted without the USA file list");
+    require(read_file(dir + "/work3/gamedata/files/a.bin") == european.file_a, "PAL file extracted");
+    require(read_file(dir + "/work3/embedded/one.bin") == Bytes(european.part.begin() + 0x2540, european.part.begin() + 0x2550), "PAL embedded span carved");
+
+    const Disc other("RMGJ01");
+    WiaImage japanese(other.write(dir + "/japan.rvz"), nullptr);
+    require(failure([&] { prepare_game(japanese, dir + "/work4", nullptr, {}, discs, 2); }) ==
+            "this is not Super Mario Galaxy (USA or Europe): found RMGJ01 revision 0", "other discs are named and rejected");
+
+    require(valid_prepared_marker("RMGE01 revision 0, setup 1\n") && valid_prepared_marker("RMGP01 revision 0, setup 1\n") &&
+            !valid_prepared_marker("RMGJ01 revision 0, setup 1\n"), "both discs' markers are valid");
 
     disc.write(dir + "/damaged.rvz", true);
     require(failure([&] { WiaImage damaged(dir + "/damaged.rvz", nullptr); }) == "disc image header is damaged",

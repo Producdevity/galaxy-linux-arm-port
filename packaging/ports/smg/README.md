@@ -7,7 +7,8 @@ No game data is included. You need your own copy of Super Mario Galaxy.
 
 ## Installation
 
-1. Dump your own Super Mario Galaxy disc (USA, revision 0, game ID `RMGE01`)
+1. Dump your own Super Mario Galaxy disc (USA, revision 0, game ID `RMGE01`, or
+   Europe, game ID `RMGP01`; the European disc is new and still being tested)
    on a Wii with CleanRip, then convert the dump to RVZ in Dolphin (right-click
    the game, Convert File, format RVZ). Dolphin converts ISO and WBFS dumps the
    same way.
@@ -59,8 +60,9 @@ that stop Mario, such as the file select, the star select and the pause menu.
 To exchange R1 with R2 or L1 with L2, add `swap_r=1` or `swap_l=1` as a line of
 `smg/saves/settings.txt`.
 
-The game's language is on the pause menu's Options screen: English, Spanish or
-French, shown from the next start.
+The game's language is on the pause menu's Options screen, shown from the next
+start. The USA disc has English, Spanish and French; the European disc also has
+its other languages.
 
 Guide opens the HOME menu: move with the D-pad and choose Exit to quit, or press
 Start + Select.

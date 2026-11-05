@@ -303,6 +303,8 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     std::printf("Display: %dx%d, %s\n", width, height, widescreen ? "16:9" : "4:3");
     platform::set_widescreen(widescreen);
     platform::load_settings(saves);
+    platform::find_languages(disc);
+    std::printf("Language: %s\n", platform::language_folder());
     std::printf("Star Bit reach: %d\n", platform::star_bit_reach());
     gx::GlesLimits limits;
     limits.widescreen = widescreen;

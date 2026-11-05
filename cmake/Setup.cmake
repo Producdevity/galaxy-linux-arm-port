@@ -6,6 +6,8 @@ add_custom_command(OUTPUT "${galaxy_setup_contract}"
     DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_embedded_assets.py" "${CMAKE_SOURCE_DIR}/third_party/petari.lock.json"
         "${CMAKE_SOURCE_DIR}/third_party/petari/config/RMGE01/config.yml"
         "${CMAKE_SOURCE_DIR}/third_party/petari/config/RMGE01/symbols.txt"
+        "${CMAKE_SOURCE_DIR}/third_party/petari/config/RMGP01/config.yml"
+        "${CMAKE_SOURCE_DIR}/third_party/petari/config/RMGP01/symbols.txt"
     VERBATIM)
 add_library(galaxy_setup STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/setup/sha1.cpp"

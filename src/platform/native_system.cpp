@@ -11,11 +11,18 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <sys/stat.h>
 
 namespace {
 std::atomic<bool> widescreen{false};
 std::atomic<int> star_bit_reach{1};
 std::atomic<int> language{0}, next_language{0};
+std::atomic<unsigned> disc_languages{0b111};
+std::atomic<bool> european{false};
+constexpr const char* language_folders[2][galaxy::platform::language_count]{
+    {"UsEnglish", "UsSpanish", "UsFrench", "UsGerman", "UsItalian", "UsDutch"},
+    {"EuEnglish", "EuSpanish", "EuFrench", "EuGerman", "EuItalian", "EuDutch"},
+};
 std::atomic<bool> swap_right{false}, swap_left{false};
 std::mutex settings_mutex;
 std::string settings_path;
@@ -72,6 +79,32 @@ void galaxy::platform::set_star_bit_reach(int level) {
 }
 bool galaxy::platform::swap_right_buttons() { return ::swap_right.load(std::memory_order_relaxed); }
 bool galaxy::platform::swap_left_buttons() { return ::swap_left.load(std::memory_order_relaxed); }
+void galaxy::platform::find_languages(const char* gamedata) {
+    const auto present = [&](const char* folder) {
+        struct stat info {};
+        return ::stat((std::string(gamedata) + "/files/" + folder).c_str(), &info) == 0 && S_ISDIR(info.st_mode);
+    };
+    const bool found_european = present(language_folders[1][0]);
+    unsigned found = 0;
+    for (int i = 0; i < language_count; ++i)
+        if (present(language_folders[found_european][i])) found |= 1u << i;
+    if (!found) return;
+    ::european.store(found_european, std::memory_order_relaxed);
+    ::disc_languages.store(found, std::memory_order_relaxed);
+    if (!(found >> ::language.load(std::memory_order_relaxed) & 1)) ::language.store(0, std::memory_order_relaxed);
+    if (!(found >> ::next_language.load(std::memory_order_relaxed) & 1)) ::next_language.store(0, std::memory_order_relaxed);
+}
+bool galaxy::platform::european_disc() { return ::european.load(std::memory_order_relaxed); }
+galaxy::platform::Language galaxy::platform::language_after(Language value) {
+    const unsigned found = ::disc_languages.load(std::memory_order_relaxed);
+    int next = int(value);
+    do next = (next + 1) % language_count;
+    while (!(found >> next & 1) && next != int(value));
+    return Language(next);
+}
+const char* galaxy::platform::language_folder() {
+    return language_folders[::european.load(std::memory_order_relaxed)][::language.load(std::memory_order_relaxed)];
+}
 galaxy::platform::Language galaxy::platform::language() { return Language(::language.load(std::memory_order_relaxed)); }
 galaxy::platform::Language galaxy::platform::next_language() { return Language(::next_language.load(std::memory_order_relaxed)); }
 void galaxy::platform::set_next_language(Language value) {
@@ -79,7 +112,7 @@ void galaxy::platform::set_next_language(Language value) {
 }
 extern "C" {
 u8 SCGetLanguage() {
-    constexpr u8 languages[]{SC_LANG_ENGLISH, SC_LANG_SPANISH, SC_LANG_FRENCH};
+    constexpr u8 languages[]{SC_LANG_ENGLISH, SC_LANG_SPANISH, SC_LANG_FRENCH, SC_LANG_GERMAN, SC_LANG_ITALIAN, SC_LANG_DUTCH};
     return languages[::language.load(std::memory_order_relaxed)];
 }
 u8 SCGetSoundMode() { return SC_SOUND_MODE_STEREO; }

@@ -1,5 +1,6 @@
 Place your own Super Mario Galaxy disc image here: the USA/Canada release,
-revision 0 (game ID RMGE01), as a single .rvz file (Dolphin's RVZ format; WIA
+revision 0 (game ID RMGE01), or the European release (game ID RMGP01, still
+being tested), as a single .rvz file (Dolphin's RVZ format; WIA
 works too). Any filename works. ISO and WBFS images are not supported yet;
 Dolphin can convert them to RVZ.
 

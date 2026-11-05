@@ -1,10 +1,18 @@
 # Native system settings and CPU coherence
 
-The RMGE01 port selects English, stereo and progressive NTSC. The application
+The port selects stereo and progressive NTSC on both discs. The application
 chooses the TV aspect setting, 4:3 or 16:9, before boot; in 16:9 the game uses its
 own widescreen camera, layouts and effects and renders them anamorphically into
 the same 640x456 EFB, which presentation then widens. These are application
 settings; they do not modify firmware display or volume.
+
+One build plays the USA and PAL discs. `find_languages` reads which it has from
+`gamedata/files`: an `EuEnglish` folder means PAL, and that disc's `Eu*` folders
+are its languages. Petari patch 0203 then picks the game's PAL language row, whose
+codes name those folders. The game code otherwise stays RMGE01: Petari's other
+PAL differences are three small fixes that don't depend on disc data
+(`ScenarioSelectLayout`, `ShockWaveGenerator`, and the PAL60 notice, which needs
+a 50 Hz console). PAL's 50 Hz mode isn't used, so that disc plays at 60 Hz too.
 
 Port settings live in `settings.txt` in the save directory, outside the NAND
 tree, and are read before boot. Star Bit reach is the only one: level 1 is the

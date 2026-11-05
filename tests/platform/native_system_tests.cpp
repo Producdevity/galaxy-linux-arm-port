@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include <string>
 #include <unistd.h>
+#include <sys/stat.h>
 namespace {
 void require(bool value) { if (!value) std::abort(); }
 unsigned resets = 0, powers = 0;
@@ -100,6 +101,35 @@ int main() {
         { std::ofstream(path) << "language=0\n"; }
         load_settings(directory);
         require(language() == Language::english && SCGetLanguage() == SC_LANG_ENGLISH);
+
+        const std::string gamedata = std::string(directory) + "/gamedata", files = gamedata + "/files";
+        const auto folders = [&](std::initializer_list<const char*> names) {
+            for (const char* name : {"UsEnglish", "UsSpanish", "UsFrench", "EuEnglish", "EuSpanish", "EuFrench", "EuGerman", "EuItalian"})
+                rmdir((files + "/" + name).c_str());
+            for (const char* name : names) mkdir((files + "/" + name).c_str(), 0755);
+        };
+        mkdir(gamedata.c_str(), 0755);
+        mkdir(files.c_str(), 0755);
+        find_languages(gamedata.c_str());
+        require(!european_disc() && language_after(Language::french) == Language::english);
+
+        folders({"EuEnglish", "EuSpanish", "EuFrench", "EuGerman", "EuItalian"});
+        { std::ofstream(path) << "language=3\n"; }
+        load_settings(directory);
+        find_languages(gamedata.c_str());
+        require(european_disc() && language() == Language::german && SCGetLanguage() == SC_LANG_GERMAN);
+        require(std::string(language_folder()) == "EuGerman");
+        require(language_after(Language::french) == Language::german && language_after(Language::italian) == Language::english);
+
+        folders({"UsEnglish", "UsSpanish", "UsFrench"});
+        load_settings(directory);
+        find_languages(gamedata.c_str());
+        require(!european_disc() && language() == Language::english && next_language() == Language::english);
+        require(std::string(language_folder()) == "UsEnglish" && language_after(Language::french) == Language::english);
+
+        folders({});
+        rmdir(files.c_str());
+        rmdir(gamedata.c_str());
         std::remove(path.c_str());
         rmdir(directory);
     }

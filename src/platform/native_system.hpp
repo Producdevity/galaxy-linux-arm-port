@@ -13,13 +13,23 @@ constexpr int star_bit_reach_levels = 5;
 int star_bit_reach();
 void set_star_bit_reach(int level);
 
-// The disc's three languages. The game loads its text at boot, so a change is saved at once and
-// shows at the next start: language() is this run's, next_language() the saved one.
-enum class Language { english, spanish, french };
-constexpr int language_count = 3;
+// The USA disc holds the first three languages and a PAL disc more. The game loads its text at
+// boot, so a change is saved at once and shows at the next start: language() is this run's,
+// next_language() the saved one.
+enum class Language { english, spanish, french, german, italian, dutch };
+constexpr int language_count = 6;
 Language language();
 Language next_language();
 void set_next_language(Language value);
+
+// Reads which disc gamedata holds from its language folders. Call after load_settings: a saved
+// language this disc lacks becomes English.
+void find_languages(const char* gamedata);
+bool european_disc();
+// The disc's language after value, wrapping around.
+Language language_after(Language value);
+// This run's language folder, such as "UsEnglish".
+const char* language_folder();
 
 // settings.txt only: swap_r=1 and swap_l=1 exchange R1 with R2 and L1 with L2.
 bool swap_right_buttons();

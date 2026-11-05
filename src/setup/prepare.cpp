@@ -1,6 +1,5 @@
 #include "setup/prepare.hpp"
 #include "assets/fst.hpp"
-#include "setup/embedded_contract.hpp"
 #include "setup/sha1.hpp"
 
 #include <algorithm>
@@ -90,14 +89,35 @@ std::size_t data_partition(WiaImage& image) {
     throw SetupError("disc has no game partition");
 }
 
-PreparedGame prepare_game(WiaImage& image, const std::string& work, const Manifest* manifest, const Progress& progress) {
+std::string prepared_marker(const char* id) { return std::string(id) + " revision 0, setup 1\n"; }
+
+bool valid_prepared_marker(const std::string& text) {
+    return std::any_of(std::begin(supported_discs), std::end(supported_discs),
+                       [&](const SupportedDisc& disc) { return text == prepared_marker(disc.id); });
+}
+
+PreparedGame prepare_game(WiaImage& image, const std::string& work, const Manifest* manifest, const Progress& progress,
+                          const SupportedDisc* discs, std::size_t disc_count) {
     if (!image.wii()) throw SetupError("not a Wii disc image");
     const auto partition = data_partition(image);
     std::uint8_t boot[0x440];
     image.read_partition(partition, 0, boot, sizeof boot);
-    if (std::memcmp(boot, "RMGE01", 6) || boot[6] || boot[7])
-        throw SetupError("this is not Super Mario Galaxy (USA, Canada), revision 0");
+    const auto found = std::string(reinterpret_cast<const char*>(boot), 6) + " revision " + std::to_string(boot[7]);
+    const auto supported = std::find_if(discs, discs + disc_count, [&](const SupportedDisc& disc) { return !std::memcmp(boot, disc.id, 6); });
+    if (supported == discs + disc_count || boot[6]) throw SetupError("this is not Super Mario Galaxy (USA or Europe): found " + found);
     const auto dol = std::uint64_t{be32(boot + 0x420)} << 2;
+    std::uint8_t header[0x100];
+    image.read_partition(partition, dol, header, sizeof header);
+    std::uint64_t dol_size = sizeof header;
+    for (unsigned s = 0; s < 18; ++s)
+        if (be32(header + 0x90 + s * 4)) dol_size = std::max<std::uint64_t>(dol_size, std::uint64_t{be32(header + s * 4)} + be32(header + 0x90 + s * 4));
+    if (dol_size > 64u << 20) throw SetupError("damaged main.dol");
+    std::vector<std::uint8_t> executable(dol_size);
+    image.read_partition(partition, dol, executable.data(), executable.size());
+    Sha1 dol_hash;
+    dol_hash.update(executable.data(), executable.size());
+    const auto dol_digest = dol_hash.hex();
+    if (dol_digest != supported->dol_sha1) throw SetupError("main.dol of " + found + " is not a supported release (SHA-1 " + dol_digest + ")");
     const auto fst_offset = std::uint64_t{be32(boot + 0x424)} << 2, fst_size = std::uint64_t{be32(boot + 0x428)} << 2;
     if (!fst_size || fst_size > 8 * 1024 * 1024) throw SetupError("damaged game file table");
     std::vector<std::uint8_t> fst(fst_size);
@@ -125,6 +145,7 @@ PreparedGame prepare_game(WiaImage& image, const std::string& work, const Manife
         written["sys/fst.bin"] = out.close();
     }
     PreparedGame result;
+    result.id = supported->id;
     std::vector<std::uint8_t> block(copy_block);
     for (std::uint32_t i = 1; i < table.size(); ++i) {
         const auto& entry = table.entry(i);
@@ -145,7 +166,7 @@ PreparedGame prepare_game(WiaImage& image, const std::string& work, const Manife
         ++result.files;
     }
 
-    if (manifest) {
+    if (manifest && supported->has_manifest) {
         for (const auto& [path, digest] : written) {
             const auto expected = manifest->find(path);
             if (expected == manifest->end() || expected->second != digest)
@@ -153,18 +174,7 @@ PreparedGame prepare_game(WiaImage& image, const std::string& work, const Manife
         }
         if (written.size() != manifest->size()) throw SetupError("disc image lacks files listed in the reference");
     }
-    std::uint8_t header[0x100];
-    image.read_partition(partition, dol, header, sizeof header);
-    std::uint64_t dol_size = sizeof header;
-    for (unsigned s = 0; s < 18; ++s)
-        if (be32(header + 0x90 + s * 4)) dol_size = std::max<std::uint64_t>(dol_size, std::uint64_t{be32(header + s * 4)} + be32(header + 0x90 + s * 4));
-    if (dol_size > 64u << 20) throw SetupError("damaged main.dol");
-    std::vector<std::uint8_t> executable(dol_size);
-    image.read_partition(partition, dol, executable.data(), executable.size());
-    Sha1 dol_hash;
-    dol_hash.update(executable.data(), executable.size());
-    if (dol_hash.hex() != pinned_dol_sha1) throw SetupError("main.dol differs from the supported revision");
-    for (const auto& span : embedded_spans) {
+    for (const auto& span : supported->spans) {
         const std::uint8_t* found = nullptr;
         for (unsigned s = 0; s < 18; ++s) {
             const auto offset = be32(header + s * 4), address = be32(header + 0x48 + s * 4), size = be32(header + 0x90 + s * 4);
