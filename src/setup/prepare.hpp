@@ -14,6 +14,10 @@ namespace galaxy::setup {
 using Manifest = std::map<std::string, std::string>;
 Manifest parse_manifest(const std::string& text);
 
+// The one .rvz or .wia image in directory. The errors name the folder and what is in it, since
+// a port can have this folder on more than one card.
+std::string find_disc_image(const std::string& directory);
+
 // Index into WiaImage::partitions() of the disc's DATA partition (type 0).
 std::size_t data_partition(WiaImage&);
 

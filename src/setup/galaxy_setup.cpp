@@ -4,14 +4,12 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
-#include <dirent.h>
 #include <fstream>
 #include <ftw.h>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
-#include <vector>
 
 using namespace galaxy::setup;
 
@@ -29,36 +27,6 @@ void remove_tree(const std::string& path) {
         return ::remove(name);
     }, 16, FTW_DEPTH | FTW_PHYS);
     if (removed) throw SetupError("cannot remove " + path);
-}
-std::string lower(std::string text) {
-    for (auto& c : text) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    return text;
-}
-bool ends_with(const std::string& text, const char* suffix) {
-    const auto n = std::strlen(suffix);
-    return text.size() >= n && text.compare(text.size() - n, n, suffix) == 0;
-}
-std::string find_image(const std::string& directory) {
-    DIR* dir = ::opendir(directory.c_str());
-    if (!dir) throw SetupError("the gamefiles folder is missing");
-    std::vector<std::string> supported, other;
-    while (const auto* entry = ::readdir(dir)) {
-        const std::string name = entry->d_name;
-        if (name.empty() || name[0] == '.') continue;
-        const auto path = directory + "/" + name;
-        struct stat info {};
-        if (::stat(path.c_str(), &info) || !S_ISREG(info.st_mode)) continue;
-        const auto key = lower(name);
-        if (ends_with(key, ".rvz") || ends_with(key, ".wia")) supported.push_back(path);
-        else if (ends_with(key, ".iso") || ends_with(key, ".wbfs") || ends_with(key, ".ciso") || ends_with(key, ".gcz"))
-            other.push_back(name);
-    }
-    ::closedir(dir);
-    if (supported.size() > 1) throw SetupError("put only one disc image in the gamefiles folder");
-    if (supported.empty() && !other.empty())
-        throw SetupError(other.front() + ": only RVZ (or WIA) disc images are supported so far");
-    if (supported.empty()) throw SetupError("put your Super Mario Galaxy (USA or Europe) disc image (.rvz) in the gamefiles folder");
-    return supported.front();
 }
 void publish(const std::string& work, const std::string& port, const char* name) {
     const auto target = port + "/" + name, old = port + "/.setup-old-" + name;
@@ -82,7 +50,7 @@ int main(int argc, char** argv) {
             std::puts("Game files are already prepared.");
             return 0;
         }
-        const auto path = find_image(gamefiles);
+        const auto path = find_disc_image(gamefiles);
         std::printf("Reading %s\n", path.substr(path.find_last_of('/') + 1).c_str());
         Manifest manifest;
         if (argc == 4) manifest = parse_manifest(read_text(argv[3]));

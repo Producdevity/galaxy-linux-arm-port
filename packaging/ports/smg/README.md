@@ -12,9 +12,11 @@ No game data is included. You need your own copy of Super Mario Galaxy.
    on a Wii with CleanRip, then convert the dump to RVZ in Dolphin (right-click
    the game, Convert File, format RVZ). Dolphin converts ISO and WBFS dumps the
    same way.
-2. Install the port, then copy the `.rvz` file into `smg/gamefiles/`. The `smg`
-   folder sits in your ports folder, next to the `Super Mario Galaxy.sh`
-   launcher. Any filename works.
+2. Install the port, then copy the `.rvz` file, not a `.zip` or `.7z` holding it,
+   into `smg/gamefiles/`. The `smg` folder sits in your ports folder, next to the
+   `Super Mario Galaxy.sh` launcher. On muOS it is `ports/smg` at the top of the
+   card, while the launcher is in `ROMS/Ports`, and with two cards PortMaster
+   uses the second one. Any filename works.
 3. Launch Super Mario Galaxy from the Ports list. The first launch prepares the
    game files on the device. It takes a few minutes and needs about 3.5 GB of
    free space. You can delete the disc image afterwards.

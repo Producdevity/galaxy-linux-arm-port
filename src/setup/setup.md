@@ -4,7 +4,14 @@
 into the runtime's data contract: `gamedata/sys/fst.bin`, the `gamedata/files/`
 tree exactly as the FST lists it, and the three `embedded/` assets carved from
 `main.dol`. It accepts exactly one `.rvz` or `.wia` image in `GAMEFILES_DIR`;
-ISO, WBFS, CISO and GCZ are named in the error instead of being guessed at.
+ISO, WBFS, CISO and GCZ are named in the error instead of being guessed at. An
+error for a missing image names the folder and one file in it, because users
+see it on the device and can't check anything else.
+
+`galaxy-prepare` passes the port's own `gamefiles`. When that has no image it
+tries the same folder on muOS's other cards and under `ROMS/Ports`: PortMaster
+installs to the second card when there is one, while the frontend shows both
+cards' ports as a single list.
 
 WIA/RVZ follow Dolphin's `docs/WiaAndRvz.md`. Header, disc and partition-table
 SHA-1s are checked, and `wia_file_size` must equal the file size, so a truncated
@@ -36,8 +43,8 @@ PortMaster's patcher shows them.
 
 Host tests cover SHA-1 vectors, generator skipping, and a synthetic RVZ with a
 partition table, raw partition header, exception lists, a packed padding run,
-files crossing groups, manifest mismatch, a damaged header, both game IDs and a
-rejected one. The real USA RVZ extracted byte-identical to the reference tree
+files crossing groups, manifest mismatch, a damaged header, both game IDs, a
+rejected one and the image search. The real USA RVZ extracted byte-identical to the reference tree
 (2,372 files). No real PAL image has been read.
 Zstandard decoding uses the pinned `third_party/zstd` (v1.5.6, BSD-3-Clause)
 decompressor, linked statically because some firmware ships no libzstd.

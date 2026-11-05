@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -171,6 +172,27 @@ template <class F> std::string failure(F&& f) {
     return {};
 }
 
+void image_search(const std::string& dir) {
+    const auto folder = dir + "/gamefiles";
+    const auto touch = [&](const char* name) { std::ofstream(folder + "/" + name) << "x"; };
+    require(failure([&] { find_disc_image(folder); }) == folder + " is missing", "a missing folder is named");
+    require(::mkdir(folder.c_str(), 0755) == 0, "gamefiles folder");
+    touch("README.txt");
+    touch("._game.rvz");
+    const auto ask = "put your Super Mario Galaxy (USA or Europe) disc image (.rvz) in " + folder;
+    require(failure([&] { find_disc_image(folder); }) == ask + " (it is empty)", "the README and hidden files don't count");
+    touch("Galaxy.7z");
+    require(failure([&] { find_disc_image(folder); }) == ask + " (it holds Galaxy.7z)", "an archive is named");
+    require(::mkdir((folder + "/Galaxy").c_str(), 0755) == 0, "subfolder");
+    require(failure([&] { find_disc_image(folder); }) == ask + " (it holds Galaxy.7z)", "the first entry is reported");
+    touch("Galaxy.ISO");
+    require(failure([&] { find_disc_image(folder); }) == "Galaxy.ISO: only RVZ (or WIA) disc images are supported so far", "ISO named");
+    touch("Galaxy.RVZ");
+    require(find_disc_image(folder) == folder + "/Galaxy.RVZ", "extensions ignore case");
+    touch("other.wia");
+    require(failure([&] { find_disc_image(folder); }) == "put only one disc image in " + folder, "two images rejected");
+}
+
 void synthetic_disc(const std::string& dir) {
     const Disc disc;
     const auto path = disc.write(dir + "/game.rvz");
@@ -239,6 +261,7 @@ int main() {
     char dir[] = "/tmp/galaxy-setup-XXXXXX";
     require(::mkdtemp(dir) != nullptr, "temporary directory");
     synthetic_disc(dir);
+    image_search(dir);
     std::string cleanup = std::string("rm -rf '") + dir + "'";
     std::system(cleanup.c_str());
     std::puts("setup tests passed");

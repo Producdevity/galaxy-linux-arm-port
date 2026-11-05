@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <dirent.h>
 #include <fcntl.h>
 #include <sstream>
 #include <sys/stat.h>
@@ -50,6 +51,44 @@ private:
 bool safe_component(const std::string& name) {
     return !name.empty() && name != "." && name != ".." && name.find_first_of("/\\") == std::string::npos;
 }
+std::string lower(std::string text) {
+    for (auto& c : text) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return text;
+}
+bool ends_with(const std::string& text, const char* suffix) {
+    const auto n = std::strlen(suffix);
+    return text.size() >= n && text.compare(text.size() - n, n, suffix) == 0;
+}
+}
+
+std::string find_disc_image(const std::string& directory) {
+    DIR* dir = ::opendir(directory.c_str());
+    if (!dir) throw SetupError(directory + " is missing");
+    std::vector<std::string> supported, other, unknown;
+    while (const auto* entry = ::readdir(dir)) {
+        const std::string name = entry->d_name;
+        if (name.empty() || name[0] == '.' || name == "README.txt") continue;
+        const auto path = directory + "/" + name;
+        struct stat info {};
+        if (::stat(path.c_str(), &info)) continue;
+        const auto key = lower(name);
+        if (S_ISDIR(info.st_mode)) unknown.push_back(name + "/");
+        else if (!S_ISREG(info.st_mode)) continue;
+        else if (ends_with(key, ".rvz") || ends_with(key, ".wia")) supported.push_back(path);
+        else if (ends_with(key, ".iso") || ends_with(key, ".wbfs") || ends_with(key, ".ciso") || ends_with(key, ".gcz"))
+            other.push_back(name);
+        else unknown.push_back(name);
+    }
+    ::closedir(dir);
+    if (supported.size() > 1) throw SetupError("put only one disc image in " + directory);
+    if (supported.empty() && !other.empty())
+        throw SetupError(other.front() + ": only RVZ (or WIA) disc images are supported so far");
+    if (supported.empty()) {
+        std::sort(unknown.begin(), unknown.end());
+        throw SetupError("put your Super Mario Galaxy (USA or Europe) disc image (.rvz) in " + directory +
+                         (unknown.empty() ? std::string(" (it is empty)") : " (it holds " + unknown.front() + ")"));
+    }
+    return supported.front();
 }
 
 Manifest parse_manifest(const std::string& text) {
