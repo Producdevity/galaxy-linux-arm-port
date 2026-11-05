@@ -11,7 +11,9 @@ see it on the device and can't check anything else.
 `galaxy-prepare` passes the port's own `gamefiles`. When that has no image it
 tries the same folder on muOS's other cards and under `ROMS/Ports`: PortMaster
 installs to the second card when there is one, while the frontend shows both
-cards' ports as a single list.
+cards' ports as a single list. The launcher only reaches this step when its own
+folder has no prepared data, so prepared data in one of those folders means it
+started another copy of the port, and the error says where each one is.
 
 WIA/RVZ follow Dolphin's `docs/WiaAndRvz.md`. Header, disc and partition-table
 SHA-1s are checked, and `wia_file_size` must equal the file size, so a truncated

@@ -18,9 +18,16 @@ has_image() {
     [ -n "$(find "$1" -maxdepth 1 -type f \( -iname '*.rvz' -o -iname '*.wia' \) 2>/dev/null | head -n 1)" ]
 }
 # muOS keeps a port on one card and lists both cards' ports together, with launchers under ROMS/Ports.
+folders='/mnt/mmc/ports /mnt/sdcard/ports /mnt/usb/ports /mnt/mmc/ROMS/Ports /mnt/sdcard/ROMS/Ports /mnt/usb/ROMS/Ports'
 gamefiles=$PWD/gamefiles
 if ! has_image "$gamefiles"; then
-    for folder in /mnt/mmc/ports /mnt/sdcard/ports /mnt/usb/ports /mnt/mmc/ROMS/Ports /mnt/sdcard/ROMS/Ports /mnt/usb/ROMS/Ports; do
+    # Prepared data elsewhere means this launcher started another copy of the port.
+    for folder in $folders; do
+        if [ "$folder/smg" != "$PWD" ] && [ -f "$folder/smg/gamedata/.prepared" ]; then
+            fail "Your game data is in $folder/smg, but the port started from $PWD."
+        fi
+    done
+    for folder in $folders; do
         has_image "$folder/smg/gamefiles" && gamefiles=$folder/smg/gamefiles && break
     done
 fi
