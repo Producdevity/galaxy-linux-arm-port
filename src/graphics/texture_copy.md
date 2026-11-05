@@ -21,6 +21,8 @@ filter each source row before the 2x2 average; whether the hardware rounds befor
 after that average is not established. The game's render modes use {32,0,32,0,0,0,0},
 and the Comet Observatory copies with it enabled. Filtered copies run the exact copy
 shader or, without GPU residency, read the neighbouring rows back.
+Rows below the frame take no filter: the blur writes its strips with it off, and the
+screen-wobble loops (patch 0199) only copy one strip past the frame without reading it.
 Copy-clear honors separate RGB, alpha and depth masks and the configured 24-bit Z.
 
 The GLES backend reads only the source rectangle, then encodes canonical tiled

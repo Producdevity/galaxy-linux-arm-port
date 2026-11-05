@@ -49,6 +49,9 @@ TextureCopy plan_texture_copy(const State& state, TextureCopyRegisters r, bool c
     p.clamp_top = r.command & 1;
     p.clamp_bottom = r.command & 2;
     p.strip = p.y >= efb_strip_top;
+    // Rows below the frame take no filter: the blur's strips are written with it off, and the
+    // screen-wobble loops only copy one strip past the frame's last rows without reading it.
+    if (p.strip) p.filter = {{0, 64, 0}};
     if (p.strip && clear) throw std::runtime_error("EFB clears below the displayed frame are not implemented");
     texture_copy_bytes(p);
     if (clear) p.clear = plan_copy_clear(state,{p.x,efb_height-p.y-p.height,p.width,p.height});

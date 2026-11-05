@@ -292,7 +292,6 @@ struct GlesRenderer::Impl {
     } bloom;
     bool bloom_open = false;
     std::vector<ResidentProgram> resident_programs;
-    GLuint resident_framebuffer = 0;
     struct Xfb { const std::uint8_t* data; GLuint texture; int width, height; GLuint framebuffer = 0; };
     std::vector<Xfb> xfbs;
     struct Presented {
@@ -425,7 +424,6 @@ struct GlesRenderer::Impl {
         glDeleteFramebuffers(3, bloom.framebuffers);
         glDeleteTextures(3, bloom.textures);
         if (bloom.scene) glDeleteTextures(1, &bloom.scene);
-        if (resident_framebuffer) glDeleteFramebuffers(1, &resident_framebuffer);
         for (const auto& x : xfbs) { glDeleteFramebuffers(1, &x.framebuffer); glDeleteTextures(1, &x.texture); }
         for (std::size_t i = 0; i < snapshots.size(); ++i) if (snapshot_pixels[i]) {
             glBindBuffer(GL_PIXEL_PACK_BUFFER, snapshots[i].pack); glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
@@ -1007,15 +1005,10 @@ void main(){
         glBindSampler(0, 0);
         gl_check("resident EFB texture copy");
     }
-    GLuint resident_framebuffer_for_xfb() {
-        if (!resident_framebuffer) glGenFramebuffers(1, &resident_framebuffer);
-        return resident_framebuffer;
-    }
     void materialize(const GlesResidentCopy& c) {
         const auto width = c.plan.destination_width(), height = c.plan.destination_height();
         std::vector<std::uint8_t> pixels(std::size_t(width) * height * 4);
-        glBindFramebuffer(GL_FRAMEBUFFER, resident_framebuffer);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, c.texture, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, c.framebuffer);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         glPixelStorei(GL_PACK_ALIGNMENT, 1); glPixelStorei(GL_PACK_ROW_LENGTH, 0);
         glPixelStorei(GL_PACK_SKIP_ROWS, 0); glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
