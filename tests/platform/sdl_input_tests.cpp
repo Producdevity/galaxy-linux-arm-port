@@ -125,8 +125,18 @@ int main() {
         require(!set_button(joystick,SDL_CONTROLLER_BUTTON_A,1) && !set_button(joystick,SDL_CONTROLLER_BUTTON_B,1),"set A+B");
         auto raw = sample(); require(raw.button == (WPAD_BUTTON_A|WPAD_BUTTON_B),"actual SDL simultaneous A+B");
         release_all();
+        set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
+        raw = sample(); require(raw.button == 0,"no right trigger B before a right stick has moved");
+        set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);
+        for (unsigned i=0;i<20;++i) raw = sample();
+        require(raw.button == 0 && raw.obj[0].x < neutral.obj[0].x,"right trigger plus D-pad aims whatever stick count is reported");
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,0);
+        set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); release_all();
         set_button(joystick,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
         raw = sample(); require(raw.button == (WPAD_BUTTON_A|WPAD_BUTTON_B),"right shoulder and trigger duplicate A and B");
+        set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_UP,1);
+        raw = sample(); require(raw.button == WPAD_BUTTON_A,"right trigger aiming holds no B");
+        set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_UP,0);
         set_button(joystick,SDL_CONTROLLER_BUTTON_A,1); set_button(joystick,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);
         raw = sample(); require(raw.button == (WPAD_BUTTON_A|WPAD_BUTTON_B),"releasing one A binding keeps A held");
         release_all();
@@ -151,6 +161,21 @@ int main() {
         bool backwards=false; try { input.poll(0); } catch(const std::invalid_argument&) { backwards=true; } require(backwards,"time validation");
     }
     {
+        galaxy::platform::SdlInput input(index, 2, true, true);
+        std::uint64_t time = 0;
+        auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
+        set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample(); release_all();
+        set_button(joystick,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1);
+        auto raw = sample(); require(raw.button == WPAD_BUTTON_B,"swapped right shoulder is B");
+        release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
+        raw = sample(); require(raw.button == WPAD_BUTTON_A,"swapped right trigger is A");
+        release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERLEFT,32767);
+        raw = sample(); require(raw.button == WPAD_BUTTON_Z,"swapped left trigger is Z");
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1);
+        raw = sample(); require(raw.button == 0,"swapped left shoulder only slows the pointer");
+        release_all();
+    }
+    {
         galaxy::platform::SdlInput input(index, 0);
         std::uint64_t time = 0;
         auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
@@ -164,6 +189,20 @@ int main() {
         const auto aim = sample(); require(aim.button == 0 && aim.fsStickX == 0 && aim.fsStickY == 0 && aim.obj[0].x < raw.obj[0].x && aim.obj[0].y > raw.obj[0].y,"stickless right trigger plus D-pad pointer, no movement or B");
         for (unsigned i=0;i<400;++i) raw = sample();
         require(raw.obj[0].x >= 10 && raw.obj[1].x <= 1014 && raw.obj[0].y >= 34,"pointer clamped within sensor");
+        release_all();
+        set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); const auto centre = sample(); release_all();
+        galaxy::platform::set_menu_pointer(true);
+        set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);
+        for (unsigned i=0;i<20;++i) raw = sample();
+        require(raw.button == WPAD_BUTTON_RIGHT && raw.fsStickX == 0 && raw.obj[0].x < centre.obj[0].x,"menu D-pad aims without the trigger and stays the Remote's");
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); release_all();
+        set_axis(joystick,SDL_CONTROLLER_AXIS_LEFTY,-32768);
+        for (unsigned i=0;i<20;++i) raw = sample();
+        require(raw.obj[0].y > centre.obj[0].y,"menu left stick aims");
+        release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample();
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);
+        raw = sample(); require(raw.button == 0 && raw.fsStickX == 71,"a moved right stick ends menu aiming");
+        galaxy::platform::set_menu_pointer(false);
         release_all();
         verify_kpad_pointer(index,joystick,set_button,set_axis);
         verify_kpad_spin(index,joystick,set_button,set_axis);

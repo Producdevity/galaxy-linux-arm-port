@@ -5,15 +5,22 @@ PortMaster. It opens the first recognized controller, supplies channel zero as a
 Remote/Nunchuk pair, and reports other channels disconnected. Sampling and hotplug
 handling stay on the application's input owner thread.
 
-SDL A and the right shoulder are Remote A; SDL B and the right trigger are
-Remote B, so the right thumb can keep aiming while holding or firing. Y is C,
-the left shoulder Z, Start plus, Guide Home, and Back recenters the pointer; the
-game reads minus only in "any button" checks. The left trigger slows the
-pointer. The D-pad is the Remote's D-pad, which the game reads for camera turns
-and first-person view. PortMaster's ANALOG_STICKS selects the stickless
-variants: without a right stick, the right trigger turns the D-pad into the
-pointer instead of B; without any stick, the D-pad moves Mario and the left
-trigger turns it into the camera. X shakes the Remote: Petari's WPadHVSwing
+SDL A and the right shoulder are Remote A; SDL B is Remote B, so is the right
+trigger once a right stick has moved, so the right thumb can keep aiming while
+holding or firing. Y is C, the left shoulder Z, Start plus, Guide Home, and Back
+recenters the pointer; the game reads minus only in "any button" checks. The left
+trigger slows the pointer. The D-pad is the Remote's D-pad, which the game reads
+for camera turns and first-person view. The right trigger plus the D-pad moves the
+pointer on every device: PortMaster's ANALOG_STICKS can be wrong, and a device that
+reports a stick it lacks must still reach the file select. For the same reason a
+right stick only counts once it has moved, and until then the right trigger is not
+B. Until then the game's pointer screens that stop Mario (patch 0200: file select,
+star select, pause, yes/no, the dome's galaxy map, launchers) also take the D-pad
+and left stick as the pointer, without the trigger, and D-pad presses still reach
+the game. With ANALOG_STICKS at zero the D-pad moves Mario and the left trigger
+turns it into the camera.
+Settings can exchange each side's shoulder and trigger buttons; the right trigger
+stays the pointer modifier. X shakes the Remote: Petari's WPadHVSwing
 reports a swing while the acceleration is at least 1 g from its value 20 samples
 (100 ms) earlier, and Mario spins on its rising edge. A press steps the Remote's
 X acceleration by 1.5 g, holds it for 100 ms and eases back over 190 ms, slower

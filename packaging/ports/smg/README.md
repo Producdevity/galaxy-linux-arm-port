@@ -32,7 +32,7 @@ helps the next release prepare them for everyone.
 | Button | Wii control |
 |--|--|
 | A / R1 | A |
-| B / R2 | B |
+| B / R2 | B (R2 once the right stick has been used) |
 | X | Spin (shake the Remote) |
 | Y | C (camera behind Mario) |
 | L1 | Z |
@@ -41,7 +41,7 @@ helps the next release prepare them for everyone.
 | Select | Center the pointer |
 | Guide | HOME |
 | Left stick | Nunchuk stick |
-| Right stick | Pointer |
+| Right stick, or R2 + D-Pad | Pointer |
 | D-Pad | Remote D-Pad (camera) |
 | Start + Select | Quit |
 
@@ -50,9 +50,11 @@ with the stick.
 
 The game's button prompts show these buttons instead of the Wii's.
 
-On devices without analog sticks, such as the RG35XX SP, the D-Pad moves Mario,
-L2 + D-Pad controls the camera and R2 + D-Pad moves the pointer. On devices with
-one stick, R2 + D-Pad moves the pointer.
+On devices without analog sticks, such as the RG35XX SP, the D-Pad moves Mario and
+L2 + D-Pad controls the camera.
+
+Without a right stick, the D-Pad and left stick also move the pointer on screens
+that stop Mario, such as the file select, the star select and the pause menu.
 
 Guide opens the HOME menu: move with the D-pad and choose Exit to quit, or press
 Start + Select.

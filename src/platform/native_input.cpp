@@ -5,6 +5,7 @@
 #include <revolution/os/OSInterrupt.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -12,6 +13,12 @@
 #include <new>
 #include <stdexcept>
 #include <thread>
+
+namespace galaxy::platform {
+namespace { std::atomic<bool> menu_pointer_active{false}; }
+void set_menu_pointer(bool active) noexcept { menu_pointer_active.store(active, std::memory_order_relaxed); }
+bool menu_pointer() noexcept { return menu_pointer_active.load(std::memory_order_relaxed); }
+}
 
 namespace {
 using galaxy::platform::InputAccess;

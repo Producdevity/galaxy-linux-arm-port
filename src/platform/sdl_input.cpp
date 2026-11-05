@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace galaxy::platform {
 namespace {
@@ -48,9 +49,10 @@ struct SdlInput::Impl {
     bool clock_started = false;
     float pointer_x = 0, pointer_y = 0, sensor_height = 0;
     Shake shake;
-    bool spin_held = false;
+    bool spin_held = false, right_stick_seen = false, swap_right, swap_left;
     WPADFSStatus cached{};
-    Impl(int index, unsigned analog_sticks) : requested(index), sticks(analog_sticks) {
+    Impl(int index, unsigned analog_sticks, bool swap_r, bool swap_l)
+        : requested(index), sticks(analog_sticks), swap_right(swap_r), swap_left(swap_l) {
         cached.dev=WPAD_DEV_NOT_FOUND;cached.err=WPAD_ERR_NO_CONTROLLER;
         if (index < -1) throw std::invalid_argument("invalid SDL controller index");
         if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)) throw std::runtime_error(SDL_GetError());
@@ -66,7 +68,8 @@ struct SdlInput::Impl {
         }
     }
 };
-SdlInput::SdlInput(int index, unsigned analog_sticks) : impl_(std::make_unique<Impl>(index, analog_sticks)) {}
+SdlInput::SdlInput(int index, unsigned analog_sticks, bool swap_right, bool swap_left)
+    : impl_(std::make_unique<Impl>(index, analog_sticks, swap_right, swap_left)) {}
 SdlInput::~SdlInput() = default;
 void SdlInput::pointer_sensor_height(unsigned channel, float height) {
     if (channel != 0) return;
@@ -86,30 +89,37 @@ void SdlInput::poll(std::uint64_t time) {
     const bool spin = button(state.pad, SDL_CONTROLLER_BUTTON_X);
     if (spin && !state.spin_held) state.shake.press(time);
     state.spin_held = spin;
-    const bool left_trigger = SDL_GameControllerGetAxis(state.pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
+    bool left_trigger = SDL_GameControllerGetAxis(state.pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
+    bool left_shoulder = button(state.pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+    if (state.swap_left) std::swap(left_trigger, left_shoulder);
     const bool right_trigger = SDL_GameControllerGetAxis(state.pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
-    // Without a right stick the right trigger turns the D-pad into the pointer. Without
-    // any stick the D-pad moves Mario, and the left trigger turns it into the camera.
-    const bool dpad_aims = state.sticks < 2 && right_trigger;
-    const bool dpad_moves = state.sticks == 0 && !dpad_aims && !left_trigger;
+    const u16 right_shoulder_button = state.swap_right ? WPAD_BUTTON_B : WPAD_BUTTON_A;
+    const u16 right_trigger_button = state.swap_right ? WPAD_BUTTON_A : WPAD_BUTTON_B;
+    float x = axis(state.pad, SDL_CONTROLLER_AXIS_LEFTX), y = -axis(state.pad, SDL_CONTROLLER_AXIS_LEFTY);
+    const int dx = int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) - int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT));
+    const int dy = int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_UP)) - int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN));
+    float aim_x = axis(state.pad, SDL_CONTROLLER_AXIS_RIGHTX), aim_y = -axis(state.pad, SDL_CONTROLLER_AXIS_RIGHTY);
+    // ANALOG_STICKS can be wrong, so a right stick only counts once it has moved.
+    if (std::hypot(aim_x, aim_y) > .5f) state.right_stick_seen = true;
+    // Without a right stick, screens that stop Mario aim with what would move him.
+    const bool menu_aims = !state.right_stick_seen && menu_pointer();
+    // Without any stick the D-pad moves Mario, and the left trigger turns it into the camera.
+    const bool dpad_moves = state.sticks == 0 && !right_trigger && !left_trigger && !menu_aims;
     const struct { SDL_GameControllerButton input; u16 output; } buttons[]{
-        {SDL_CONTROLLER_BUTTON_A, WPAD_BUTTON_A}, {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, WPAD_BUTTON_A},
+        {SDL_CONTROLLER_BUTTON_A, WPAD_BUTTON_A}, {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, right_shoulder_button},
         {SDL_CONTROLLER_BUTTON_B, WPAD_BUTTON_B}, {SDL_CONTROLLER_BUTTON_Y, WPAD_BUTTON_C},
-        {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, WPAD_BUTTON_Z}, {SDL_CONTROLLER_BUTTON_START, WPAD_BUTTON_PLUS},
-        {SDL_CONTROLLER_BUTTON_GUIDE, WPAD_BUTTON_HOME}};
+        {SDL_CONTROLLER_BUTTON_START, WPAD_BUTTON_PLUS}, {SDL_CONTROLLER_BUTTON_GUIDE, WPAD_BUTTON_HOME}};
     for (const auto& mapping : buttons) if (button(state.pad, mapping.input)) raw.button |= mapping.output;
-    if (state.sticks >= 2 && right_trigger) raw.button |= WPAD_BUTTON_B;
-    if (!dpad_aims && !dpad_moves) {
+    if (left_shoulder) raw.button |= WPAD_BUTTON_Z;
+    if (state.right_stick_seen && right_trigger && !dx && !dy) raw.button |= right_trigger_button;
+    if (!right_trigger && !dpad_moves) {
         const struct { SDL_GameControllerButton input; u16 output; } dpad[]{
             {SDL_CONTROLLER_BUTTON_DPAD_LEFT, WPAD_BUTTON_LEFT}, {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, WPAD_BUTTON_RIGHT},
             {SDL_CONTROLLER_BUTTON_DPAD_UP, WPAD_BUTTON_UP}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, WPAD_BUTTON_DOWN}};
         for (const auto& mapping : dpad) if (button(state.pad, mapping.input)) raw.button |= mapping.output;
     }
-    float x = axis(state.pad, SDL_CONTROLLER_AXIS_LEFTX), y = -axis(state.pad, SDL_CONTROLLER_AXIS_LEFTY);
-    const int dx = int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) - int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT));
-    const int dy = int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_UP)) - int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN));
-    float aim_x = axis(state.pad, SDL_CONTROLLER_AXIS_RIGHTX), aim_y = -axis(state.pad, SDL_CONTROLLER_AXIS_RIGHTY);
-    if (dpad_aims) { aim_x = float(dx); aim_y = float(dy); }
+    if ((right_trigger || menu_aims) && (dx || dy)) { aim_x = float(dx); aim_y = float(dy); }
+    else if (menu_aims) { aim_x = x; aim_y = y; }
     else if (dpad_moves && x == 0 && y == 0) { x = float(dx); y = float(dy); }
     const float length = std::hypot(x, y);
     if (length > 1) { x /= length; y /= length; }
