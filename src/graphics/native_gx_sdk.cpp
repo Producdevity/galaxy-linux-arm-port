@@ -116,6 +116,14 @@ private:
 extern "C" { GXData* const __GXData = &sdk_data; }
 
 namespace galaxy::gx {
+namespace {
+const char* error_name(NativeError error) noexcept {
+    constexpr const char* names[]{"none", "invalid source", "overlapping source", "source limit", "token exhausted",
+        "missing source", "wrong encoding", "unsupported state", "recording state", "recording overflow",
+        "reentrant call", "decoder failure", "processing exception"};
+    return names[std::size_t(error)];
+}
+}
 // Loading threads register the sources of objects they create (fur, flags) as well.
 NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return object_context().register_source(data, bytes, encoding); }
 std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return object_context().share_source(data, bytes, encoding); }
@@ -663,7 +671,9 @@ GXDrawDoneCallback NativeGx::set_draw_done_callback(GXDrawDoneCallback callback)
     const auto previous = impl_->draw_done; impl_->draw_done = callback; return previous;
 }
 void NativeGx::wait_until_gpu_idle() {
-    if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid native GPU completion boundary");
+    if (!impl_->bound || !enter_sdk() || recording())
+        throw std::logic_error(std::string("invalid native GPU completion boundary (") + error_name(error()) +
+                               (impl_->bound ? "" : ", unbound") + (recording() ? ", recording" : "") + ")");
     if (!impl_->completion) throw std::logic_error("native GPU completion backend required");
     galaxy::compat::HostAllocationScope platform_allocations;
     GXFlush();
@@ -777,12 +787,6 @@ void report_failure(const char* message) noexcept {
     if (reported.exchange(true)) return;
     std::fprintf(stderr, "GX command stream failed: %s\n", message);
     report_stack();
-}
-const char* error_name(NativeError error) noexcept {
-    constexpr const char* names[]{"none", "invalid source", "overlapping source", "source limit", "token exhausted",
-        "missing source", "wrong encoding", "unsupported state", "recording state", "recording overflow",
-        "reentrant call", "decoder failure", "processing exception"};
-    return names[std::size_t(error)];
 }
 void report_ignored(NativeError error) noexcept {
     static std::atomic<unsigned> reported{0};
