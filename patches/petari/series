@@ -197,5 +197,6 @@
 0197-native-show-xfb-after-draw-done.patch
 0198-native-handheld-button-prompts.patch
 0199-native-mario-effect-buffers.patch
-0202-native-material-colour-bytes.patch
 0200-native-menu-pointer.patch
+0201-native-language-option.patch
+0202-native-material-colour-bytes.patch

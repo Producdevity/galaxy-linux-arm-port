@@ -15,8 +15,28 @@
 namespace {
 std::atomic<bool> widescreen{false};
 std::atomic<int> star_bit_reach{1};
+std::atomic<int> language{0}, next_language{0};
+std::atomic<bool> swap_right{false}, swap_left{false};
 std::mutex settings_mutex;
 std::string settings_path;
+void save_settings() {
+    std::lock_guard<std::mutex> lock(settings_mutex);
+    if (settings_path.empty()) return;
+    const auto temporary = settings_path + ".tmp";
+    {
+        std::ofstream output(temporary, std::ios::trunc);
+        output << "star_bit_reach=" << star_bit_reach.load(std::memory_order_relaxed) << '\n';
+        output << "language=" << next_language.load(std::memory_order_relaxed) << '\n';
+        if (swap_right.load(std::memory_order_relaxed)) output << "swap_r=1\n";
+        if (swap_left.load(std::memory_order_relaxed)) output << "swap_l=1\n";
+        if (!output.flush()) {
+            std::fprintf(stderr, "Settings: could not write %s\n", temporary.c_str());
+            return;
+        }
+    }
+    if (std::rename(temporary.c_str(), settings_path.c_str()) != 0)
+        std::fprintf(stderr, "Settings: could not replace %s\n", settings_path.c_str());
+}
 void cpu_memory_barrier(void* address, u32 bytes) {
     if ((!address && bytes) || bytes > UINTPTR_MAX - reinterpret_cast<std::uintptr_t>(address))
         throw std::invalid_argument("invalid native CPU cache span");
@@ -36,28 +56,32 @@ void galaxy::platform::load_settings(const char* directory) {
         int level = 0;
         if (std::sscanf(line.c_str(), "star_bit_reach=%d", &level) == 1 && level >= 1 && level <= star_bit_reach_levels)
             ::star_bit_reach.store(level, std::memory_order_relaxed);
+        int saved = 0;
+        if (std::sscanf(line.c_str(), "language=%d", &saved) == 1 && saved >= 0 && saved < language_count) {
+            ::language.store(saved, std::memory_order_relaxed);
+            ::next_language.store(saved, std::memory_order_relaxed);
+        }
+        if (line == "swap_r=1") ::swap_right.store(true, std::memory_order_relaxed);
+        if (line == "swap_l=1") ::swap_left.store(true, std::memory_order_relaxed);
     }
 }
 int galaxy::platform::star_bit_reach() { return ::star_bit_reach.load(std::memory_order_relaxed); }
 void galaxy::platform::set_star_bit_reach(int level) {
     level = std::clamp(level, 1, star_bit_reach_levels);
-    if (::star_bit_reach.exchange(level, std::memory_order_relaxed) == level) return;
-    std::lock_guard<std::mutex> lock(settings_mutex);
-    if (settings_path.empty()) return;
-    const auto temporary = settings_path + ".tmp";
-    {
-        std::ofstream output(temporary, std::ios::trunc);
-        output << "star_bit_reach=" << level << '\n';
-        if (!output.flush()) {
-            std::fprintf(stderr, "Settings: could not write %s\n", temporary.c_str());
-            return;
-        }
-    }
-    if (std::rename(temporary.c_str(), settings_path.c_str()) != 0)
-        std::fprintf(stderr, "Settings: could not replace %s\n", settings_path.c_str());
+    if (::star_bit_reach.exchange(level, std::memory_order_relaxed) != level) save_settings();
+}
+bool galaxy::platform::swap_right_buttons() { return ::swap_right.load(std::memory_order_relaxed); }
+bool galaxy::platform::swap_left_buttons() { return ::swap_left.load(std::memory_order_relaxed); }
+galaxy::platform::Language galaxy::platform::language() { return Language(::language.load(std::memory_order_relaxed)); }
+galaxy::platform::Language galaxy::platform::next_language() { return Language(::next_language.load(std::memory_order_relaxed)); }
+void galaxy::platform::set_next_language(Language value) {
+    if (::next_language.exchange(int(value), std::memory_order_relaxed) != int(value)) save_settings();
 }
 extern "C" {
-u8 SCGetLanguage() { return SC_LANG_ENGLISH; }
+u8 SCGetLanguage() {
+    constexpr u8 languages[]{SC_LANG_ENGLISH, SC_LANG_SPANISH, SC_LANG_FRENCH};
+    return languages[::language.load(std::memory_order_relaxed)];
+}
 u8 SCGetSoundMode() { return SC_SOUND_MODE_STEREO; }
 u8 SCGetAspectRatio() { return widescreen.load(std::memory_order_relaxed) ? SC_ASPECT_RATIO_16x9 : SC_ASPECT_RATIO_4x3; }
 u8 SCGetProgressiveMode() { return SC_PROGRESSIVE_MODE_ON; }

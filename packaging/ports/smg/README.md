@@ -56,6 +56,12 @@ L2 + D-Pad controls the camera.
 Without a right stick, the D-Pad and left stick also move the pointer on screens
 that stop Mario, such as the file select, the star select and the pause menu.
 
+To exchange R1 with R2 or L1 with L2, add `swap_r=1` or `swap_l=1` as a line of
+`smg/saves/settings.txt`.
+
+The game's language is on the pause menu's Options screen: English, Spanish or
+French, shown from the next start.
+
 Guide opens the HOME menu: move with the D-pad and choose Exit to quit, or press
 Start + Select.
 

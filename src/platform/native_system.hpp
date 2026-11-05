@@ -12,4 +12,16 @@ void load_settings(const char* save_directory);
 constexpr int star_bit_reach_levels = 5;
 int star_bit_reach();
 void set_star_bit_reach(int level);
+
+// The disc's three languages. The game loads its text at boot, so a change is saved at once and
+// shows at the next start: language() is this run's, next_language() the saved one.
+enum class Language { english, spanish, french };
+constexpr int language_count = 3;
+Language language();
+Language next_language();
+void set_next_language(Language value);
+
+// settings.txt only: swap_r=1 and swap_l=1 exchange R1 with R2 and L1 with L2.
+bool swap_right_buttons();
+bool swap_left_buttons();
 }

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace galaxy::platform {
 // Generated from src/platform/button_glyphs by cmake/EmbedFiles.cmake.
@@ -159,22 +160,43 @@ struct Recent {
     }
 };
 
+// "Shake [Remote]" becomes "Press [X]", the button that spins. The words are rewritten in place,
+// so each pair has the same length and its spaces in the same places.
+constexpr struct { const char* from; const char* to; } shake_phrases[] = {
+    {"shake ", "press "}, {"agita ", "pulsa "}, {"agitas ", "pulsas "}, {"secoue la ", "presse le "},
+    {"secouez la ", "pressez le "}, {"secouer la ", "presser le "}, {"secouant la ", "pressant le "},
+};
+
 PetariChar16 remote_control(PetariChar16* text, const Recent& recent) {
-    if (recent.ends("shake ")) {
-        // "Shake [Remote]" becomes "Press [X]", the button that spins.
-        static const char press[] = "press";
-        for (unsigned i = 0; i < 5; ++i) {
-            PetariChar16& letter = text[recent.positions[recent.count - 6 + i]];
-            letter = i == 0 && letter == 'S' ? PetariChar16('P') : PetariChar16(press[i]);
+    for (const auto& phrase : shake_phrases) {
+        if (!recent.ends(phrase.from)) continue;
+        const unsigned length = unsigned(std::strlen(phrase.from));
+        for (unsigned i = 0; i + 1 < length; ++i) {
+            PetariChar16& letter = text[recent.positions[recent.count - length + i]];
+            if (phrase.to[i] == ' ') continue;
+            const bool capital = letter >= 'A' && letter <= 'Z';
+            letter = PetariChar16(phrase.to[i] - (capital ? 32 : 0));
         }
         return spin;
     }
-    for (const char* phrase : {"aim ", "aim your ", "point your ", "screen with "})
+    for (const char* phrase : {"aim ", "aim your ", "point your ", "screen with ", "apunta con ", "apunta con tu ",
+                               "pantalla con ", "pointe la ", "pointez ", "pointez la ", "pointer la ", "cran avec la "})
         if (recent.ends(phrase)) return pointer;
     // Patch 0189 steers the game's tilt controls with the stick.
-    for (const char* phrase : {"tilt ", "twist ", "hold ", "hold your ", "up your ", "up on "})
+    for (const char* phrase : {"tilt ", "twist ", "hold ", "hold your ", "up your ", "up on ", "inclina ", "gira ", "sujeta ",
+                               "incline la ", "inclinant la ", "tiens la ", "prends la "})
         if (recent.ends(phrase)) return stick;
     return remote;
+}
+
+// The units of a leading "[-] or [+]" up to the plus button's tag, or zero.
+std::size_t minus_or_plus(const PetariChar16* text, std::size_t units) {
+    static const PetariChar16 minus_tag[] = {tag_start, picture_tag, minus}, plus_tag[] = {tag_start, picture_tag, plus};
+    if (units < 3 || !std::equal(minus_tag, minus_tag + 3, text)) return 0;
+    for (const std::u16string_view word : {u" or ", u" o ", u" ou "})
+        if (units >= 6 + word.size() && std::equal(word.begin(), word.end(), text + 3) &&
+            std::equal(plus_tag, plus_tag + 3, text + 3 + word.size())) return 3 + word.size();
+    return 0;
 }
 
 void adapt(PetariChar16* text, std::size_t units) {
@@ -185,9 +207,9 @@ void adapt(PetariChar16* text, std::size_t units) {
             ++i;
             continue;
         }
-        static const PetariChar16 minus_or_plus[] = {tag_start, picture_tag, minus, ' ', 'o', 'r', ' ', tag_start, picture_tag, plus};
-        constexpr std::size_t removed = 7, pattern = sizeof(minus_or_plus) / sizeof(minus_or_plus[0]);
-        if (units - i >= pattern && std::equal(minus_or_plus, minus_or_plus + pattern, text + i)) {
+        // "[-] or [+]" keeps only the plus button.
+        const std::size_t removed = minus_or_plus(text + i, units - i);
+        if (removed) {
             std::memmove(text + i, text + i + removed, (units + 1 - i - removed) * sizeof(PetariChar16));
             std::fill(text + units + 1 - removed, text + units + 1, PetariChar16(0));
             units -= removed;
@@ -202,12 +224,13 @@ void adapt(PetariChar16* text, std::size_t units) {
 }
 
 // Message text with '#x' as a picture-font tag of type x - '0' and '^n' as colour n.
-std::u16string encode(const char* text) {
+std::u16string encode(std::u16string_view text) {
     std::u16string out;
-    for (const char* c = text; *c; ++c) {
-        if (*c == '#') out += {tag_start, picture_tag, PetariChar16(*++c - '0')};
-        else if (*c == '^') out += {tag_start, 0x08ff, 0, PetariChar16((*++c - '0') << 8)};
-        else out += PetariChar16(*c);
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto c = text[i];
+        if (c == u'#') out += {tag_start, picture_tag, PetariChar16(text[++i] - u'0')};
+        else if (c == u'^') out += {tag_start, 0x08ff, 0, PetariChar16((text[++i] - u'0') << 8)};
+        else out += PetariChar16(c);
     }
     return out;
 }
@@ -216,14 +239,19 @@ std::u16string encode(const char* text) {
 // position is the stick at rest, and patch 0189 passes the step without any input.
 constexpr struct {
     const char* identifier;
-    const char* original;
-    const char* adapted;
+    const char16_t* original;
+    const char16_t* adapted;
 } basic_positions[] = {
-    {"Common_SurfingTutorial001", "Point your #3 at the screen.", "Let go of #?."},
-    {"Common_TamakoroTutorial004", "All right, you're on! Now, ^1hold #3\nstraight up^0.", "All right, you're on!\nNow, ^1let go of #?^0."},
+    {"Common_SurfingTutorial001", u"Point your #3 at the screen.", u"Let go of #?."},
+    {"Common_SurfingTutorial001", u"Apunta con #3 a la pantalla.", u"Suelta #?."},
+    {"Common_SurfingTutorial001", u"Pointe la #3 sur l'\u00e9cran.", u"L\u00e2che #?."},
+    {"Common_TamakoroTutorial004", u"All right, you're on! Now, ^1hold #3\nstraight up^0.", u"All right, you're on!\nNow, ^1let go of #?^0."},
+    {"Common_TamakoroTutorial004", u"\u00a1Muy bien, ya est\u00e1s encima! Ahora,\n^1sujeta #3 en posici\u00f3n vertical^0.",
+     u"\u00a1Muy bien, ya est\u00e1s encima!\nAhora, ^1suelta #?^0."},
+    {"Common_TamakoroTutorial004", u"Bon, c'est fait! Ensuite, ^1tiens la^0 #3 \n^1verticalement^0.", u"Bon, c'est fait!\nEnsuite, ^1l\u00e2che #?^0."},
 };
 
-void adapt_basic_position(galaxy::assets::BmgFile& messages, const char* identifier, const char* original, const char* adapted) {
+void adapt_basic_position(galaxy::assets::BmgFile& messages, const char* identifier, const char16_t* original, const char16_t* adapted) {
     const int index = messages.find(identifier);
     if (index < 0) return;
     const auto from = encode(original), to = encode(adapted);

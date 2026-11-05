@@ -315,7 +315,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     platform::SdlAudioOutput audio;
     platform::NativeAiBinding audio_binding(audio);
     platform::set_prompt_sticks(analog_sticks());
-    platform::SdlInput input(-1, analog_sticks());
+    platform::SdlInput input(-1, analog_sticks(), platform::swap_right_buttons(), platform::swap_left_buttons());
     platform::NativeInputBinding input_binding(input);
     DrawSink sink(renderer);
     AudioReport audio_report(audio);

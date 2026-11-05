@@ -80,13 +80,26 @@ int main() {
         load_settings(directory);
         require(star_bit_reach() == 1 && saved().empty());
         set_star_bit_reach(4);
-        require(star_bit_reach() == 4 && saved() == "star_bit_reach=4\n");
+        require(star_bit_reach() == 4 && saved() == "star_bit_reach=4\nlanguage=0\n");
         set_star_bit_reach(9);
-        require(star_bit_reach() == star_bit_reach_levels && saved() == "star_bit_reach=5\n");
+        require(star_bit_reach() == star_bit_reach_levels && saved() == "star_bit_reach=5\nlanguage=0\n");
         set_star_bit_reach(1);
         { std::ofstream(path) << "star_bit_reach=0\nstar_bit_reach=3\nstar_bit_reach=6\n"; }
         load_settings(directory);
         require(star_bit_reach() == 3);
+        { std::ofstream(path) << "language=1\nlanguage=7\n"; }
+        load_settings(directory);
+        require(language() == Language::spanish && SCGetLanguage() == SC_LANG_SPANISH);
+        set_next_language(Language::french);
+        require(language() == Language::spanish && next_language() == Language::french && saved() == "star_bit_reach=3\nlanguage=2\n");
+        { std::ofstream(path) << "swap_r=1\nswap_l=1\n"; }
+        load_settings(directory);
+        require(swap_right_buttons() && swap_left_buttons());
+        set_next_language(Language::spanish);
+        require(saved() == "star_bit_reach=3\nlanguage=1\nswap_r=1\nswap_l=1\n");
+        { std::ofstream(path) << "language=0\n"; }
+        load_settings(directory);
+        require(language() == Language::english && SCGetLanguage() == SC_LANG_ENGLISH);
         std::remove(path.c_str());
         rmdir(directory);
     }

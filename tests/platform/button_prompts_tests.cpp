@@ -107,6 +107,17 @@ void messages() {
     check(adapted("All right, you're on! Now, ^1hold #3\nstraight up^0.", "Common_TamakoroTutorial004") ==
           words("All right, you're on!\nNow, ^1let go of #?^0."));
     check(adapted("Point your #3 at it.", "Common_SurfingTutorial001") == words("Point your #6 at it."));
+    check(adapted("Agita #3") == words("Pulsa #5"));
+    check(adapted("Si agitas #3,") == words("Si pulsas #5,"));
+    check(adapted("^1Secoue ^0la^1 ^0#3") == words("^1Presse ^0le^1 ^0#5"));
+    check(adapted("en ^1secouant^0 ^1la^0 #3.") == words("en ^1pressant^0 ^1le^0 #5."));
+    check(adapted("Apunta con tu #3,") == words("Apunta con tu #6,"));
+    check(adapted("Pointez l'\xe9" "cran avec la #3.") == words("Pointez l'\xe9" "cran avec la #6."));
+    check(adapted("^1Inclina ^0#3") == words("^1Inclina ^0#?"));
+    check(adapted("^1Incline^0 la #3") == words("^1Incline^0 la #?"));
+    check(adapted("La connexion avec la #3") == words("La connexion avec la #3"));
+    check(adapted("Oprime #G o #H") == words("Oprime #H"));
+    check(adapted("Appuie sur #G ou #H") == words("Appuie sur #H"));
 }
 
 // A picture font shaped like RMGE01's: six 128x128 RGB5A3 sheets of 34x35 cells, codes
