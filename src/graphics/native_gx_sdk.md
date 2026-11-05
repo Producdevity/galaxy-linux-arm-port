@@ -37,7 +37,11 @@ latch exceptions instead of unwinding across C. Decoder failures retain their
 specific error in `decoder_status()`. Every mutating SDK entrypoint checks
 binding/reentry before touching the cache; the first effective failure is retained
 across native, registry and decoder errors. Ending a failed recording still restores
-the saved SDK context and clears recording state.
+the saved SDK context and clears recording state. The first failure's name and call stack go
+to stderr, so a player's log can identify it. Players' builds call
+`forgive_bad_sources`: invalid, missing and wrongly encoded sources are then reported
+once and the call skipped, not latched, because real GX reads any memory. The game
+does load texture objects whose source it has just freed, and that must not end it.
 
 Before `GXSetArray`, the allocation owner must retain a `NativeSource` from
 `register_source(pointer, byte_length, encoding)`. Registrations borrow memory;

@@ -322,6 +322,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     Video video(display.window, renderer, audio_report);
     application::NativeBoot boot(disc, embedded, video, saves);
     gx::NativeGx context(sink, {}, &renderer, &renderer, &renderer, &renderer, &renderer);
+    context.forgive_bad_sources();
     gx::NativeGxBinding binding(context);
     context.set_bloom_backend(&renderer);
     compat::HeapAllocationScope allocation(nullptr);

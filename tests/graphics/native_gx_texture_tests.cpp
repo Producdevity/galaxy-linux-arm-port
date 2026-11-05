@@ -256,6 +256,12 @@ void boundaries() {
         Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
         operation(context,sink); require(context.error()==expected,"texture boundary returned wrong failure");
     };
+    { Sink sink; NativeGx context(sink); NativeGxBinding binding(context); context.forgive_bad_sources();
+      std::array<u8,160> image{}; GXTexObj object;
+      auto source=context.register_source(image.data(),160,SourceEncoding::canonical_big_endian);
+      GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);
+      source.reset();GXLoadTexObj(&object,GX_TEXMAP0);
+      require(context.error()==NativeError::none&&sink.words.empty(),"forgiving context skips a stale texture load"); }
     run([](NativeGx&,Sink&){ std::array<u8,32> image{}; GXTexObj object; GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE); },NativeError::missing_source);
     for (unsigned kind=0; kind<4; ++kind) run([kind](NativeGx& context,Sink& sink){
         std::array<u8,160> image{}; GXTexObj object;

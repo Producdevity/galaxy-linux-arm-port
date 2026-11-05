@@ -14,6 +14,7 @@
 #include <array>
 #include <chrono>
 #include <cstdio>
+#include <execinfo.h>
 #include <condition_variable>
 #include <deque>
 #include <exception>
@@ -418,7 +419,7 @@ struct NativeGx::Impl {
     bool drawing = false;
     bool resource_callback = false;
     bool texture_initialized = false;
-    bool bound = false;
+    bool bound = false, forgiving = false;
     // Snapshot indices are filled in by the decode thread before the next drain completes.
     struct DeferredSync { std::uint16_t token; std::shared_ptr<int> snapshot; GXDrawSyncCallback callback; std::uint64_t frame; };
     std::deque<DeferredSync> deferred_syncs;
@@ -765,14 +766,46 @@ NativeGx::~NativeGx() {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     impl_->registry->before_release = nullptr;
 }
+namespace {
+void report_stack() noexcept {
+    void* frames[16];
+    backtrace_symbols_fd(frames, backtrace(frames, 16), 2);
+}
+// The first failure's cause, for player logs: later errors only report the latched state.
+void report_failure(const char* message) noexcept {
+    static std::atomic<bool> reported{false};
+    if (reported.exchange(true)) return;
+    std::fprintf(stderr, "GX command stream failed: %s\n", message);
+    report_stack();
+}
+const char* error_name(NativeError error) noexcept {
+    constexpr const char* names[]{"none", "invalid source", "overlapping source", "source limit", "token exhausted",
+        "missing source", "wrong encoding", "unsupported state", "recording state", "recording overflow",
+        "reentrant call", "decoder failure", "processing exception"};
+    return names[std::size_t(error)];
+}
+void report_ignored(NativeError error) noexcept {
+    static std::atomic<unsigned> reported{0};
+    const unsigned bit = 1u << unsigned(error);
+    if (reported.fetch_or(bit) & bit) return;
+    std::fprintf(stderr, "GX: ignored %s\n", error_name(error));
+    report_stack();
+}
+} // namespace
 void NativeGx::fail(NativeError error) noexcept {
     // Earlier staged commands fail first, as they would have when written.
     if (this->error() == NativeError::none && !impl_->dispatching && !impl_->threaded &&
         std::this_thread::get_id() == impl_->thread) submit_staged();
     if (this->error() != NativeError::none) return;
+    if (impl_->forgiving && (error == NativeError::invalid_source || error == NativeError::missing_source ||
+                             error == NativeError::wrong_encoding)) {
+        report_ignored(error);
+        return;
+    }
     auto none = NativeError::none;
-    impl_->error.compare_exchange_strong(none, error);
+    if (impl_->error.compare_exchange_strong(none, error)) report_failure(error_name(error));
 }
+void NativeGx::forgive_bad_sources() noexcept { impl_->forgiving = true; }
 NativeError NativeGx::error() const {
     const auto latched = impl_->error.load(std::memory_order_acquire);
     if (latched != NativeError::none) return latched;
@@ -1185,13 +1218,6 @@ void NativeGx::run_sync(const std::function<void()>& call) {
     drain();
     if (failure) std::rethrow_exception(failure);
 }
-namespace {
-// The first failure's cause, for player logs: later errors only report the latched state.
-void report_failure(const char* message) noexcept {
-    static std::atomic<bool> reported{false};
-    if (!reported.exchange(true)) std::fprintf(stderr, "GX command stream failed: %s\n", message);
-}
-} // namespace
 void NativeGx::run_job(Job& job) noexcept {
     if (error() != NativeError::none) return;
     try {

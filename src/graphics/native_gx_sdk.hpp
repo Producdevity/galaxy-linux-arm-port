@@ -120,6 +120,9 @@ public:
     bool end_resource_callback() noexcept;
     std::uint32_t canonical_address(const void* source, std::size_t bytes) noexcept;
     void* canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept;
+    // Real GX reads whatever memory it is given. The game sometimes loads a texture object whose
+    // source it has just freed, so players' builds report the first such call and skip it.
+    void forgive_bad_sources() noexcept;
     void write(ByteView bytes) noexcept;
     // write() for the hot SDK paths: appends to the open staging or recording window.
     void put(const std::uint8_t* data, std::size_t size) noexcept {
