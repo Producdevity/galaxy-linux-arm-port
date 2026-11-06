@@ -1,23 +1,4 @@
---- a/src/Game/System/Language.cpp
-+++ b/src/Game/System/Language.cpp
-@@ -5,6 +5,7 @@
- #include "Game/Util/StringUtil.hpp"
- #include "Game/Util/SystemUtil.hpp"
- #include <revolution/sc.h>
-+#include "platform/native_system.hpp"
- 
- #if (VERSION == RMGJ01)
- #define SCLanguage2GameLanguageTableIndex 0
-@@ -142,7 +143,8 @@ namespace MR {
-             }
-         }
- 
--        return ::cSCLanguage2GameLanguageTable[SCLanguage2GameLanguageTableIndex][i];
-+        // One build plays both discs, and the game's language folders differ between them.
-+        return ::cSCLanguage2GameLanguageTable[galaxy::platform::european_disc() ? 2 : SCLanguage2GameLanguageTableIndex][i];
-     }
- 
-     u32 getLanguage() {
+diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 --- a/src/Game/Screen/PauseMenu.cpp
 +++ b/src/Game/Screen/PauseMenu.cpp
 @@ -55,16 +55,58 @@ namespace {
@@ -116,3 +97,24 @@
          }
  
          return;
+diff --git a/src/Game/System/Language.cpp b/src/Game/System/Language.cpp
+--- a/src/Game/System/Language.cpp
++++ b/src/Game/System/Language.cpp
+@@ -5,6 +5,7 @@
+ #include "Game/Util/StringUtil.hpp"
+ #include "Game/Util/SystemUtil.hpp"
+ #include <revolution/sc.h>
++#include "platform/native_system.hpp"
+ 
+ #if (VERSION == RMGJ01)
+ #define SCLanguage2GameLanguageTableIndex 0
+@@ -141,7 +142,8 @@ u32 MR::getDecidedLanguageFromIPL() {
+         }
+     }
+ 
+-    return ::cSCLanguage2GameLanguageTable[SCLanguage2GameLanguageTableIndex][i];
++    // One build plays both discs, and the game's language folders differ between them.
++    return ::cSCLanguage2GameLanguageTable[galaxy::platform::european_disc() ? 2 : SCLanguage2GameLanguageTableIndex][i];
+ }
+ 
+ u32 MR::getLanguage() {

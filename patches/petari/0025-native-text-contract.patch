@@ -33,7 +33,7 @@ diff --git a/include/Game/NPC/TalkMessageCtrl.hpp b/include/Game/NPC/TalkMessage
  #include "Game/NameObj/NameObj.hpp"
  #include <JSystem/JGeometry/TVec.hpp>
  
-@@ -60,7 +61,7 @@
+@@ -60,7 +61,7 @@ public:
  
      inline CustomTagArg(int a1, TagType a2) : mIntArg(a1), mArgType(a2) {
      }
@@ -42,7 +42,7 @@ diff --git a/include/Game/NPC/TalkMessageCtrl.hpp b/include/Game/NPC/TalkMessage
      }
  
      inline void operator=(const CustomTagArg& rhs) {
-@@ -70,7 +71,7 @@
+@@ -70,7 +71,7 @@ public:
  
      union {
          /* 0x0 */ int mIntArg;
@@ -51,7 +51,7 @@ diff --git a/include/Game/NPC/TalkMessageCtrl.hpp b/include/Game/NPC/TalkMessage
      };
  
      /* 0x4 */ TagType mArgType;
-@@ -157,8 +158,8 @@
+@@ -157,8 +158,8 @@ public:
      static void registerTalkSystem(TalkMessageCtrl*);
  
      static TalkMessageInfo* getMessageInfo(const TalkMessageCtrl*);
@@ -72,7 +72,7 @@ diff --git a/include/Game/NPC/TalkNodeCtrl.hpp b/include/Game/NPC/TalkNodeCtrl.h
  #include "Game/NPC/TalkMessageCtrl.hpp"
  #include "Game/NPC/TalkMessageInfo.hpp"
  
-@@ -58,7 +59,7 @@
+@@ -58,7 +59,7 @@ public:
      TalkNode* getNextNodeEvent() const;
      void updateMessage();
      void readMessage();
@@ -91,7 +91,7 @@ diff --git a/include/Game/NPC/TalkTextFormer.hpp b/include/Game/NPC/TalkTextForm
  #include <revolution/types.h>
  
  class CustomTagArg;
-@@ -9,7 +10,7 @@
+@@ -9,7 +10,7 @@ class TalkTextFormer {
  public:
      TalkTextFormer(LayoutActor*, const char*);
  
@@ -100,7 +100,7 @@ diff --git a/include/Game/NPC/TalkTextFormer.hpp b/include/Game/NPC/TalkTextForm
      void setArg(const CustomTagArg&, s32);
      bool nextPage();
      bool hasNextPage() const;
-@@ -17,7 +18,7 @@
+@@ -17,7 +18,7 @@ public:
      bool isTextAppearedAll() const;
  
      /* 0x0 */ LayoutActor* mHostActor;
@@ -119,7 +119,7 @@ diff --git a/include/Game/NWC24/LuigiMailDirector.hpp b/include/Game/NWC24/Luigi
  #include <revolution/types.h>
  
  class LuigiMailDirector {
-@@ -22,13 +23,13 @@
+@@ -22,13 +23,13 @@ private:
      /* 0x00 */ u32 mLostMessageLength;
  
      /// @brief The pointer to the null-terminated wide message describing Luigi as having gone missing.
@@ -145,7 +145,7 @@ diff --git a/include/Game/NWC24/NWC24Function.hpp b/include/Game/NWC24/NWC24Func
  #include <revolution/types.h>
  
  namespace MR {
-@@ -9,7 +10,7 @@
+@@ -9,7 +10,7 @@ namespace MR {
      /// @param pictureSize The size of the attached picture data, in bytes.
      /// @param letterSize The size of the letterhead data, in bytes.
      /// @return The size of the message, in bytes.
@@ -154,7 +154,7 @@ diff --git a/include/Game/NWC24/NWC24Function.hpp b/include/Game/NWC24/NWC24Func
  
      /// @brief Determines if the Wii Message Board can receive more messages from this application.
      /// @param mailSize The size of the message, in bytes.
-@@ -23,5 +24,5 @@
+@@ -23,5 +24,5 @@ namespace MR {
      /// @brief Returns the name of the message's sender.
      /// @param[in] pMessageId A pointer to the null-terminated name of the target message identifier.
      /// @return A pointer to the null-terminated wide name.
@@ -171,7 +171,7 @@ diff --git a/include/Game/NWC24/NWC24Messenger.hpp b/include/Game/NWC24/NWC24Mes
  #include "Game/NameObj/NameObj.hpp"
  #include "Game/System/NerveExecutor.hpp"
  #include <revolution/nwc24.h>
-@@ -23,9 +24,9 @@
+@@ -23,9 +24,9 @@ public:
  
      void initAfterResourceLoaded();
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
@@ -183,7 +183,7 @@ diff --git a/include/Game/NWC24/NWC24Messenger.hpp b/include/Game/NWC24/NWC24Mes
  #endif
      void term(const char*);
      bool isSent(const char*) const;
-@@ -73,8 +74,8 @@
+@@ -73,8 +74,8 @@ namespace NWC24MessengerSub {
          /* 0x16 */ u8 mDelayHours;
  #endif
          /* 0x18 */ const char* mTaskName;
@@ -194,7 +194,7 @@ diff --git a/include/Game/NWC24/NWC24Messenger.hpp b/include/Game/NWC24/NWC24Mes
          /* 0x24 */ const u8* mPicture;
          /* 0x28 */ u32 mPictureSize;
      };
-@@ -128,7 +129,7 @@
+@@ -128,7 +129,7 @@ namespace NWC24MessengerSub {
  
  namespace MR {
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
@@ -203,7 +203,7 @@ diff --git a/include/Game/NWC24/NWC24Messenger.hpp b/include/Game/NWC24/NWC24Mes
  #elif VERSION == RMGK01
      class SendMailObj {
      public:
-@@ -136,7 +137,7 @@
+@@ -136,7 +137,7 @@ namespace MR {
          /// @param[in] pTaskName A pointer to the null-terminated name of the messenger's job.
          SendMailObj(const char* pTaskName);
  
@@ -212,7 +212,7 @@ diff --git a/include/Game/NWC24/NWC24Messenger.hpp b/include/Game/NWC24/NWC24Mes
          void setSenderID(const char*);
          void setImage(const u8*, u32);
          void setBGEnable();
-@@ -148,8 +149,8 @@
+@@ -148,8 +149,8 @@ namespace MR {
  
      private:
          /* 0x00 */ const char* mTaskName;
@@ -233,7 +233,7 @@ diff --git a/include/Game/NWC24/NWC24SendThread.hpp b/include/Game/NWC24/NWC24Se
  #include <revolution/nwc24.h>
  #include <revolution/os.h>
  
-@@ -11,16 +12,16 @@
+@@ -11,16 +12,16 @@ public:
      NWC24SendThread(s32, JKRHeap*);
  
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
@@ -264,7 +264,7 @@ diff --git a/include/Game/NWC24/NWC24System.hpp b/include/Game/NWC24/NWC24System
  #include <revolution/nwc24.h>
  #include <revolution/types.h>
  
-@@ -13,9 +14,9 @@
+@@ -13,9 +14,9 @@ public:
      bool open(NWC24Err*, s32*);
      bool close(NWC24Err*);
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
@@ -286,7 +286,7 @@ diff --git a/include/Game/NWC24/ReceiverTagMail.hpp b/include/Game/NWC24/Receive
  #include <revolution/types.h>
  
  class ReceiverTagMail {
-@@ -23,7 +24,7 @@
+@@ -23,7 +24,7 @@ private:
      /* 0x00 */ const char* mTaskName;
      /* 0x04 */ const char* mMessageID;
      /* 0x08 */ const char* mSenderID;
@@ -305,7 +305,7 @@ diff --git a/include/Game/NWC24/UTF16Util.hpp b/include/Game/NWC24/UTF16Util.hpp
  #include <revolution.h>
  #include <stddef.h>
  
-@@ -7,5 +8,5 @@
+@@ -7,5 +8,5 @@ namespace MR {
      /// @brief Returns the length of the given null-terminated wide string.
      /// @param pStr The pointer to the null-terminated wide string to be examined.
      /// @return The length of the string.
@@ -322,7 +322,7 @@ diff --git a/include/Game/Screen/CustomTagProcessor.hpp b/include/Game/Screen/Cu
  #include "Game/Screen/MessageTagSkipTagProcessor.hpp"
  #include <revolution/gx/GXStruct.h>
  
-@@ -38,12 +39,12 @@
+@@ -38,12 +39,12 @@ public:
      virtual Operation CalcRect(nw4r::ut::Rect*, u16, ContextType*) override;
  
      void setArgNumber(s32, s32);
@@ -349,7 +349,7 @@ diff --git a/include/Game/Screen/FileSelectInfo.hpp b/include/Game/Screen/FileSe
  #include "Game/Screen/LayoutActor.hpp"
  #include "Game/System/NerveExecutor.hpp"
  
-@@ -22,7 +23,7 @@
+@@ -22,7 +23,7 @@ public:
      void disappear();
      void slide();
      void slideBack();
@@ -358,7 +358,7 @@ diff --git a/include/Game/Screen/FileSelectInfo.hpp b/include/Game/Screen/FileSe
      void change();
      void forceChange();
      void exeAppear();
-@@ -35,9 +36,9 @@
+@@ -35,9 +36,9 @@ private:
      /* 0x24 */ s32 mStarNum;
      /* 0x28 */ s32 mStarPieceNum;
      /* 0x2C */ s32 mNameBufferSize;
@@ -381,7 +381,7 @@ diff --git a/include/Game/Screen/GalaxyMapGalaxyPlain.hpp b/include/Game/Screen/
  #include "Game/Screen/LayoutActor.hpp"
  
  class GalaxyNamePlate;
-@@ -20,12 +21,12 @@
+@@ -20,12 +21,12 @@ public:
  
      void show(const char*, const char*);
      void adjustTransInScreen();
@@ -406,7 +406,7 @@ diff --git a/include/Game/Screen/GalaxyNamePlate.hpp b/include/Game/Screen/Galax
  #include "Game/Screen/LayoutActor.hpp"
  
  class GalaxyNamePlatePrioritied;
-@@ -15,10 +16,10 @@
+@@ -15,10 +16,10 @@ public:
      void showUnknown(bool);
      void showNew(bool);
      void showOpen(bool);
@@ -429,7 +429,7 @@ diff --git a/include/Game/Screen/InformationMessage.hpp b/include/Game/Screen/In
  #include "Game/Screen/LayoutActor.hpp"
  
  class IconAButton;
-@@ -14,8 +15,8 @@
+@@ -14,8 +15,8 @@ public:
      void appearWithButtonLayout();
      void disappear();
      void setMessage(const char* pMessageId);
@@ -450,7 +450,7 @@ diff --git a/include/Game/Screen/IsbnManager.hpp b/include/Game/Screen/IsbnManag
  #include <nw4r/lyt/drawInfo.h>
  
  namespace nw4r {
-@@ -39,7 +40,7 @@
+@@ -39,7 +40,7 @@ public:
  
      void setAdjustRate(f32 x, f32 y);
      void setDrawTime(u16 minDraw, u16 maxDraw);
@@ -512,7 +512,7 @@ diff --git a/include/Game/Screen/MessageTagSkipTagProcessor.hpp b/include/Game/S
  
      s32 getGroup() const {
          return reinterpret_cast< const u8* >(mMessage)[1];
-@@ -37,7 +38,7 @@
+@@ -37,7 +38,7 @@ public:
      u8 getParam8(int) const;
      u16 getParam16(int) const;
      u32 getParam32(int) const;
@@ -532,7 +532,7 @@ diff --git a/include/Game/Screen/MiiConfirmIcon.hpp b/include/Game/Screen/MiiCon
  #include "Game/Screen/LayoutActor.hpp"
  
  namespace nw4r {
-@@ -17,7 +18,7 @@
+@@ -17,7 +18,7 @@ public:
      virtual void init(const JMapInfoIter& rIter);
      virtual void appear();
  
@@ -551,7 +551,7 @@ diff --git a/include/Game/Screen/PowerStarList.hpp b/include/Game/Screen/PowerSt
  #include "Game/Screen/LayoutActor.hpp"
  
  class ButtonPaneController;
-@@ -32,12 +33,12 @@
+@@ -32,12 +33,12 @@ public:
      void resetButtonAll();
      void updateButtonAppearance();
      void updateList(s32, bool);
@@ -570,7 +570,7 @@ diff --git a/include/Game/Screen/PowerStarList.hpp b/include/Game/Screen/PowerSt
      void startScrollAnimNext(bool);
      void startScrollAnimPrev();
      bool tryShowSeparator(s32, f32);
-@@ -66,5 +67,5 @@
+@@ -66,5 +67,5 @@ private:
      /* 0x34 */ s32 mPageNum;
      /* 0x38 */ Separator* mSeparatorArray;
      /* 0x3C */ u32 mMailMessageLength;
@@ -622,7 +622,7 @@ diff --git a/include/Game/Screen/StaffRoll.hpp b/include/Game/Screen/StaffRoll.h
  #include "Game/Screen/LayoutActor.hpp"
  
  namespace nw4r {
-@@ -95,7 +96,7 @@
+@@ -95,7 +96,7 @@ private:
      /* 0x20 */ InformationMessage* mInfo;
      /* 0x24 */ StaffRollLine** mLine;
      /* 0x28 */ StaffRollPicture* mPicture;
@@ -641,7 +641,7 @@ diff --git a/include/Game/Screen/StarPointerGuidance.hpp b/include/Game/Screen/S
  #include "Game/Screen/LayoutActor.hpp"
  
  class StarPointerGuidance : public LayoutActor {
-@@ -44,8 +45,8 @@
+@@ -44,8 +45,8 @@ public:
      /* 0x2C */ s32 mOutScreenTime;
      /* 0x30 */ s32 mRequestTime1P;
      /* 0x34 */ s32 mRequestTime2P;
@@ -662,7 +662,7 @@ diff --git a/include/Game/Screen/SysInfoWindow.hpp b/include/Game/Screen/SysInfo
  #include "Game/Screen/LayoutActor.hpp"
  
  typedef void(MessageChangeFunc)(LayoutActor*, const char*, const char*);
-@@ -62,7 +63,7 @@
+@@ -62,7 +63,7 @@ public:
      void setYesNoSelectorSE(const char*, const char*, const char*);
      void resetYesNoSelectorSE();
      void setTextBoxArgNumber(s32, s32);
@@ -681,7 +681,7 @@ diff --git a/include/Game/System/GameDataFunction.hpp b/include/Game/System/Game
  #include <revolution/os.h>
  
  class GameDataHolder;
-@@ -54,7 +55,7 @@
+@@ -54,7 +55,7 @@ namespace GameDataFunction {
      void addStarPiece(int);
      void setLast1upStarPieceNum(int);
      s32 getLast1upStarPieceNum();
@@ -700,7 +700,7 @@ diff --git a/include/Game/System/GameSequenceFunction.hpp b/include/Game/System/
  #include <revolution/types.h>
  
  class GalaxyMoveArgument;
-@@ -58,7 +59,7 @@
+@@ -58,7 +59,7 @@ namespace GameSequenceFunction {
      void restoreUserFile(UserFile*, int);
      void restoreUserFile(UserFile*, int, bool);
      void tryNANDErrorSequence(s32);
@@ -719,7 +719,7 @@ diff --git a/include/Game/System/UserFile.hpp b/include/Game/System/UserFile.hpp
  #include <revolution/os.h>
  
  class ConfigDataHolder;
-@@ -24,7 +25,7 @@
+@@ -24,7 +25,7 @@ public:
      void setLastLoadedMario(bool);
      void onCompleteEndingCurrentPlayer();
      void updateLastModified();
@@ -728,7 +728,7 @@ diff --git a/include/Game/System/UserFile.hpp b/include/Game/System/UserFile.hpp
      const char* getGameDataName() const;
      void makeGameDataBinary(u8*, u32) const;
      void loadFromGameDataBinary(const char*, const u8*, u32);
-@@ -41,5 +42,5 @@
+@@ -41,5 +42,5 @@ public:
      /* 0x08 */ bool mIsPlayerMario;
      /* 0x09 */ bool mIsGameDataCorrupted;
      /* 0x0A */ bool mIsConfigDataCorrupted;
@@ -745,7 +745,7 @@ diff --git a/include/Game/Util/LayoutUtil.hpp b/include/Game/Util/LayoutUtil.hpp
  #include "Game/Screen/CustomTagProcessor.hpp"
  #include "Game/Screen/LayoutCoreUtil.hpp"
  #include <JSystem/JGeometry/TBox.hpp>
-@@ -39,7 +40,7 @@
+@@ -39,7 +40,7 @@ public:
  class TextBoxRecursiveSetMessage : public TextBoxRecursiveOperation {
  public:
      /// @brief Creates a new `TextBoxRecursiveSetMessage`.
@@ -754,7 +754,7 @@ diff --git a/include/Game/Util/LayoutUtil.hpp b/include/Game/Util/LayoutUtil.hpp
      }
  
      virtual void execute(nw4r::lyt::TextBox* pTextBox) const {
-@@ -47,7 +48,7 @@
+@@ -47,7 +48,7 @@ public:
      }
  
  private:
@@ -763,7 +763,7 @@ diff --git a/include/Game/Util/LayoutUtil.hpp b/include/Game/Util/LayoutUtil.hpp
  };
  
  class TextBoxRecursiveSetArgNumber : public TextBoxRecursiveOperation {
-@@ -68,7 +69,7 @@
+@@ -68,7 +69,7 @@ private:
  class TextBoxRecursiveSetArgString : public TextBoxRecursiveOperation {
  public:
      /// @brief Creates a new `TextBoxRecursiveSetArgString`.
@@ -772,7 +772,7 @@ diff --git a/include/Game/Util/LayoutUtil.hpp b/include/Game/Util/LayoutUtil.hpp
      }
  
      virtual void execute(nw4r::lyt::TextBox* pTextBox) const {
-@@ -76,7 +77,7 @@
+@@ -76,7 +77,7 @@ public:
      }
  
  private:
@@ -781,7 +781,7 @@ diff --git a/include/Game/Util/LayoutUtil.hpp b/include/Game/Util/LayoutUtil.hpp
      /* 0x8 */ s32 mArgIndex;
  };
  
-@@ -140,10 +141,10 @@
+@@ -140,10 +141,10 @@ namespace MR {
      void setTextBoxGameMessageRecursive(LayoutActor*, const char*, const char*);
      void setTextBoxLayoutMessageRecursive(LayoutActor*, const char*, const char*);
      void setTextBoxSystemMessageRecursive(LayoutActor*, const char*, const char*);
@@ -848,7 +848,7 @@ diff --git a/include/Game/Util/ScreenUtil.hpp b/include/Game/Util/ScreenUtil.hpp
  #include <JSystem/JGeometry/TVec.hpp>
  #include <JSystem/JUtility/JUTVideo.hpp>
  #include <revolution/types.h>
-@@ -94,8 +95,8 @@
+@@ -94,8 +95,8 @@ namespace MR {
      bool isStopCinemaFrame();
      void appearInformationMessage(const char*, bool);
      void appearInformationMessageCenter(const char*, bool);
@@ -869,7 +869,7 @@ diff --git a/include/Game/Util/StringUtil.hpp b/include/Game/Util/StringUtil.hpp
  #include <revolution.h>
  
  namespace MR {
-@@ -16,26 +17,26 @@
+@@ -16,26 +17,26 @@ namespace MR {
      /// @param year The number in the years place.
      /// @param month The number in the months place.
      /// @param day The number in the days place.
@@ -901,7 +901,7 @@ diff --git a/include/Game/Util/StringUtil.hpp b/include/Game/Util/StringUtil.hpp
  
      /// @brief Removes the file extension from the given path.
      /// @param pDst The output pointer for the path.
-@@ -47,11 +48,11 @@
+@@ -47,11 +48,11 @@ namespace MR {
      /// @brief Creates a localized timestamp for the given race's best time.
      /// @param pDst The output pointer for the timestamp.
      /// @param raceId The identifier of the target race.
@@ -915,7 +915,7 @@ diff --git a/include/Game/Util/StringUtil.hpp b/include/Game/Util/StringUtil.hpp
  
      /// @brief Copies `num` characters from `pSrc` to `pDst`.
      /// @param pDst The pointer to the null-terminated character string to copy to.
-@@ -63,18 +64,18 @@
+@@ -63,18 +64,18 @@ namespace MR {
      /// @param pDst The pointer to the null-terminated wide character string to copy to.
      /// @param pSrc The pointer to the null-terminated wide character string to copy from.
      /// @param num The number of characters to copy.
@@ -940,7 +940,7 @@ diff --git a/include/Game/Util/StringUtil.hpp b/include/Game/Util/StringUtil.hpp
  
      /// @brief Returns the final component of the given path.
      /// @param pPath The pointer to the null-terminated path.
-@@ -92,7 +93,7 @@
+@@ -92,7 +93,7 @@ namespace MR {
      /// @param pSrc The pointer to the null-terminated wide character string to transcode.
      /// @param num The number of characters to transcode, including the null terminator character.
      /// @return The number of characters transcoded, excluding the null terminator character.
@@ -949,7 +949,7 @@ diff --git a/include/Game/Util/StringUtil.hpp b/include/Game/Util/StringUtil.hpp
  
      /// @brief Compares two character strings for equivalence without regard to case sensitivity.
      /// @param pStr1 The pointer to the left-hand null-terminated character string.
-@@ -143,8 +144,8 @@
+@@ -143,8 +144,8 @@ namespace MR {
      /// @return `true` if the pointer to the string is `nullptr` or contains no characters, `false` otherwise.
      bool isNullOrEmptyString(const char* pStr);
  
@@ -970,7 +970,7 @@ diff --git a/include/Game/Util/TalkUtil.hpp b/include/Game/Util/TalkUtil.hpp
  #include "Game/Util/MessageUtil.hpp"
  #include <JSystem/JGeometry/TVec.hpp>
  #include <revolution/types.h>
-@@ -71,7 +72,7 @@
+@@ -71,7 +72,7 @@ namespace MR {
      void registerAnimeFunc(TalkMessageCtrl*, const TalkMessageFuncBase&);
      void registerKillFunc(TalkMessageCtrl*, const TalkMessageFuncBase&);
      void setMessageArg(TalkMessageCtrl*, int);
@@ -987,7 +987,7 @@ diff --git a/libs/RVLFaceLib/include/RFL_DataUtility.h b/libs/RVLFaceLib/include
  #ifndef RVL_FACE_LIBRARY_DATA_UTILITY_H
  #define RVL_FACE_LIBRARY_DATA_UTILITY_H
  #include "RFL_Types.h"
-@@ -12,8 +13,8 @@
+@@ -12,8 +13,8 @@ extern "C" {
  typedef struct RFLMiddleDB;
  
  typedef struct RFLAdditionalInfo {
@@ -1006,7 +1006,7 @@ diff --git a/libs/RVLFaceLib/include/RFLi_Types.h b/libs/RVLFaceLib/include/RFLi
  #ifndef RVL_FACE_LIBRARY_INTERNAL_TYPES_H
  #define RVL_FACE_LIBRARY_INTERNAL_TYPES_H
  #include "RFL_Types.h"
-@@ -242,8 +243,8 @@
+@@ -242,8 +243,8 @@ typedef struct RFLiCharInfo {
      } body; // at 0x16
  
      struct {
@@ -1017,7 +1017,7 @@ diff --git a/libs/RVLFaceLib/include/RFLi_Types.h b/libs/RVLFaceLib/include/RFLi
  
          // at 0x44
          u16 sex : 1;
-@@ -266,7 +267,7 @@
+@@ -266,7 +267,7 @@ typedef struct RFLiCharData {
      u16 favoriteColor : 4;
      u16 favorite : 1;
  
@@ -1026,7 +1026,7 @@ diff --git a/libs/RVLFaceLib/include/RFLi_Types.h b/libs/RVLFaceLib/include/RFLi
      u8 height;                  // at 0x16
      u8 build;                   // at 0x17
      RFLCreateID createID;       // at 0x18
-@@ -339,7 +340,7 @@
+@@ -339,7 +340,7 @@ typedef struct RFLiCharData {
      u16 moleX : 5;
      u16 padding8 : 1;
  
@@ -1035,7 +1035,7 @@ diff --git a/libs/RVLFaceLib/include/RFLi_Types.h b/libs/RVLFaceLib/include/RFLi
  } RFLiCharData;
  
  typedef struct RFLiStoreData {
-@@ -355,7 +356,7 @@
+@@ -355,7 +356,7 @@ typedef struct RFLiHiddenCharData {
      u16 favoriteColor : 4;
      u16 favorite : 1;
  
@@ -1052,7 +1052,7 @@ diff --git a/libs/RVL_SDK/include/revolution/nwc24/NWC24MsgObj.h b/libs/RVL_SDK/
  #ifndef RVL_SDK_NWC24_MSG_OBJ_H
  #define RVL_SDK_NWC24_MSG_OBJ_H
  #include "revolution/types.h"
-@@ -20,7 +21,7 @@
+@@ -20,7 +21,7 @@ NWC24Err NWC24SetMsgLedPattern(NWC24MsgObj* pMsg, u16 pattern);
  NWC24Err NWC24SetMsgDesignatedTime(NWC24MsgObj* pMsg, s32 delay);
  NWC24Err NWC24GetMsgSize(const NWC24MsgObj* pMsg, u32* size);
  NWC24Err NWC24SetMsgMBDelay(NWC24MsgObj* pMsg, u8 delay);
@@ -1071,7 +1071,7 @@ diff --git a/libs/nw4r/include/nw4r/lyt/layout.h b/libs/nw4r/include/nw4r/lyt/la
  #include "nw4r/lyt/animation.h"
  #include "nw4r/lyt/group.h"
  #include "nw4r/lyt/types.h"
-@@ -61,7 +62,7 @@
+@@ -61,7 +62,7 @@ namespace nw4r {
              virtual void CalculateMtx(const DrawInfo&);
              virtual void Draw(const DrawInfo&);
              virtual void Animate(u32);
@@ -1090,7 +1090,7 @@ diff --git a/libs/nw4r/include/nw4r/lyt/textBox.h b/libs/nw4r/include/nw4r/lyt/t
  #include "nw4r/lyt/common.h"
  #include "nw4r/lyt/pane.h"
  #include "nw4r/ut/Color.h"
-@@ -33,10 +34,10 @@
+@@ -33,10 +34,10 @@ namespace nw4r {
              virtual void SetVtxColorElement(u32, u8);
              virtual void AllocStringBuffer(u16);
              virtual void FreeStringBuffer();
@@ -1104,7 +1104,7 @@ diff --git a/libs/nw4r/include/nw4r/lyt/textBox.h b/libs/nw4r/include/nw4r/lyt/t
              void SetTextColor(ut::Color, ut::Color);
              void SetFont(const ut::Font*);
              u16 GetStringBufferLength() const;
-@@ -53,7 +54,7 @@
+@@ -53,7 +54,7 @@ namespace nw4r {
              f32 GetTextAlignMag() const;
  
              void Init(u16);
@@ -1113,7 +1113,7 @@ diff --git a/libs/nw4r/include/nw4r/lyt/textBox.h b/libs/nw4r/include/nw4r/lyt/t
                  mpTagProcessor = pTagProcessor;
              }
  
-@@ -85,13 +86,13 @@
+@@ -85,13 +86,13 @@ namespace nw4r {
                  return mBits.textAlignment;
              }
  
@@ -1139,7 +1139,7 @@ diff --git a/libs/nw4r/include/nw4r/ut/CharStrmReader.h b/libs/nw4r/include/nw4r
  #include "nw4r/db/assert.h"
  
  #include <revolution.h>
-@@ -24,15 +25,14 @@
+@@ -24,15 +25,14 @@ namespace nw4r {
  
              template < typename CharType >
              void StepStrm(int step = 1) {
@@ -1180,7 +1180,7 @@ diff --git a/src/Game/Map/FileSelectFunc.cpp b/src/Game/Map/FileSelectFunc.cpp
  #include "Game/Map/FileSelectFunc.hpp"
  #include "Game/Map/FileSelectIconID.hpp"
  #include "Game/Util/MemoryUtil.hpp"
-@@ -17,18 +18,20 @@
+@@ -17,18 +18,20 @@ namespace FileSelectFunc {
          return RFL_NAME_LEN + 1;
      }
  
@@ -1213,7 +1213,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  #include "Game/Map/FileSelector.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Map/FileSelectCameraController.hpp"
-@@ -568,7 +569,7 @@
+@@ -568,7 +569,7 @@ namespace {
          return pSelector->mUserFile[id - 1].getPowerStarNum();
      }
  
@@ -1222,7 +1222,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
          FileSelectIconID iconId = FileSelectIconID();
  
          pSelector->getIconId(&iconId, id);
-@@ -578,9 +579,9 @@
+@@ -578,9 +579,9 @@ namespace {
  
  void FileSelector::setFileInfo(s32 id) {
      OSCalendarTime td;
@@ -1235,7 +1235,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  
      if (static_cast< FileSelectItem* >(mItems->getActor(::getItemArrayIndex(id)))->_146) {
          FileSelectFunc::copyMiiName(nameBuffer, FileSelectIconID());
-@@ -1160,19 +1161,19 @@
+@@ -1160,19 +1161,19 @@ void FileSelector::exeDemo() {
          return;
      }
  
@@ -1259,7 +1259,7 @@ diff --git a/src/Game/Map/FileSelector.cpp b/src/Game/Map/FileSelector.cpp
  
          MR::copyString(name, pMessage, ARRAY_SIZE(name));
      }
-@@ -1548,12 +1549,12 @@
+@@ -1548,12 +1549,12 @@ void FileSelector::exeMiiConfirm() {
                                     SysInfoWindow::MessageType_System);
          }
  
@@ -1282,7 +1282,7 @@ diff --git a/src/Game/MapObj/AstroMapObjFunction.cpp b/src/Game/MapObj/AstroMapO
  #include "Game/MapObj/AstroMapObjFunction.hpp"
  #include "Game/Demo/AstroDemoFunction.hpp"
  #include "Game/NameObj/NameObjArchiveListCollector.hpp"
-@@ -274,7 +275,7 @@
+@@ -274,7 +275,7 @@ bool AstroMapObjFunction::trySetAndShowNamePlate(GalaxyNamePlate* pNamePlate, co
  
      pNamePlate->setPos3D(pos);
  
@@ -1299,7 +1299,7 @@ diff --git a/src/Game/NPC/TalkBalloon.cpp b/src/Game/NPC/TalkBalloon.cpp
  #include "Game/NPC/TalkBalloon.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/NPC/TalkMessageCtrl.hpp"
-@@ -168,7 +169,7 @@
+@@ -168,7 +169,7 @@ void TalkBalloonShort::open(TalkMessageCtrl* pCtrl) {
      LayoutActor::appear();
      TalkTextFormer* tempFormer = mTextFormer;
  
@@ -1308,7 +1308,7 @@ diff --git a/src/Game/NPC/TalkBalloon.cpp b/src/Game/NPC/TalkBalloon.cpp
      if (TalkFunction::isComposeTalk(pCtrl)) {
          message = TalkFunction::getSubMessage(pCtrl);
      } else {
-@@ -256,7 +257,7 @@
+@@ -256,7 +257,7 @@ void TalkBalloonEvent::open(TalkMessageCtrl* pCtrl) {
      mMessageCtrl = pCtrl;
      LayoutActor::appear();
      TalkMessageInfo* info = TalkFunction::getMessageInfo(pCtrl);
@@ -1317,7 +1317,7 @@ diff --git a/src/Game/NPC/TalkBalloon.cpp b/src/Game/NPC/TalkBalloon.cpp
      mTextFormer->setArg(pCtrl->mTagArg, 0);
      mAButton->kill();
      mAButton->setFollowActorPane(this, "AButtonPosition");
-@@ -381,7 +382,7 @@
+@@ -381,7 +382,7 @@ TalkBalloonInfo::TalkBalloonInfo(const char* pName) : TalkBalloon(pName) {
  
  void TalkBalloonInfo::open(TalkMessageCtrl* pCtrl) {
      TalkMessageInfo* info = TalkFunction::getMessageInfo(pCtrl);
@@ -1326,7 +1326,7 @@ diff --git a/src/Game/NPC/TalkBalloon.cpp b/src/Game/NPC/TalkBalloon.cpp
  }
  
  void TalkBalloonInfo::close() {
-@@ -401,7 +402,7 @@
+@@ -401,7 +402,7 @@ void TalkBalloonIcon::open(TalkMessageCtrl* pCtrl) {
      MR::showScreen(this);
      LayoutActor::appear();
  
@@ -1343,20 +1343,18 @@ diff --git a/src/Game/NPC/TalkMessageCtrl.cpp b/src/Game/NPC/TalkMessageCtrl.cpp
  #include "Game/NPC/TalkMessageCtrl.hpp"
  #include "Game/AreaObj/MessageArea.hpp"
  #include "Game/LiveActor/ActorCameraInfo.hpp"
-@@ -474,12 +475,12 @@
+@@ -474,12 +475,12 @@ TalkMessageInfo* TalkFunction::getMessageInfo(const TalkMessageCtrl* pCtrl) {
      return &pCtrl->mNodeCtrl->mMessageInfo;
  }
  
 -const wchar_t* TalkFunction::getMessage(const TalkMessageCtrl* pCtrl) {
 -    return (const wchar_t*)pCtrl->mNodeCtrl->mMessageInfo._0;
--}
--
--const wchar_t* TalkFunction::getSubMessage(const TalkMessageCtrl* pCtrl) {
--    return (const wchar_t*)pCtrl->mNodeCtrl->getSubMessage();
 +const PetariChar16* TalkFunction::getMessage(const TalkMessageCtrl* pCtrl) {
 +    return (const PetariChar16*)pCtrl->mNodeCtrl->mMessageInfo._0;
-+}
-+
+ }
+ 
+-const wchar_t* TalkFunction::getSubMessage(const TalkMessageCtrl* pCtrl) {
+-    return (const wchar_t*)pCtrl->mNodeCtrl->getSubMessage();
 +const PetariChar16* TalkFunction::getSubMessage(const TalkMessageCtrl* pCtrl) {
 +    return (const PetariChar16*)pCtrl->mNodeCtrl->getSubMessage();
  }
@@ -1370,7 +1368,7 @@ diff --git a/src/Game/NPC/TalkNodeCtrl.cpp b/src/Game/NPC/TalkNodeCtrl.cpp
  #include "Game/NPC/TalkNodeCtrl.hpp"
  #include "Game/LiveActor/ActorCameraInfo.hpp"
  #include "Game/LiveActor/Nerve.hpp"
-@@ -251,14 +252,14 @@
+@@ -251,14 +252,14 @@ void TalkNodeCtrl::readMessage() {
      }
  }
  
@@ -1379,19 +1377,16 @@ diff --git a/src/Game/NPC/TalkNodeCtrl.cpp b/src/Game/NPC/TalkNodeCtrl.cpp
      const TalkMessageInfo info = mMessageInfo;
  
 -    if (*((wchar_t*)info._0) != 0x1A) {
--        return nullptr;
--    }
--
--    MessageEditorMessageTag messageTag = MessageEditorMessageTag((const wchar_t*)&info._0[2]);
 +    if (*((PetariChar16*)info._0) != 0x1A) {
-+        return nullptr;
-+    }
-+
+         return nullptr;
+     }
+ 
+-    MessageEditorMessageTag messageTag = MessageEditorMessageTag((const wchar_t*)&info._0[2]);
 +    MessageEditorMessageTag messageTag = MessageEditorMessageTag((const PetariChar16*)&info._0[2]);
  
      if (((char*)messageTag.mMessage)[1] != 8 || messageTag.mMessage[1] != 0) {
          return nullptr;
-@@ -268,7 +269,7 @@
+@@ -268,7 +269,7 @@ const wchar_t* TalkNodeCtrl::getSubMessage() const {
      u16 param = messageTag.getParam32(0);
  
      if (MessageSystem::getSceneMessageData()->getMessage(&info2, 0, param)) {
@@ -1408,7 +1403,7 @@ diff --git a/src/Game/NPC/TalkTextFormer.cpp b/src/Game/NPC/TalkTextFormer.cpp
  #include "Game/NPC/TalkTextFormer.hpp"
  #include "Game/NPC/TalkMessageCtrl.hpp"
  #include "Game/Screen/CustomTagProcessor.hpp"
-@@ -104,7 +105,7 @@
+@@ -104,7 +105,7 @@ namespace MR {
  TalkTextFormer::TalkTextFormer(LayoutActor* pActor, const char* pPaneName) : mHostActor(pActor), mMsg(), _8(), mPaneName(pPaneName) {
  }
  
@@ -1417,7 +1412,7 @@ diff --git a/src/Game/NPC/TalkTextFormer.cpp b/src/Game/NPC/TalkTextFormer.cpp
      mMsg = pMessage;
      _8 = mode;
  
-@@ -123,7 +124,7 @@
+@@ -123,7 +124,7 @@ void TalkTextFormer::setArg(const CustomTagArg& rTag, s32 argIndex) {
  }
  
  bool TalkTextFormer::nextPage() {
@@ -1434,7 +1429,7 @@ diff --git a/src/Game/NWC24/LuigiMailDirector.cpp b/src/Game/NWC24/LuigiMailDire
  #include "Game/NWC24/LuigiMailDirector.hpp"
  #include "Game/Map/FileSelectFunc.hpp"
  #include "Game/NWC24/NWC24Function.hpp"
-@@ -21,12 +22,12 @@
+@@ -21,12 +22,12 @@ void LuigiMailDirector::initAfterResourceLoaded() {
      u32 lostMessageLength = MR::getStringLengthWithMessageTag(MR::getGameMessageDirect(::cLostMessageID)) + FileSelectFunc::getMiiNameBufferSize();
  
      mLostMessageLength = lostMessageLength;
@@ -1449,7 +1444,7 @@ diff --git a/src/Game/NWC24/LuigiMailDirector.cpp b/src/Game/NWC24/LuigiMailDire
  }
  
  void LuigiMailDirector::lost() {
-@@ -106,7 +107,7 @@
+@@ -106,7 +107,7 @@ void LuigiMailDirector::sendMail(u8 delayHours) {
  void LuigiMailDirector::writeSendSize() {
      prepareMessage();
  
@@ -1458,7 +1453,7 @@ diff --git a/src/Game/NWC24/LuigiMailDirector.cpp b/src/Game/NWC24/LuigiMailDire
      u32 lostMessageNum = mLostMessageNum;
      u32 foundMessageNum = mFoundMessageNum;
      u32 mailSize = 0;
-@@ -114,21 +115,21 @@
+@@ -114,21 +115,21 @@ void LuigiMailDirector::writeSendSize() {
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
      while (lostMessageNum != 0 || foundMessageNum != 0) {
          if (lostMessageNum != 0 && lostMessageNum >= foundMessageNum) {
@@ -1492,7 +1487,7 @@ diff --git a/src/Game/NWC24/NWC24Function.cpp b/src/Game/NWC24/NWC24Function.cpp
  #include "Game/NWC24/NWC24Function.hpp"
  #include "Game/NWC24/UTF16Util.hpp"
  #include "Game/System/GameDataFunction.hpp"
-@@ -31,7 +32,7 @@
+@@ -31,7 +32,7 @@ namespace {
  };  // namespace
  
  namespace MR {
@@ -1501,7 +1496,7 @@ diff --git a/src/Game/NWC24/NWC24Function.cpp b/src/Game/NWC24/NWC24Function.cpp
          u32 mailSize = 360;
          mailSize += ((strlenUTF16(pTitle) + 1) * 2 * 4 + 2) / 3 + (strlenUTF16(pTitle) + 1) * 2 / 57 * 2 + 4;
          mailSize += ((strlenUTF16(pBody) + 1) * 2 * 4 + 2) / 3 + (strlenUTF16(pBody) + 1) * 2 / 57 * 2 + 4;
-@@ -65,7 +66,7 @@
+@@ -65,7 +66,7 @@ namespace MR {
          GameDataFunction::setSysConfigFileSentBytes(sentBytes);
      }
  
@@ -1526,7 +1521,7 @@ diff --git a/src/Game/NWC24/NWC24Messenger.cpp b/src/Game/NWC24/NWC24Messenger.c
  
  namespace {
      static const s32 sRetryMax = 10;
-@@ -50,9 +50,9 @@
+@@ -50,9 +50,9 @@ void NWC24Messenger::draw() const {
  }
  
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
@@ -1538,7 +1533,7 @@ diff --git a/src/Game/NWC24/NWC24Messenger.cpp b/src/Game/NWC24/NWC24Messenger.c
                            bool isMsgLedPattern, u16 tag, u8 delayHours)
  #endif
  {
-@@ -609,7 +609,7 @@
+@@ -609,7 +609,7 @@ namespace NWC24MessengerSub {
      }
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
      bool SendState::send() {
@@ -1547,7 +1542,7 @@ diff --git a/src/Game/NWC24/NWC24Messenger.cpp b/src/Game/NWC24/NWC24Messenger.c
                                    mTask->mPicture, mTask->mPictureSize)) {
              setNerve(GET_NERVE_GLOBAL(SendStateNrvRetry));
  
-@@ -620,7 +620,7 @@
+@@ -620,7 +620,7 @@ namespace NWC24MessengerSub {
      }
  #else
      bool SendState::send() {
@@ -1556,7 +1551,7 @@ diff --git a/src/Game/NWC24/NWC24Messenger.cpp b/src/Game/NWC24/NWC24Messenger.c
                                    mTask->mPicture, mTask->mPictureSize, mTask->mTag, mTask->mIsMsgLedPattern, mTask->mDelayHours)) {
              setNerve(GET_NERVE_GLOBAL(SendStateNrvRetry));
  
-@@ -669,8 +669,8 @@
+@@ -669,8 +669,8 @@ namespace NWC24MessengerSub {
              return;
          }
  
@@ -1567,7 +1562,7 @@ diff --git a/src/Game/NWC24/NWC24Messenger.cpp b/src/Game/NWC24/NWC24Messenger.c
  
          mWindow->setTextBoxArgString(sMessage, 0);
      }
-@@ -697,7 +697,7 @@
+@@ -697,7 +697,7 @@ namespace NWC24MessengerSub {
  namespace MR {
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
  
@@ -1576,7 +1571,7 @@ diff --git a/src/Game/NWC24/NWC24Messenger.cpp b/src/Game/NWC24/NWC24Messenger.c
          ::getNWC24Messenger()->send(pTaskName, pMessage, MR::getMailSender(pMessageId), pImage, imageSize, isBG);
      }
  
-@@ -707,7 +707,7 @@
+@@ -707,7 +707,7 @@ namespace MR {
          : mTaskName(pTaskName), mMessage(), mSenderID(), mImage(), mImageSize(), mIsBG(true), mIsLed(true), mTag(), mDelay() {
      }
  
@@ -1593,7 +1588,7 @@ diff --git a/src/Game/NWC24/NWC24SendThread.cpp b/src/Game/NWC24/NWC24SendThread
  #include "Game/NWC24/NWC24SendThread.hpp"
  #include "Game/NWC24/NWC24Function.hpp"
  #include "Game/NWC24/UTF16Util.hpp"
-@@ -27,9 +28,9 @@
+@@ -27,9 +28,9 @@ NWC24SendThread::NWC24SendThread(s32 priority, JKRHeap* pHeap) {
  }
  
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
@@ -1605,7 +1600,7 @@ diff --git a/src/Game/NWC24/NWC24SendThread.cpp b/src/Game/NWC24/NWC24SendThread
                                    u16 tag, bool isMsgLedPattern, u8 delayHours) {
  #endif
      BOOL status = OSDisableInterrupts();
-@@ -126,7 +127,7 @@
+@@ -126,7 +127,7 @@ NWC24Err NWC24SendThread::sendMessage(MsgSendStatus* pMsgSendStatus, u32* pMsgSi
          return err;
      }
  
@@ -1614,7 +1609,7 @@ diff --git a/src/Game/NWC24/NWC24SendThread.cpp b/src/Game/NWC24/NWC24SendThread
  
      if (pAltName != nullptr) {
          err = NWC24SetMsgAltName(&msgObj, pAltName, MR::strlenUTF16(pAltName) + 1);
-@@ -150,7 +151,7 @@
+@@ -150,7 +151,7 @@ NWC24Err NWC24SendThread::sendMessage(MsgSendStatus* pMsgSendStatus, u32* pMsgSi
          }
      }
  #endif
@@ -1631,7 +1626,7 @@ diff --git a/src/Game/NWC24/NWC24System.cpp b/src/Game/NWC24/NWC24System.cpp
  #include "Game/NWC24/NWC24System.hpp"
  #include "Game/NWC24/NWC24SendThread.hpp"
  #include <JSystem/JKernel/JKRHeap.hpp>
-@@ -64,11 +65,11 @@
+@@ -57,11 +58,11 @@ bool NWC24System::close(NWC24Err* pErr) {
  }
  
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
@@ -1653,7 +1648,7 @@ diff --git a/src/Game/NWC24/ReceiverTagMail.cpp b/src/Game/NWC24/ReceiverTagMail
  #include "Game/NWC24/ReceiverTagMail.hpp"
  #include "Game/Map/FileSelectFunc.hpp"
  #include "Game/NWC24/NWC24Messenger.hpp"
-@@ -13,9 +14,9 @@
+@@ -13,9 +14,9 @@ ReceiverTagMail::ReceiverTagMail(const char* pTaskName, const char* pMessageID,
      mMessageID = pMessageID;
      mSenderID = pSenderID;
      mMessageLength = MR::getStringLengthWithMessageTag(MR::getGameMessageDirect(mMessageID)) + FileSelectFunc::getMiiNameBufferSize();
@@ -1715,7 +1710,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
  
  void CustomTagProcessor_FORCE_MATCH_SDATA2() {
      (void)1.0f;
-@@ -70,7 +70,7 @@
+@@ -70,7 +70,7 @@ namespace {
      }
  #endif
  
@@ -1724,7 +1719,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
          GXColor color = getTextColor(index);
          color.a = writer->GetTextColor().a;
          writer->SetTextColor(color);
-@@ -161,7 +161,7 @@
+@@ -161,7 +161,7 @@ CustomTagProcessor::Impl::GroupFunctionInfo* CustomTagProcessor::Impl::findGroup
  namespace nw4r {
      namespace ut {
          template <>
@@ -1733,7 +1728,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
              NW4R_POINTER_ASSERT_AT(271, this);
              NW4R_POINTER_ASSERT_AT(272, str);
-@@ -418,14 +418,14 @@
+@@ -418,14 +418,14 @@ void CustomTagProcessor::setArgNumber(s32 number, s32 index) {
      }
  }
  
@@ -1750,7 +1745,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      }
  }
  
-@@ -436,7 +436,7 @@
+@@ -436,7 +436,7 @@ void CustomTagProcessor::initAlpha(f32 speed, f32 interval, s32 startDelay, s32
      mColorIndex = 0;
  }
  
@@ -1759,7 +1754,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      if (mTextBox->mTextBuf != string) {
          return;
      }
-@@ -451,7 +451,7 @@
+@@ -451,7 +451,7 @@ void CustomTagProcessor::reset(const wchar_t* string) {
  #endif
  }
  
@@ -1768,7 +1763,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      while (*string) {
          if (*string == 0x1A) {
              string++;
-@@ -470,7 +470,7 @@
+@@ -470,7 +470,7 @@ MessageEditorMessageTag CustomTagProcessor::getReplaceTag(const wchar_t* string,
          }
      }
  
@@ -1777,7 +1772,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
  }
  
  bool CustomTagProcessor::isIgnoreTag(u16 code, ContextType* context) const {
-@@ -482,8 +482,8 @@
+@@ -482,8 +482,8 @@ bool CustomTagProcessor::isIgnoreTag(u16 code, ContextType* context) const {
      return !Impl::findGroupFunctionInfo(tag.getGroup());
  }
  
@@ -1788,7 +1783,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      if (!string) {
          return false;
      }
-@@ -493,7 +493,7 @@
+@@ -493,7 +493,7 @@ bool CustomTagProcessor::writeString(nw4r::ut::Rect* rect, const wchar_t* string
          writer->Print(string, MR::getStringLengthWithMessageTag(string));
          writer->MoveCursorY(writer->GetFontAscent());
      } else {
@@ -1797,7 +1792,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
          f32 x = copy.GetCursorX();
          f32 y = copy.GetCursorY();
          copy.CalcStringRect(rect, string, MR::getStringLengthWithMessageTag(string));
-@@ -542,9 +542,9 @@
+@@ -542,9 +542,9 @@ CustomTagProcessor::Operation CustomTagProcessor::exeSoundGroup(nw4r::ut::Rect*
  }
  
  CustomTagProcessor::Operation CustomTagProcessor::exePictureGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
@@ -1809,7 +1804,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      f32 width = writer.CalcStringWidth(&picture, 1) + writer.GetCharSpace();
      context->writer->MoveCursorX(width);
  
-@@ -582,7 +582,7 @@
+@@ -582,7 +582,7 @@ CustomTagProcessor::Operation CustomTagProcessor::exeFontSizeGroup(nw4r::ut::Rec
      }
  #endif
  
@@ -1818,7 +1813,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      switch (tag.getTag()) {
      case 0:
          writer->SetFontSize(0.75f * mFontWidth, 0.75f * mFontHeight);
-@@ -620,28 +620,28 @@
+@@ -620,28 +620,28 @@ CustomTagProcessor::Operation CustomTagProcessor::exeSystemGroup(nw4r::ut::Rect*
  }
  
  CustomTagProcessor::Operation CustomTagProcessor::exeLocalizeGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
@@ -1855,7 +1850,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      }
  
      writeString(rect, string, context);
-@@ -655,7 +655,7 @@
+@@ -655,7 +655,7 @@ CustomTagProcessor::Operation CustomTagProcessor::exeStringGroup(nw4r::ut::Rect*
      }
  #endif
  
@@ -1864,7 +1859,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      return OPERATION_DEFAULT;
  }
  
-@@ -691,19 +691,19 @@
+@@ -691,19 +691,19 @@ CustomTagProcessor::Operation CustomTagProcessor::exeSystemGroupRuby(nw4r::ut::R
      }
  
      s32 baseLength = tag.getParam8(0);
@@ -1895,7 +1890,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      rubyWriter.SetLineSpace(0.0f);
      rubyWriter.SetCharSpace(mRubyCharSpace);
      rubyWriter.SetFontSize(mRubyFontWidth, mRubyFontHeight);
-@@ -743,8 +743,8 @@
+@@ -743,8 +743,8 @@ CustomTagProcessor::Operation CustomTagProcessor::exeDisplayGroupWait(nw4r::ut::
  
  CustomTagProcessor::Operation CustomTagProcessor::exeDisplayGroupOffset(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag,
                                                                          ContextType* context) {
@@ -1906,7 +1901,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      nw4r::ut::Rect bounds;
      if (mTextBox->GetTextPositionV() == 0) {
          writer->CalcStringRect(&bounds, string, MR::getStringLengthWithMessageTag(string));
-@@ -756,8 +756,8 @@
+@@ -756,8 +756,8 @@ CustomTagProcessor::Operation CustomTagProcessor::exeDisplayGroupOffset(nw4r::ut
  
  CustomTagProcessor::Operation CustomTagProcessor::exeDisplayGroupCenter(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag,
                                                                          ContextType* context) {
@@ -1917,7 +1912,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      nw4r::ut::Rect bounds;
      writer.CalcStringRect(&bounds, string, MR::getStringLengthWithMessageTag(string));
      f32 offset = (mTextBox->mSize.width - bounds.GetWidth()) / 2.0f;
-@@ -767,9 +767,9 @@
+@@ -767,9 +767,9 @@ CustomTagProcessor::Operation CustomTagProcessor::exeDisplayGroupCenter(nw4r::ut
  }
  
  CustomTagProcessor::Operation CustomTagProcessor::exeFontGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
@@ -1929,7 +1924,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
      s32 length = static_cast< s32 >(tag.getParamLength()) / 2;
      f32 width = writer.CalcStringWidth(string, length) + writer.GetCharSpace();
      context->writer->MoveCursorX(width);
-@@ -796,11 +796,11 @@
+@@ -796,11 +796,11 @@ CustomTagProcessor::Operation CustomTagProcessor::exeFontGroup(nw4r::ut::Rect* r
  
  #if (VERSION == RMGK01)
  CustomTagProcessor::Operation CustomTagProcessor::exePatchimuGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
@@ -1945,7 +1940,7 @@ diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagP
              hasPatchim = true;
          } else {
              hasPatchim = false;
-@@ -845,7 +845,7 @@
+@@ -845,7 +845,7 @@ CustomTagProcessor::Operation CustomTagProcessor::exePatchimuGroup(nw4r::ut::Rec
          break;
      }
  
@@ -1962,7 +1957,7 @@ diff --git a/src/Game/Screen/ErrorMessageWindow.cpp b/src/Game/Screen/ErrorMessa
  #include "Game/Screen/ErrorMessageWindow.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Util/LayoutUtil.hpp"
-@@ -58,7 +59,7 @@
+@@ -58,7 +59,7 @@ void ErrorMessageWindow::exeHide() {
  
  void ErrorMessageWindow::exeAppear() {
      if (MR::isFirstStep(this)) {
@@ -1979,7 +1974,7 @@ diff --git a/src/Game/Screen/FileSelectInfo.cpp b/src/Game/Screen/FileSelectInfo
  #include "Game/Screen/FileSelectInfo.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Util/LayoutUtil.hpp"
-@@ -32,12 +33,12 @@
+@@ -32,12 +33,12 @@ namespace FileSelectInfoSub {
  };  // namespace FileSelectInfoSub
  
  FileSelectInfo::FileSelectInfo(s32 nameBufferSize, const char* pName)
@@ -1994,7 +1989,7 @@ diff --git a/src/Game/Screen/FileSelectInfo.cpp b/src/Game/Screen/FileSelectInfo
  }
  
  void FileSelectInfo::init(const JMapInfoIter& rIter) {
-@@ -89,13 +90,13 @@
+@@ -89,13 +90,13 @@ void FileSelectInfo::slideBack() {
      mSlideState->setNerve(GET_NERVE_DIRECT(FileSelectInfoSub, SlideStateNrvSlidingBack));
  }
  
@@ -2019,7 +2014,7 @@ diff --git a/src/Game/Screen/GalaxyInfoLayoutSetter.cpp b/src/Game/Screen/Galaxy
  #include "Game/Screen/GalaxyInfoLayoutSetter.hpp"
  #include "Game/Screen/IconComet.hpp"
  #include "Game/System/GalaxyStatusAccessor.hpp"
-@@ -15,9 +16,9 @@
+@@ -15,9 +16,9 @@ namespace {
  };  // namespace
  
  namespace {
@@ -2031,7 +2026,7 @@ diff --git a/src/Game/Screen/GalaxyInfoLayoutSetter.cpp b/src/Game/Screen/Galaxy
  
          if (GameDataConst::isGrandStar(pGalaxyName, scenarioNo)) {
              fontCode = 'K';
-@@ -149,11 +150,11 @@
+@@ -149,11 +150,11 @@ void GalaxyInfoLayoutSetter::updateInfoWithoutComet(const char* pGalaxyName, Gal
  void GalaxyInfoLayoutSetter::setTextBoxStarNum(const char* pGalaxyName) {
      GalaxyStatusAccessor accessor = MR::makeGalaxyStatusAccessor(pGalaxyName);
  
@@ -2063,7 +2058,7 @@ diff --git a/src/Game/Screen/GalaxyMapGalaxyPlain.cpp b/src/Game/Screen/GalaxyMa
  };
  #endif
  
-@@ -24,13 +24,13 @@
+@@ -24,13 +24,13 @@ void GalaxyMapGalaxyPlain::show(const char* pGalaxyName, const char* pPaneName)
      appear();
  
      mPaneName = pPaneName;
@@ -2081,7 +2076,7 @@ diff --git a/src/Game/Screen/GalaxyMapGalaxyPlain.cpp b/src/Game/Screen/GalaxyMa
  
          if (MR::isStarComplete(pGalaxyName)) {
              MR::addPictureFontTag(pFontTagIter, 80);
-@@ -70,7 +70,7 @@
+@@ -70,7 +70,7 @@ void GalaxyMapGalaxyPlain::init(const JMapInfoIter& rIter) {
      mNamePlate->initWithoutIter();
      mNamePlate->setShowBalloonNozzle(false);
  
@@ -2090,7 +2085,7 @@ diff --git a/src/Game/Screen/GalaxyMapGalaxyPlain.cpp b/src/Game/Screen/GalaxyMa
  }
  
  void GalaxyMapGalaxyPlain::appear() {
-@@ -103,7 +103,7 @@
+@@ -103,7 +103,7 @@ void GalaxyMapGalaxyPlain::draw() const {
      }
  }
  
@@ -2107,7 +2102,7 @@ diff --git a/src/Game/Screen/GalaxyNamePlate.cpp b/src/Game/Screen/GalaxyNamePla
  #include "Game/Screen/GalaxyNamePlate.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Screen/GalaxyNamePlateDrawer.hpp"
-@@ -56,7 +57,7 @@
+@@ -56,7 +57,7 @@ void GalaxyNamePlate::showOpen(bool a1) {
      show(MR::getGalaxyNameShortOnCurrentLanguage(mGalaxyName), 2, true, a1);
  }
  
@@ -2116,7 +2111,7 @@ diff --git a/src/Game/Screen/GalaxyNamePlate.cpp b/src/Game/Screen/GalaxyNamePla
      show(pName, 2, a2, true);
  }
  
-@@ -75,7 +76,7 @@
+@@ -75,7 +76,7 @@ void GalaxyNamePlate::control() {
      _24 = false;
  }
  
@@ -2133,7 +2128,7 @@ diff --git a/src/Game/Screen/InformationMessage.cpp b/src/Game/Screen/Informatio
  #include "Game/Screen/InformationMessage.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Scene/SceneObjHolder.hpp"
-@@ -63,11 +64,11 @@
+@@ -63,11 +64,11 @@ void InformationMessage::setMessage(const char* pMessageId) {
      MR::setTextBoxGameMessageRecursive(this, nullptr, pMessageId);
  }
  
@@ -2159,7 +2154,7 @@ diff --git a/src/Game/Screen/IsbnManager.cpp b/src/Game/Screen/IsbnManager.cpp
  
  const char* IsbnManager::cIsbnNumberPaneName[] = {
      "T_number_00", "T_number_01", "T_number_02", "T_number_03", "T_number_04",
-@@ -40,7 +40,7 @@
+@@ -40,7 +40,7 @@ void IsbnManager::setDrawTime(u16 minDraw, u16 maxDraw) {
      _66 = maxDraw;
  }
  
@@ -2168,28 +2163,24 @@ diff --git a/src/Game/Screen/IsbnManager.cpp b/src/Game/Screen/IsbnManager.cpp
      if (pIsbnNumber == nullptr) {
          nw4r::db::Panic(__FILE__, 97, "NW4R:Failed assertion pIsbnNumber");
      }
-@@ -57,16 +57,16 @@
+@@ -57,16 +57,16 @@ void IsbnManager::setNumber(const wchar_t* pIsbnNumber, const wchar_t* pRegistNu
          nw4r::db::Panic(__FILE__, 100, "NW4R:Failed assertion mpLayout");
      }
  
 -    if (wcslen(pIsbnNumber) != 13) {
 -        nw4r::db::Panic(__FILE__, 102, "NW4R:Failed assertion wcslen( pIsbnNumber ) == 13");
--    }
--
--    if (wcslen(pRegistNumber) != 10) {
--        nw4r::db::Panic(__FILE__, 103, "NW4R:Failed assertion wcslen( pRegistNumber ) == 10");
--    }
--
--    if (wcslen(pOtherNumber) != 7) {
--        nw4r::db::Panic(__FILE__, 104, "NW4R:Failed assertion wcslen( pOtherNumber ) == 7");
 +    if (petari_text_length(pIsbnNumber) != 13) {
 +        nw4r::db::Panic(__FILE__, 102, "NW4R:Failed assertion petari_text_length( pIsbnNumber ) == 13");
-+    }
-+
+     }
+ 
+-    if (wcslen(pRegistNumber) != 10) {
+-        nw4r::db::Panic(__FILE__, 103, "NW4R:Failed assertion wcslen( pRegistNumber ) == 10");
 +    if (petari_text_length(pRegistNumber) != 10) {
 +        nw4r::db::Panic(__FILE__, 103, "NW4R:Failed assertion petari_text_length( pRegistNumber ) == 10");
-+    }
-+
+     }
+ 
+-    if (wcslen(pOtherNumber) != 7) {
+-        nw4r::db::Panic(__FILE__, 104, "NW4R:Failed assertion wcslen( pOtherNumber ) == 7");
 +    if (petari_text_length(pOtherNumber) != 7) {
 +        nw4r::db::Panic(__FILE__, 104, "NW4R:Failed assertion petari_text_length( pOtherNumber ) == 7");
      }
@@ -2212,7 +2203,7 @@ diff --git a/src/Game/Screen/LayoutCoreUtil.cpp b/src/Game/Screen/LayoutCoreUtil
  
  namespace LayoutCoreUtil {
  
-@@ -18,8 +19,8 @@
+@@ -18,8 +19,8 @@ namespace LayoutCoreUtil {
          return pUserData;
      }
  
@@ -2223,7 +2214,7 @@ diff --git a/src/Game/Screen/LayoutCoreUtil.cpp b/src/Game/Screen/LayoutCoreUtil
          ReplaceTagProcessor::Replace(buffer, pMsg);
          return pTextBox->SetString(buffer, 0, MR::getStringLengthWithMessageTag(buffer));
      }
-@@ -47,7 +48,7 @@
+@@ -47,7 +48,7 @@ namespace LayoutCoreUtil {
  
          pTextBox->mpTagProcessor = processor;
  
@@ -2232,7 +2223,7 @@ diff --git a/src/Game/Screen/LayoutCoreUtil.cpp b/src/Game/Screen/LayoutCoreUtil
          if (pMessageId != nullptr) {
              message = MR::getLayoutMessageDirect(pMessageId);
          }
-@@ -58,13 +59,13 @@
+@@ -58,13 +59,13 @@ namespace LayoutCoreUtil {
          } else {
              reallocateTextBoxMessage(pTextBox, allocSize - 1);
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
@@ -2252,7 +2243,7 @@ diff --git a/src/Game/Screen/LayoutCoreUtil.cpp b/src/Game/Screen/LayoutCoreUtil
 diff --git a/src/Game/Screen/Manual2P.cpp b/src/Game/Screen/Manual2P.cpp
 --- a/src/Game/Screen/Manual2P.cpp
 +++ b/src/Game/Screen/Manual2P.cpp
-@@ -243,7 +243,7 @@
+@@ -243,7 +243,7 @@ void Manual2P::reflectPageIndex() {
          MR::setTextBoxGameMessageRecursive(this, "Title", messageID);
      }
  
@@ -2277,7 +2268,7 @@ diff --git a/src/Game/Screen/MessageTagSkipTagProcessor.cpp b/src/Game/Screen/Me
  }
  
  u32 MessageEditorMessageTag::getTagLength() const {
-@@ -33,31 +34,31 @@
+@@ -33,31 +34,31 @@ u32 MessageEditorMessageTag::getParam32(int index) const {
      return pParam[1];
  }
  
@@ -2325,7 +2316,7 @@ diff --git a/src/Game/Screen/MiiConfirmIcon.cpp b/src/Game/Screen/MiiConfirmIcon
  #include "Game/Screen/MiiConfirmIcon.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Util/LayoutUtil.hpp"
-@@ -16,7 +17,7 @@
+@@ -16,7 +17,7 @@ void MiiConfirmIcon::init(const JMapInfoIter& rIter) {
      initNerve(GET_NERVE_ANON(MiiConfirmIconNrvAppear));
  }
  
@@ -2342,7 +2333,7 @@ diff --git a/src/Game/Screen/MiiSelect.cpp b/src/Game/Screen/MiiSelect.cpp
  #include "Game/Screen/MiiSelect.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Map/FileSelectFunc.hpp"
-@@ -57,7 +58,7 @@
+@@ -57,7 +58,7 @@ void MiiSelect::appear() {
      updateButtons();
      _1F8->invalidateAllIcon();
      _1FC->invalidateAllIcon();
@@ -2351,7 +2342,7 @@ diff --git a/src/Game/Screen/MiiSelect.cpp b/src/Game/Screen/MiiSelect.cpp
  }
  
  void MiiSelect::disappear() {
-@@ -367,7 +368,7 @@
+@@ -367,7 +368,7 @@ void MiiSelect::setCurrentPageNum() {
      s32 v2 = (getIconNum() - 1) / 8;
      s32 v1 = _1EC / 8;
  
@@ -2360,7 +2351,7 @@ diff --git a/src/Game/Screen/MiiSelect.cpp b/src/Game/Screen/MiiSelect.cpp
  }
  
  void MiiSelect::validateAllIcon() {
-@@ -462,8 +463,8 @@
+@@ -462,8 +463,8 @@ namespace MiiSelectSub {
      }
  
      inline void setPointedMiiName(MiiSelect* pHost, s32 index) {
@@ -2371,7 +2362,7 @@ diff --git a/src/Game/Screen/MiiSelect.cpp b/src/Game/Screen/MiiSelect.cpp
          MR::setTextBoxMessageRecursive(pHost, "TxtName", name);
      }
  
-@@ -491,7 +492,7 @@
+@@ -491,7 +492,7 @@ namespace MiiSelectSub {
          }
  
          if (!isPointingAny) {
@@ -2388,7 +2379,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  #include "Game/Screen/PauseMenu.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Screen/ButtonPaneController.hpp"
-@@ -120,7 +121,7 @@
+@@ -120,7 +121,7 @@ void PauseMenu::appear() {
      MR::setTextBoxNumberRecursive(this, "ShaPieceNum", starPieceNum);
      MR::setTextBoxGameMessageRecursive(this, "ShaMario", "PlayerLeft");
  
@@ -2413,7 +2404,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
  
  #define MAX_PAGES 5
  #define ITEMS_PER_PAGE 15
-@@ -243,7 +243,7 @@
+@@ -243,7 +243,7 @@ void PowerStarList::init(const JMapInfoIter& rIter) {
      initNerve(GET_NERVE(PowerStarList, PowerStarListNrvWait));
  
      mMailMessageLength = MR::getStringLengthWithMessageTag(MR::getGameMessageDirect(::cMailMessageID)) + FileSelectFunc::getMiiNameBufferSize();
@@ -2422,7 +2413,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
  }
  
  void PowerStarList::calcAnim() {
-@@ -265,7 +265,7 @@
+@@ -265,7 +265,7 @@ void PowerStarList::drawForMessageBoardCapture() {
      MR::setTextBoxArgNumberRecursive(this, pPaneName, mPageNo + 1, 0);
      MR::setTextBoxArgNumberRecursive(this, pPaneName, mPageNum, 1);
  
@@ -2431,7 +2422,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
      MR::addPictureFontTagPlayerIcon(pictureFont);
      MR::setTextBoxMessageRecursive(this, "BlosBase", pictureFont);
  
-@@ -363,7 +363,7 @@
+@@ -363,7 +363,7 @@ namespace {
      public:
          TextBuffer(LayoutActor* pActor, const char* const* pPaneNames, s32 rowsPerPane)
              : mActor(pActor), mPaneNames(pPaneNames), mRowsPerPane(rowsPerPane), mTail(mBuffer) {
@@ -2440,7 +2431,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
          }
  
          void addNewLine(s32 row) {
-@@ -380,7 +380,7 @@
+@@ -380,7 +380,7 @@ namespace {
              if (row - paneIndex * mRowsPerPane == 0) {
                  MR::setTextBoxMessageRecursive(mActor, mPaneNames[paneIndex - 1], mBuffer);
                  mTail = mBuffer;
@@ -2449,7 +2440,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
              }
          }
  
-@@ -397,8 +397,8 @@
+@@ -397,8 +397,8 @@ namespace {
          /* 0x000 */ LayoutActor* mActor;
          /* 0x004 */ const char* const* mPaneNames;
          /* 0x008 */ s32 mRowsPerPane;
@@ -2460,7 +2451,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
      };
  };  // namespace
  
-@@ -408,23 +408,23 @@
+@@ -408,23 +408,23 @@ void PowerStarList::updateList(s32 pageNumber, bool isSinglePage) {
      }
  
      for (u32 idx = 0; idx < ARRAY_SIZE(::cGalaxyNamePaneTable); idx++) {
@@ -2489,7 +2480,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
      }
  
      for (u32 idx = 0; idx < ARRAY_SIZE(::cSeparatorPaneTable); idx++) {
-@@ -535,23 +535,23 @@
+@@ -535,23 +535,23 @@ void PowerStarList::updateList(s32 pageNumber, bool isSinglePage) {
      timeBuffer.finish(row);
  }
  
@@ -2521,7 +2512,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
          pText++;
      }
  
-@@ -561,87 +561,87 @@
+@@ -561,87 +561,87 @@ wchar_t* PowerStarList::makeStarNumText(wchar_t* pBuffer, const GalaxyStatusAcce
          if (!MR::isOnGameEventFlagPowerStarSuccess(pName, starId)) {
              continue;
          } else if (GameDataConst::isGrandStar(pName, starId)) {
@@ -2563,10 +2554,9 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
      s32 coinScore = MR::getCoinBestScore(pAccessor->getName());
  
 -    pBuffer = MR::addPictureFontTag(pBuffer, L'A');
--
--    *pBuffer = coinScore / 100 + L'0';
 +    pBuffer = MR::addPictureFontTag(pBuffer, u'A');
-+
+ 
+-    *pBuffer = coinScore / 100 + L'0';
 +    *pBuffer = coinScore / 100 + u'0';
  
      coinScore -= coinScore / 100 * 100;
@@ -2636,7 +2626,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
      }
  
      return pBuffer + offset;
-@@ -703,25 +703,25 @@
+@@ -703,25 +703,25 @@ void PowerStarList::setSeparatorPaneSize() {
  
  #if (VERSION == RMGK01)
  void PowerStarList::setTotalPowerStarNumForMessageBoardCapture() {
@@ -2669,7 +2659,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
  
      MR::setTextBoxMessageRecursive(this, "TxtStarTotal", message);
  }
-@@ -852,8 +852,8 @@
+@@ -852,8 +852,8 @@ void PowerStarList::exeCaptureWait() {
  
  void PowerStarList::exeCaptureSend() {
      if (MR::isFirstStep(this)) {
@@ -2683,7 +2673,7 @@ diff --git a/src/Game/Screen/PowerStarList.cpp b/src/Game/Screen/PowerStarList.c
 diff --git a/src/Game/Screen/PurpleCoinCounter.cpp b/src/Game/Screen/PurpleCoinCounter.cpp
 --- a/src/Game/Screen/PurpleCoinCounter.cpp
 +++ b/src/Game/Screen/PurpleCoinCounter.cpp
-@@ -46,7 +46,7 @@
+@@ -46,7 +46,7 @@ void PurpleCoinCounter::appear() {
  
      mInvalidCountUpFrame = 0;
  
@@ -2692,7 +2682,7 @@ diff --git a/src/Game/Screen/PurpleCoinCounter.cpp b/src/Game/Screen/PurpleCoinC
      setNerve(GET_NERVE(PurpleCoinCounter, PurpleCoinCounterNrvAppear));
      LayoutActor::appear();
      MR::requestMovementOn(this);
-@@ -88,7 +88,7 @@
+@@ -88,7 +88,7 @@ void PurpleCoinCounter::updateCounter() {
          }
      }
  
@@ -2724,7 +2714,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
          };
  
          const GroupFunctionInfo sGroupFunctionTable[] = {{5, exeLocalizeGroup}, {9, exeRaceTimeGroup}, {3, exePictureGroup}, {0, nullptr}};
-@@ -30,7 +30,7 @@
+@@ -30,7 +30,7 @@ namespace ReplaceTagProcessor {
      namespace ImplArgs {
          struct GroupFunctionInfo {
              u8 mGroup;
@@ -2733,7 +2723,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
          };
  
          const GroupFunctionInfo sGroupFunctionTable[] = {{7, exeStringGroup}, {6, exeNumberGroup}, {0, nullptr}};
-@@ -46,8 +46,8 @@
+@@ -46,8 +46,8 @@ namespace ReplaceTagProcessor {
          }
      };  // namespace ImplArgs
  
@@ -2744,7 +2734,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
          while (*pSrc != 0) {
              if (MR::isMessageEditorNextTag(pSrc)) {
                  *pDst = 0;
-@@ -60,7 +60,7 @@
+@@ -60,7 +60,7 @@ namespace ReplaceTagProcessor {
                  if (pInfo != nullptr) {
                      pDst += pInfo->mFunction(pDst, tag);
                  } else {
@@ -2753,7 +2743,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
                      pDst += tag.getSkipLength() + 1;
                  }
  
-@@ -76,8 +76,8 @@
+@@ -76,8 +76,8 @@ namespace ReplaceTagProcessor {
          return pDst - pStart;
      }
  
@@ -2764,7 +2754,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
          while (*pSrc != 0) {
              if (MR::isMessageEditorNextTag(pSrc)) {
                  *pDst = 0;
-@@ -90,7 +90,7 @@
+@@ -90,7 +90,7 @@ namespace ReplaceTagProcessor {
                  if (pInfo != nullptr) {
                      pDst += pInfo->mFunction(pDst, tag, args);
                  } else {
@@ -2773,7 +2763,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
                      pDst += tag.getSkipLength() + 1;
                  }
  
-@@ -106,7 +106,7 @@
+@@ -106,7 +106,7 @@ namespace ReplaceTagProcessor {
          return pDst - pStart;
      }
  
@@ -2782,7 +2772,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
          struct PictureTag {
              u8 mLength;
              u8 mGroup;
-@@ -115,7 +115,7 @@
+@@ -115,7 +115,7 @@ namespace ReplaceTagProcessor {
          tag.mLength = rTag.getTagLength() + 2;
          tag.mGroup = rTag.getGroup();
          tag.mTag = rTag.getTag();
@@ -2791,7 +2781,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
              if (MR::isPlayerLuigi()) {
                  tag.mTag = 0x1C;
              } else {
-@@ -128,42 +128,44 @@
+@@ -128,42 +128,44 @@ namespace ReplaceTagProcessor {
          return rTag.getTagLength() / 2 + 1;
      }
  
@@ -2804,19 +2794,15 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
 +        va_copy(copy, args);
          for (u32 i = 0; i <= rTag.getParam32(1); i++) {
 -            pString = va_arg(copy, const wchar_t*);
--        }
--
--        return swprintf(pDst, 0x100, L"%ls", pString);
--    }
--
--    u32 exeNumberGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag, va_list args) {
 +            pString = va_arg(copy, const PetariChar16*);
-+        }
-+
+         }
+ 
+-        return swprintf(pDst, 0x100, L"%ls", pString);
 +        va_end(copy);
 +        return petari_text_format_checked(pDst, 0x100, u"%ls", pString);
-+    }
-+
+     }
+ 
+-    u32 exeNumberGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag, va_list args) {
 +    u32 exeNumberGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag, va_list args) {
          va_list copy;
          int number = 0;
@@ -2845,19 +2831,16 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
 +            return petari_text_format_checked(pDst, 0x100, u"%06d", number);
          default:
 -            return swprintf(pDst, 0x100, L"%d", number);
--        }
--    }
--
--    u32 exeLocalizeGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag) {
 +            return petari_text_format_checked(pDst, 0x100, u"%d", number);
-+        }
-+    }
-+
+         }
+     }
+ 
+-    u32 exeLocalizeGroup(wchar_t* pDst, const MessageEditorMessageTag& rTag) {
 +    u32 exeLocalizeGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag) {
          switch (rTag.getTag()) {
          case 0:
              return exeLocalizeGroupPlayerName(pDst, rTag.getParam8(0));
-@@ -172,7 +174,7 @@
+@@ -172,7 +174,7 @@ namespace ReplaceTagProcessor {
          return 0;
      }
  
@@ -2866,7 +2849,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
          char name[0x100];
          if (MR::isPlayerLuigi()) {
              snprintf(name, sizeof(name), "System_PlayerName1%02d", form);
-@@ -180,13 +182,13 @@
+@@ -180,13 +182,13 @@ namespace ReplaceTagProcessor {
              snprintf(name, sizeof(name), "System_PlayerName0%02d", form);
          }
  
@@ -2882,7 +2865,7 @@ diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTa
          if (rTag.getTag() == 5) {
              MR::makeRaceCurrentTimeString(pDst);
          } else {
-@@ -197,8 +199,8 @@
+@@ -197,8 +199,8 @@ namespace ReplaceTagProcessor {
      }
  };  // namespace ReplaceTagProcessor
  
@@ -2901,7 +2884,7 @@ diff --git a/src/Game/Screen/ScenarioSelectLayout.cpp b/src/Game/Screen/Scenario
  #include "Game/Screen/ScenarioSelectLayout.hpp"
  #include "Game/Camera/CameraContext.hpp"
  #include "Game/Effect/MultiEmitter.hpp"
-@@ -370,7 +371,7 @@
+@@ -370,7 +371,7 @@ void ScenarioSelectLayout::fadeInText() {
  
      if (isPlacedCoin) {
          const s32 bestScore = MR::getCoinBestScore(stageName, mSelectedScenarioNo);
@@ -2910,7 +2893,7 @@ diff --git a/src/Game/Screen/ScenarioSelectLayout.cpp b/src/Game/Screen/Scenario
      } else {
          MR::setPaneAnimFrameAndStop(this, "BestScore", 0.0f, 0);
      }
-@@ -378,7 +379,7 @@
+@@ -378,7 +379,7 @@ void ScenarioSelectLayout::fadeInText() {
      MR::startPaneAnim(this, "BestTime", "SelectIn", 0);
  
      if (::isCurrentStageRaceComplete(mSelectedScenarioNo)) {
@@ -2927,7 +2910,7 @@ diff --git a/src/Game/Screen/StaffRoll.cpp b/src/Game/Screen/StaffRoll.cpp
  #include "Game/Screen/StaffRoll.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Scene/SceneObjHolder.hpp"
-@@ -322,7 +323,7 @@
+@@ -322,7 +323,7 @@ bool StaffRoll::isNextLineEmpty() const {
          return false;
      }
  
@@ -2936,7 +2919,7 @@ diff --git a/src/Game/Screen/StaffRoll.cpp b/src/Game/Screen/StaffRoll.cpp
      MR::getMessageLine(message, ARRAY_SIZE(message), mMsg, mMsgLine);
  
      return message[0] == '\0';
-@@ -638,13 +639,13 @@
+@@ -638,13 +639,13 @@ bool StaffRoll::tryGenerateLine() {
  
  void StaffRoll::makeLine() {
      StaffRollLine* pLine;
@@ -2955,7 +2938,7 @@ diff --git a/src/Game/Screen/StaffRoll.cpp b/src/Game/Screen/StaffRoll.cpp
  
      while (true) {
          if (*pMessage == 0x1A) {
-@@ -659,12 +660,12 @@
+@@ -659,12 +660,12 @@ void StaffRoll::makeLine() {
              continue;
          }
  
@@ -2979,7 +2962,7 @@ diff --git a/src/Game/Screen/SysInfoWindow.cpp b/src/Game/Screen/SysInfoWindow.c
  #include "Game/Screen/SysInfoWindow.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/Screen/IconAButton.hpp"
-@@ -247,7 +248,7 @@
+@@ -247,7 +248,7 @@ void SysInfoWindow::setTextBoxArgNumber(s32 arg, s32 param2) {
      MR::setTextBoxArgNumberRecursive(this, mTextParentPaneName, arg, param2);
  }
  
@@ -2996,7 +2979,7 @@ diff --git a/src/Game/System/GameDataFunction.cpp b/src/Game/System/GameDataFunc
  #include "Game/System/GameDataFunction.hpp"
  #include "Game/System/GalaxyStatusAccessor.hpp"
  #include "Game/System/GameDataGalaxyStorage.hpp"
-@@ -231,7 +232,7 @@
+@@ -231,7 +232,7 @@ namespace GameDataFunction {
          return ::getGameDataTemporaryInGalaxy()->mLast1upStarPieceNum;
      }
  
@@ -3013,7 +2996,7 @@ diff --git a/src/Game/System/GameSequenceFunction.cpp b/src/Game/System/GameSequ
  #include "Game/System/GameSequenceFunction.hpp"
  #include "Game/NWC24/NWC24Messenger.hpp"
  #include "Game/System/FindingLuigiEventScheduler.hpp"
-@@ -260,7 +261,7 @@
+@@ -260,7 +261,7 @@ namespace GameSequenceFunction {
          ::getSaveDataHandleSequence()->tryNANDErrorSequence(code);
      }
  
@@ -3030,7 +3013,7 @@ diff --git a/src/Game/System/UserFile.cpp b/src/Game/System/UserFile.cpp
  #include "Game/System/UserFile.hpp"
  #include "Game/System/ConfigDataHolder.hpp"
  #include "Game/System/GameDataHolder.hpp"
-@@ -11,9 +12,9 @@
+@@ -11,9 +12,9 @@ UserFile::UserFile()
        mUserName(nullptr) {
      mGameDataHolder = new GameDataHolder(this);
      mConfigDataHolder = new ConfigDataHolder();
@@ -3042,7 +3025,7 @@ diff --git a/src/Game/System/UserFile.cpp b/src/Game/System/UserFile.cpp
  }
  
  bool UserFile::isCreated() const {
-@@ -76,8 +77,8 @@
+@@ -76,8 +77,8 @@ void UserFile::updateLastModified() {
      mConfigDataHolder->updateLastModified();
  }
  
@@ -3061,7 +3044,7 @@ diff --git a/src/Game/Util/LayoutUtil.cpp b/src/Game/Util/LayoutUtil.cpp
  #include "Game/Util/LayoutUtil.hpp"
  #include "Game/Effect/MultiEmitter.hpp"
  #include "Game/Scene/SceneFunction.hpp"
-@@ -31,7 +32,6 @@
+@@ -31,7 +32,6 @@ template void JGeometry::TBox2< f32 >::set(const TVec2f&, const TVec2f&);
  
  template nw4r::lyt::PaneList::Iterator nw4r::lyt::PaneList::Iterator::operator++(int);
  
@@ -3069,7 +3052,7 @@ diff --git a/src/Game/Util/LayoutUtil.cpp b/src/Game/Util/LayoutUtil.cpp
  
  void LayoutUtil_FORCE_MATCH_SDATA2() {
      (void)255.0f;
-@@ -209,16 +209,16 @@
+@@ -209,16 +209,16 @@ void MR::setTextBoxSystemMessageRecursive(LayoutActor* pActor, const char* pPane
      setTextBoxMessageRecursive(pActor, pPaneName, getSystemMessageDirect(pMessageId));
  }
  
@@ -3090,7 +3073,7 @@ diff --git a/src/Game/Util/LayoutUtil.cpp b/src/Game/Util/LayoutUtil.cpp
      va_end(list);
  
      setTextBoxMessageRecursive(pActor, pPaneName, message);
-@@ -228,7 +228,7 @@
+@@ -228,7 +228,7 @@ void MR::setTextBoxArgNumberRecursive(LayoutActor* pActor, const char* pPaneName
      executeTextBoxRecursive(pActor, pPaneName, TextBoxRecursiveSetArgNumber(number, argIndex));
  }
  
@@ -3099,7 +3082,7 @@ diff --git a/src/Game/Util/LayoutUtil.cpp b/src/Game/Util/LayoutUtil.cpp
      executeTextBoxRecursive(pActor, pPaneName, TextBoxRecursiveSetArgString(pMessage, argIndex));
  }
  
-@@ -265,14 +265,14 @@
+@@ -265,14 +265,14 @@ void MR::setTextBoxHorizontalPositionCenterRecursive(LayoutActor* pActor, const
  }
  
  void MR::updateClearTimeTextBox(LayoutActor* pActor, const char* pPaneName, u32 step) {
@@ -3116,7 +3099,7 @@ diff --git a/src/Game/Util/LayoutUtil.cpp b/src/Game/Util/LayoutUtil.cpp
  
      makeMinuteAndSecondString(minuteAndSecondText, step);
      setTextBoxMessageRecursive(pActor, pPaneName, minuteAndSecondText);
-@@ -867,11 +867,11 @@
+@@ -867,11 +867,11 @@ void MR::setCometPaneAnimFromId(LayoutActor* pActor, const char* pPaneName, int
  }
  
  void MR::setTextBoxNumberRecursive(LayoutActor* pActor, const char* pPaneName, s32 number) {
@@ -3138,180 +3121,172 @@ diff --git a/src/Game/Util/MessageUtil.cpp b/src/Game/Util/MessageUtil.cpp
  #include "Game/Util/MessageUtil.hpp"
  #include "Game/Map/RaceManager.hpp"
  #include "Game/NPC/TalkMessageInfo.hpp"
-@@ -11,46 +12,46 @@
+@@ -10,46 +11,46 @@
+ 
  #define MESSAGE_ID_BUFFER_SIZE 256
  
- namespace MR {
--    const wchar_t* getSystemMessageDirect(const char* pMessageId) {
-+    const PetariChar16* getSystemMessageDirect(const char* pMessageId) {
-         TalkMessageInfo messageInfo = TalkMessageInfo();
+-const wchar_t* MR::getSystemMessageDirect(const char* pMessageId) {
++const PetariChar16* MR::getSystemMessageDirect(const char* pMessageId) {
+     TalkMessageInfo messageInfo = TalkMessageInfo();
  
-         MessageSystem::getSystemMessageDirect(&messageInfo, pMessageId);
+     MessageSystem::getSystemMessageDirect(&messageInfo, pMessageId);
  
--        return reinterpret_cast< wchar_t* >(messageInfo._0);
--    }
--
--    const wchar_t* getGameMessageDirect(const char* pMessageId) {
-+        return reinterpret_cast< PetariChar16* >(messageInfo._0);
-+    }
-+
-+    const PetariChar16* getGameMessageDirect(const char* pMessageId) {
-         TalkMessageInfo messageInfo = TalkMessageInfo();
+-    return reinterpret_cast< wchar_t* >(messageInfo._0);
++    return reinterpret_cast< PetariChar16* >(messageInfo._0);
+ }
  
-         MessageSystem::getGameMessageDirect(&messageInfo, pMessageId);
+-const wchar_t* MR::getGameMessageDirect(const char* pMessageId) {
++const PetariChar16* MR::getGameMessageDirect(const char* pMessageId) {
+     TalkMessageInfo messageInfo = TalkMessageInfo();
  
--        return reinterpret_cast< wchar_t* >(messageInfo._0);
--    }
--
--    const wchar_t* getLayoutMessageDirect(const char* pMessageId) {
-+        return reinterpret_cast< PetariChar16* >(messageInfo._0);
-+    }
-+
-+    const PetariChar16* getLayoutMessageDirect(const char* pMessageId) {
-         TalkMessageInfo messageInfo = TalkMessageInfo();
+     MessageSystem::getGameMessageDirect(&messageInfo, pMessageId);
  
-         MessageSystem::getLayoutMessageDirect(&messageInfo, pMessageId);
+-    return reinterpret_cast< wchar_t* >(messageInfo._0);
++    return reinterpret_cast< PetariChar16* >(messageInfo._0);
+ }
  
--        return reinterpret_cast< wchar_t* >(messageInfo._0);
--    }
--
--    const wchar_t* getCurrentGalaxyNameOnCurrentLanguage() {
-+        return reinterpret_cast< PetariChar16* >(messageInfo._0);
-+    }
-+
-+    const PetariChar16* getCurrentGalaxyNameOnCurrentLanguage() {
-         return getGalaxyNameOnCurrentLanguage(getCurrentStageName());
-     }
+-const wchar_t* MR::getLayoutMessageDirect(const char* pMessageId) {
++const PetariChar16* MR::getLayoutMessageDirect(const char* pMessageId) {
+     TalkMessageInfo messageInfo = TalkMessageInfo();
  
--    const wchar_t* getCurrentGalaxyNameShortOnCurrentLanguage() {
-+    const PetariChar16* getCurrentGalaxyNameShortOnCurrentLanguage() {
-         return getGalaxyNameShortOnCurrentLanguage(getCurrentStageName());
-     }
+     MessageSystem::getLayoutMessageDirect(&messageInfo, pMessageId);
  
--    const wchar_t* getCurrentScenarioNameOnCurrentLanguage() {
-+    const PetariChar16* getCurrentScenarioNameOnCurrentLanguage() {
-         s32 selectedScenarioNo = getCurrentSelectedScenarioNo();
-         s32 scenarioNo = selectedScenarioNo != -1 ? selectedScenarioNo : getCurrentScenarioNo();
+-    return reinterpret_cast< wchar_t* >(messageInfo._0);
++    return reinterpret_cast< PetariChar16* >(messageInfo._0);
+ }
  
-         return getScenarioNameOnCurrentLanguage(getCurrentStageName(), scenarioNo);
-     }
+-const wchar_t* MR::getCurrentGalaxyNameOnCurrentLanguage() {
++const PetariChar16* MR::getCurrentGalaxyNameOnCurrentLanguage() {
+     return getGalaxyNameOnCurrentLanguage(getCurrentStageName());
+ }
  
--    const wchar_t* getRaceNameOnCurrentLanguage(int raceId) {
-+    const PetariChar16* getRaceNameOnCurrentLanguage(int raceId) {
-         return getGameMessageDirect(RaceManagerFunction::getRaceMessageId(raceId));
-     }
+-const wchar_t* MR::getCurrentGalaxyNameShortOnCurrentLanguage() {
++const PetariChar16* MR::getCurrentGalaxyNameShortOnCurrentLanguage() {
+     return getGalaxyNameShortOnCurrentLanguage(getCurrentStageName());
+ }
  
-@@ -58,10 +59,10 @@
-         TalkMessageInfo messageInfo = TalkMessageInfo();
+-const wchar_t* MR::getCurrentScenarioNameOnCurrentLanguage() {
++const PetariChar16* MR::getCurrentScenarioNameOnCurrentLanguage() {
+     s32 selectedScenarioNo = getCurrentSelectedScenarioNo();
+     s32 scenarioNo = selectedScenarioNo != -1 ? selectedScenarioNo : getCurrentScenarioNo();
  
-         return MessageSystem::getGameMessageDirect(&messageInfo, pMessageId) &&
--               getStringLengthWithMessageTag(reinterpret_cast< wchar_t* >(messageInfo._0)) != 0;
--    }
--
--    const wchar_t* getMessageLine(wchar_t* pDst, u32 capacity, const wchar_t* pMessage, u32 line) {
-+               getStringLengthWithMessageTag(reinterpret_cast< PetariChar16* >(messageInfo._0)) != 0;
-+    }
-+
-+    const PetariChar16* getMessageLine(PetariChar16* pDst, u32 capacity, const PetariChar16* pMessage, u32 line) {
-         u32 currentLine = 0;
+     return getScenarioNameOnCurrentLanguage(getCurrentStageName(), scenarioNo);
+ }
  
-         while (*pMessage != 0) {
-@@ -78,7 +79,7 @@
-                     break;
-                 }
-             } else {
--                if (*pMessage == L'\n') {
-+                if (*pMessage == u'\n') {
-                     currentLine++;
-                 }
+-const wchar_t* MR::getRaceNameOnCurrentLanguage(int raceId) {
++const PetariChar16* MR::getRaceNameOnCurrentLanguage(int raceId) {
+     return getGameMessageDirect(RaceManagerFunction::getRaceMessageId(raceId));
+ }
  
-@@ -98,7 +99,7 @@
-                 }
-             }
+@@ -57,10 +58,10 @@ bool MR::isExistGameMessage(const char* pMessageId) {
+     TalkMessageInfo messageInfo = TalkMessageInfo();
  
--            if (*pMessage == L'\n' || *pMessage == 0) {
-+            if (*pMessage == u'\n' || *pMessage == 0) {
+     return MessageSystem::getGameMessageDirect(&messageInfo, pMessageId) &&
+-           getStringLengthWithMessageTag(reinterpret_cast< wchar_t* >(messageInfo._0)) != 0;
++           getStringLengthWithMessageTag(reinterpret_cast< PetariChar16* >(messageInfo._0)) != 0;
+ }
+ 
+-const wchar_t* MR::getMessageLine(wchar_t* pDst, u32 capacity, const wchar_t* pMessage, u32 line) {
++const PetariChar16* MR::getMessageLine(PetariChar16* pDst, u32 capacity, const PetariChar16* pMessage, u32 line) {
+     u32 currentLine = 0;
+ 
+     while (*pMessage != 0) {
+@@ -77,7 +78,7 @@ const wchar_t* MR::getMessageLine(wchar_t* pDst, u32 capacity, const wchar_t* pM
                  break;
              }
+         } else {
+-            if (*pMessage == L'\n') {
++            if (*pMessage == u'\n') {
+                 currentLine++;
+             }
  
-@@ -114,7 +115,7 @@
-         return pDst;
+@@ -97,7 +98,7 @@ const wchar_t* MR::getMessageLine(wchar_t* pDst, u32 capacity, const wchar_t* pM
+             }
+         }
+ 
+-        if (*pMessage == L'\n' || *pMessage == 0) {
++        if (*pMessage == u'\n' || *pMessage == 0) {
+             break;
+         }
+ 
+@@ -113,7 +114,7 @@ const wchar_t* MR::getMessageLine(wchar_t* pDst, u32 capacity, const wchar_t* pM
+     return pDst;
+ }
+ 
+-s32 MR::countMessageLine(const wchar_t* pMessage) {
++s32 MR::countMessageLine(const PetariChar16* pMessage) {
+     s32 count = 1;
+ 
+     while (*pMessage != 0) {
+@@ -126,7 +127,7 @@ s32 MR::countMessageLine(const wchar_t* pMessage) {
+                 break;
+             }
+         } else {
+-            if (*pMessage == L'\n') {
++            if (*pMessage == u'\n') {
+                 count++;
+             }
+ 
+@@ -137,7 +138,7 @@ s32 MR::countMessageLine(const wchar_t* pMessage) {
+     return count;
+ }
+ 
+-s32 MR::countMessageChar(const wchar_t* pMessage) {
++s32 MR::countMessageChar(const PetariChar16* pMessage) {
+     if (pMessage == nullptr) {
+         return 0;
      }
+@@ -163,7 +164,7 @@ s32 MR::countMessageChar(const wchar_t* pMessage) {
+             }
+ #endif
+             else if (tag.getGroup() == 7) {
+-                count += countMessageChar(*reinterpret_cast< const wchar_t* const* >(tag.getParamPtr(0)));
++                count += countMessageChar(*reinterpret_cast< const PetariChar16* const* >(tag.getParamPtr(0)));
+             } else if (tag.isGroupTagId(1, 1)) {
+                 break;
+             }
+@@ -187,7 +188,7 @@ s32 MR::countMessageFigure(s32 value) {
+     return count;
+ }
  
--    s32 countMessageLine(const wchar_t* pMessage) {
-+    s32 countMessageLine(const PetariChar16* pMessage) {
-         s32 count = 1;
+-const wchar_t* MR::getNextMessagePage(const wchar_t* pMessage) {
++const PetariChar16* MR::getNextMessagePage(const PetariChar16* pMessage) {
+     while (*pMessage != 0) {
+         if (*pMessage == 0x1A) {
+             pMessage++;
+@@ -195,7 +196,7 @@ const wchar_t* MR::getNextMessagePage(const wchar_t* pMessage) {
+             pMessage += tag.getSkipLength();
  
-         while (*pMessage != 0) {
-@@ -127,7 +128,7 @@
-                     break;
-                 }
-             } else {
+             if (tag.isGroupTagId(1, 1)) {
 -                if (*pMessage == L'\n') {
 +                if (*pMessage == u'\n') {
-                     count++;
+                     pMessage++;
                  }
  
-@@ -138,7 +139,7 @@
-         return count;
-     }
+@@ -209,21 +210,21 @@ const wchar_t* MR::getNextMessagePage(const wchar_t* pMessage) {
+     return nullptr;
+ }
  
--    s32 countMessageChar(const wchar_t* pMessage) {
-+    s32 countMessageChar(const PetariChar16* pMessage) {
-         if (pMessage == nullptr) {
-             return 0;
-         }
-@@ -164,7 +165,7 @@
-                 }
- #endif
-                 else if (tag.getGroup() == 7) {
--                    count += countMessageChar(*reinterpret_cast< const wchar_t* const* >(tag.getParamPtr(0)));
-+                    count += countMessageChar(*reinterpret_cast< const PetariChar16* const* >(tag.getParamPtr(0)));
-                 } else if (tag.isGroupTagId(1, 1)) {
-                     break;
-                 }
-@@ -188,7 +189,7 @@
-         return count;
-     }
+-const wchar_t* MR::getGalaxyNameOnCurrentLanguage(const char* pGalaxyName) {
++const PetariChar16* MR::getGalaxyNameOnCurrentLanguage(const char* pGalaxyName) {
+     char messageId[MESSAGE_ID_BUFFER_SIZE];
+     snprintf(messageId, sizeof(messageId), "GalaxyName_%s", pGalaxyName);
  
--    const wchar_t* getNextMessagePage(const wchar_t* pMessage) {
-+    const PetariChar16* getNextMessagePage(const PetariChar16* pMessage) {
-         while (*pMessage != 0) {
-             if (*pMessage == 0x1A) {
-                 pMessage++;
-@@ -196,7 +197,7 @@
-                 pMessage += tag.getSkipLength();
+     return getGameMessageDirect(messageId);
+ }
  
-                 if (tag.isGroupTagId(1, 1)) {
--                    if (*pMessage == L'\n') {
-+                    if (*pMessage == u'\n') {
-                         pMessage++;
-                     }
+-const wchar_t* MR::getGalaxyNameShortOnCurrentLanguage(const char* pGalaxyName) {
++const PetariChar16* MR::getGalaxyNameShortOnCurrentLanguage(const char* pGalaxyName) {
+     char messageId[MESSAGE_ID_BUFFER_SIZE];
+     snprintf(messageId, sizeof(messageId), "GalaxyNameShort_%s", pGalaxyName);
  
-@@ -210,21 +211,21 @@
-         return nullptr;
-     }
+     return getGameMessageDirect(messageId);
+ }
  
--    const wchar_t* getGalaxyNameOnCurrentLanguage(const char* pGalaxyName) {
-+    const PetariChar16* getGalaxyNameOnCurrentLanguage(const char* pGalaxyName) {
-         char messageId[MESSAGE_ID_BUFFER_SIZE];
-         snprintf(messageId, sizeof(messageId), "GalaxyName_%s", pGalaxyName);
- 
-         return getGameMessageDirect(messageId);
-     }
- 
--    const wchar_t* getGalaxyNameShortOnCurrentLanguage(const char* pGalaxyName) {
-+    const PetariChar16* getGalaxyNameShortOnCurrentLanguage(const char* pGalaxyName) {
-         char messageId[MESSAGE_ID_BUFFER_SIZE];
-         snprintf(messageId, sizeof(messageId), "GalaxyNameShort_%s", pGalaxyName);
- 
-         return getGameMessageDirect(messageId);
-     }
- 
--    const wchar_t* getScenarioNameOnCurrentLanguage(const char* pGalaxyName, s32 scenarioNo) {
-+    const PetariChar16* getScenarioNameOnCurrentLanguage(const char* pGalaxyName, s32 scenarioNo) {
-         char messageId[MESSAGE_ID_BUFFER_SIZE];
-         snprintf(messageId, sizeof(messageId), "ScenarioName_%s%d", pGalaxyName, scenarioNo);
+-const wchar_t* MR::getScenarioNameOnCurrentLanguage(const char* pGalaxyName, s32 scenarioNo) {
++const PetariChar16* MR::getScenarioNameOnCurrentLanguage(const char* pGalaxyName, s32 scenarioNo) {
+     char messageId[MESSAGE_ID_BUFFER_SIZE];
+     snprintf(messageId, sizeof(messageId), "ScenarioName_%s%d", pGalaxyName, scenarioNo);
  
 diff --git a/src/Game/Util/ScreenUtil.cpp b/src/Game/Util/ScreenUtil.cpp
 --- a/src/Game/Util/ScreenUtil.cpp
@@ -3321,7 +3296,7 @@ diff --git a/src/Game/Util/ScreenUtil.cpp b/src/Game/Util/ScreenUtil.cpp
  #include "Game/Util/ScreenUtil.hpp"
  #include "Game/Scene/GameSceneFunction.hpp"
  #include "Game/Scene/PlayTimerScene.hpp"
-@@ -462,12 +463,12 @@
+@@ -462,12 +463,12 @@ namespace MR {
          ::appearInformationMessage(hasButtonLayout, true);
      }
  
@@ -3357,7 +3332,7 @@ diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
  };
  
  namespace MR {
-@@ -24,7 +24,7 @@
+@@ -24,7 +24,7 @@ namespace MR {
          /* 0x00 */ u16 _0;
          /* 0x02 */ u8 mDataSize;
          /* 0x03 */ u8 _3;
@@ -3366,7 +3341,7 @@ diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
      };
  
      struct TagHeader {
-@@ -41,19 +41,19 @@
+@@ -41,19 +41,19 @@ namespace MR {
          snprintf(pDst, size, "%s/%s", pParent, pChild);
      }
  
@@ -3391,7 +3366,7 @@ diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
          s32 minute;
          s32 second;
          s32 centisecond;
-@@ -70,12 +70,12 @@
+@@ -70,12 +70,12 @@ namespace MR {
              centisecond = ((signedFrame % FRAME_PER_SEC) * CENTISEC_PER_SEC) / FRAME_PER_SEC;
          }
  
@@ -3406,7 +3381,7 @@ diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
          s32 minute;
          s32 second;
  
-@@ -87,13 +87,13 @@
+@@ -87,13 +87,13 @@ namespace MR {
              second = (frame % FRAME_PER_MIN) / FRAME_PER_SEC;
          }
  
@@ -3423,7 +3398,7 @@ diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
      }
  
      char* removeExtensionString(char* pDst, u32 size, const char* pPath) {
-@@ -111,11 +111,11 @@
+@@ -111,11 +111,11 @@ namespace MR {
          return pDirSeparator;
      }
  
@@ -3437,19 +3412,17 @@ diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
          MR::makeClearTimeString(pDst, getRaceCurrentTime());
      }
  
-@@ -123,18 +123,18 @@
+@@ -123,18 +123,18 @@ namespace MR {
          strncpy(pDst, pSrc, num);
      }
  
 -    void copyString(wchar_t* pDst, const wchar_t* pSrc, u32 num) {
 -        wcsncpy(pDst, pSrc, num);
--    }
--
--    wchar_t* addPictureFontCode(wchar_t* pDst, int code) {
 +    void copyString(PetariChar16* pDst, const PetariChar16* pSrc, u32 num) {
 +        petari_text_copy_n(pDst, pSrc, num);
-+    }
-+
+     }
+ 
+-    wchar_t* addPictureFontCode(wchar_t* pDst, int code) {
 +    PetariChar16* addPictureFontCode(PetariChar16* pDst, int code) {
          pDst[0] = code;
          pDst[1] = '\0';
@@ -3462,7 +3435,7 @@ diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
          Tag* pTag = reinterpret_cast< Tag* >(pDst);
  
          pTag->_0 = 26;
-@@ -146,34 +146,34 @@
+@@ -146,34 +146,34 @@ namespace MR {
          return &pTag->mBuffer[1];
      }
  
@@ -3503,7 +3476,7 @@ diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
          *pDst = '\0';
  
          return pDst;
-@@ -197,21 +197,15 @@
+@@ -197,21 +197,15 @@ namespace MR {
          pDst[num] = '\0';
      }
  
@@ -3515,20 +3488,20 @@ diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
 -            const char* p = reinterpret_cast< const char* >(pSrc);
 -
 -            if (p[0] != '\0') {
+-                break;
+-            }
+-
+-            if (p[1] == '\0') {
 +            if (*pSrc == 0 || *pSrc > 0xff) {
                  break;
              }
  
--            if (p[1] == '\0') {
--                break;
--            }
--
 -            *pDst = p[1];
 +            *pDst = static_cast< char >(*pSrc);
          }
  
          *pDst = '\0';
-@@ -265,15 +259,15 @@
+@@ -265,15 +259,15 @@ namespace MR {
          return pStr == nullptr || MR::isEqualString(pStr, "");
      }
  
@@ -3555,7 +3528,7 @@ diff --git a/src/Game/Util/TalkUtil.cpp b/src/Game/Util/TalkUtil.cpp
  #include "Game/Util/TalkUtil.hpp"
  #include "Game/NPC/TalkMessageCtrl.hpp"
  #include "Game/NPC/TalkMessageFunc.hpp"
-@@ -30,7 +31,7 @@
+@@ -30,7 +31,7 @@ namespace MR {
          pCtrl->setMessageArg(arg);
      }
  
@@ -3572,7 +3545,7 @@ diff --git a/src/RVLFaceLib/RFL_DataUtility.c b/src/RVLFaceLib/RFL_DataUtility.c
  #include "RVLFaceLibInternal.h"
  #include <cstdio>
  
-@@ -225,11 +226,11 @@
+@@ -225,11 +226,11 @@ static void copyChar2Additional_(RFLAdditionalInfo* dst,
      u8 height;
      u8 build;
  
@@ -3594,7 +3567,7 @@ diff --git a/src/RVLFaceLib/RFL_Database.c b/src/RVLFaceLib/RFL_Database.c
  #include "RVLFaceLibInternal.h"
  
  #define ASYNC_CRC_STEP 0x1400
-@@ -308,8 +309,8 @@
+@@ -308,8 +309,8 @@ static void convertRaw2InfoCore_(const RFLiCharData* data, RFLiCharInfo* info) {
      info->body.height = data->height;
      info->body.build = data->build;
  
@@ -3605,7 +3578,7 @@ diff --git a/src/RVLFaceLib/RFL_Database.c b/src/RVLFaceLib/RFL_Database.c
  
      memcpy(&info->createID, &data->createID, sizeof(RFLCreateID));
  
-@@ -325,14 +326,14 @@
+@@ -325,14 +326,14 @@ void RFLiConvertRaw2Info(const RFLiCharData* data, RFLiCharInfo* out) {
      convertRaw2InfoCore_(data, out);
  
      memcpy(out->personal.creator, data->creatorName,
@@ -3622,7 +3595,7 @@ diff --git a/src/RVLFaceLib/RFL_Database.c b/src/RVLFaceLib/RFL_Database.c
      out->personal.creator[RFL_CREATOR_LEN] = '\0';
  
      out->personal.bmonth = 0;
-@@ -390,7 +391,7 @@
+@@ -390,7 +391,7 @@ static void convertInfo2RawCore_(const RFLiCharInfo* info, RFLiCharData* data) {
      data->height = info->body.height;
      data->build = info->body.build;
  
@@ -3631,7 +3604,7 @@ diff --git a/src/RVLFaceLib/RFL_Database.c b/src/RVLFaceLib/RFL_Database.c
      memcpy(&data->createID, &info->createID, sizeof(RFLCreateID));
  
      data->sex = info->personal.sex;
-@@ -404,7 +405,7 @@
+@@ -404,7 +405,7 @@ static void convertInfo2RawCore_(const RFLiCharInfo* info, RFLiCharData* data) {
  static void RFLiConvertInfo2Raw(const RFLiCharInfo* info, RFLiCharData* out) {
      convertInfo2RawCore_(info, out);
      memcpy(out->creatorName, info->personal.creator,
@@ -3640,7 +3613,7 @@ diff --git a/src/RVLFaceLib/RFL_Database.c b/src/RVLFaceLib/RFL_Database.c
  }
  
  static void RFLiConvertInfo2HRaw(const RFLiCharInfo* info, RFLiHiddenCharData* out) {
-@@ -415,7 +416,7 @@
+@@ -415,7 +416,7 @@ static void RFLiConvertInfo2HRaw(const RFLiCharInfo* info, RFLiHiddenCharData* o
  static void RFLiConvertRaw2HRaw(const RFLiCharData* data, RFLiHiddenCharData* out) {
      memset(out, 0, sizeof(RFLiHiddenCharData));
      // Copy everything that also exists in hidden (just no creator name)
@@ -3649,7 +3622,7 @@ diff --git a/src/RVLFaceLib/RFL_Database.c b/src/RVLFaceLib/RFL_Database.c
      out->birthPadding = 0;
  }
  
-@@ -601,7 +602,7 @@
+@@ -601,7 +602,7 @@ static BOOL RFLiIsValidName(const RFLiCharData* data) {
          return FALSE;
      }
  
@@ -3666,16 +3639,15 @@ diff --git a/src/RVLFaceLib/RFL_MakeRandomFace.c b/src/RVLFaceLib/RFL_MakeRandom
  #include "RVLFaceLibInternal.h"
  #include <cstdio>
  
-@@ -169,13 +170,13 @@
+@@ -169,13 +170,13 @@ void RFLi_MakeRandomFace_Core(RFLiCharInfo* info, RFLSex sex, RFLAge age,
      info->body.build = RFLi_MAX_BODY_BUILD / 2;
  
      for (i = 0; i < RFL_NAME_LEN + 1; i++) {
 -        info->personal.name[i] = L'\0';
--    }
++        info->personal.name[i] = u'\0';
+     }
 -    wcsncpy(info->personal.name, L"no name",
 -            sizeof(L"no name") / sizeof(wchar_t) - 1);
-+        info->personal.name[i] = u'\0';
-+    }
 +    petari_text_copy_n(info->personal.name, u"no name",
 +            sizeof(u"no name") / sizeof(PetariChar16) - 1);
  
@@ -3693,7 +3665,7 @@ diff --git a/src/RVL_SDK/nwc24/NWC24MsgObj.c b/src/RVL_SDK/nwc24/NWC24MsgObj.c
  #include <RVLFaceLib.h>
  
  #include "revolution/nwc24.h"
-@@ -249,7 +250,7 @@
+@@ -249,7 +250,7 @@ NWC24Err NWC24SetMsgTag(NWC24MsgObj* pMsg, u16 tag) {
      return NWC24_OK;
  }
  
@@ -3719,7 +3691,7 @@ diff --git a/src/nw4r/lyt/lyt_layout.cpp b/src/nw4r/lyt/lyt_layout.cpp
          if (TextBox* pTextBox = ut::DynamicCast< TextBox* >(pPane)) {
              pTextBox->SetTagProcessor(pTagProcessor);
          }
-@@ -320,7 +321,7 @@
+@@ -320,7 +321,7 @@ namespace nw4r {
              return ut::Rect(0.0f, 0.0f, mLayoutSize.width, mLayoutSize.height);
          }
  
@@ -3740,7 +3712,7 @@ diff --git a/src/nw4r/lyt/lyt_textBox.cpp b/src/nw4r/lyt/lyt_textBox.cpp
  }
  
  namespace {
-@@ -31,16 +31,16 @@
+@@ -31,16 +31,16 @@ namespace nw4r {
          NW4R_UT_RUNTIME_TYPEINFO_DEFINITION(TextBox, Pane);
  
          TextBox::TextBox(const res::TextBox* pBlock, const ResBlockSet& resBlockSet) : Pane(pBlock) {
@@ -3761,7 +3733,7 @@ diff --git a/src/nw4r/lyt/lyt_textBox.cpp b/src/nw4r/lyt/lyt_textBox.cpp
                  SetString(pBlockText, 0, resStrLen);
              }
  
-@@ -178,7 +178,7 @@
+@@ -178,7 +178,7 @@ namespace nw4r {
                  return 0;
              }
  
@@ -3770,7 +3742,7 @@ diff --git a/src/nw4r/lyt/lyt_textBox.cpp b/src/nw4r/lyt/lyt_textBox.cpp
          }
  
          void TextBox::AllocStringBuffer(u16 len) {
-@@ -187,11 +187,11 @@
+@@ -187,11 +187,11 @@ namespace nw4r {
              }
  
              u16 chars = len + 1;
@@ -3784,24 +3756,22 @@ diff --git a/src/nw4r/lyt/lyt_textBox.cpp b/src/nw4r/lyt/lyt_textBox.cpp
  
                  if (mTextBuf != NULL) {
                      mTextBufBytes = bytes;
-@@ -209,11 +209,11 @@
+@@ -209,11 +209,11 @@ namespace nw4r {
              mTextBufBytes = 0;
          }
  
 -        u16 TextBox::SetString(const wchar_t* pStr, u16 pos) {
 -            return SetString(pStr, pos, wcslen(pStr));
--        }
--
--        u16 TextBox::SetString(const wchar_t* pStr, u16 pos, u16 len) {
 +        u16 TextBox::SetString(const PetariChar16* pStr, u16 pos) {
 +            return SetString(pStr, pos, petari_text_length(pStr));
-+        }
-+
+         }
+ 
+-        u16 TextBox::SetString(const wchar_t* pStr, u16 pos, u16 len) {
 +        u16 TextBox::SetString(const PetariChar16* pStr, u16 pos, u16 len) {
              if (mTextBuf == NULL) {
                  return 0;
              }
-@@ -224,10 +224,10 @@
+@@ -224,10 +224,10 @@ namespace nw4r {
              }
  
              const u16 chars = ut::Min< u16 >(len, maxlen - pos);
@@ -3822,7 +3792,7 @@ diff --git a/src/nw4r/ut/ut_CharStrmReader.cpp b/src/nw4r/ut/ut_CharStrmReader.c
  #include "nw4r/ut/CharStrmReader.h"
  
  namespace nw4r {
-@@ -26,8 +27,8 @@
+@@ -26,8 +27,8 @@ namespace nw4r {
          }
  
          u16 CharStrmReader::ReadNextCharUTF16() {
@@ -3841,7 +3811,7 @@ diff --git a/src/nw4r/ut/ut_TagProcessorBase.cpp b/src/nw4r/ut/ut_TagProcessorBa
  #include "nw4r/ut/CharWriter.h"
  #include "nw4r/ut/TagProcessorBase.h"
  #include "nw4r/ut/TextWriterBase.h"
-@@ -94,6 +95,6 @@
+@@ -94,6 +95,6 @@ namespace nw4r {
          }
  
          template class TagProcessorBase< char >;
@@ -3857,7 +3827,7 @@ diff --git a/src/nw4r/ut/ut_TextWriterBase.cpp b/src/nw4r/ut/ut_TextWriterBase.c
  #include "nw4r/math/constant.h"
  #include "nw4r/ut/TextWriterBase.h"
  #include "nw4r/ut/inlines.h"
-@@ -240,6 +241,6 @@
+@@ -240,6 +241,6 @@ namespace nw4r {
          }
  
          template class TextWriterBase< char >;

@@ -1,6 +1,7 @@
+diff --git a/include/Game/System/FunctionAsyncExecutor.hpp b/include/Game/System/FunctionAsyncExecutor.hpp
 --- a/include/Game/System/FunctionAsyncExecutor.hpp
 +++ b/include/Game/System/FunctionAsyncExecutor.hpp
-@@ -30,6 +30,7 @@
+@@ -30,6 +30,7 @@ public:
      JKRHeap* mSubmitHeap;
      bool mWaitClaimed;
      bool mBackground;
@@ -8,7 +9,7 @@
  };
  
  class FunctionAsyncExecutorThread : public OSThreadWrapper {
-@@ -45,12 +46,16 @@
+@@ -45,12 +46,16 @@ class FunctionAsyncExecutorOnMainThread {
  public:
      FunctionAsyncExecutorOnMainThread(OSThread*);
      void update();
@@ -25,7 +26,7 @@
  };
  
  class FunctionAsyncExecutor {
-@@ -63,7 +68,7 @@
+@@ -63,7 +68,7 @@ public:
  
      void update();
      void start(const MR::FunctorBase&, int, const char*);
@@ -34,9 +35,10 @@
      void waitForEnd(const char*);
      bool isEnd(const char*) const;
      OSThread* getOSThread(const char*);
+diff --git a/include/Game/Util/SystemUtil.hpp b/include/Game/Util/SystemUtil.hpp
 --- a/include/Game/Util/SystemUtil.hpp
 +++ b/include/Game/Util/SystemUtil.hpp
-@@ -35,6 +35,8 @@
+@@ -35,6 +35,8 @@ namespace MR {
      void clearFileLoaderRequestFileInfo(bool);
      void startFunctionAsyncExecute(const MR::FunctorBase&, int, const char*);
      bool startFunctionAsyncExecuteOnMainThread(const MR::FunctorBase&, const char*);
@@ -45,9 +47,10 @@
      void waitForEndFunctionAsyncExecute(const char*);
      bool isEndFunctionAsyncExecute(const char*);
      bool tryEndFunctionAsyncExecute(const char*);
+diff --git a/src/Game/LiveActor/DisplayListMaker.cpp b/src/Game/LiveActor/DisplayListMaker.cpp
 --- a/src/Game/LiveActor/DisplayListMaker.cpp
 +++ b/src/Game/LiveActor/DisplayListMaker.cpp
-@@ -42,7 +42,7 @@
+@@ -42,7 +42,7 @@ void DisplayListMaker::diff() {
  }
  
  void DisplayListMaker::newDifferedDisplayList() {
@@ -56,6 +59,7 @@
              MR::Functor(this, &DisplayListMaker::newDifferedDisplayListOnMainThread, JKRHeap::getCurrentHeap()), "prepareMaterialDisplayLists")) {
          MR::waitForEndFunctionAsyncExecute("prepareMaterialDisplayLists");
      }
+diff --git a/src/Game/System/FunctionAsyncExecutor.cpp b/src/Game/System/FunctionAsyncExecutor.cpp
 --- a/src/Game/System/FunctionAsyncExecutor.cpp
 +++ b/src/Game/System/FunctionAsyncExecutor.cpp
 @@ -2,6 +2,7 @@
@@ -66,7 +70,7 @@
  #include <JSystem/JKernel/JKRExpHeap.hpp>
  #include <cstdio>
  #include <cstdlib>
-@@ -23,11 +24,13 @@
+@@ -23,11 +24,13 @@ void complete(FunctionAsyncExecInfo* info) {
      if (!OSSendMessage(&info->mQueue, nullptr, OS_MESSAGE_NOBLOCK))
          fail("task completion published twice");
  }
@@ -81,7 +85,7 @@
      OSInitMessageQueue(&mQueue, &mMessage, 1);
  }
  
-@@ -66,7 +69,28 @@
+@@ -66,7 +69,28 @@ void FunctionAsyncExecutorOnMainThread::update() {
          --mPending;
          mExecuting = true;
      }
@@ -111,7 +115,7 @@
      try {
          if (info->mSubmitHeap) {
              galaxy::compat::HeapAllocationScope allocation(info->mSubmitHeap);
-@@ -91,6 +115,8 @@
+@@ -91,6 +115,8 @@ FunctionAsyncExecutor::FunctionAsyncExecutor()
      }
      mMainThreadExec = new (mHeap, 0) FunctionAsyncExecutorOnMainThread(OSGetCurrentThread());
      if (!mMainThreadExec) fail("main dispatcher allocation failed");
@@ -120,7 +124,7 @@
  }
  
  FunctionAsyncExecutor::~FunctionAsyncExecutor() {
-@@ -104,6 +130,10 @@
+@@ -104,6 +130,10 @@ FunctionAsyncExecutor::~FunctionAsyncExecutor() {
      mHolders.clear();
      for (auto& task : mTasks) task.reset();
      for (auto* thread : mThreads) delete thread;
@@ -131,7 +135,7 @@
      delete mMainThreadExec;
      mHeap->destroy();
  }
-@@ -139,23 +169,27 @@
+@@ -139,23 +169,27 @@ void FunctionAsyncExecutor::start(const MR::FunctorBase& function, int priority,
          fail("reserved background queue is unexpectedly full");
  }
  
@@ -171,9 +175,10 @@
      return true;
  }
  
+diff --git a/src/Game/Util/LiveActorUtil.cpp b/src/Game/Util/LiveActorUtil.cpp
 --- a/src/Game/Util/LiveActorUtil.cpp
 +++ b/src/Game/Util/LiveActorUtil.cpp
-@@ -651,7 +651,7 @@
+@@ -651,7 +651,7 @@ namespace MR {
                  }
              }
          } animation{pActor, JKRHeap::getCurrentHeap()};
@@ -182,9 +187,10 @@
              waitForEndFunctionAsyncExecute("calcActorAnimationDirect");
          }
      }
+diff --git a/src/Game/Util/ModelUtil.cpp b/src/Game/Util/ModelUtil.cpp
 --- a/src/Game/Util/ModelUtil.cpp
 +++ b/src/Game/Util/ModelUtil.cpp
-@@ -622,7 +622,7 @@
+@@ -622,7 +622,7 @@ namespace MR {
                  result = createJ3DModelOnMainThread(holder, name, flags);
              }
          } creation{holder, name, flags, JKRHeap::getCurrentHeap()};
@@ -193,16 +199,17 @@
              waitForEndFunctionAsyncExecute("createJ3DModel");
          }
          return creation.result;
+diff --git a/src/Game/Util/SystemUtil.cpp b/src/Game/Util/SystemUtil.cpp
 --- a/src/Game/Util/SystemUtil.cpp
 +++ b/src/Game/Util/SystemUtil.cpp
-@@ -108,6 +108,10 @@
-         return ::getFunctionAsyncExecutor()->startOnMainThread(rFunc, pThreadName);
-     }
+@@ -105,6 +105,10 @@ bool MR::startFunctionAsyncExecuteOnMainThread(const MR::FunctorBase& rFunc, con
+     return ::getFunctionAsyncExecutor()->startOnMainThread(rFunc, pThreadName);
+ }
  
-+    bool startFunctionAsyncExecuteOnMainThreadAtIdle(const MR::FunctorBase& rFunc, const char* pThreadName) {
-+        return ::getFunctionAsyncExecutor()->startOnMainThread(rFunc, pThreadName, true);
-+    }
++bool MR::startFunctionAsyncExecuteOnMainThreadAtIdle(const FunctorBase& rFunc, const char* pThreadName) {
++    return ::getFunctionAsyncExecutor()->startOnMainThread(rFunc, pThreadName, true);
++}
 +
-     void waitForEndFunctionAsyncExecute(const char* pThreadName) {
-         ::getFunctionAsyncExecutor()->waitForEnd(pThreadName);
-     }
+ void MR::waitForEndFunctionAsyncExecute(const char* pThreadName) {
+     ::getFunctionAsyncExecutor()->waitForEnd(pThreadName);
+ }

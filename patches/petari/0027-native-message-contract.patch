@@ -1,6 +1,7 @@
+diff --git a/include/Game/Screen/CustomTagProcessor.hpp b/include/Game/Screen/CustomTagProcessor.hpp
 --- a/include/Game/Screen/CustomTagProcessor.hpp
 +++ b/include/Game/Screen/CustomTagProcessor.hpp
-@@ -38,6 +38,7 @@
+@@ -38,6 +38,7 @@ public:
      virtual Operation Process(u16, ContextType*) override;
      virtual Operation CalcRect(nw4r::ut::Rect*, u16, ContextType*) override;
  
@@ -8,15 +9,16 @@
      void setArgNumber(s32, s32);
      void setArgString(const PetariChar16*, s32);
      void initAlpha(f32, f32, s32, s32);
-@@ -60,6 +61,8 @@
-     Operation exeDisplayGroupCenter(nw4r::ut::Rect*, const MessageEditorMessageTag&, ContextType*);
+@@ -61,6 +62,8 @@ public:
      Operation exeFontGroup(nw4r::ut::Rect*, const MessageEditorMessageTag&, ContextType*);
      Operation exePatchimuGroup(nw4r::ut::Rect*, const MessageEditorMessageTag&, ContextType*);
-+
-+    galaxy::text::ArgumentBindings mArgumentBindings;
  
++    galaxy::text::ArgumentBindings mArgumentBindings;
++
      struct Impl {
          struct GroupFunctionInfo {
+             u8 mGroup;
+diff --git a/include/Game/Screen/MessageTagSkipTagProcessor.hpp b/include/Game/Screen/MessageTagSkipTagProcessor.hpp
 --- a/include/Game/Screen/MessageTagSkipTagProcessor.hpp
 +++ b/include/Game/Screen/MessageTagSkipTagProcessor.hpp
 @@ -1,6 +1,7 @@
@@ -27,7 +29,7 @@
  #include <nw4r/ut/TagProcessorBase.h>
  
  class MessageTagSkipTagProcessor : public nw4r::ut::TagProcessorBase< PetariChar16 > {
-@@ -22,14 +23,14 @@
+@@ -22,14 +23,14 @@ public:
      MessageEditorMessageTag(const nw4r::ut::PrintContext< PetariChar16 >*);
  
      s32 getGroup() const {
@@ -45,7 +47,7 @@
      }
  
      u32 getTagLength() const;
-@@ -38,7 +39,9 @@
+@@ -38,7 +39,9 @@ public:
      u8 getParam8(int) const;
      u16 getParam16(int) const;
      u32 getParam32(int) const;
@@ -56,6 +58,7 @@
  
      /* 0x00 */ const PetariChar16* mMessage;
  };
+diff --git a/include/Game/System/MessageHolder.hpp b/include/Game/System/MessageHolder.hpp
 --- a/include/Game/System/MessageHolder.hpp
 +++ b/include/Game/System/MessageHolder.hpp
 @@ -1,6 +1,9 @@
@@ -68,7 +71,7 @@
  
  class JMapInfo;
  class TalkMessageInfo;
-@@ -35,6 +38,10 @@
+@@ -35,6 +38,10 @@ struct MessageFLI1Block {
  class MessageData {
  public:
      MessageData(const char*);
@@ -79,7 +82,7 @@
  
      bool getMessageDirect(TalkMessageInfo*, const char*) const;
      bool getMessage(TalkMessageInfo*, u16, u16) const;
-@@ -42,17 +49,10 @@
+@@ -42,17 +49,10 @@ public:
      TalkNode* getNode(u32) const;
      TalkNode* getBranchNode(u32) const;
      bool isValidBranchNode(u32) const;
@@ -99,18 +102,19 @@
  };
  
  class MessageHolder {
+diff --git a/include/Game/Util/MessageUtil.hpp b/include/Game/Util/MessageUtil.hpp
 --- a/include/Game/Util/MessageUtil.hpp
 +++ b/include/Game/Util/MessageUtil.hpp
-@@ -2,6 +2,8 @@
- 
+@@ -3,6 +3,8 @@
  #include "compat/native_text.h"
  #include <revolution/types.h>
-+
-+namespace galaxy::text { class ArgumentBindings; }
  
++namespace galaxy::text { class ArgumentBindings; }
++
  namespace MR {
      const PetariChar16* getSystemMessageDirect(const char*);
-@@ -14,7 +16,7 @@
+     const PetariChar16* getGameMessageDirect(const char*);
+@@ -14,7 +16,7 @@ namespace MR {
      bool isExistGameMessage(const char*);
      const PetariChar16* getMessageLine(PetariChar16*, u32, const PetariChar16*, u32);
      s32 countMessageLine(const PetariChar16*);
@@ -119,9 +123,10 @@
      s32 countMessageFigure(s32);
      const PetariChar16* getNextMessagePage(const PetariChar16*);
      const PetariChar16* getGalaxyNameOnCurrentLanguage(const char*);
+diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
 --- a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
 +++ b/libs/JSystem/include/JSystem/JGeometry/TVec.hpp
-@@ -275,7 +275,7 @@
+@@ -275,7 +275,7 @@ namespace JGeometry {
      };
  
      template <>
@@ -130,9 +135,10 @@
      }
  
      template < typename T >
+diff --git a/libs/nw4r/include/nw4r/ut/TagProcessorBase.h b/libs/nw4r/include/nw4r/ut/TagProcessorBase.h
 --- a/libs/nw4r/include/nw4r/ut/TagProcessorBase.h
 +++ b/libs/nw4r/include/nw4r/ut/TagProcessorBase.h
-@@ -37,6 +37,7 @@
+@@ -37,6 +37,7 @@ namespace nw4r {
              virtual ~TagProcessorBase();
              virtual Operation Process(u16, ContextType*);
              virtual Operation CalcRect(Rect*, u16, ContextType*);
@@ -140,9 +146,10 @@
  
              void ProcessLinefeed(ContextType*);
              void ProcessTab(ContextType*);
+diff --git a/src/Game/NPC/TalkNodeCtrl.cpp b/src/Game/NPC/TalkNodeCtrl.cpp
 --- a/src/Game/NPC/TalkNodeCtrl.cpp
 +++ b/src/Game/NPC/TalkNodeCtrl.cpp
-@@ -261,7 +261,7 @@
+@@ -261,7 +261,7 @@ const PetariChar16* TalkNodeCtrl::getSubMessage() const {
  
      MessageEditorMessageTag messageTag = MessageEditorMessageTag((const PetariChar16*)&info._0[2]);
  
@@ -151,6 +158,7 @@
          return nullptr;
      }
  
+diff --git a/src/Game/Screen/CustomTagProcessor.cpp b/src/Game/Screen/CustomTagProcessor.cpp
 --- a/src/Game/Screen/CustomTagProcessor.cpp
 +++ b/src/Game/Screen/CustomTagProcessor.cpp
 @@ -9,6 +9,7 @@
@@ -161,7 +169,7 @@
  #include <nw4r/lyt/material.h>
  #include <nw4r/lyt/textBox.h>
  #include <nw4r/ut/TextWriterBase.h>
-@@ -407,6 +408,8 @@
+@@ -407,6 +408,8 @@ CustomTagProcessor::Operation CustomTagProcessor::Process(u16 code, ContextType*
      return operation;
  }
  
@@ -170,7 +178,7 @@
  void CustomTagProcessor::setArgNumber(s32 number, s32 index) {
      for (s32 i = 0; i < 4; i++) {
          MessageEditorMessageTag tag = getReplaceTag(mTextBox->mTextBuf, 6, index, i);
-@@ -414,7 +417,7 @@
+@@ -414,7 +417,7 @@ void CustomTagProcessor::setArgNumber(s32 number, s32 index) {
              break;
          }
  
@@ -179,7 +187,7 @@
      }
  }
  
-@@ -425,12 +428,12 @@
+@@ -425,12 +428,12 @@ void CustomTagProcessor::setArgString(const PetariChar16* string, s32 index) {
              break;
          }
  
@@ -194,7 +202,7 @@
      mPlayedSounds = 0;
      mSoundIndex = 0;
      mColorIndex = 0;
-@@ -628,20 +631,20 @@
+@@ -628,20 +631,20 @@ CustomTagProcessor::Operation CustomTagProcessor::exeLocalizeGroup(nw4r::ut::Rec
  
  CustomTagProcessor::Operation CustomTagProcessor::exeNumberGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
      PetariChar16 string[16];
@@ -222,7 +230,7 @@
      }
  
      writeString(rect, string, context);
-@@ -649,13 +652,7 @@
+@@ -649,13 +652,7 @@ CustomTagProcessor::Operation CustomTagProcessor::exeNumberGroup(nw4r::ut::Rect*
  }
  
  CustomTagProcessor::Operation CustomTagProcessor::exeStringGroup(nw4r::ut::Rect* rect, const MessageEditorMessageTag& tag, ContextType* context) {
@@ -237,7 +245,7 @@
      return OPERATION_DEFAULT;
  }
  
-@@ -691,11 +688,10 @@
+@@ -691,11 +688,10 @@ CustomTagProcessor::Operation CustomTagProcessor::exeSystemGroupRuby(nw4r::ut::R
      }
  
      s32 baseLength = tag.getParam8(0);
@@ -251,6 +259,7 @@
      PetariChar16 base[32];
      MR::copyMemory(base, context->str + tag.getTagLength() / 2, baseLength * sizeof(PetariChar16));
      base[baseLength] = u'\0';
+diff --git a/src/Game/Screen/MessageTagSkipTagProcessor.cpp b/src/Game/Screen/MessageTagSkipTagProcessor.cpp
 --- a/src/Game/Screen/MessageTagSkipTagProcessor.cpp
 +++ b/src/Game/Screen/MessageTagSkipTagProcessor.cpp
 @@ -1,3 +1,4 @@
@@ -258,7 +267,7 @@
  #include "compat/native_text.h"
  #include "Game/Screen/MessageTagSkipTagProcessor.hpp"
  
-@@ -7,36 +8,23 @@
+@@ -7,36 +8,23 @@ MessageEditorMessageTag::MessageEditorMessageTag(const nw4r::ut::PrintContext< P
  MessageEditorMessageTag::MessageEditorMessageTag(const PetariChar16* pMessage) : mMessage(pMessage) {
  }
  
@@ -277,10 +286,7 @@
 -
 -u32 MessageEditorMessageTag::getSkipLength() const {
 -    return getTagLength() / 2;
-+const PetariChar16* MessageEditorMessageTag::getParamPtr(int index) const {
-+    if (index < 0 || (index & 1) || index > getParamLength()) throw std::runtime_error("unaligned message tag text view");
-+    return mMessage + 2 + index / 2;
- }
+-}
 -
 -s32 MessageEditorMessageTag::getParamLength() const {
 -    return reinterpret_cast< const u8* >(mMessage)[0] - 6;
@@ -289,7 +295,10 @@
 -u8 MessageEditorMessageTag::getParam8(int index) const {
 -    const u8* pParam = reinterpret_cast< const u8* >(mMessage) + index;
 -    return pParam[4];
--}
++const PetariChar16* MessageEditorMessageTag::getParamPtr(int index) const {
++    if (index < 0 || (index & 1) || index > getParamLength()) throw std::runtime_error("unaligned message tag text view");
++    return mMessage + 2 + index / 2;
+ }
 -
 -u16 MessageEditorMessageTag::getParam16(int index) const {
 -    const u16* pParam = reinterpret_cast< const u16* >(mMessage) + index;
@@ -310,9 +319,10 @@
  }
  
  MessageTagSkipTagProcessor::MessageTagSkipTagProcessor() : nw4r::ut::TagProcessorBase< PetariChar16 >() {
+diff --git a/src/Game/Screen/ReplaceTagProcessor.cpp b/src/Game/Screen/ReplaceTagProcessor.cpp
 --- a/src/Game/Screen/ReplaceTagProcessor.cpp
 +++ b/src/Game/Screen/ReplaceTagProcessor.cpp
-@@ -107,24 +107,9 @@
+@@ -107,24 +107,9 @@ namespace ReplaceTagProcessor {
      }
  
      u32 exePictureGroup(PetariChar16* pDst, const MessageEditorMessageTag& rTag) {
@@ -340,6 +350,7 @@
          return rTag.getTagLength() / 2 + 1;
      }
  
+diff --git a/src/Game/System/MessageHolder.cpp b/src/Game/System/MessageHolder.cpp
 --- a/src/Game/System/MessageHolder.cpp
 +++ b/src/Game/System/MessageHolder.cpp
 @@ -1,3 +1,4 @@
@@ -355,6 +366,16 @@
 -    u8* getBlock(u32 magic, u8* pData) {
 -        u32 numBlocks = *reinterpret_cast< u32* >(pData + 0xc);
 -        pData += 0x20;
+-
+-        for (u32 i = 0; i < numBlocks; i++) {
+-            u32 blockMagic = *reinterpret_cast< u32* >(pData);
+-
+-            if (blockMagic == magic) {
+-                return pData;
+-            }
+-
+-            u32 blockSize = *reinterpret_cast< u32* >(pData + 4);
+-            pData += blockSize;
 +struct NativeMessageData {
 +    galaxy::assets::BmgFile file;
 +    std::vector<TalkNode> nodes;
@@ -368,34 +389,22 @@
 +            if (decoded.type == 3) node.mUnknown = decoded.argument;
 +            else { node.mNextIdx = decoded.next; node.mNextGroup = decoded.next_group; }
 +            nodes.push_back(node);
-+        }
-+    }
+         }
+-
+-        return nullptr;
+     }
+-};  // namespace
 +};
  
--        for (u32 i = 0; i < numBlocks; i++) {
--            u32 blockMagic = *reinterpret_cast< u32* >(pData);
+-bool MessageData::getMessageDirect(TalkMessageInfo* pMessageInfo, const char* pMessage) const {
+-    s32 messageIndex = findMessageIndex(pMessage);
 +MessageData::MessageData(const void* message, std::size_t messageSize, const void* ids, std::size_t idsSize)
 +    : mNative(new NativeMessageData(message, messageSize, ids, idsSize)) {}
  
--            if (blockMagic == magic) {
--                return pData;
--            }
-+MessageData::~MessageData() { delete mNative; }
- 
--            u32 blockSize = *reinterpret_cast< u32* >(pData + 4);
--            pData += blockSize;
--        }
--
--        return nullptr;
--    }
--};  // namespace
--
--bool MessageData::getMessageDirect(TalkMessageInfo* pMessageInfo, const char* pMessage) const {
--    s32 messageIndex = findMessageIndex(pMessage);
--
 -    if (messageIndex >= 0 && messageIndex < mInfoBlock->mItemCount) {
 -        getMessage(pMessageInfo, 0, messageIndex);
--
++MessageData::~MessageData() { delete mNative; }
+ 
 -        return true;
 -    }
 -
@@ -468,7 +477,7 @@
  }
  
  MessageHolder::MessageHolder() : mSystemMessageData(nullptr), mGameMessageData(nullptr), mSceneMessageData(nullptr) {
-@@ -112,47 +97,21 @@
+@@ -112,47 +97,21 @@ MessageData* MessageSystem::getSceneMessageData() {
      return MR::getGameSystemObjHolder()->mMessageHolder->mSceneMessageData;
  }
  
@@ -529,44 +538,46 @@
  }
  
  void MessageHolder::initSystemData() {
+diff --git a/src/Game/Util/MessageUtil.cpp b/src/Game/Util/MessageUtil.cpp
 --- a/src/Game/Util/MessageUtil.cpp
 +++ b/src/Game/Util/MessageUtil.cpp
-@@ -139,7 +139,7 @@
-         return count;
-     }
+@@ -138,7 +138,7 @@ s32 MR::countMessageLine(const PetariChar16* pMessage) {
+     return count;
+ }
  
--    s32 countMessageChar(const PetariChar16* pMessage) {
-+    s32 countMessageChar(const PetariChar16* pMessage, const galaxy::text::ArgumentBindings* bindings) {
-         if (pMessage == nullptr) {
-             return 0;
-         }
-@@ -155,7 +155,7 @@
-                 if (tag.getGroup() == 3) {
-                     count++;
-                 } else if (tag.getGroup() == 6) {
--                    count += countMessageFigure(*reinterpret_cast< const s32* >(tag.getParamPtr(0)));
-+                    count += countMessageFigure(static_cast<s32>(tag.getParam32(0)));
-                 } else if (tag.getGroup() == 5) {
-                     count += 3;
-                 }
-@@ -165,7 +165,7 @@
-                 }
+-s32 MR::countMessageChar(const PetariChar16* pMessage) {
++s32 MR::countMessageChar(const PetariChar16* pMessage, const galaxy::text::ArgumentBindings* bindings) {
+     if (pMessage == nullptr) {
+         return 0;
+     }
+@@ -154,7 +154,7 @@ s32 MR::countMessageChar(const PetariChar16* pMessage) {
+             if (tag.getGroup() == 3) {
+                 count++;
+             } else if (tag.getGroup() == 6) {
+-                count += countMessageFigure(*reinterpret_cast< const s32* >(tag.getParamPtr(0)));
++                count += countMessageFigure(static_cast<s32>(tag.getParam32(0)));
+             } else if (tag.getGroup() == 5) {
+                 count += 3;
+             }
+@@ -164,7 +164,7 @@ s32 MR::countMessageChar(const PetariChar16* pMessage) {
+             }
  #endif
-                 else if (tag.getGroup() == 7) {
--                    count += countMessageChar(*reinterpret_cast< const PetariChar16* const* >(tag.getParamPtr(0)));
-+                    count += countMessageChar(bindings ? bindings->find(tag.mMessage) : nullptr, bindings);
-                 } else if (tag.isGroupTagId(1, 1)) {
-                     break;
-                 }
-@@ -179,7 +179,7 @@
-     }
+             else if (tag.getGroup() == 7) {
+-                count += countMessageChar(*reinterpret_cast< const PetariChar16* const* >(tag.getParamPtr(0)));
++                count += countMessageChar(bindings ? bindings->find(tag.mMessage) : nullptr, bindings);
+             } else if (tag.isGroupTagId(1, 1)) {
+                 break;
+             }
+@@ -178,7 +178,7 @@ s32 MR::countMessageChar(const PetariChar16* pMessage) {
+ }
  
-     s32 countMessageFigure(s32 value) {
--        u32 magnitude = MR::abs(value);
-+        u32 magnitude = value < 0 ? 0u - static_cast<u32>(value) : static_cast<u32>(value);
-         s32 count = 1;
+ s32 MR::countMessageFigure(s32 value) {
+-    u32 magnitude = MR::abs(value);
++    u32 magnitude = value < 0 ? 0u - static_cast<u32>(value) : static_cast<u32>(value);
+     s32 count = 1;
  
-         while ((magnitude /= 10) != 0) {
+     while ((magnitude /= 10) != 0) {
+diff --git a/src/Game/Util/StringUtil.cpp b/src/Game/Util/StringUtil.cpp
 --- a/src/Game/Util/StringUtil.cpp
 +++ b/src/Game/Util/StringUtil.cpp
 @@ -1,3 +1,4 @@
@@ -574,7 +585,7 @@
  #include "Game/Util/StringUtil.hpp"
  #include "Game/Screen/ReplaceTagProcessor.hpp"
  #include "Game/Util/EventUtil.hpp"
-@@ -20,19 +21,6 @@
+@@ -20,19 +21,6 @@ int strcasecmp(const char*, const char*);
  };
  
  namespace MR {
@@ -594,7 +605,7 @@
      void addFilePrefix(char* pDst, u32 size, const char* pChild, const char* pParent) {
          if (*pChild == '/') {
              pChild++;
-@@ -135,15 +123,11 @@
+@@ -135,15 +123,11 @@ namespace MR {
      }
  
      PetariChar16* addPictureFontTag(PetariChar16* pDst, int tag) {
@@ -615,7 +626,7 @@
      }
  
      PetariChar16* addPictureFontTagPlayerIcon(PetariChar16* pDst) {
-@@ -161,19 +145,18 @@
+@@ -161,19 +145,18 @@ namespace MR {
  
      PetariChar16* addNumberFontTag(PetariChar16* pDst, const PetariChar16* pFmt, ...) {
          *pDst++ = 0x1A;
@@ -640,7 +651,7 @@
          *pDst = '\0';
  
          return pDst;
-@@ -260,11 +243,7 @@
+@@ -260,11 +243,7 @@ namespace MR {
      }
  
      bool isMessageEditorNextTag(const PetariChar16* pStr) {
@@ -653,7 +664,7 @@
      }
  
      int getStringLengthWithMessageTag(const PetariChar16* pMessage) {
-@@ -276,7 +255,7 @@
+@@ -276,7 +255,7 @@ namespace MR {
                      break;
                  }
  
@@ -662,6 +673,7 @@
  
                  pMessage += dataSize / sizeof(u16);
                  length += dataSize / sizeof(u16);
+diff --git a/src/nw4r/lyt/lyt_textBox.cpp b/src/nw4r/lyt/lyt_textBox.cpp
 --- a/src/nw4r/lyt/lyt_textBox.cpp
 +++ b/src/nw4r/lyt/lyt_textBox.cpp
 @@ -1,3 +1,4 @@
@@ -669,7 +681,7 @@
  #include "nw4r/lyt/drawInfo.h"
  #include "nw4r/lyt/layout.h"
  #include "nw4r/lyt/resourceAccessor.h"
-@@ -204,6 +205,7 @@
+@@ -204,6 +205,7 @@ namespace nw4r {
                  return;
              }
  
@@ -677,7 +689,7 @@
              Layout::FreeMemory(mTextBuf);
              mTextBuf = NULL;
              mTextBufBytes = 0;
-@@ -224,10 +226,18 @@
+@@ -224,10 +226,18 @@ namespace nw4r {
              }
  
              const u16 chars = ut::Min< u16 >(len, maxlen - pos);

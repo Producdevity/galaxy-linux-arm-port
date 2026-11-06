@@ -55,8 +55,8 @@ diff --git a/src/Game/Util/MemoryUtil.cpp b/src/Game/Util/MemoryUtil.cpp
 -#include <mem.h>
 +#include <string.h>
  
- namespace MR {
-     CurrentHeapRestorer::CurrentHeapRestorer(JKRHeap* pHeap) {
+ MEMAllocatorFunc MR::NewDeleteAllocator::sAllocatorFunc = {
+     NewDeleteAllocator::alloc,
 diff --git a/src/JSystem/J3DGraphBase/J3DPacket.cpp b/src/JSystem/J3DGraphBase/J3DPacket.cpp
 --- a/src/JSystem/J3DGraphBase/J3DPacket.cpp
 +++ b/src/JSystem/J3DGraphBase/J3DPacket.cpp
