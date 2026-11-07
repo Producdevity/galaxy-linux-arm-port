@@ -188,6 +188,20 @@ void glyphs() {
         check(again == b);
     }
     galaxy::platform::set_prompt_sticks(2);
+    // Moved controls show their first button: jump on B and R1, Star Bits on A, crouch on R2.
+    auto moved = galaxy::platform::ControlMap::defaults();
+    moved.buttons[unsigned(galaxy::platform::Action::jump)] = 1u << 1 | 1u << 5;
+    moved.buttons[unsigned(galaxy::platform::Action::star_bit)] = 1u << 0;
+    moved.buttons[unsigned(galaxy::platform::Action::crouch)] = 1u << 7;
+    auto standard = original;
+    galaxy::platform::draw_button_glyphs(standard.data(), standard.size());
+    galaxy::platform::set_prompt_controls(moved);
+    auto remapped = original;
+    galaxy::platform::draw_button_glyphs(remapped.data(), remapped.size());
+    check(cell(remapped, '0') == cell(standard, '1') && cell(remapped, '1') == cell(standard, '0'));
+    check(cell(remapped, '5') == cell(standard, '5') && cell(remapped, 'I') != cell(standard, 'I') &&
+          cell(remapped, 'I') != cell(original, 'I'));
+    galaxy::platform::set_prompt_controls(galaxy::platform::ControlMap::defaults());
     auto other = font(4);
     const auto unchanged = other;
     galaxy::platform::draw_button_glyphs(other.data(), other.size());
@@ -232,6 +246,22 @@ void textures() {
     const auto other_copy = other;
     galaxy::platform::draw_button_texture("myabuttonplate.tpl", other.data(), other.size());
     check(other == other_copy);
+    // The talk icon shows the jump button.
+    auto standard = tpl(48);
+    galaxy::platform::draw_button_texture("myiconabutton00.tpl", standard.data(), standard.size());
+    for (unsigned button = 1; button < galaxy::platform::pad_button_count; ++button) {
+        auto moved = galaxy::platform::ControlMap::defaults();
+        moved.buttons[unsigned(galaxy::platform::Action::jump)] = std::uint8_t(1u << button);
+        galaxy::platform::set_prompt_controls(moved);
+        for (unsigned side : {48u, 40u}) {
+            auto b = tpl(side);
+            const auto original = b;
+            galaxy::platform::draw_button_texture(side == 48 ? "myiconabutton00.tpl" : "myiconabutton01.tpl", b.data(), b.size());
+            check(b != original);
+            if (side == 48) check(b != standard);
+        }
+    }
+    galaxy::platform::set_prompt_controls(galaxy::platform::ControlMap::defaults());
 }
 
 std::vector<std::uint8_t> read(const char* path) {

@@ -161,7 +161,7 @@ int main() {
         bool backwards=false; try { input.poll(0); } catch(const std::invalid_argument&) { backwards=true; } require(backwards,"time validation");
     }
     {
-        galaxy::platform::SdlInput input(index, 2, true, true);
+        galaxy::platform::SdlInput input(index, 2, galaxy::platform::ControlMap::defaults(true), true);
         std::uint64_t time = 0;
         auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
         set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample(); release_all();
@@ -173,6 +173,35 @@ int main() {
         raw = sample(); require(raw.button == WPAD_BUTTON_Z,"swapped left trigger is Z");
         release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1);
         raw = sample(); require(raw.button == 0,"swapped left shoulder only slows the pointer");
+        release_all();
+    }
+    {
+        // options.txt: jump=b, star_bit=a, spin=y, camera=l2, crouch=r1.
+        auto controls = galaxy::platform::ControlMap::defaults();
+        controls.buttons = {1u << 1, 1u << 0, 1u << 3, 1u << 6, 1u << 5};
+        galaxy::platform::SdlInput input(index, 2, controls);
+        std::uint64_t time = 0;
+        auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
+        set_button(joystick,SDL_CONTROLLER_BUTTON_B,1);
+        auto raw = sample(); require(raw.button == WPAD_BUTTON_A,"moved jump");
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_A,1);
+        raw = sample(); require(raw.button == WPAD_BUTTON_B,"moved Star Bit");
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1);
+        raw = sample(); require(raw.button == WPAD_BUTTON_Z,"moved crouch");
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1); set_button(joystick,SDL_CONTROLLER_BUTTON_X,1);
+        raw = sample(); require(raw.button == 0,"unbound buttons do nothing");
+        release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERLEFT,32767);
+        raw = sample(); require(raw.button == WPAD_BUTTON_C,"left trigger control without the D-pad");
+        set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);
+        raw = sample(); require(raw.button == WPAD_BUTTON_RIGHT,"left trigger control yields to the D-pad");
+        release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample(); release_all();
+        set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
+        raw = sample(); require(raw.button == 0,"an unbound right trigger only aims");
+        release_all();
+        bool spun = false;
+        set_button(joystick,SDL_CONTROLLER_BUTTON_Y,1);
+        for (unsigned i=0;i<5;++i) { raw = sample(); spun |= raw.accX != 0; }
+        require(spun && raw.button == 0,"moved spin shakes");
         release_all();
     }
     {

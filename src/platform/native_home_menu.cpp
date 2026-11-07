@@ -1,4 +1,5 @@
 #include "platform/native_home_menu.hpp"
+#include "platform/native_system.hpp"
 #include <Game/System/HomeButtonMenuWrapper.hpp>
 #include <revolution/gx.h>
 #include <array>
@@ -58,7 +59,7 @@ std::vector<HomeMenuVertex> home_menu_geometry(){
         for(auto point:std::array<std::array<float,2>,6>{{{x,y},{x+width,y},{x+width,y+height},{x,y},{x+width,y+height},{x,y+height}}})result.push_back({point[0],point[1],color[0],color[1],color[2],255});
     };
     auto text=[&](const char* value,float center_y){
-        const float dx=menu.wide?.01875f:.025f;constexpr float dy=.035f;const auto length=std::strlen(value);const float start=-float(length*6-1)*dx*.5f;
+        const float wide=galaxy::platform::wide_screen_width()==832?.75f:608.f/float(galaxy::platform::wide_screen_width());const float dx=menu.wide?.025f*wide:.025f;constexpr float dy=.035f;const auto length=std::strlen(value);const float start=-float(length*6-1)*dx*.5f;
         for(std::size_t n=0;n<length;++n){const auto rows=glyph(value[n]);for(unsigned row=0;row<7;++row)for(unsigned col=0;col<5;++col)if(rows[row]&(1u<<(4-col)))rectangle(start+float(n*6+col)*dx,center_y+(.5f*7-float(row+1))*dy,dx,dy,{240,244,250});}
     };
     rectangle(-1,-1,2,2,{20,24,32});text("PAUSED",.70f);

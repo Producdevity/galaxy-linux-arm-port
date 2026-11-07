@@ -1,5 +1,6 @@
 #pragma once
 
+#include "platform/port_options.hpp"
 #include <cstddef>
 
 namespace galaxy::assets { class BmgFile; }
@@ -9,6 +10,9 @@ namespace galaxy::platform {
 
 // PortMaster's stick count picks stick or D-pad glyphs. Set it before the game boots.
 void set_prompt_sticks(unsigned sticks);
+// The A, B, shake and Z glyphs and the talk icon show each control's first button. Set it before
+// the game boots.
+void set_prompt_controls(const ControlMap& controls);
 
 // Redraws PictureFont.brfnt's button glyphs in place, before the font is attached. A font of
 // another shape is left unchanged and reported.

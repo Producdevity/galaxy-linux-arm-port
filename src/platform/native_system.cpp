@@ -15,6 +15,7 @@
 
 namespace {
 std::atomic<bool> widescreen{false};
+std::atomic<int> wide_screen_units{832};
 std::atomic<int> star_bit_reach{1};
 std::atomic<int> language{0}, next_language{0};
 std::atomic<unsigned> disc_languages{0b111};
@@ -55,6 +56,12 @@ void cpu_wrote(void* address, u32 bytes) {
 }
 }
 void galaxy::platform::set_widescreen(bool value) { widescreen.store(value, std::memory_order_relaxed); }
+void galaxy::platform::set_wide_screen_width(int units) {
+    // Wider than the 4:3 screen's 608 units, up to the game's own 16:9.
+    if (units <= 608 || units > 832) throw std::invalid_argument("invalid native wide screen width");
+    wide_screen_units.store(units, std::memory_order_relaxed);
+}
+int galaxy::platform::wide_screen_width() { return wide_screen_units.load(std::memory_order_relaxed); }
 void galaxy::platform::load_settings(const char* directory) {
     std::lock_guard<std::mutex> lock(settings_mutex);
     settings_path = directory ? std::string(directory) + "/settings.txt" : std::string();

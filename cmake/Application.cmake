@@ -38,7 +38,7 @@ if(GALAXY_GLES AND GALAXY_SDL_AUDIO AND GALAXY_SDL_INPUT)
     add_dependencies(galaxy galaxy_version_source)
     target_include_directories(galaxy PRIVATE "${GLES_INCLUDE_DIR}" "${SDL_AUDIO_INCLUDE_DIR}")
     target_link_libraries(galaxy PRIVATE galaxy_native_boot galaxy_gles_renderer galaxy_native_gx_sdk galaxy_sdl_audio
-        galaxy_sdl_input petari_native_game_objects petari_scoped_new ${petari_native_runtime_targets} ${CMAKE_DL_LIBS})
+        galaxy_sdl_input galaxy_port_options petari_native_game_objects petari_scoped_new ${petari_native_runtime_targets} ${CMAKE_DL_LIBS})
     if(NOT APPLE)
         # Fatal-signal reports name this ID, which matches a report to its unstripped build.
         target_link_options(galaxy PRIVATE -Wl,--build-id=sha1)

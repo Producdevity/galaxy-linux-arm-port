@@ -21,16 +21,21 @@ GLYPHS = {
     'a': (DECK + 'button_a.svg', (34, 35), (3, 5, 28, 28)),
     'b': (DECK + 'button_b.svg', (34, 35), (3, 5, 28, 28)),
     'x': (DECK + 'button_x.svg', (34, 35), (3, 5, 28, 28)),
+    'y': (DECK + 'button_y.svg', (34, 35), (3, 5, 28, 28)),
     'l1': (DECK + 'button_l1.svg', (34, 35), (3, 6, 28, 26)),
+    'r1': (DECK + 'button_r1.svg', (34, 35), (3, 6, 28, 26)),
+    'l2': (DECK + 'button_l2.svg', (34, 35), (3, 6, 28, 26)),
+    'r2': (DECK + 'button_r2.svg', (34, 35), (3, 6, 28, 26)),
     'start': (DECK + 'button_options.svg', (34, 35), (3, 6, 28, 26)),
     'stick_l': (DECK + 'stick_l.svg', (34, 35), (3, 4, 29, 29)),
     'stick_r': (DECK + 'stick_r.svg', (34, 35), (3, 4, 29, 29)),
     'dpad': (DECK + 'dpad.svg', (34, 35), (4, 6, 26, 26)),
 }
-TALK = {
-    'talk_a_48': (DECK + 'button_a.svg', (48, 48), (4, 4, 40, 40), True),
-    'talk_a_40': (DECK + 'button_a.svg', (40, 40), (2, 2, 36, 36), False),
-}
+# The talk icon shows the jump button, whichever it is.
+TALK = {}
+for button in ('a', 'b', 'x', 'y', 'l1', 'r1', 'l2', 'r2'):
+    TALK['talk_%s_48' % button] = (DECK + 'button_%s.svg' % button, (48, 48), (4, 4, 40, 40), True)
+    TALK['talk_%s_40' % button] = (DECK + 'button_%s.svg' % button, (40, 40), (2, 2, 36, 36), False)
 
 
 def magick(args, data=None):

@@ -1,3 +1,10 @@
+add_library(galaxy_port_options STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/port_options.cpp")
+target_include_directories(galaxy_port_options PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src")
+if(BUILD_TESTING)
+    add_executable(galaxy_port_options_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/port_options_tests.cpp")
+    target_link_libraries(galaxy_port_options_test PRIVATE galaxy_port_options)
+    add_test(NAME galaxy_port_options COMMAND galaxy_port_options_test)
+endif()
 add_library(petari_native_system STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_system.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_nand_banner.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_nand.cpp"

@@ -1,5 +1,5 @@
 add_library(petari_native_home_menu STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_home_menu.cpp")
-target_link_libraries(petari_native_home_menu PUBLIC galaxy_native_gx_sdk)
+target_link_libraries(petari_native_home_menu PUBLIC galaxy_native_gx_sdk petari_native_system)
 target_compile_options(petari_native_home_menu PRIVATE -ffunction-sections -fdata-sections)
 if(BUILD_TESTING)
     add_executable(petari_home_menu_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/home_menu_tests.cpp")

@@ -3,8 +3,28 @@
 The port selects stereo and progressive NTSC on both discs. The application
 chooses the TV aspect setting, 4:3 or 16:9, before boot; in 16:9 the game uses its
 own widescreen camera, layouts and effects and renders them anamorphically into
-the same 640x456 EFB, which presentation then widens. These are application
-settings; they do not modify firmware display or volume.
+the same 640x456 EFB, which presentation then widens. These are settings inside
+the application; the firmware's display and volume settings stay as they are.
+
+A shape between the two (`display=` in `port_options.md`) uses the game's 16:9
+setting at that shape. In 16:9 the game's screen is 832 units across, of 456 down,
+against 608 in 4:3. `set_wide_screen_width` replaces the 832 with the shape's own
+width in square units, such as 684 for 3:2, and Petari patch 0205 returns it from
+`MR::getScreenWidth`. The game's widescreen code already takes the pointer's
+range, layout positions, screen projections, 2D particles, wipes and captures
+from that width. Layouts span the whole screen: NW4R shrinks the panes marked for
+location adjustment by the layouts' 608 units over the screen's width, so they keep
+their shape, while unmarked backgrounds stretch to fill it. The patch replaces the
+constants 16:9 assumes:
+- the camera's aspect becomes the screen's width over its height, so the 3D view
+  widens;
+- location adjustment shrinks marked panes by 608 over the width (0.75 in 16:9);
+- the blur effect scales its vertical radius by the width over 608 (1.333 in
+  16:9);
+- the 16:9 movies span the screen's width and are letterboxed.
+The game's own 16:9 keeps its constants. In 4:3 the patch letterboxes the movies
+too: the Wii cropped their sides there. The EFB stays 640x456, and presentation
+shows it at the shape. The native HOME menu narrows its characters to match.
 
 One build plays the USA and PAL discs. `find_languages` reads which it has from
 `gamedata/files`: an `EuEnglish` folder means PAL, and that disc's `Eu*` folders

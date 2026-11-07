@@ -12,18 +12,19 @@ and no Petari code inserts them. Their cells are redrawn as follows:
 
 | Code | Wii glyph | Handheld glyph |
 |--|--|--|
-| `0` | A | A |
-| `1` | B | B |
-| `5` | 1 (unused) | X, the spin |
+| `0` | A | A, or jump's first button |
+| `1` | B | B, or star_bit's first button |
+| `5` | 1 (unused) | X, the spin, or spin's first button |
 | `6` | 2 (unused) | Right stick; D-pad with fewer than two sticks |
 | `?` | Nunchuk stick | Left stick; D-pad without sticks |
 | `C` | D-pad | D-pad |
 | `H` | + | Start |
-| `I` | Z | L1 |
+| `I` | Z | L1, or crouch's first button |
 
-C, Home, the Remote and the Nunchuk keep their glyphs, since no message names
-their buttons. The talk icon's two A textures (48x48 with its shadow and
-40x40, IA4) are redrawn to match.
+A control's first button is the first in A, B, X, Y, L1, R1, L2, R2 order among
+those `options.txt` gives it. C, Home, the Remote and the Nunchuk keep their glyphs,
+since no message names their buttons. The talk icon's two A textures (48x48 with
+its shadow and 40x40, IA4) are redrawn as jump's first button.
 
 A message's Remote glyph stands for a gesture, so the text before it decides the
 replacement. Colour tags are skipped and line breaks read as spaces.
@@ -50,7 +51,8 @@ glyph, as do German, Italian and Dutch, whose text hasn't been seen.
 
 ## Glyph images
 
-`button_glyphs/` holds the images as 8-bit PAM files, 46 KB in all. Only
+`button_glyphs/` holds the images as 8-bit PAM files, 119 KB in all, with a cell
+and both talk icons for each button a control can use. Only
 `cmake/EmbedFiles.cmake` reads them, compiling them into the executable. The
 shapes are Kenney's Input Prompts 1.5a Steam Deck vector icons (CC0,
 `button_glyphs/LICENSE.kenney.txt`). `tools/make-button-glyphs.py` draws them like
@@ -68,6 +70,7 @@ tools/make-button-glyphs.py PATH/TO/kenney_input-prompts src/platform/button_gly
 - the message rules, including colour tags, word boundaries, minus removal and
   the two lesson lines;
 - the glyph cells for each stick count, with untouched neighbours and gaps;
+- that moved controls redraw their cells and the talk icon;
 - idempotence;
 - the talk textures;
 - that fonts and textures of another shape are rejected.

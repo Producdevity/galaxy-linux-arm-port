@@ -8,7 +8,12 @@ handling stay on the application's input owner thread.
 SDL A and the right shoulder are Remote A; SDL B is Remote B, so is the right
 trigger once a right stick has moved, so the right thumb can keep aiming while
 holding or firing. Y is C, the left shoulder Z, Start plus, Guide Home, and Back
-recenters the pointer; the game reads minus only in "any button" checks. The left
+recenters the pointer; the game reads minus only in "any button" checks.
+`options.txt` (`port_options.md`) can move Remote A and B, the shake, C and Z to
+any of A, B, X, Y, the shoulders and the triggers. The triggers keep their
+pointer and camera roles, so a control on a trigger acts only while no D-pad
+direction is held, and on the right trigger only once a right stick has moved,
+as B does by default. The left
 trigger slows the pointer. The D-pad is the Remote's D-pad, which the game reads
 for camera turns and first-person view. The right trigger plus the D-pad moves the
 pointer on every device: PortMaster's ANALOG_STICKS can be wrong, and a device that
@@ -20,7 +25,8 @@ and left stick as the pointer, without the trigger, and D-pad presses still reac
 the game. With ANALOG_STICKS at zero the D-pad moves Mario and the left trigger
 turns it into the camera.
 Settings can exchange each side's shoulder and trigger buttons; the right trigger
-stays the pointer modifier. X shakes the Remote: Petari's WPadHVSwing
+stays the pointer modifier. `swap_l` exchanges the left pair before the controls are
+mapped; `swap_r` changes the default map, so R1 is B and R2 is A. X shakes the Remote: Petari's WPadHVSwing
 reports a swing while the acceleration is at least 1 g from its value 20 samples
 (100 ms) earlier, and Mario spins on its rising edge. A press steps the Remote's
 X acceleration by 1.5 g, holds it for 100 ms and eases back over 190 ms, slower
@@ -38,17 +44,16 @@ normalized screen corners reachable with the correct vertical polarity. Gravity
 stays neutral apart from the shake. Petari patch 0189 steers the Star Ball and
 the Ray, the game's tilt controls, with the Nunchuk stick instead.
 
-The host ASan/UBSan fixture uses actual SDL virtual-controller APIs to check
+The host ASan/UBSan fixture uses SDL virtual-controller APIs to check
 simultaneous A+B, movement/diagonal bounds, pointer modification/clamping, one
 swing per spin press through the original KPAD, and disconnection without
-video/audio. Older runtimes or builds without virtual
-joysticks skip that fixture explicitly. The production backend uses SDL 2.0.9
-APIs; firmware SDL is neither replaced nor bundled. On macOS, CTest points
-DYLD_FALLBACK_LIBRARY_PATH at the SDL2 library's directory, because Homebrew's
-sdl2-compat loads SDL3 from there.
+video/audio. Older runtimes or builds without virtual joysticks skip that
+fixture. The production backend uses SDL 2.0.9 APIs; firmware SDL is neither
+replaced nor bundled. On macOS, CTest points DYLD_FALLBACK_LIBRARY_PATH at the
+SDL2 library's directory, because Homebrew's sdl2-compat loads SDL3 from there.
 
-On muOS SP the actual inherited mapping identifies muOS-Keys and physical SDL-A
+On muOS SP the inherited mapping identifies muOS-Keys and physical SDL-A
 arrives as native WPAD_BUTTON_A. Pointer direction/feel, all physical controls,
 menu transitions and gameplay motion still require game-level validation. The
-host fixture additionally drives actual SDL input through original KPAD to check
+host fixture additionally drives SDL input through original KPAD to check
 centering, corners, sensor-height changes and a500ms polling stall.

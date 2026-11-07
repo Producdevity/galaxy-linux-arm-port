@@ -8,11 +8,13 @@
 #include "platform/native_lifecycle.hpp"
 #include "platform/native_system.hpp"
 #include "platform/native_video.hpp"
+#include "platform/port_options.hpp"
 #include "platform/sdl_audio_output.hpp"
 #include "platform/sdl_input.hpp"
 #include <GLES3/gl31.h>
 #include <SDL.h>
 #include <algorithm>
+#include <cmath>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
@@ -232,14 +234,26 @@ unsigned analog_sticks() {
     return value && value[0] >= '0' && value[0] <= '2' && value[1] == 0 ? unsigned(value[0] - '0') : 2;
 }
 
-// The game's 16:9 setting suits screens wider than the geometric mean of 4:3 and 16:9
-// (5:3, 16:10, 16:9); squarer ones (1:1, 4:3, 3:2) keep 4:3. GALAXY_ASPECT=4:3 or 16:9 overrides.
-bool widescreen_display(int width, int height) {
-    if (const char* forced = std::getenv("GALAXY_ASPECT")) {
-        if (!std::strcmp(forced, "16:9")) return true;
-        if (!std::strcmp(forced, "4:3")) return false;
-    }
-    return std::int64_t(width) * 1000 >= std::int64_t(height) * 1540;
+// The picture's shape. Between 4:3 and 16:9 the game uses its 16:9 setting, which Petari patch
+// 0205 narrows to `units` across, of 456 down.
+struct ScreenShape {
+    bool widescreen = false;
+    int units = 608;
+    int across = 4, down = 3;
+};
+ScreenShape screen_shape(int width, int height, platform::DisplayChoice choice) {
+    using Kind = platform::DisplayChoice::Kind;
+    const ScreenShape wide{true, 832, 16, 9};
+    // The game's 16:9 setting suits screens wider than the geometric mean of 4:3 and 16:9
+    // (5:3, 16:10, 16:9); squarer ones (1:1, 4:3, 3:2) keep 4:3.
+    if (choice.kind == Kind::automatic) return std::int64_t(width) * 1000 >= std::int64_t(height) * 1540 ? wide : ScreenShape{};
+    if (choice.kind == Kind::fill) choice = {Kind::ratio, width, height};
+    const std::int64_t across = choice.width, down = choice.height;
+    if (across * 9 >= down * 16) return wide;
+    if (across * 3 <= down * 4) return {};
+    const int units = int(std::lround(456.0 * double(across) / double(down)));
+    if (units <= 608) return {};
+    return {true, units, units, 456};
 }
 
 // The program list shipped beside the executable.
@@ -299,15 +313,23 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
     int width = 0, height = 0;
     SDL_GL_GetDrawableSize(display.window, &width, &height);
-    const bool widescreen = widescreen_display(width, height);
-    std::printf("Display: %dx%d, %s\n", width, height, widescreen ? "16:9" : "4:3");
-    platform::set_widescreen(widescreen);
     platform::load_settings(saves);
+    auto options = platform::load_port_options(saves, platform::swap_right_buttons());
+    // For development: the same values as display= in options.txt.
+    if (const char* forced = std::getenv("GALAXY_ASPECT"); forced && !platform::parse_display(forced, options.display))
+        std::printf("GALAXY_ASPECT ignored: %s\n", forced);
+    const auto shape = screen_shape(width, height, options.display);
+    if (shape.units == 608 || shape.units == 832) std::printf("Display: %dx%d, %s\n", width, height, shape.widescreen ? "16:9" : "4:3");
+    else std::printf("Display: %dx%d, widescreen narrowed to %d:456\n", width, height, shape.units);
+    std::printf("Controls: %s\n", platform::describe(options.controls).c_str());
+    platform::set_widescreen(shape.widescreen);
+    if (shape.widescreen) platform::set_wide_screen_width(shape.units);
     platform::find_languages(disc);
     std::printf("Language: %s\n", platform::language_folder());
     std::printf("Star Bit reach: %d\n", platform::star_bit_reach());
     gx::GlesLimits limits;
-    limits.widescreen = widescreen;
+    limits.aspect_width = shape.across;
+    limits.aspect_height = shape.down;
     limits.direct.shading = gx::DirectShading::fast;
     limits.direct.program_cache = programs;
     // This device's own list first: what its player has already reached.
@@ -317,7 +339,8 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     platform::SdlAudioOutput audio;
     platform::NativeAiBinding audio_binding(audio);
     platform::set_prompt_sticks(analog_sticks());
-    platform::SdlInput input(-1, analog_sticks(), platform::swap_right_buttons(), platform::swap_left_buttons());
+    platform::set_prompt_controls(options.controls);
+    platform::SdlInput input(-1, analog_sticks(), options.controls, platform::swap_left_buttons());
     platform::NativeInputBinding input_binding(input);
     DrawSink sink(renderer);
     AudioReport audio_report(audio);

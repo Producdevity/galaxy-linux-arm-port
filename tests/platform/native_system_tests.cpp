@@ -26,6 +26,13 @@ int main() {
     require(SCGetLanguage()==SC_LANG_ENGLISH && SCGetAspectRatio()==SC_ASPECT_RATIO_4x3 &&
         SCGetSoundMode()==SC_SOUND_MODE_STEREO && SCGetProgressiveMode()==SC_PROGRESSIVE_MODE_ON &&
         SCGetEuRgb60Mode()==SC_EURGB60_MODE_OFF);
+    require(galaxy::platform::wide_screen_width()==832);
+    galaxy::platform::set_wide_screen_width(684); require(galaxy::platform::wide_screen_width()==684);
+    for (int units : {608, 833}) {
+        bool refused=false; try { galaxy::platform::set_wide_screen_width(units); } catch (const std::invalid_argument&) { refused=true; }
+        require(refused && galaxy::platform::wide_screen_width()==684);
+    }
+    galaxy::platform::set_wide_screen_width(832);
     std::array<unsigned char,97> bytes{}; bytes[0]=19;bytes[96]=37;const auto expected=bytes;
     for (auto function : {DCFlushRange,DCStoreRange,DCStoreRangeNoSync,DCInvalidateRange}) {
         function(bytes.data()+1,95);function(nullptr,0);require(bytes==expected);

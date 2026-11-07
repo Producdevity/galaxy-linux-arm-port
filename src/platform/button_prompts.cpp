@@ -17,6 +17,9 @@ const unsigned char* button_glyph_file(const char* name, std::size_t& size);
 
 namespace {
 std::atomic<unsigned> prompt_sticks{2};
+std::atomic<galaxy::platform::PadButton> prompt_jump{galaxy::platform::PadButton::a},
+    prompt_star_bit{galaxy::platform::PadButton::b}, prompt_spin{galaxy::platform::PadButton::x},
+    prompt_crouch{galaxy::platform::PadButton::l1};
 
 struct Image {
     unsigned width, height, depth;
@@ -265,13 +268,22 @@ void adapt_basic_position(galaxy::assets::BmgFile& messages, const char* identif
 
 void galaxy::platform::set_prompt_sticks(unsigned sticks) { prompt_sticks.store(sticks, std::memory_order_relaxed); }
 
+void galaxy::platform::set_prompt_controls(const ControlMap& controls) {
+    prompt_jump.store(controls.first(Action::jump), std::memory_order_relaxed);
+    prompt_star_bit.store(controls.first(Action::star_bit), std::memory_order_relaxed);
+    prompt_spin.store(controls.first(Action::spin), std::memory_order_relaxed);
+    prompt_crouch.store(controls.first(Action::crouch), std::memory_order_relaxed);
+}
+
 void galaxy::platform::draw_button_glyphs(void* resource, std::size_t size) {
     Font font{static_cast<unsigned char*>(resource), size};
     if (!resource || !picture_font(font)) return report("the picture font has an unexpected shape");
     const unsigned sticks = prompt_sticks.load(std::memory_order_relaxed);
+    const auto glyph_of = [](const std::atomic<PadButton>& button) { return pad_button_name(button.load(std::memory_order_relaxed)); };
     const struct { std::uint16_t code; const char* glyph; } glyphs[] = {
-        {'0', "a"}, {'1', "b"}, {'5', "x"}, {'6', sticks >= 2 ? "stick_r" : "dpad"},
-        {'?', sticks >= 1 ? "stick_l" : "dpad"}, {'C', "dpad"}, {'H', "start"}, {'I', "l1"}};
+        {'0', glyph_of(prompt_jump)}, {'1', glyph_of(prompt_star_bit)}, {'5', glyph_of(prompt_spin)},
+        {'6', sticks >= 2 ? "stick_r" : "dpad"}, {'?', sticks >= 1 ? "stick_l" : "dpad"}, {'C', "dpad"},
+        {'H', "start"}, {'I', glyph_of(prompt_crouch)}};
     const auto* t = font.bytes + font.glyphs;
     const unsigned cells = sheet_cells * be16(t + 16);
     for (const auto& entry : glyphs) {
@@ -288,11 +300,12 @@ void galaxy::platform::draw_button_glyphs(void* resource, std::size_t size) {
 }
 
 void galaxy::platform::draw_button_texture(const char* name, void* resource, std::size_t size) {
-    const char* glyph = !name ? nullptr : !std::strcmp(name, "myiconabutton00.tpl") ? "talk_a_48"
-                                        : !std::strcmp(name, "myiconabutton01.tpl") ? "talk_a_40" : nullptr;
-    if (!glyph || !resource) return;
+    const char* size_suffix = !name ? nullptr : !std::strcmp(name, "myiconabutton00.tpl") ? "_48"
+                                              : !std::strcmp(name, "myiconabutton01.tpl") ? "_40" : nullptr;
+    if (!size_suffix || !resource) return;
+    const auto glyph = std::string("talk_") + pad_button_name(prompt_jump.load(std::memory_order_relaxed)) + size_suffix;
     auto* b = static_cast<unsigned char*>(resource);
-    const auto icon = image(glyph);
+    const auto icon = image(glyph.c_str());
     if (size < 12 || be32(b) != 0x0020af30 || be32(b + 4) != 1 || be32(b + 8) > size - 8) return;
     const auto header = be32(b + be32(b + 8));
     if (header > size - 12 || be16(b + header) != icon.height || be16(b + header + 2) != icon.width ||

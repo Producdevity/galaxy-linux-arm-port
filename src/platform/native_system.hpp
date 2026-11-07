@@ -3,6 +3,11 @@
 namespace galaxy::platform {
 // The Wii's TV aspect setting. Set it before the game boots; the game reads it throughout.
 void set_widescreen(bool widescreen);
+// How many screen units the 16:9 setting spans across, of 456 down: the game's 832, or fewer for
+// a shape between 4:3 and 16:9, which Petari patch 0205 then gives the game's widescreen camera,
+// layouts and effects. Set it before the game boots.
+void set_wide_screen_width(int units);
+int wide_screen_width();
 
 // Port settings, kept in settings.txt in the save directory. Load them before the game boots.
 void load_settings(const char* save_directory);

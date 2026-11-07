@@ -12,11 +12,11 @@ No game data is included. You need your own copy of Super Mario Galaxy.
    on a Wii with CleanRip, then convert the dump to RVZ in Dolphin (right-click
    the game, Convert File, format RVZ). Dolphin converts ISO and WBFS dumps the
    same way.
-2. Install the port, then copy the `.rvz` file, not a `.zip` or `.7z` holding it,
-   into `smg/gamefiles/`. The `smg` folder sits in your ports folder, next to the
-   `Super Mario Galaxy.sh` launcher. On muOS it is `ports/smg` at the top of the
-   card, while the launcher is in `ROMS/Ports`, and with two cards PortMaster
-   uses the second one. Any filename works.
+2. Install the port, then copy the `.rvz` file into `smg/gamefiles/`, after
+   extracting it if it came in a `.zip` or `.7z`. The `smg` folder sits in your
+   ports folder, next to the `Super Mario Galaxy.sh` launcher. On muOS it is
+   `ports/smg` at the top of the card, while the launcher is in `ROMS/Ports`,
+   and with two cards PortMaster uses the second one. Any filename works.
 3. Launch Super Mario Galaxy from the Ports list. The first launch prepares the
    game files on the device. It takes a few minutes and needs about 3.5 GB of
    free space. You can delete the disc image afterwards.
@@ -62,6 +62,19 @@ that stop Mario, such as the file select, the star select and the pause menu.
 To exchange R1 with R2 or L1 with L2, add `swap_r=1` or `swap_l=1` as a line of
 `smg/saves/settings.txt`.
 
+To move controls to other buttons, edit `smg/saves/options.txt`, which the game
+creates on its first start. Remove the `#` in front of a line to use it. To jump
+with B and fire Star Bits with A:
+
+```
+jump=b
+star_bit=a
+```
+
+The controls are `jump`, `star_bit`, `spin`, `camera` and `crouch`, each with one
+or more of `a`, `b`, `x`, `y`, `l1`, `r1`, `l2` and `r2`. The button prompts
+follow. Restart the game after editing.
+
 The game's language is on the pause menu's Options screen, shown from the next
 start. The USA disc has English, Spanish and French; the European disc also has
 its other languages.
@@ -73,8 +86,16 @@ Start + Select.
 
 The game uses its own widescreen mode on wide screens (16:9, 16:10, 5:3) and
 4:3 on the others (4:3, 3:2, 1:1), with black bars where the screen's shape
-differs. To choose, add `export GALAXY_ASPECT=16:9` or `export GALAXY_ASPECT=4:3`
-to `Super Mario Galaxy.sh` before the line that starts the game.
+differs. The prologue and ending movies show in full, with bars above and below
+on screens narrower than 16:9. To choose the shape, set `display=` in
+`smg/saves/options.txt`:
+
+- `display=fill` fits the game's widescreen mode to the screen. On a screen
+  between 4:3 and 16:9, such as the RG34XX's 3:2, the view widens to the edges
+  and menus and the HUD keep their shape, as on a 16:9 TV. 16:9 screens get the
+  widescreen mode as it is, and 1:1 screens keep 4:3 with bars above and below.
+- `display=4:3`, `display=16:9` or a shape between them, such as `display=3:2`,
+  picks the shape directly.
 
 ## Options
 

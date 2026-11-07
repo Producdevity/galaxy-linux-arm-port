@@ -489,6 +489,8 @@ struct GlesRenderer::Impl {
     void initialize() {
         if (!limits.programs || limits.programs > 256 || !limits.texture_bytes || !limits.textures || limits.textures > 256)
             throw std::invalid_argument("invalid GLES cache budget");
+        if (limits.aspect_width < 1 || limits.aspect_height < 1 || limits.aspect_width > 10000 || limits.aspect_height > 10000)
+            throw std::invalid_argument("invalid GLES presentation shape");
         if (!glGetString(GL_VERSION)) throw std::runtime_error("GLES context is not current");
         context_valid = true;
         GLint major = 0, minor = 0, attributes = 0, block_bytes = 0;
@@ -1573,8 +1575,8 @@ bool GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
         validate_framebuffer(f);
     if (width <= 0 || height <= 0 || width > g.max_viewport[0] || height > g.max_viewport[1])
         throw std::invalid_argument("invalid VI drawable extent");
-    const int across = g.limits.widescreen ? 16 : 4, down = g.limits.widescreen ? 9 : 3;
-    if (!std::min(width, height * across / down) * down / across)
+    const long across = g.limits.aspect_width, down = g.limits.aspect_height;
+    if (!std::min<long>(width, height * across / down) * down / across)
         throw std::invalid_argument("empty VI presentation viewport");
     if (g.direct) {
         const auto* data = black ? nullptr : f.bytes.data;
@@ -1588,9 +1590,9 @@ bool GlesRenderer::present_framebuffer(const FramebufferView &f, int width, int 
 }
 void GlesRenderer::Impl::present_gl(const FramebufferView& f, int width, int height, bool black) {
     auto& g = *this;
-    const int across = g.limits.widescreen ? 16 : 4, down = g.limits.widescreen ? 9 : 3;
-    const int w = std::min(width, height * across / down), h = w * down / across, left = (width - w) / 2,
-              bottom = (height - h) / 2;
+    const long across = g.limits.aspect_width, down = g.limits.aspect_height;
+    const int w = int(std::min<long>(width, height * across / down)), h = int(w * down / across),
+              left = (width - w) / 2, bottom = (height - h) / 2;
     try {
         g.fullscreen_state();
         if (!black && g.rgb_xfb()) {

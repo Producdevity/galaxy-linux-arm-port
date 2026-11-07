@@ -7,7 +7,7 @@ add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/button_glyphs.cpp"
     VERBATIM)
 add_library(galaxy_button_prompts STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/button_prompts.cpp"
     "${CMAKE_BINARY_DIR}/button_glyphs.cpp")
-target_link_libraries(galaxy_button_prompts PUBLIC petari_native_messages)
+target_link_libraries(galaxy_button_prompts PUBLIC petari_native_messages galaxy_port_options)
 target_compile_options(galaxy_button_prompts PRIVATE -ffunction-sections -fdata-sections)
 if(BUILD_TESTING)
     add_executable(galaxy_button_prompts_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/button_prompts_tests.cpp")
