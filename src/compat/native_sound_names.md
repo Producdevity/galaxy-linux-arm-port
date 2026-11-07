@@ -9,7 +9,7 @@ limit. Publication is transactional. Input bytes remain immutable and may be
 released after initialization; borrowed returned names require the owner to live
 and users to be quiescent before reset, reload or destruction.
 
-Patch0089 propagates the actual BSTN extent from JAU's solid-heap copy. Unsized
+Patch0089 propagates the BSTN extent from JAU's solid-heap copy. Unsized
 calls require a bounded audio dispatch scope or exact registered resource;
 parent-heap capacity is never used to infer a resource length.
 
@@ -28,6 +28,6 @@ shortcut missed it. Duplicate names choose their first serialized identity.
 Host ASan/UBSan and RG35XX SP compare all3487 original names and lookups across
 three sections/seventeen groups on expandable and solid heaps. Tests cover
 sparse/shared offsets, truncated/invalid inputs, source lifetime, canonical
-identities, real hash collisions and deterministic duplicate handling. On SP,
-native metadata plus the actual converter uses478352 bytes in a solid heap.
-These are name/identity checks, without audio synthesis or game-boot proof.
+identities, hash collisions and deterministic duplicate handling. On SP,
+native metadata plus the converter uses478352 bytes in a solid heap.
+These are name and identity checks.

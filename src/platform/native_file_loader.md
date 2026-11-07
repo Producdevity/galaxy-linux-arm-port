@@ -18,8 +18,7 @@ and slot. Nullable game-heap placement allocations are checked before use or
 publication. Thread-wrapper construction checks native worker creation and rolls
 back partial stack, thread-record and message storage, including cancellation of
 a created worker that is still suspended. `isLoaded` preserves the original pending-reservation behavior; failed
-entries report false, retain their error, and cannot retry until explicitly
-removed. Names that cannot fit the original 128-byte request field are rejected.
+entries report false, retain their error, and cannot retry until removed. Names that cannot fit the original 128-byte request field are rejected.
 
 The worker never acquires the loader operation mutex. It publishes request DONE
 before entry completion and wakeup, with no later request/entry access. Multiple
@@ -54,13 +53,13 @@ Yaz0 declared decoded length only after successful completion. Raw 32-byte tail
 padding is excluded. Failure resets the size to zero; successful empty input has
 a nonnull output and zero extent. Existing FileRipper and decompression helper
 signatures remain available. `FileHolder` records that exact extent, and the
-worker mounts using the explicit-size `ArchiveHolder` API, including allocations
-on `JKRSolidHeap`, whose individual allocation sizes are intentionally unknown.
+worker mounts using the size `ArchiveHolder` API, including allocations
+on `JKRSolidHeap`, whose individual allocation sizes are unknown.
 
 A null caller destination transfers successfully loaded output to FileHolder.
 A provided destination stays caller-owned on every outcome. Failed reads and
 mounts free only worker-owned output and publish no partial resource. ArchiveHolder
-borrows its source; an explicit zero span fails and cannot fall back to an
+borrows its source; a zero span fails and cannot fall back to an
 allocation envelope. Legacy source resolution remains limited to exact known
 archive resources or supported allocations. Direct mounts reject conflicting
 names and reuse an identical name/source/extent attachment.
@@ -68,19 +67,18 @@ names and reuse an identical name/source/extent attachment.
 The real `MR::decompressFileFromArchive` size overload propagates the same exact
 extent to embedded-font and system/error message archive callers. Their existing
 heap-backed source lifetime remains unchanged. The font fixture retains its
-explicit throwing boundary for embedded decompression; the loader fixture tests
-the actual size-returning FileUtil implementation on a solid heap.
+throwing boundary for embedded decompression; the loader fixture tests
+the size-returning FileUtil implementation on a solid heap.
 
 ## Verification boundary
 
-`petari_native_file_loader_test` runs actual DVD → FileRipper → FileHolder →
+`petari_native_file_loader_test` runs DVD → FileRipper → FileHolder →
 ArchiveHolder calls. It covers concurrent duplicate publication and receivers,
-broadcast waiters, jam ordering, bounded queue rollback, 320/384 capacity limits,
-clear during accepted work, read/decode/mount failures, retained failure/no retry,
-provided output ownership, cancellation, receiver/removal races, pending/failed
-and idle teardown, partial allocation and native worker-creation refusal, nested
-archive removal, stationary/current heap selection, scene heap pairs, and
-solid-heap exact-size mounts.
-Its optional corpus mode compares every non-directory member of original startup
-archives against the bounded memory decoder. This establishes the loader seam;
-it does not establish a complete game boot or rendering.
+broadcast waiters, jam ordering, bounded queue rollback, 320/384 capacity
+limits, clear during accepted work, read/decode/mount failures, retained
+failure/no retry, provided output ownership, cancellation, receiver/removal
+races, pending/failed and idle teardown, partial allocation and native
+worker-creation refusal, nested archive removal, stationary/current heap
+selection, scene heap pairs, and solid-heap exact-size mounts. Its optional
+corpus mode compares every non-directory member of original startup archives
+against the bounded memory decoder. This covers the loader seam.

@@ -39,11 +39,11 @@ serializes file open/close and the shared list, defers cancellation through its
 synchronous read, and destroys native mutexes after close. Its callback does not
 acquire the file mutex held by the waiting reader.
 
-Validation executes actual JKRDvdFile reads and destruction, priority/saturation,
-queued cancellation, callback resubmission/freeing, concurrent cancel versus
-callback, error propagation and repeated heap restoration. Host corpus mode
-compares both edges of every original file with ordinary extracted-file reads.
-These tests do not establish archive loading, game boot or sustained I/O latency.
+Validation executes JKRDvdFile reads and destruction,
+priority/saturation, queued cancellation, callback resubmission/freeing,
+concurrent cancel versus callback, error propagation and repeated heap
+restoration. Host corpus mode compares both edges of every original file with
+ordinary extracted-file reads.
 
 Game callback consumers still need matching synchronization: reset completion
 flags and THPSimplePlayerWrapper state are ordinary shared fields in Petari.

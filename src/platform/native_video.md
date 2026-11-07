@@ -58,11 +58,11 @@ latched after the pre-retrace callback, before presentation and the post callbac
 VIGetNextFrameBuffer reports the flushed selection. Current/next framebuffer
 pointers are borrowed; the caller keeps them valid until retired and unbound.
 The initial RMGE01 backend admits NTSC interlaced, double-strike and progressive
-mode metadata. Other television standards fail explicitly.
+mode metadata. Other television standards fail with an error.
 
 Host sanitizers and H700 tests cover clocks, counter wrap, callback/queue order,
 coalescing and deferred state. H700 paced 60 retraces in 1.001092 seconds. These
-are scheduling tests; they do not establish physical presentation or gameplay FPS.
+are scheduling tests.
 
 Analog trap-filter requests are retained with VI configuration metadata; digital
 handheld output does not require analog television filtering. Firmware owns

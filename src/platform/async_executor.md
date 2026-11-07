@@ -15,8 +15,7 @@ functor compatibility requirement in this native build.
 Completion identity is name plus submitting OSThread. This allows two workers to
 submit the same main-thread callback name without consuming each other's result.
 Background names remain globally unique until consumed for named worker lookup.
-Unknown polling returns false; missing/duplicate waits and saturation fail
-explicitly. There is no extra backlog; main-thread callbacks run only in update or,
+Unknown polling returns false; missing/duplicate waits and saturation fail. There is no extra backlog; main-thread callbacks run only in update or,
 when they opt in, during the retrace wait.
 
 Main-owner submissions execute inline; other callers use the existing 64-message
@@ -39,9 +38,9 @@ before acquiring a new record. Callback targets, arguments, names and both heaps
 must outlive the task or quiescent executor teardown. Long callbacks still require
 cooperative native cancellation checkpoints.
 
-Tests use the actual executor, functors, OS and heaps. They cover repeated reuse,
-worker reservation, same-name main dispatch with reversed wait order, all 64 main
-slots and 256 records, scene-style suspend/resume, shutdown races and exact heap
-restoration, including submission after parent-heap trimming and the exact Mii-sized allocation from a
-scene heap while the main thread owns a smaller system heap. Host sanitizers and H700 execution establish these contracts; they
-do not establish full-game concurrency or boot.
+Tests use the executor, functors, OS and heaps. They cover repeated
+reuse, worker reservation, same-name main dispatch with reversed wait order, all
+64 main slots and 256 records, scene-style suspend/resume, shutdown races and
+exact heap restoration, including submission after parent-heap trimming and the
+exact Mii-sized allocation from a scene heap while the main thread owns a
+smaller system heap. Host sanitizer and H700 runs cover these contracts.

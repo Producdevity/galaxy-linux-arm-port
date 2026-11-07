@@ -9,7 +9,7 @@ wave-table count and 32-bit archive-load mask.
 The native JASWSParser entry points populate the original JASSimpleWaveBank or
 JASBasicWaveBank classes on the requested JKR heap. One archive selects the simple
 bank, as upstream does. Sample bytes remain in the original AW files. The primary
-DVD/ARAM loader owns actual loading, completion and readiness; parsing metadata
+DVD/ARAM loader owns loading, completion and readiness; parsing metadata
 does not mark an archive loaded or implement DSP sample decoding.
 
 A synchronous BAA parse exposes its live bounded parent through AudioResourceScope.
@@ -20,7 +20,6 @@ Callers must keep the source immutable while parsing and the destination heap
 alive while using or deleting the bank. Existing primary heap OOM and bank/ARAM
 lifetime rules still apply.
 
-The native test constructs real primary banks with unloaded archives, checks all
+The native test constructs primary banks with unloaded archives, checks all
 wave fields and malformed-resource rejection, and optionally validates original
-WSYS commands with `--corpus SMR.szs`. It does not establish archive playback,
-active DSP correctness or complete game startup.
+WSYS commands with `--corpus SMR.szs`.

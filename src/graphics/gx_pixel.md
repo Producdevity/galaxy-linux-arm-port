@@ -14,7 +14,7 @@ Coordinates are within 640x456, x right/y down. In the current lower-left GLES
 EFB, use `x=floor(gl_FragCoord.x)`, `y=455-floor(gl_FragCoord.y)`. Presentation
 coordinates and viewport-relative coordinates are inappropriate.
 
-## Evidence and explicit candidates
+## Evidence and candidates
 
 The [Nintendo GX manual v1.03](https://pokeacer.xyz/wii/pdf/GX.pdf), printed
 pp124–127, defines normalized coefficients, separately rounded products,
@@ -35,7 +35,7 @@ provide their numeric aliases and BP fields. Original source alpha remains the
 factor input when forced alpha replaces the final stored alpha.
 
 `PixelPolicy::documented_only` is the default. It rejects operations needing any
-of these unresolved choices. `candidate_v1` explicitly selects:
+of these unresolved choices. `candidate_v1` selects:
 
 | Assumption bit | Candidate arithmetic |
 | --- | --- |
@@ -45,11 +45,9 @@ of these unresolved choices. `candidate_v1` explicitly selects:
 | `nondither_rgb_truncation` | Reduce nondithered RGB with `c>>2`. |
 | `subtract_saturation` | Apply destination-minus-source to each written component, including alpha, with a zero lower clamp. |
 
-A captured snapshot reports every required assumption. The manual does not settle
-the product tie convention, internal destination expansion, alpha dithering or
-reduction, or the nondithered reduction rule. Copy/texture expansion evidence is
-not proof of internal blend precision. CPU/GPU agreement with these candidates
-will establish implementation consistency, not original-GX equivalence.
+A captured snapshot reports every required assumption. The manual does not
+settle the product tie convention, internal destination expansion, alpha
+dithering or reduction, or the nondithered reduction rule.
 
 Supported arithmetic: RGB8/RGBA6 copy, blend and subtract; all eight factor codes;
 independent RGB/alpha masks; RGBA6 forced alpha; sixteen RGB8 logic functions.
@@ -69,12 +67,12 @@ uvec4 gx_pixel(uvec4 source, uvec4 destination, ivec2 efb,
 ```
 
 Both color arguments and coordinates use the CPU valid-input contract. Upload
-`PixelSnapshot::uniforms()` as controls: BP41, BP42, format0/1, arithmetic version1.
-The helper source is identical for all accepted plans; controls are per-draw
-uniforms. Include `pixel_glsl_version` in a future containing program's key.
-Capture rejects unproven arithmetic unless explicitly requested before the shader
-is composed. The helper assumes those validated controls, never makes admission
-decisions itself, and does not declare a hardware equivalence policy.
+`PixelSnapshot::uniforms()` as controls: BP41, BP42, format0/1, arithmetic
+version1. The helper source is identical for all accepted plans; controls are
+per-draw uniforms. Include `pixel_glsl_version` in a future containing program's
+key. Capture rejects unproven arithmetic unless requested before the
+shader is composed. The helper assumes those validated controls and makes no
+admission decisions itself.
 
 A future fetch renderer may encode canonical RGBA6 codes in RGBA8 UNORM bytes
 as `q/255.0`, recover them before this function, and store its output the same way.
@@ -95,4 +93,4 @@ factor pairs, masks, rejection and forced-alpha ordering.
 
 RGB8 has no stored alpha plane. Its alpha-update bit is retained in captured
 words but the effective plan disables alpha writes, preserving opaque backing
-alpha. Other unadmitted RGB8 pixel controls still fail explicitly.
+alpha. Other unadmitted RGB8 pixel controls still fail with an error.

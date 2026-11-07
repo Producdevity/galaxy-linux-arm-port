@@ -1,14 +1,14 @@
 # Native GX SDK bridge
 
 `cmake/GxSdk.cmake` adds `galaxy_native_gx_sdk`, linked to the generated patched
-Petari headers, actual SDK attribute, texture, geometry, transform, light, indirect, TEV and pixel
+Petari headers, SDK attribute, texture, geometry, transform, light, indirect, TEV and pixel
 state emitters, and the independent GX decoder. Patch 0036
 routes both `GXVert.h` application inlines and `GXRegs.h` SDK macros through the
 same typed writer under `GALAXY_NATIVE_GX`. It also implements the native register
 field setter: upstream's non-Metrowerks `FAST_GPFLAGSET` is empty. No MMIO object
 or native pointer truncated to a GX address is used by this target.
 
-This is not a game-ready SDK or renderer. The actual SDK dirty dispatcher supports
+This is not a game-ready SDK or renderer. The SDK dirty dispatcher supports
 bits `0x1fffff1f`; reserved dirty state fails before emitting a draw.
 [Patch 0041 state contracts](native_gx_state.md) describe its typed matrix/light
 writers, packed colors, and CharWriter integration.
@@ -31,8 +31,7 @@ independent objects on a loading worker; texture, palette and region
 initializers may too while a binding exists (see the texture boundary). Null objects throw before accessing
 renderer state. Light uploads and other command writers still require the GX
 owner; scene-light startup uses Petari's main-thread task dispatcher.
-Unbound writers are programming errors and terminate. Call `finish()` at explicit
-submission boundaries and check `error()`; discard a failed context. C writers
+Unbound writers are programming errors and terminate. Call `finish()` at submission boundaries and check `error()`; discard a failed context. C writers
 latch exceptions instead of unwinding across C. Decoder failures retain their
 specific error in `decoder_status()`. Every mutating SDK entrypoint checks
 binding/reentry before touching the cache; the first effective failure is retained
@@ -73,10 +72,10 @@ canonical big-endian representation, including signed zero and NaN payloads.
 
 The registration covers the complete owned range; `GXSetArray` may bind an
 interior component-aligned pointer. Stride is still the SDK's byte stride. All
-actual reads are checked against the registered extent, including index-derived
+reads are checked against the registered extent, including index-derived
 reads. Overlapping registrations are rejected even if their encodings agree.
 Mixed structs cannot be declared once as bytes and again as floats: callers need
-separate typed arrays/canonical scratch storage, or a future explicit field-view
+separate typed arrays/canonical scratch storage, or a future field-view
 API. Neither VAT state nor pointer origin establishes byte order.
 
 A native-address range index resolves registered interiors and overlaps without
@@ -91,7 +90,7 @@ from one address in one frame.
 
 ## Display lists and lifetime
 
-`GXBeginDisplayList` accepts an explicit destination and capacity and first flushes
+`GXBeginDisplayList` accepts a destination and capacity and first flushes
 pending supported dirty state to the immediate stream. Writers then record canonical bytes
 without executing them. `GXEndDisplayList` flushes pending supported dirty state into the
 recording, pads to a nonzero 32-byte count within that capacity and restores the saved SDK cache when save-context was enabled, retaining
@@ -110,7 +109,7 @@ consume no registry tokens. A registered list uses its token and the same decode
 canonical registered list memory is parsed in place under a borrow, so draws name
 the source bytes.
 
-A list call recorded inside another list requires an explicit live canonical
+A list call recorded inside another list requires a live canonical
 registration (except a zero-byte call). The owner must retain that source handle
 and memory through every later playback. Releasing it makes subsequent playback
 fail, rather than aliasing a reused address. A list containing token commands is
@@ -146,16 +145,15 @@ token-bearing lists and clearing renderer caches or including a separate epoch k
 
 ## Remaining integration seams
 
-- Native game array owners need explicit bounds, representation, and lifetime.
+- Native game array owners need bounds, representation, and lifetime.
   Existing `GXSetArray` signatures cannot supply these by themselves.
 - GD/J3DGD command builders embed addresses separately from GX SDK writers. Their
   bounded canonical construction and address resolution still need patches.
-- Texture/font/archive owners still need to retain explicit image/TLUT source
+- Texture/font/archive owners still need to retain image/TLUT source
   registrations. Patch 0040 supplies the shared native object ABI and SDK texture
   emission, without implementing those resource owners or a copy/preload engine.
-- Hardware initialization, FIFO synchronization, copy/preload engines and remaining
-  SDK modules are not integrated. The state bridge and actual CharWriter capture
-  do not establish renderer or gameplay correctness.
+- Hardware initialization, FIFO synchronization, copy/preload engines and
+  remaining SDK modules are not integrated.
 
 Primary inputs are pinned Petari `470e9cea4476` GX headers and SDK emitters,
 `GXFifo.c` confirms the RMGE01 end-time `GXGetCPUFifo`/`GXFlush` path.

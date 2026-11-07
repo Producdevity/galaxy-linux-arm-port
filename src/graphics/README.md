@@ -5,7 +5,7 @@ Include `cmake/Graphics.cmake`; with `BUILD_TESTING`, CTest registers
 `galaxy_gx_core`. The renderer implements `CommandSink` and the platform provides
 `MemoryReader` over registered GX address tokens. No FIFO address is cast to a
 native pointer. The memory reader returns canonical big-endian GX bytes. Native
-mutable arrays/matrices need explicit typed views or conversion; copying host
+mutable arrays/matrices need typed views or conversion; copying host
 little-endian memory into this interface is incorrect.
 
 Use `Decoder::feed` for big-endian FIFO/display-list bytes, or the typed
@@ -21,8 +21,8 @@ feeds cannot replay a partially processed command.
 The decoder buffers at most one bounded command, reads every display-list call
 into a fresh owned snapshot, and limits nesting, expanded input and command
 count per feed. Nesting has an absolute ceiling of 64. These are configurable
-work limits, not timing estimates.
-Display-list contents must remain stable during `MemoryReader::copy`.
+work limits. Display-list contents must remain stable during
+`MemoryReader::copy`.
 
 A draw with per-vertex matrix indices leaves its last enabled vertex's indices as
 the current matrix indices, without changing the XF register image. Every write
@@ -39,10 +39,10 @@ primitive assembly, conversion/quantization and all rendering semantics.
 A future asynchronous renderer must own all referenced data,
 retain immutable palette blocks, and separately retire CPU and GPU resources.
 No packet queue, GL resource lifetime or rendering implementation is supplied.
-All BP writes reach the sink, which must explicitly reject operations it cannot
+All BP writes reach the sink, which must reject operations it cannot
 implement. CP state, XF writes, four indexed XF arrays, VCD/VAT vertex sizing,
 TLUT loads and vertex-cache invalidation are decoded here. Unsupported opcodes,
-CP addresses, formats and out-of-range transfers fail explicitly.
+CP addresses, formats and out-of-range transfers fail with an error.
 
 Palette offsets are relative to TMEM `0x80000`. A load creates immutable blocks
 and advances generations even if the address and BP command repeat within the

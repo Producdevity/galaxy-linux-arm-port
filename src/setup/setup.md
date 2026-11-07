@@ -46,10 +46,10 @@ PortMaster's patcher shows them.
 Host tests cover SHA-1 vectors, generator skipping, and a synthetic RVZ with a
 partition table, raw partition header, exception lists, a packed padding run,
 files crossing groups, manifest mismatch, a damaged header, both game IDs, a
-rejected one and the image search. The real USA RVZ extracted byte-identical to the reference tree
-(2,372 files). No real PAL image has been read.
-Zstandard decoding uses the pinned `third_party/zstd` (v1.5.6, BSD-3-Clause)
-decompressor, linked statically because some firmware ships no libzstd.
+rejected one and the image search. The real USA RVZ extracted byte-identical to
+the reference tree (2,372 files). No PAL dump has been read yet. Zstandard
+decoding uses the pinned `third_party/zstd` (v1.5.6, BSD-3-Clause) decompressor,
+linked statically because some firmware ships no libzstd.
 
 On an RG35XX-SP (muOS 2601.0) the frontend-launched port ran setup through
 PortMaster's patcher UI: 2,371 files (3,228 MiB) prepared and matched in about six

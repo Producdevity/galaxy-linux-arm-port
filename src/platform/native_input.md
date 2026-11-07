@@ -13,9 +13,8 @@ polling, after construction. Worker-issued DPD completion callbacks are deferred
 to that owner; owner-issued DPD callbacks retain synchronous completion.
 
 The backend must provide disconnected states for missing channels. No controller
-is invented by this layer. The frontend's SDL adapter and handheld motion mappings
-are still separate integration work. Tests use a deterministic raw-input backend;
-they do not prove physical buttons or motion gameplay.
+is invented by this layer. The SDL backend is described in `sdl_input.md`. Tests
+use a deterministic raw-input backend.
 
 Registered game-heap allocators own bridge work storage. NativeBoot stops the
 controller service before destroying those heaps. The binding and its borrowed
@@ -34,5 +33,5 @@ rather than being overwritten. Producers must be quiescent for teardown.
 
 Host ASan/UBSan and TSan exercise worker initialization, cached/raw/processed
 reads, deferred callbacks/output, concurrent configuration and owner polling,
-as well as the existing real KPAD button/pointer/motion/history checks. Device
+as well as the existing original KPAD button/pointer/motion/history checks. Device
 backend calls and callbacks assert owner-thread identity in those tests.

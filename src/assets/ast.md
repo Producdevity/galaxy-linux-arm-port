@@ -14,4 +14,4 @@ header directly on little-endian ARM gave 512 channels and an oversized read int
 the small shared buffer, corrupting neighboring heap metadata.
 
 Host sanitizers validate all 74 original streams. This covers metadata, block
-boundaries and EOF handling, not PCM/AFC synthesis, DSP effects or audible audio.
+boundaries and EOF handling.

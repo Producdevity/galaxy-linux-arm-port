@@ -27,19 +27,20 @@ Destroy the root before releasing its backing storage. Child heaps and their
 registered disposers are destroyed before their parent storage is reclaimed;
 external child backing storage remains the caller's responsibility.
 
-Native `sCurrentHeap` is thread-local. A newly created host thread starts with no
-current heap and no allocation scope; worker setup must select its heap explicitly.
-`sSystemHeap` and the heap tree remain process-wide. Concurrent allocation/free and
-disposer registration use per-heap recursive mutexes. Before destroying a heap,
-finish all scopes/users and clear any manually selected thread-current pointers;
-only the destroying thread's current pointer can be repaired automatically.
+Native `sCurrentHeap` is thread-local. A newly created host thread starts with
+no current heap and no allocation scope; worker setup must select its heap.
+`sSystemHeap` and the heap tree remain process-wide. Concurrent allocation/free
+and disposer registration use per-heap recursive mutexes. Before destroying a
+heap, finish all scopes/users and clear any manually selected thread-current
+pointers; only the destroying thread's current pointer can be repaired
+automatically.
 
 ## C++ allocation ownership
 
 Ordinary global operators are in the separate **opt-in** OBJECT target
 `petari_scoped_new`. Link it into an executable that needs Petari `new`/`delete`.
 Outside `HeapAllocationScope`, ordinary allocation uses the host allocator. Inside
-an explicit scope it uses the selected current heap, with no host fallback on
+a scope it uses the selected current heap, with no host fallback on
 failure. Nested scopes restore the previous heap and routing state. Delete uses
 the stable root/child arena tree to route allocations by ownership, independent
 of the current scope. This includes external child arenas even when their storage
@@ -51,18 +52,18 @@ Throwing forms call the current new-handler or throw `std::bad_alloc`; nothrow
 forms return null. Each standard allocation attempt suppresses the legacy heap
 error callback on that thread, and restores it before invoking the new-handler
 or returning to the constructor. Raw and custom JKR allocation retain their
-configured error callback, including when called from a new-handler.
-Existing custom heap/alignment `new` overloads retain nullable
-allocation via explicit `noexcept`: `JKRDvdArchive::open` and `JKRArchive::mount`
-rely on that contract. Matching placement deletes reclaim storage when a
-constructor throws. Custom aligned overloads preserve type alignment even when
-an explicit legacy alignment is smaller. Without `petari_scoped_new`, callers
-using the core library must explicitly destroy/free custom heap allocations;
-ordinary host delete cannot reclaim arena storage.
+configured error callback, including when called from a new-handler. Existing
+custom heap/alignment `new` overloads retain nullable allocation via explicit
+`noexcept`: `JKRDvdArchive::open` and `JKRArchive::mount` rely on that contract.
+Matching placement deletes reclaim storage when a constructor throws. Custom
+aligned overloads preserve type alignment even when a legacy alignment
+is smaller. Without `petari_scoped_new`, callers using the core library must
+destroy/free custom heap allocations; ordinary host delete cannot reclaim arena
+storage.
 
-## Mutex and verification boundary
+## Mutex and tests
 
-Native OSMutex uses a real POSIX recursive mutex with lock, unlock, try-lock and
+Native OSMutex uses a POSIX recursive mutex with lock, unlock, try-lock and
 destruction. The original non-owner unlock behavior is retained. This adapter
 does not implement console scheduler priority inheritance, thread-exit mutex
 recovery, condition variables or the wider OS threading API.

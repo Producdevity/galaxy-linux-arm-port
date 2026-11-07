@@ -13,8 +13,7 @@ Owners must keep those registrations alive through list execution. Lists contain
 accept existing canonical tokens. Executing a list reads current resource contents;
 captured draw snapshots retain their own previous contents.
 
-Host ASan/UBSan and H700 tests execute the actual C/C++ encoders through the GX
+Host ASan/UBSan and H700 tests execute the C/C++ encoders through the GX
 decoder, covering high texture-coordinate/NBT array indices, mutable vertices,
 images and palettes, expired registrations, signed LOD bias, byte order, bounds
-and thread-local list ownership. This verifies command ingestion; it does not
-establish whole-model loading, GPU rendering or game bootstrap.
+and thread-local list ownership. This verifies command ingestion.

@@ -19,14 +19,14 @@ registers the new wrapper with its own heap; assignment keeps the destination's
 registration. An independent copy retains metadata until it is destroyed.
 The borrowed source must remain live while any wrapper uses it. Equality
 follows original source identity, including independently attached wrappers. `BcsvTable(Bytes)` still
-owns its source and returns owning row slices; `BcsvView` is explicitly borrowed.
+owns its source and returns owning row slices; `BcsvView` is borrowed.
 
 StageDataHolder now finds the owning stage by source identity in its original
 five placement/start/general/child/path arrays, then searches child stages.
 Its former 32-bit address envelope was invalid for separate native resource
 allocations. Common/scenario wrappers alias the same archive resource cache.
 
-Actual JMap getters/searches/copies and the archive-to-JMap path pass host
+JMap getters/searches/copies and the archive-to-JMap path pass host
 ASan/UBSan and original table-corpus tests. H700 fixtures pass; StageDataHolder
 compiles on host/AArch64 and its caller mapping was reviewed. Full stage
 placement, source/heap teardown and gameplay remain integration requirements.

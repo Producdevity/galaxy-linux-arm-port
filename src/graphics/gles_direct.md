@@ -59,7 +59,7 @@ offsets enabled per coordinate (BP 0x30 + 2n) are applied to the input
 coordinate through the inverse of its affine texgen; other texgens fail. The
 quads ignore the cull mode, as GX culls triangles only. Lines and points in a
 program that cannot batch (lighting normals, per-vertex matrices, position
-texgens, exact shading) fail explicitly.
+texgens, exact shading) fail with an error.
 
 Draws are dropped when all corners of their object-space bounds, under the
 draw's position matrix and the XF projection, lie beyond one clip plane (with
@@ -96,5 +96,5 @@ clears, copies, display copies and presentation in call order. EFB
 snapshots are read back asynchronously there, so draw-sync peeks read CPU
 memory; live peeks and materialization wait for the queue.
 
-These are recording-thread budgets (textures, programs, geometry) of GL
-objects, excluding driver allocations; they are not whole-device RAM acceptance.
+These are recording-thread budgets (textures, programs, geometry) of GL objects,
+excluding driver allocations.

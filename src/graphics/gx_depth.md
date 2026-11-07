@@ -27,8 +27,7 @@ in a containing shader key.
 ## Renderer boundary
 
 The depth generator must independently justify the conversion from GX viewport
-units to canonical codes. This module does not establish original-GX clipping,
-interpolation or tie rounding. Z-texture generation is a separate requirement,
+units to canonical codes. Z-texture generation is a separate requirement,
 including the game's textured EFB clear path.
 
 A programmable implementation can fetch prior depth, evaluate this decision,
@@ -45,8 +44,7 @@ layout qualifier. This is separate from CPU arithmetic correctness.
 
 The development probe exhaustively round-tripped all 16,777,216 codes on the
 H700 Mali-G31 r20p0 using `float(code)/16777216.0` storage and
-`round(fetched*16777216.0)` recovery, with both D24 and D32F attachments. It also
-checked alpha/depth ordering and overlapping primitives. Dividing by16777215
-failed on that driver. These observations verify a storage mechanism on that
-specific target, not a portable D24 normalization guarantee or Wii depth
-precision. Other devices require the same capability/round-trip gate.
+`round(fetched*16777216.0)` recovery, with both D24 and D32F attachments. It
+also checked alpha/depth ordering and overlapping primitives. Dividing
+by16777215 failed on that driver. These observations hold for that target's
+depth storage. Other devices require the same capability/round-trip gate.

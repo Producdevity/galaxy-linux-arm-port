@@ -18,7 +18,7 @@ A resource already owned by another mounted archive cannot transfer ownership.
 The legacy no-size overload accepts only an exact mounted resource start or an
 exact used-list allocation base. It does not read arbitrary pointers, inspect
 header sizes to invent bounds, or trust a forged heap header before an interior
-pointer. Static embedded data needs an explicit length; root integration must
+pointer. Static embedded data needs a length; root integration must
 pass the verified ErrorMessageArchive extent through the game loading APIs.
 Nested mounts borrow their parent's mutable resource snapshot, which must remain
 unchanged and live until the child is unmounted. Heap teardown and unmount must
@@ -30,8 +30,8 @@ becomes a native object. Header, info, directories and file entries are decoded
 into separate metadata on the archive's selected game heap; temporary parser
 containers and decompression buffers use bounded host storage, independently of
 the loader's current heap. The placeholder is
-ignored. Native file entries have a real pointer field and ordinary native
-integer fields. A `ByteView` is explicitly nonowning. `RarcView` uses that view;
+ignored. Native file entries have a native pointer field and ordinary native
+integer fields. A `ByteView` is nonowning. `RarcView` uses that view;
 existing `Bytes` and `RarcArchive(Bytes)` retain their original ownership contract.
 
 `getResource` lazily copies only the requested member into a 32-byte-aligned
@@ -71,10 +71,10 @@ it is not the extent of the pointer returned by `getResource`.
 `readResource` always reads the immutable source and performs bounded Yaz0
 decoding when required, independently of cache mutation or lookup order. This
 makes its behavior stable: the original MEM implementation could copy compressed
-cache bytes after `getResource` while decoding them before that call. The actual
+cache bytes after `getResource` while decoding them before that call. The
 `JASResArcLoader` read caller and `MR::decompressFileFromArchive` static decoder
-caller were audited. Unsupported compression returns failure; it never silently
-copies compressed data as a decoded result. Yay0 is not implemented.
+caller were audited. Unsupported compression returns failure. Yay0 is not
+implemented.
 
 Disc `MOUNT_MODE_MEM` reads one original FST file through the native DVD service,
 optionally expands outer Yaz0, and owns the resulting aligned archive allocation.
@@ -90,14 +90,13 @@ inputs or declared outputs fail rather than truncate; this is not a mod support
 promise. `nw4r::lyt::ArcResourceAccessor` uses the distinct SDK ARC/U8 format
 (magic 0x55aa382d), not RARC, and is outside this bridge.
 
-## Evidence boundary
+## Tests
 
-Tests execute the adapted Petari archive, finder, volume/refcount and real
+Tests execute the adapted Petari archive, finder, volume/refcount and original
 ArchiveHolderArchiveEntry code with bounded fixtures. They cover source
 immutability, mutable cache isolation/alignment, sparse IDs, hash collisions,
-current-directory/type lookup, invalid paths, raw/expanded sizes, nested borrows,
-owned input, detached lifetime, allocation failure and exact heap restoration.
-The original corpus command checks every mounted member's original bytes and
-ID, and reports source, metadata, cache and observed game-heap residency.
-These CPU tests and the AArch64 build do not prove game boot, font/resource
-consumers, device RAM acceptance, frame pacing or gameplay.
+current-directory/type lookup, invalid paths, raw/expanded sizes, nested
+borrows, owned input, detached lifetime, allocation failure and exact heap
+restoration. The original corpus command checks every mounted member's original
+bytes and ID, and reports source, metadata, cache and observed game-heap
+residency.

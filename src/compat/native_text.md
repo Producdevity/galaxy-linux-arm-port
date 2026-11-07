@@ -23,10 +23,10 @@ The only implementation source is Petari
 - `src/MSL_C/mbstring.c:14-41` and `src/MSL_C/locale.c:37-47`: C-locale narrow
   characters map one unsigned byte to one 16-bit unit. `%s` is not UTF-8 decoding.
 
-These are explicit adaptations, not a link of MSL libc. The formatter does not
-import PPC `va_list`, MSL `FILE`, global locale state, or the floating-point
-representation inspected by the original formatter. It uses native varargs and
-copies its input `va_list`; callers retain ownership of their list.
+These replace MSL libc, which is not linked. The formatter does not import PPC
+`va_list`, MSL `FILE`, global locale state, or the floating-point representation
+inspected by the original formatter. It uses native varargs and copies its input
+`va_list`; callers retain ownership of their list.
 
 ## Formatting scope
 
@@ -48,16 +48,15 @@ Null string arguments produce empty strings, as in MSL.
 
 Game call sites use `petari_text_[v]format_checked`: any error writes a narrow
 diagnostic and aborts. This prevents an error result becoming a pointer offset
-or unsigned tag length. It does not silently copy an unsupported format.
+or unsigned tag length.
 
 The pinned `setTextBoxFormatRecursive` callers use `%d`, `%03d`, and `%d/%d`;
-the `addNumberFontTag` format caller uses `%d`. Other literal callers use
-`%02d` through `%06d`, `%ls`, `%ls `, `%ls%s%ls`, `?`, and empty strings.
-Data-derived formats remain in `PowerStarList.cpp:542,627,642`: localized galaxy
-and race names and `makeRaceBestTimeString` output. Their actual asset contents
-are not yet validated. They are not the early system-message initialization
-path. Unsupported formats in those paths deliberately stop execution until the
-asset contract is established.
+the `addNumberFontTag` format caller uses `%d`. Other literal callers use `%02d`
+through `%06d`, `%ls`, `%ls `, `%ls%s%ls`, `?`, and empty strings. Data-derived
+formats remain in `PowerStarList.cpp:542,627,642`: localized galaxy and race
+names and `makeRaceBestTimeString` output. Their asset contents are not
+yet validated. They are not the early system-message initialization path.
+Unsupported formats in those paths stop execution.
 
 ## Migration boundary
 
@@ -68,19 +67,11 @@ now copies at most ten name units and terminates the eleventh. The original
 `convertUTF16ToASCII` preserves the original 0x01..0xff byte projection without
 assuming big-endian host memory. JUT narrow encoded-byte strings are unchanged.
 
-This does not make the message runtime ready:
-
-- BMG and layout text still need explicit big-endian ingestion into native units.
-- Message tags still overlay host bytes and structures; logical packed-byte
-  access, odd-offset ruby extraction, and normalized tag writers are pending.
-- `CustomTagProcessor` still writes native string pointers into original
-  four-byte tag slots. It needs native bindings before runtime use.
-- RFL size/offset assertions check text widths only. Native bitfield layout and
-  database/wire endianness are not established; no raw serialization is enabled.
-- NWC24 text payload encoding remains an explicit wire-boundary requirement.
+BMG ingestion and message tags are covered in `native_messages.md`, Mii data in
+`native_rfl.md`.
 
 Tests execute the adapted routines, original patched `FileSelectFunc` and
 `FileSelectIconID`, and original patched nw4r `CharStrmReader`. RFL data and
-localized-message providers in that test are fixture boundaries. Native
-C/C++ assertions agree on text members. Host ASan/UBSan and both H700 test executables pass. The tests
-do not prove text rendering, message-resource ingestion or boot.
+localized-message providers in that test are fixture boundaries. Native C/C++
+assertions agree on text members. Host ASan/UBSan and both H700 test executables
+pass.

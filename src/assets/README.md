@@ -19,7 +19,7 @@ Its host metadata contains offsets, never the native cache slot stored in the
 letters like Petari's CArcName, and checks the stored hash and name. Stored names
 and high-bit bytes remain unchanged. Explicit dot entries support traversal;
 a root parent sentinel cannot be traversed. `file(index)` returns the stored
-bytes, including compression where flagged; callers choose decoding explicitly.
+bytes, including compression where flagged; callers choose decoding.
 
 `BcsvTable` decodes fixed 12-byte JMap field descriptors and typed row values.
 Unsigned integer access applies the disk mask and shift. Signed access follows
@@ -44,35 +44,34 @@ files. No original game bytes are included in this repository.
 Sources: pristine Petari `470e9cea44760a6c70851207a13c5caa68c4db37`:
 `JKRDecomp::decodeSZS`, `JKRArchive.hpp` disk record layouts,
 `JKRMemArchive::open/fetchResource`, `JKRArchive::CArcName/findFsResource`,
-`JMapInfo.hpp/.cpp`, `JGadget/hashcode.cpp`, and MSL `ctype.c` (negative
-input bytes pass through tolower unchanged). Independent format descriptions
-were checked against these contracts:
-[RARC](https://www.lumasworkshop.com/wiki/RARC_(File_Format)).
-CodeWarrior's signed-char default is documented in NXP's
-[Power Architecture Build Tools Reference, page 61](https://www.nxp.com/docs/en/reference-manual/PA_Build_RM.pdf).
-Tests assemble small independent disk fixtures and call these production
-readers. Sanitizer tests cover truncation, arithmetic, history, types, strings,
-endianness and owner lifetimes. They do not establish original-game-data,
-Petari runtime integration, device gameplay or performance coverage.
+`JMapInfo.hpp/.cpp`, `JGadget/hashcode.cpp`, and MSL `ctype.c` (negative input
+bytes pass through tolower unchanged). Independent format descriptions were
+checked against these contracts:
+[RARC](https://www.lumasworkshop.com/wiki/RARC_(File_Format)). CodeWarrior's
+signed-char default is documented in NXP's [Power Architecture Build Tools
+Reference, page
+61](https://www.nxp.com/docs/en/reference-manual/PA_Build_RM.pdf). Tests
+assemble small independent disk fixtures and call these production readers.
+Sanitizer tests cover truncation, arithmetic, history, types, strings,
+endianness and owner lifetimes.
 
 ## Original disc files
 
-`galaxy_disc` reads Wii FST records explicitly as big-endian words and preserves
-original entry numbers. File offsets become 64-bit byte offsets; no disk field
-is interpreted as a native pointer. Directory extents, parent links, names and
+`galaxy_disc` reads Wii FST records as big-endian words and preserves original
+entry numbers. File offsets become 64-bit byte offsets; no disk field is
+interpreted as a native pointer. Directory extents, parent links, names and
 case-insensitive sibling uniqueness are checked before lookup. Metadata is
-bounded to 8 MiB input, 65,536 entries, 255-byte names and 63 nested directories.
-Lookup follows pinned SDK case folding and slash/parent behavior.
+bounded to 8 MiB input, 65,536 entries, 255-byte names and 63 nested
+directories. Lookup follows pinned SDK case folding and slash/parent behavior.
 
 `DiscFilesystem` opens an existing extraction using those canonical paths. It
 checks regular-file type and the original size, and does not follow symlinks
 below the selected root. `DiscFile` owns a descriptor and uses positional reads;
 it remains valid after the filesystem object is destroyed. Reads permit the
 SDK's aligned transfer tail of at most 31 bytes beyond EOF. That tail is zero
-padding for extracted files, not a claim to reproduce physical disc gap bytes.
-No game data is modified or copied into a full-disc memory image.
+padding for extracted files. No game data is modified or copied into a full-disc
+memory image.
 
 This supplies file data and stable IDs. DVD asynchronous command ownership,
-callback ordering, cancellation and JKR loader integration remain separate.
-The corpus test opens every FST file and reads its first/last bytes; it does not
-prove every payload format or full-file content hash.
+callback ordering, cancellation and JKR loader integration remain separate. The
+corpus test opens every FST file and reads its first and last bytes.

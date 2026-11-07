@@ -1,6 +1,6 @@
 # Native GX texture SDK boundary
 
-Patch 0040 links the actual pinned Petari `GXTexture.c` to the typed writer and
+Patch 0040 links the pinned Petari `GXTexture.c` to the typed writer and
 bounded source registry. It adds texture-coordinate scale dirty bit 1; supported
 SDK dirty bits are now `0x19`. Other dirty bits still fail. This supplies texture
 state and data to the independent decoder and snapshot API, not a GLES renderer.
@@ -16,7 +16,7 @@ not own source registrations. Native loads use local copies when inserting BP
 register IDs into const input objects. No opaque `u32[]` alias or object-address
 side table is involved. Existing native consumers must be rebuilt together.
 
-Register canonical tiled image/palette bytes with an explicit allocation extent
+Register canonical tiled image/palette bytes with an allocation extent
 before their SDK initializer. Keep that allocation and its `NativeSource` alive
 through every use, including recorded lists. Texture initialization checks the
 base image footprint; loading checks levels through `ceil(max LOD)`, capped at
@@ -52,7 +52,7 @@ setters and getters, cached texture loads, TLUT initialization/loading, cache
 and preload-region description, manual/automatic SU scales, cache invalidation,
 region callback setters and TMEM configuration register emission. All six min
 filters, both mag filters, all three anisotropy values, wrap modes, min/max LOD,
-bias, bias clamp and edge LOD remain the actual SDK encodings and clamps. All 27
+bias, bias clamp and edge LOD remain the SDK encodings and clamps. All 27
 formats handled by the source's tile-layout switch retain their metadata and BP
 format bits, including copy/depth variants; this does not implement EFB copying.
 Unknown layouts (including `GX_CTF_YUVA8`, absent from that switch) fail.
@@ -61,11 +61,11 @@ Context initialization takes the texture cache address table, 24 cache regions,
 20 TLUT regions, default region selection and BP/SU IDs from `GXInit.c`. It emits
 no commands and is not full hardware `GXInit`. The texture flush emits the same
 cached BP mask as `GXBump.c::__GXFlushTextureState`; unrelated dirty bit 2 remains
-unsupported. Actual `__GXSetSUTexRegs` preserves SU bias/cylindrical fields and
+unsupported. The original `__GXSetSUTexRegs` preserves SU bias/cylindrical fields and
 updates automatic dimensions before a draw, flush or display-list boundary.
 Manual scale disables automatic replacement for that coordinate.
 
-TLUT loading validates the selected region's actual 32-byte transfer count,
+TLUT loading validates the selected region's 32-byte transfer count,
 not just the initializer's entry count. A default 256-entry region transfers
 512 bytes even when an object was initialized with 16 entries. Supply a suitably
 bounded region/source; the bridge neither invents padding nor reads adjacent
@@ -84,20 +84,17 @@ context-owned region data. Recording captures commands, not callback functions,
 and does not extend external region/source lifetime.
 
 Describing a preload region is supported, but sampling from preloaded TMEM is
-explicitly rejected because that memory path is not implemented. No texture
-preload/copy engine, GPU-cache coherence, generic SDK fallback or renderer is
-claimed. The independent texture snapshot retains its existing gates: in
-particular CMPR arithmetic requires explicit opt-in, and unsupported sampler
-combinations remain errors. Preserving a BP field is not proof of GLES fidelity.
+rejected because that memory path is not implemented. The independent texture
+snapshot retains its existing gates: in particular CMPR arithmetic requires
+explicit opt-in, and unsupported sampler combinations remain errors.
 
 ## Verification and sources
 
-Tests compile a C consumer without the writer target flag and exercise actual
-C APIs from C/C++, object copies/canaries, pointers above 4 GiB, all map IDs,
+Tests compile a C consumer without the writer target flag and exercise C
+APIs from C/C++, object copies/canaries, pointers above 4 GiB, all map IDs,
 formats and min filters, mip levels and sampler fields, all CI/TLUT formats,
 same-frame image/palette snapshots, source expiry, callback errors, context
-saving, SU state and deterministic BP-token representability failure. These are
-host/target executable contracts, not gameplay or rendered-image acceptance.
+saving, SU state and deterministic BP-token representability failure.
 
 Implementation inputs are pinned Petari `470e9cea4476`: `GXTexture.c`, texture
 headers, `GXInit.c` texture setup/callbacks, `GXBump.c` texture flush, and the

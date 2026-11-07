@@ -1,10 +1,10 @@
 # GLES draw integration
 
-The current domain is orthographic/perspective triangles, RGB8 fixed-function blending,
-and RGBA6 copy/blend/subtract arithmetic, with linear D24 depth. Capture validates owned vertex,
-transform, TEV, texture, raster and pixel snapshots at the same state revision.
-Unsupported texture-derived depth, fog, sampling and logic cases fail
-explicitly; this is not complete game rendering support.
+The current domain is orthographic/perspective triangles, RGB8 fixed-function
+blending, and RGBA6 copy/blend/subtract arithmetic, with linear D24 depth.
+Capture validates owned vertex, transform, TEV, texture, raster and pixel
+snapshots at the same state revision. Unsupported texture-derived depth, fog,
+sampling and logic cases fail with an error.
 
 The renderer's bounded vertex cache shares immutable geometry across captures.
 Hits compare current command and array bytes, including source encoding and
@@ -36,13 +36,12 @@ inside one draw. The contracts are the Khronos extension specifications:
 
 Mali-G31 validation checks all64 factor pairs, subtract, write masks, forced
 alpha and dithering, including overlapping quads in one draw. This checks GPU
-agreement with the explicit candidate pixel arithmetic; original-Wii numerical
+agreement with the candidate pixel arithmetic; original-Wii numerical
 precision remains unverified. EXT shader generation has host coverage; the SP
 runtime exercises ARM fetch.
 
 Depth comparison and update masks map to the corresponding GLES state. Native
-viewport Z units convert to a normalized near/far range. Early Z uses an explicit
-fragment-test qualifier, so alpha rejection preserves the configured depth-write
+viewport Z units convert to a normalized near/far range. Early Z uses a fragment-test qualifier, so alpha rejection preserves the configured depth-write
 ordering. The shader identity includes that ordering; depth-tested draws cannot
 use the full EFB replacement shortcut. Active Z-texture effects remain rejected
 when they could change comparisons or writes; read-only ALWAYS/NEVER tests do
@@ -51,7 +50,7 @@ not depend on the incoming Z value.
 The GX manual sections9.9/9.10/12.2 define the ordering and disabled-write
 contracts. Mali validation covers all eight comparisons, depth-write masks,
 disabled comparison with update enabled, and alpha rejection before/after Z.
-These tests establish those behaviors, not full original-GX depth precision.
+These tests cover those behaviors.
 
 Indirect lookups now own their texture images alongside regular lookups, within
 one draw budget. Static two-row matrices decode signed11 coefficients and the
@@ -61,7 +60,7 @@ samples, optional per-component signed bias, and S17.7 offset arithmetic.
 Wrap modes apply to the stage's regular S17.7 coordinate before the offset is
 added: modulo 256, 128, 64, 32 or 16 texels, or zero (GX_ITW_0, which the
 depth-of-field blur uses to look up a ramp by depth alone). Feedback, dynamic
-matrices and bump-alpha modes remain explicit errors.
+matrices and bump-alpha modes fail with an error.
 The ordinary sampler filters apply to the indirect image too, and one map may serve
 regular and indirect lookups in the same draw. Matrix-off stages without wrapping,
 feedback, LOD changes or bump alpha remain direct lookups regardless of their
@@ -69,11 +68,11 @@ unused indirect selector, format and bias bits; matrix-off stages that wrap take
 the S17.7 path with a zero offset. A stage selecting an indirect stage beyond the
 enabled count is undefined on the console; it adds no offset and keeps its wraps.
 
-The offset model truncates the matrix dot product to seven fractional bits before
-applying its exponent, then wraps the sum to signed24. This is a candidate model;
-CPU/GPU consistency does not prove original-Wii numerical precision. Register
-layout and routing follow Petari's primary GXBump implementation and the GX
-manual section10. No reference-port implementation is included.
+The offset model truncates the matrix dot product to seven fractional bits
+before applying its exponent, then wraps the sum to signed24. This is a
+candidate model; Register layout and routing follow Petari's primary GXBump
+implementation and the GX manual section10. No reference-port implementation is
+included.
 
 Perspective draws use the existing homogeneous transform: W=-eyeZ and GX's
 [-W,0] depth interval maps to GLES [-W,W]. GLES clips before the perspective

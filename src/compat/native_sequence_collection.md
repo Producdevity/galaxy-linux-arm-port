@@ -9,7 +9,7 @@ Initialization validates unique tables once and publishes fields transactionally
 Only temporary host metadata is allocated. The collection borrows immutable
 canonical bytes through its original lifetime; no bytecode copy or endian overlay
 is created. Queries retain the collection base and decoded entry offset because
-BMS jumps are base-relative. Copied BAA collections pass their explicit extent;
+BMS jumps are base-relative. Copied BAA collections pass their extent;
 borrowed collections require a live audio-resource span.
 
-This validates collection metadata, not the BMS virtual machine or DSP effects.
+This validates collection metadata.

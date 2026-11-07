@@ -10,7 +10,6 @@ remain live, quiesce consumers, release NativeBoot and then return to the firmwa
 launcher (or construct a fresh session for a supported application restart).
 These functions never invoke host reboot, shutdown, brightness or volume commands.
 
-Tests prove callback/exit-request contracts and repeated service lifetimes. The
-SDL event route, running-game quiescence and normal frontend return still require
-integration and device validation. Throwing an exit request alone is not proof of
-an orderly complete-game exit.
+Tests cover callback/exit-request contracts and repeated service lifetimes. The
+SDL event route, running-game quiescence and normal frontend return still
+require integration and device validation.

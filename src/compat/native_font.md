@@ -23,12 +23,12 @@ An allocation span may include trailing bytes beyond the declared file; all
 font references must stay inside the declared file and their section.
 
 The admitted first-boot format is RFNT 1.4, big-endian, texture font type 1,
-FINF/TGLP/CWDH/CMAP sections, mapping methods 0/1/2, and GX I4/IA4/RGB5A3 sheets.
-All four pinned FontEncoding values select their existing reader. The six
-original RMGE01 fonts inspected are UTF16. RFNT 1.2, relocated RFNU, GLGR,
-unknown sections/map methods, and other sheet formats fail explicitly; they
-are not silently approximated. The parser requires the inspected section
-shapes with at most their ordinary four-byte alignment padding.
+FINF/TGLP/CWDH/CMAP sections, mapping methods 0/1/2, and GX I4/IA4/RGB5A3
+sheets. All four pinned FontEncoding values select their existing reader. The
+six original RMGE01 fonts inspected are UTF16. RFNT 1.2, relocated RFNU, GLGR,
+unknown sections/map methods, and other sheet formats are rejected. The parser
+requires the inspected section shapes with at most their ordinary four-byte
+alignment padding.
 
 `NativeFontData` owns decoded FINF/TGLP scalars and typed width/map arrays.
 Ordinary pointer links refer only to these stable native allocations. Map
@@ -41,7 +41,7 @@ leaves an unattached font unchanged. Attaching over an existing resource also
 returns false. Allocation failures propagate. The legacy `SetResource(buffer)`
 obtains bounds only for an exact live JKR archive resource or known allocation
 base, through the native archive resolver. It never guesses bounds from an
-unknown pointer's header. U8 interior resources use the explicit-size overload:
+unknown pointer's header. U8 interior resources use the size overload:
 TextBox obtains that size from `ResourceAccessor::GetResource` and cleans up
 its allocated font/string buffer before propagating attachment failure.
 
@@ -77,7 +77,7 @@ and attachment require no bound graphics context.
 
 ## Verification boundary
 
-`petari_native_fonts_test` calls actual adapted nw4r lookup/reader/metrics code:
+`petari_native_fonts_test` calls adapted nw4r lookup/reader/metrics code:
 all map methods, empty scans, missing/fallback characters, signed metrics,
 unaligned input, source immutability, copied setters, independent attachments,
 removal/reattachment, source-heap selection across temporary-heap destruction,
@@ -85,17 +85,16 @@ truncations, invalid links/cycles/indices/sheet spans, and unsupported formats.
 
 Passing original `.brfnt` paths additionally checks every 16-bit character code
 against a separate linear disk oracle and verifies original sheet pointers and
-rectangles. `--archive Font.arc` exercises actual JKR resource resolution and
+rectangles. `--archive Font.arc` exercises JKR resource resolution and
 GameSystemFontHolder's complete-font publication and malformed-second-font
 cleanup. The file-receive boundary in that test supplies the mounted archive;
-embedded archive discovery/decompression is explicitly outside that fixture.
-The message suite now links real fonts and tests TextBox's resource-size and
-failure-cleanup path. Its graphics boundaries still fail explicitly.
+embedded archive discovery/decompression is outside that fixture.
+The message suite now links the original fonts and tests TextBox's resource-size and
+failure-cleanup path. Its graphics boundaries still fail with an error.
 
 Automatic CharWriter captures pass host ASan/UBSan and SP tests for the five
 original Font.arc files, gradients and picture/message tags without fixture
-registrations. Tests cover independent/copy ownership, a one-source token budget,
-same-address reattachment without resetting the writer, and repeated scene
-clears. These are headless SDK/packet checks; they do not prove the font fix's
-physical screen rendering or gameplay.
-Original font assets are private validation inputs and are not shipped here.
+registrations. Tests cover independent/copy ownership, a one-source token
+budget, same-address reattachment without resetting the writer, and repeated
+scene clears. These are headless SDK/packet checks. Original font assets are
+private validation inputs and are not shipped here.

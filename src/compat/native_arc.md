@@ -14,11 +14,11 @@ fail before header access. U8 has no whole-archive size field from which an
 arbitrary input pointer could safely acquire a bound.
 
 The handle stores a validated source span and decoded scalar offsets/counts.
-Every 12-byte FST record is read explicitly in big-endian order; raw bytes are
-never overlaid with native structs. Validation is performed once. Subsequent
-operations reconstruct a bounded view from that layout and decode needed
-records. Handle initialization, reinitialization and destruction own no payload
-or persistent metadata allocations. Path formatting can use temporary strings.
+Every 12-byte FST record is read field by field in big-endian order. Validation
+is performed once. Subsequent operations reconstruct a bounded view from that
+layout and decode needed records. Handle initialization, reinitialization and
+destruction own no payload or persistent metadata allocations. Path formatting
+can use temporary strings.
 
 Source storage is borrowed and must remain live and immutable for all handles,
 file descriptors, directory iterators and returned member/name views. Closing
@@ -31,10 +31,10 @@ zero-initialized handle fails safely. Failed reinitialization clears validity.
 The original void* payload API is retained, but returned members are immutable
 original-endian spans, including interior pointers into caller-owned storage.
 They are not copies or native BRLYT/BRLAN/TPL/BWAV/BRFNT objects. The unsized
-resource resolver intentionally rejects such interior pointers, even when the
+resource resolver rejects such interior pointers, even when the
 whole U8 source is a game allocation. Consumers must retain the returned length
 and pass it to their bounded native readers. The parallel 0031 font patch owns
-the actual TextBox fallback change from GetResource('font', name, nullptr) to
+the TextBox fallback change from GetResource('font', name, nullptr) to
 capturing the length and calling bounded ResFont::SetResource.
 
 ## SDK and accessor behavior
@@ -47,7 +47,7 @@ skip. Current-directory formatting keeps its trailing slash and always bounds
 and terminates nonempty output buffers. Closed/invalid descriptors fail; failed
 opens and end-of-directory clear their result fields.
 
-The explicit nw4r Attach(data, size, root) validates the directory and rejects
+The nw4r Attach(data, size, root) validates the directory and rejects
 roots too long for its 127-byte field rather than truncating. The original
 no-size overload uses the same exact-span resolver. Constructors begin empty;
 a failed repeated attachment leaves no old archive masquerading as valid.
@@ -55,25 +55,23 @@ GetResource returns the exact member length, clears size on failure, and restore
 the exact starting current directory for both typed and recursive name lookup.
 FontRefLink/GetFont ownership and lookup are unchanged.
 
-Limits are 32 MiB per source, 65,536 entries, 64 directory levels, 255 bytes per name
-and 4096 bytes per lookup path. These are corruption/work bounds, not a mod
-compatibility promise. The pinned original U8 corpus contains four archives:
-SpeakerSe.arc is 59,424 bytes / 6 entries; each regional HomeButton.arc is 432,160
-bytes / 111 entries. No data files are committed.
+Limits are 32 MiB per source, 65,536 entries, 64 directory levels, 255 bytes per
+name and 4096 bytes per lookup path. These are corruption and work bounds. The
+pinned original U8 corpus contains four archives: SpeakerSe.arc is 59,424 bytes
+/ 6 entries; each regional HomeButton.arc is 432,160 bytes / 111 entries. No
+data files are committed.
 
-## Caller and proof boundary
+## Callers and tests
 
 IsbnManager::create uses ArcResourceAccessor::Attach(buffer,"./") and then
-GetResource before Layout::Build. That attachment/lookup sequence is exercised
-with the real accessor; the layout build and graphics path are not linked or
-claimed. Actual nw4r layout, material and animation consumers still need native
-payload decoders before these original bytes can be used by them. Separately,
+GetResource before Layout::Build. Tests run that attachment and lookup with the
+original accessor; the layout build and graphics path are not linked. Nw4r layout, material and animation consumers still need native payload decoders
+before these original bytes can be used by them. Separately,
 Game/System/LayoutHolder's RARC resource-size native overlay remains outside
 this U8 boundary.
 
-Host ASan/UBSan tests cover the actual C API and C ABI, real nw4r accessor,
+Host ASan/UBSan tests cover the C API and C ABI, original nw4r accessor,
 unaligned original storage, failure/reset states, borrowed lifetime, exact
 member bounds, directory semantics, input immutability and malformed tree/
 name/offset/count/depth limits. The four original U8 archives are checked with
-actual ARC/accessor calls for 339 entries and 320 files. AArch64 compile/link is a
-CPU compatibility check, not a graphics, boot, device-memory or frame-rate claim.
+ARC/accessor calls for 339 entries and 320 files.

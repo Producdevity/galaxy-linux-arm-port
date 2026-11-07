@@ -1,7 +1,7 @@
 # Native alarms
 
 Semantics source: pinned Petari `470e9cea44760a6c70851207a13c5caa68c4db37`,
-`src/RVL_SDK/os/OSAlarm.c`. Actual callers are MainLoopFramework's stack-allocated
+`src/RVL_SDK/os/OSAlarm.c`. Callers are MainLoopFramework's stack-allocated
 GPU timeout, SpkSpeakerCtrl's periodic update, and RVLFaceLib's asynchronous CRC
 and NAND retry callbacks. No derivative port implementation is used.
 
@@ -16,8 +16,7 @@ Periodic deadlines retain their original start alignment and skip elapsed
 periods. Equal deadlines retain insertion order, including periodic reinsertion.
 A one-shot clears its handler before dispatch; periodic alarms are reinserted
 before dispatch, matching the SDK. Rearming a pending alarm requires cancellation.
-Invalid handlers, nonpositive periods, overflow and capacity exhaustion fail
-explicitly. Cancellation is idempotent. Tags and user data retain native pointers.
+Invalid handlers, nonpositive periods, overflow and capacity exhaustion fail. Cancellation is idempotent. Tags and user data retain native pointers.
 
 All public mutations acquire the native interrupt gate before the service mutex.
 The worker waits without that gate, then acquires both locks and reselects the
@@ -38,5 +37,4 @@ Wii speaker transport, NAND, CRC resource ingestion and VI are separate work.
 
 Tests cover ordering and queue changes, self rearm, delayed periodic callbacks,
 foreign cancellation/shutdown barriers, critical-section cancel/free, restart,
-and explicit invalid-contract failures. These establish timer and lifetime
-behavior, not audio cadence, GPU recovery or real-time scheduling guarantees.
+and invalid-contract failures. These cover timer and lifetime behavior.

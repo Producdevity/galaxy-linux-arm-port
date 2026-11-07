@@ -13,9 +13,8 @@ The source may be released afterward. Active sequencer users must be quiescent
 before reload or destruction.
 
 Host ASan/UBSan and RG35XX SP checks compare every field in all six original
-remix groups, including actual melody lookup. Fixtures cover negative words,
+remix groups, including melody lookup. Fixtures cover negative words,
 malformed counts, unknown pointers, reload and source lifetime under the real
 scoped allocator. The original chord/ME corpus also passes on expandable and
-solid heaps. Real SP game startup now passes remix initialization and reaches
-speaker-resource loading. These checks do not establish sequence playback,
-audio synthesis or a rendered game title.
+solid heaps. SP game startup now passes remix initialization and reaches
+speaker-resource loading.

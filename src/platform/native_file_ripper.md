@@ -11,10 +11,10 @@ implementations. No predecessor port code is used.
 
 `FileRipper::setup` owns one buffer on the selected JKR heap. Its size must be
 at least 32 and a multiple of 32, within the native signed allocation limit.
-The actual GameSystem call uses 128 KiB. Setup and shutdown require quiescent
+The GameSystem call uses 128 KiB. Setup and shutdown require quiescent
 callers, and the setup heap must remain live until shutdown. Repeated live
 setup fails; shutdown is idempotent and releases the buffer/mutex. A mutex
-serializes all loads using this storage. Calls before setup fail explicitly.
+serializes all loads using this storage. Calls before setup fail with an error.
 
 The native target excludes the original `src/Game/System/FileRipper.cpp` and
 links `native_file_ripper.cpp`. The obsolete internal streaming declarations
@@ -23,7 +23,7 @@ Native callers check available bytes before invoking it. Files shorter than
 four bytes remain raw; a recognized Yaz0 header requires 16 physical bytes.
 Yay0 decompression fails, while `decompress=false` copies either format raw.
 
-A stream uses the actual opened `DVDFileInfo.length`, never aligned EOF padding,
+A stream uses the opened `DVDFileInfo.length`, never aligned EOF padding,
 as its input limit. Reads are sequential, bounded, priority 2, and must return
 exactly the requested count. Failure returns immediately instead of retrying
 forever. The raw output is rounded to 32 bytes and its tail is zeroed, preserving
@@ -45,7 +45,7 @@ uses positive 64-byte alignment; other values retain the original negative
 64-byte direction. FileLoaderThread's existing request-direction conversion
 remains unchanged. Legacy nonnull destinations require an exact known native
 allocation/resource extent. Unknown/interior pointers and zero extents fail.
-The overload accepting an explicit capacity admits other caller-owned spans.
+The overload accepting a capacity admits other caller-owned spans.
 The caller keeps supplied storage and its source archive/cache live throughout
 the call. Raw capacity includes the 32-byte tail. Failed caller-owned output may
 contain a partial write but is never freed or returned as successful output.
@@ -73,24 +73,23 @@ retains the original caller ownership and works with native `delete[]`.
 
 ## Verification and remaining gate
 
-`petari_native_file_ripper_test` uses actual native DVD, heaps, FileRipper and
+`petari_native_file_ripper_test` uses native DVD, heaps, FileRipper and
 FileUtil code. It covers raw/empty/Yaz0 data, raw compressed copies, 32-byte and
 128-KiB input boundaries, maximum-distance and overlapping long back-references,
 truncated headers/tokens, invalid distances/sizes, unsupported Yay0, exact and
-explicit destination capacities, empty archive resources, signed allocation
+destination capacities, empty archive resources, signed allocation
 direction, heap restoration, four parallel callers, mutex-wait cancellation,
 64-MiB decode cancellation, and I/O failure after destination allocation.
 Archive/asset regressions accompany the shared decoder/resolver changes.
 
-Optional corpus arguments compare actual FST/DVD loads with raw/memory-decoded
+Optional corpus arguments compare FST/DVD loads with raw/memory-decoded
 bytes, or `--corpus-reference FST FILES REFERENCES /paths...` compares external
 reference files (path slashes replaced by underscores). Four original startup
 archives were checked against outputs of the frozen pre-refactor asset binary:
-Font.arc, Message.arc, ObjNameTable.arc and TitleLogo.arc. Input/output hashes
-and oracle identity remain private evidence; no original assets are shipped.
+Font.arc, Message.arc, ObjNameTable.arc and TitleLogo.arc. Input and output
+hashes stay private, and no original assets are shipped.
 
 Host ASan/UBSan and AArch64 compilation/linkage are required. The separate
 [native loader contract](native_file_loader.md) covers synchronized completion,
 multiple receivers, failure publication, and archive-before-backing teardown.
-FileRipper setup/shutdown must surround quiesced loader users. These component
-tests do not establish a complete game boot or rendering.
+FileRipper setup/shutdown must surround quiesced loader users.

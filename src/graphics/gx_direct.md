@@ -19,11 +19,11 @@ values and texture images reach the GPU as raster state or uniforms.
 same vertex and fragment GLSL as `plan_gles_draw` through the shared
 `gles_fragment_source`. `plan_direct_state` runs `capture_raster`,
 `plan_gles_raster`, `describe_texture` and the sampling checks, producing the
-uniform values `plan_gles_draw` computes. Host parity tests and a real-game
+uniform values `plan_gles_draw` computes. Host parity tests and an in-game
 on-device comparison of 72,112 draws found identical sources, raster plans,
 uniforms, transform rows and vertices.
 
-Deliberately omitted: the CPU per-vertex transform proofs (clip-disabled domain,
+Omitted: the CPU per-vertex transform proofs (clip-disabled domain,
 visible projective Q sign, overflow), the all-offscreen discard shortcut and the
 full-screen replacement detection. The GPU evaluates the submitted values as
 given; an omitted full replacement only costs an EFB format reinterpretation.

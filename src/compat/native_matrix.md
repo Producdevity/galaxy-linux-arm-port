@@ -35,11 +35,10 @@ partial overlap is outside the contract. Count 0 performs no access, and count 1
 transforms one vector. These small counts safely extend the SDK's pipelined loop,
 whose game/JParticle callers all pass 2. Copies preserve stored float bits.
 
-The tests exercise the actual exported functions and retained scalar sources:
-C linkage, cancellation-sensitive accumulation, aliases and canaries, singular
-and near-singular returns, independent long-double elimination, Rodrigues
-rotation, quaternion orthonormality, and GX projection depth (-1 near, 0 far).
-Host tests and AArch64 linking do not establish gameplay or device performance.
+The tests exercise the exported functions and retained scalar sources: C
+linkage, cancellation-sensitive accumulation, aliases and canaries, singular and
+near-singular returns, independent long-double elimination, Rodrigues rotation,
+quaternion orthonormality, and GX projection depth (-1 near, 0 far).
 
 Radian, degree and turn table indexing preserves the original rounded float
 product followed by signed-word truncation/saturation, then low-bit table wrap.

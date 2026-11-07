@@ -4,7 +4,7 @@ The decoder consumes canonical sample bytes without allocations or source
 mutation. JAS format 0 decodes a nine-byte AFC frame into sixteen signed samples;
 formats 2 and 3 decode signed PCM8 and big-endian PCM16. AFC predictor coefficients
 come from Petari's canonical `DSPADPCM_FILTER` table. History contains the two
-most recent saturated samples and is returned explicitly for the next frame or
+most recent saturated samples and is returned for the next frame or
 restoration at an encoded frame. Negative fixed-point predictions round downward.
 Input and coefficient extents are checked before decoding.
 
