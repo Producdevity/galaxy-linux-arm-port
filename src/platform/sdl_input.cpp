@@ -102,10 +102,12 @@ void SdlInput::poll(std::uint64_t time) {
     float aim_x = axis(state.pad, SDL_CONTROLLER_AXIS_RIGHTX), aim_y = -axis(state.pad, SDL_CONTROLLER_AXIS_RIGHTY);
     // ANALOG_STICKS can be wrong, so a right stick only counts once it has moved.
     if (std::hypot(aim_x, aim_y) > .5f) state.right_stick_seen = true;
-    // Without a right stick, screens that stop Mario aim with what would move him.
-    const bool menu_aims = !state.right_stick_seen && menu_pointer();
+    // Screens that stop Mario (patch 0200) aim with the left stick too, which then moves only the
+    // pointer; without a right stick their D-pad aims as well.
+    const bool menu = menu_pointer();
+    const bool menu_dpad_aims = menu && !state.right_stick_seen;
     // Without any stick the D-pad moves Mario, and the left trigger turns it into the camera.
-    const bool dpad_moves = state.sticks == 0 && !right_trigger && !left_trigger && !menu_aims;
+    const bool dpad_moves = state.sticks == 0 && !right_trigger && !left_trigger && !menu_dpad_aims;
     // The triggers also modify the D-pad, so their controls act only without it, and the right
     // trigger's only once a right stick has moved.
     const bool dpad_held = dx || dy;
@@ -134,9 +136,11 @@ void SdlInput::poll(std::uint64_t time) {
             {SDL_CONTROLLER_BUTTON_DPAD_UP, WPAD_BUTTON_UP}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, WPAD_BUTTON_DOWN}};
         for (const auto& mapping : dpad) if (button(state.pad, mapping.input)) raw.button |= mapping.output;
     }
-    if ((right_trigger || menu_aims) && (dx || dy)) { aim_x = float(dx); aim_y = float(dy); }
-    else if (menu_aims) { aim_x = x; aim_y = y; }
+    if (menu) { aim_x += x; aim_y += y; x = y = 0; }
+    if ((right_trigger || menu_dpad_aims) && (dx || dy)) { aim_x = float(dx); aim_y = float(dy); }
     else if (dpad_moves && x == 0 && y == 0) { x = float(dx); y = float(dy); }
+    const float aim_length = std::hypot(aim_x, aim_y);
+    if (aim_length > 1) { aim_x /= aim_length; aim_y /= aim_length; }
     const float length = std::hypot(x, y);
     if (length > 1) { x /= length; y /= length; }
     raw.fsStickX = static_cast<s8>(std::lround(x * 71)); raw.fsStickY = static_cast<s8>(std::lround(y * 71));

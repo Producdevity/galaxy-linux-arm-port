@@ -26,10 +26,15 @@ for camera turns and first-person view. The right trigger plus the D-pad moves t
 pointer on every device: PortMaster's ANALOG_STICKS can be wrong, and a device that
 reports a stick it lacks must still reach the file select. For the same reason a
 right stick only counts once it has moved, and until then the right trigger is not
-B. Until then the game's pointer screens that stop Mario (patch 0200: file select,
-star select, pause, yes/no, the dome's galaxy map, launchers) also take the D-pad
-and left stick as the pointer, without the trigger, and D-pad presses still reach
-the game. With ANALOG_STICKS at zero the D-pad moves Mario and the left trigger
+B.
+
+The game's pointer screens that stop Mario (patch 0200: file select, star select,
+pause, yes/no, the storybook, the dome's galaxy map, launchers) take the left stick
+as the pointer too, added to the right stick and kept within the right stick's
+range. There the left stick reaches the game only as the pointer: the star list,
+storybook and Mii pages would otherwise also turn on the same push, and the D-pad
+still turns them. Until a right stick has moved, those screens also aim with the
+D-pad without the trigger, and D-pad presses still reach the game. With ANALOG_STICKS at zero the D-pad moves Mario and the left trigger
 turns it into the camera.
 Settings can exchange each side's shoulder and trigger buttons; the right trigger
 stays the pointer modifier. `swap_l` exchanges the left pair before the controls are
