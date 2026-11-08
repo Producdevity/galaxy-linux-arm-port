@@ -14,7 +14,8 @@ does not contain the file, so updates leave it in place.
 
 `jump`, `star_bit`, `spin`, `camera` and `crouch` are Remote A and B, the shake,
 and Nunchuk C and Z. Each takes one or more of `a`, `b`, `x`, `y`, `l1`, `r1`,
-`l2` and `r2`, separated by spaces or commas. The defaults are those of
+`l2` and `r2`, separated by spaces or commas. Face buttons are named as printed in
+the Nintendo layout (`sdl_input.md`). The defaults are those of
 `sdl_input.md`: `jump=a r1`, `star_bit=b r2`, `spin=x`, `camera=y`, `crouch=l1`;
 `swap_r=1` in `settings.txt` makes them `jump=a r2` and `star_bit=b r1`. Start,
 Select, Guide, the sticks and the D-pad are fixed, as are the triggers' pointer

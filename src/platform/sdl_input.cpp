@@ -14,6 +14,11 @@ float axis(SDL_GameController* pad, SDL_GameControllerAxis name) {
     return float(value > 0 ? value - deadzone : value + deadzone) / float(32768 - deadzone);
 }
 bool button(SDL_GameController* pad, SDL_GameControllerButton name) { return SDL_GameControllerGetButton(pad, name) != 0; }
+// Handhelds print the Nintendo layout: A on the right, B below, X above and Y on the left. SDL
+// names buttons by their place in the Xbox layout (A below, B on the right), so each printed
+// label reads the SDL button in its place.
+constexpr SDL_GameControllerButton labelled_a = SDL_CONTROLLER_BUTTON_B, labelled_b = SDL_CONTROLLER_BUTTON_A,
+                                   labelled_x = SDL_CONTROLLER_BUTTON_Y, labelled_y = SDL_CONTROLLER_BUTTON_X;
 // A face-button press stands in for shaking the Remote. The game reads a swing
 // when the acceleration moves at least 1 g from its value 100 ms earlier, so a
 // press steps 1.5 g sideways, holds past that window, then eases back too slowly
@@ -105,8 +110,8 @@ void SdlInput::poll(std::uint64_t time) {
     // trigger's only once a right stick has moved.
     const bool dpad_held = dx || dy;
     const bool held[pad_button_count]{
-        button(state.pad, SDL_CONTROLLER_BUTTON_A), button(state.pad, SDL_CONTROLLER_BUTTON_B),
-        button(state.pad, SDL_CONTROLLER_BUTTON_X), button(state.pad, SDL_CONTROLLER_BUTTON_Y), left_shoulder,
+        button(state.pad, labelled_a), button(state.pad, labelled_b), button(state.pad, labelled_x),
+        button(state.pad, labelled_y), left_shoulder,
         button(state.pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), left_trigger && !dpad_held,
         right_trigger && state.right_stick_seen && !dpad_held};
     const auto active = [&](Action action) {

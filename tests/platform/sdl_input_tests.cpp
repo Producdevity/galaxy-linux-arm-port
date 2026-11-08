@@ -11,6 +11,8 @@
 #include <stdexcept>
 #include <vector>
 namespace {
+// The handheld's printed labels by SDL place: A right, B below, X above, Y left.
+constexpr auto label_a=SDL_CONTROLLER_BUTTON_B,label_b=SDL_CONTROLLER_BUTTON_A,label_x=SDL_CONTROLLER_BUTTON_Y,label_y=SDL_CONTROLLER_BUTTON_X;
 void require(bool ok, const char* message) { if (!ok) { std::fprintf(stderr,"SDL input: %s (%s)\n",message,SDL_GetError()); std::abort(); } }
 using SetButton=int (*)(SDL_Joystick*,int,Uint8);
 using SetAxis=int (*)(SDL_Joystick*,int,Sint16);
@@ -89,14 +91,14 @@ void verify_kpad_spin(int index,SDL_Joystick* joystick,SetButton set_button,SetA
         auto tap=[&](SDL_GameControllerButton button){set_button(joystick,button,1);frame();set_button(joystick,button,0);};
         for(unsigned i=0;i<60;++i)frame();
         require(swings==0,"no swing at rest");
-        tap(SDL_CONTROLLER_BUTTON_X);for(unsigned i=0;i<60;++i)frame();
+        tap(label_x);for(unsigned i=0;i<60;++i)frame();
         require(swings==1&&!swinging,"one press reads as exactly one swing");
-        tap(SDL_CONTROLLER_BUTTON_X);for(unsigned i=0;i<6;++i)frame();
-        tap(SDL_CONTROLLER_BUTTON_X);for(unsigned i=0;i<60;++i)frame();
+        tap(label_x);for(unsigned i=0;i<6;++i)frame();
+        tap(label_x);for(unsigned i=0;i<60;++i)frame();
         require(swings==3,"a press during the ease-back is another single swing");
-        set_button(joystick,SDL_CONTROLLER_BUTTON_X,1);for(unsigned i=0;i<60;++i)frame();
+        set_button(joystick,label_x,1);for(unsigned i=0;i<60;++i)frame();
         require(swings==4,"holding the button spins once");
-        set_button(joystick,SDL_CONTROLLER_BUTTON_X,0);
+        set_button(joystick,label_x,0);
     }
     root->destroy();require(galaxy::compat::reset_heap_arena_configuration(),"spin fixture teardown");work_heap=nullptr;
 }
@@ -137,11 +139,15 @@ int main() {
         set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_UP,1);
         raw = sample(); require(raw.button == WPAD_BUTTON_A,"right trigger aiming holds no B");
         set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_UP,0);
-        set_button(joystick,SDL_CONTROLLER_BUTTON_A,1); set_button(joystick,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);
+        set_button(joystick,label_a,1); set_button(joystick,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);
         raw = sample(); require(raw.button == (WPAD_BUTTON_A|WPAD_BUTTON_B),"releasing one A binding keeps A held");
+        release_all(); set_button(joystick,label_a,1);
+        raw = sample(); require(raw.button == WPAD_BUTTON_A,"the right face button is A");
+        release_all(); set_button(joystick,label_b,1);
+        raw = sample(); require(raw.button == WPAD_BUTTON_B,"the bottom face button is B");
         release_all();
-        set_button(joystick,SDL_CONTROLLER_BUTTON_Y,1); set_button(joystick,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1); set_button(joystick,SDL_CONTROLLER_BUTTON_X,1);
-        raw = sample(); require(raw.button == (WPAD_BUTTON_C|WPAD_BUTTON_Z),"north is C, left shoulder Z, west only shakes");
+        set_button(joystick,label_y,1); set_button(joystick,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1); set_button(joystick,label_x,1);
+        raw = sample(); require(raw.button == (WPAD_BUTTON_C|WPAD_BUTTON_Z),"Y is C, left shoulder Z, X only shakes");
         release_all();
         set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1); set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_UP,1);
         raw = sample(); require(raw.button == (WPAD_BUTTON_RIGHT|WPAD_BUTTON_UP) && raw.fsStickX == 0 && raw.fsStickY == 0,"two-stick D-pad is the Remote's camera pad");
@@ -182,13 +188,13 @@ int main() {
         galaxy::platform::SdlInput input(index, 2, controls);
         std::uint64_t time = 0;
         auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
-        set_button(joystick,SDL_CONTROLLER_BUTTON_B,1);
+        set_button(joystick,label_b,1);
         auto raw = sample(); require(raw.button == WPAD_BUTTON_A,"moved jump");
-        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_A,1);
+        release_all(); set_button(joystick,label_a,1);
         raw = sample(); require(raw.button == WPAD_BUTTON_B,"moved Star Bit");
         release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1);
         raw = sample(); require(raw.button == WPAD_BUTTON_Z,"moved crouch");
-        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1); set_button(joystick,SDL_CONTROLLER_BUTTON_X,1);
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1); set_button(joystick,label_x,1);
         raw = sample(); require(raw.button == 0,"unbound buttons do nothing");
         release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERLEFT,32767);
         raw = sample(); require(raw.button == WPAD_BUTTON_C,"left trigger control without the D-pad");
@@ -199,7 +205,7 @@ int main() {
         raw = sample(); require(raw.button == 0,"an unbound right trigger only aims");
         release_all();
         bool spun = false;
-        set_button(joystick,SDL_CONTROLLER_BUTTON_Y,1);
+        set_button(joystick,label_y,1);
         for (unsigned i=0;i<5;++i) { raw = sample(); spun |= raw.accX != 0; }
         require(spun && raw.button == 0,"moved spin shakes");
         release_all();

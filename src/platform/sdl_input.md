@@ -5,10 +5,17 @@ PortMaster. It opens the first recognized controller, supplies channel zero as a
 Remote/Nunchuk pair, and reports other channels disconnected. Sampling and hotplug
 handling stay on the application's input owner thread.
 
-SDL A and the right shoulder are Remote A; SDL B is Remote B, so is the right
-trigger once a right stick has moved, so the right thumb can keep aiming while
-holding or firing. Y is C, the left shoulder Z, Start plus, Guide Home, and Back
-recenters the pointer; the game reads minus only in "any button" checks.
+Face buttons are read by their printed labels in the Nintendo layout these
+handhelds use: A on the right, B below, X above, Y on the left. SDL names buttons
+by their place in the Xbox layout, and the firmware mappings follow it (with
+KNULLI's and muOS's default maps, the right button is SDL B), so label A reads SDL
+B, label B SDL A, label X SDL Y and label Y SDL X. A firmware setting that swaps
+the face buttons swaps them in the game too.
+
+A and the right shoulder are Remote A; B is Remote B, so is the right trigger
+once a right stick has moved, so the right thumb can keep aiming while holding or
+firing. Y is C, the left shoulder Z, Start plus, Guide Home, and Back recenters
+the pointer; the game reads minus only in "any button" checks.
 `options.txt` (`port_options.md`) can move Remote A and B, the shake, C and Z to
 any of A, B, X, Y, the shoulders and the triggers. The triggers keep their
 pointer and camera roles, so a control on a trigger acts only while no D-pad

@@ -5,7 +5,8 @@
 #include <string>
 
 namespace galaxy::platform {
-// The handheld buttons a control can move to, named by their SDL game controller positions.
+// The handheld buttons a control can move to, named as printed in the Nintendo layout: A on the
+// right, B below, X above, Y on the left.
 enum class PadButton : unsigned { a, b, x, y, l1, r1, l2, r2 };
 constexpr unsigned pad_button_count = 8;
 // "a", "b", "x", "y", "l1", "r1", "l2" or "r2".
