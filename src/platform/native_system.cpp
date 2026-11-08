@@ -17,6 +17,7 @@ namespace {
 std::atomic<bool> widescreen{false};
 std::atomic<int> wide_screen_units{832};
 std::atomic<int> star_bit_reach{1};
+std::atomic<int> pointer_speed{3};
 std::atomic<int> language{0}, next_language{0};
 std::atomic<unsigned> disc_languages{0b111};
 std::atomic<bool> european{false};
@@ -34,6 +35,7 @@ void save_settings() {
     {
         std::ofstream output(temporary, std::ios::trunc);
         output << "star_bit_reach=" << star_bit_reach.load(std::memory_order_relaxed) << '\n';
+        output << "pointer_speed=" << pointer_speed.load(std::memory_order_relaxed) << '\n';
         output << "language=" << next_language.load(std::memory_order_relaxed) << '\n';
         if (swap_right.load(std::memory_order_relaxed)) output << "swap_r=1\n";
         if (swap_left.load(std::memory_order_relaxed)) output << "swap_l=1\n";
@@ -70,6 +72,8 @@ void galaxy::platform::load_settings(const char* directory) {
         int level = 0;
         if (std::sscanf(line.c_str(), "star_bit_reach=%d", &level) == 1 && level >= 1 && level <= star_bit_reach_levels)
             ::star_bit_reach.store(level, std::memory_order_relaxed);
+        if (std::sscanf(line.c_str(), "pointer_speed=%d", &level) == 1 && level >= 1 && level <= pointer_speed_levels)
+            ::pointer_speed.store(level, std::memory_order_relaxed);
         int saved = 0;
         if (std::sscanf(line.c_str(), "language=%d", &saved) == 1 && saved >= 0 && saved < language_count) {
             ::language.store(saved, std::memory_order_relaxed);
@@ -83,6 +87,11 @@ int galaxy::platform::star_bit_reach() { return ::star_bit_reach.load(std::memor
 void galaxy::platform::set_star_bit_reach(int level) {
     level = std::clamp(level, 1, star_bit_reach_levels);
     if (::star_bit_reach.exchange(level, std::memory_order_relaxed) != level) save_settings();
+}
+int galaxy::platform::pointer_speed() { return ::pointer_speed.load(std::memory_order_relaxed); }
+void galaxy::platform::set_pointer_speed(int level) {
+    level = std::clamp(level, 1, pointer_speed_levels);
+    if (::pointer_speed.exchange(level, std::memory_order_relaxed) != level) save_settings();
 }
 bool galaxy::platform::swap_right_buttons() { return ::swap_right.load(std::memory_order_relaxed); }
 bool galaxy::platform::swap_left_buttons() { return ::swap_left.load(std::memory_order_relaxed); }

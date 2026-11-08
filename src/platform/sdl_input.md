@@ -21,7 +21,8 @@ any of A, B, X, Y, the shoulders and the triggers. The triggers keep their
 pointer and camera roles, so a control on a trigger acts only while no D-pad
 direction is held, and on the right trigger only once a right stick has moved,
 as B does by default. The left
-trigger slows the pointer. The D-pad is the Remote's D-pad, which the game reads
+trigger slows the pointer, and the pause menu's Pointer Speed scales it
+(`native_system.md`). The D-pad is the Remote's D-pad, which the game reads
 for camera turns and first-person view. The right trigger plus the D-pad moves the
 pointer on every device: PortMaster's ANALOG_STICKS can be wrong, and a device that
 reports a stick it lacks must still reach the file select. For the same reason a

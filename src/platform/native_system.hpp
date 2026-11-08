@@ -18,6 +18,12 @@ constexpr int star_bit_reach_levels = 5;
 int star_bit_reach();
 void set_star_bit_reach(int level);
 
+// How fast the controls move the pointer, from the pause menu's Options: 3 is the port's own
+// speed, 1 and 2 slower, 4 and 5 faster. Changes are saved at once.
+constexpr int pointer_speed_levels = 5;
+int pointer_speed();
+void set_pointer_speed(int level);
+
 // The USA disc holds the first three languages and a PAL disc more. The game loads its text at
 // boot, so a change is saved at once and shows at the next start: language() is this run's,
 // next_language() the saved one.

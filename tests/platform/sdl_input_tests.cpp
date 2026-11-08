@@ -1,4 +1,5 @@
 #include "platform/sdl_input.hpp"
+#include "platform/native_system.hpp"
 #include "compat/native_heap.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <revolution/kpad.h>
@@ -163,6 +164,16 @@ int main() {
         for (unsigned i=0;i<20;++i) raw = sample();
         const int slow = raw.obj[0].x - neutral.obj[0].x;
         require(slow < 0 && slow * 2 > fast && raw.button == 0,"left trigger slows the pointer");
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,0);
+        galaxy::platform::set_pointer_speed(5); set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767);
+        for (unsigned i=0;i<20;++i) raw = sample();
+        const int faster = raw.obj[0].x - neutral.obj[0].x;
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,0);
+        galaxy::platform::set_pointer_speed(1); set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767);
+        for (unsigned i=0;i<20;++i) raw = sample();
+        const int slower = raw.obj[0].x - neutral.obj[0].x;
+        require(faster < fast && slower < 0 && slower > fast,"Pointer Speed scales the pointer");
+        galaxy::platform::set_pointer_speed(3);
         release_all();
         bool backwards=false; try { input.poll(0); } catch(const std::invalid_argument&) { backwards=true; } require(backwards,"time validation");
     }

@@ -76,10 +76,6 @@ The controls are `jump`, `star_bit`, `spin`, `camera` and `crouch`, each with on
 or more of `a`, `b`, `x`, `y`, `l1`, `r1`, `l2` and `r2`. The button prompts
 follow. Restart the game after editing.
 
-The game's language is on the pause menu's Options screen, shown from the next
-start. The USA disc has English, Spanish and French; the European disc also has
-its other languages.
-
 Guide opens the HOME menu: move with the D-pad and choose Exit to quit, or press
 Start + Select.
 
@@ -100,11 +96,20 @@ on screens narrower than 16:9. To choose the shape, set `display=` in
 
 ## Options
 
-Press Start during play and choose Options. Star Bit Reach sets how close the
-pointer must come to a Star Bit to collect it: one star is the original game,
-two to four stars reach further, and five stars collect every Star Bit on
-screen. Change it with left and right, or point at a star and press A. The
-setting is kept in `smg/saves/settings.txt`.
+Press Start during play and choose Options.
+
+- Star Bit Reach sets how close the pointer must come to a Star Bit to collect
+  it: one star is the original game, two to four stars reach further, and five
+  stars collect every Star Bit on screen.
+- Pointer Speed sets how fast the sticks and D-Pad move the pointer: three stars
+  is the port's usual speed, fewer is slower and more is faster.
+- Language switches to the next language, used from the next start. The USA
+  disc has English, Spanish and French; the European disc also has its other
+  languages.
+
+On the Star Bit Reach and Pointer Speed pages, change the setting with left and
+right, or point at a star and press A. The settings are kept in
+`smg/saves/settings.txt`.
 
 ## Compile
 

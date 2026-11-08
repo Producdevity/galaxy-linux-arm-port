@@ -35,13 +35,23 @@ PAL differences are three small fixes that don't depend on disc data
 a 50 Hz console). PAL's 50 Hz mode isn't used, so that disc plays at 60 Hz too.
 
 Port settings live in `settings.txt` in the save directory, outside the NAND
-tree, and are read before boot. Star Bit reach is the only one: level 1 is the
-original game; levels 2 to 4 let the pointer collect a Star Bit within 1.5, 2 or
-3 times its screen radius, at any depth; level 5 collects every Star Bit on
-screen. All levels apply only while the game lets the pointer point (most
-cutscenes do not) and only to Star Bits it would let the pointer collect at that
-moment. The pause menu's Options screen (Petari patch 0196) changes it; each
-change is written at once.
+tree, and are read before boot. Star Bit reach: level 1 is the original game;
+levels 2 to 4 let the pointer collect a Star Bit within 1.5, 2 or 3 times its
+screen radius, at any depth; level 5 collects every Star Bit on screen. All
+levels apply only while the game lets the pointer point (most cutscenes do not)
+and only to Star Bits it would let the pointer collect at that moment. Pointer
+speed: levels 1 to 5 move the pointer at 0.5, 0.7, 1, 1.4 and 2 times the
+port's speed (`sdl_input.cpp`), 3 by default. The pause menu's Options screen
+(Petari patches 0196 and 0206) changes both; each change is written at once.
+
+Patch 0206 fits the pause menu's buttons and the Options screen to the layout.
+The pause menu's two buttons shrink to 0.8 and stack with an Options button in
+three equal slots between the title band and the counters. Extra buttons are
+the comet retry layout's upper button on its own, the same pill the pause menu
+uses, with text room for the longest label. The Options list stacks Star Bit
+Reach, Pointer Speed, Language and Back in four slots, with the counters put
+away. A setting's page shows its name and current step in the title band, five
+large stars in the middle and Back in the last slot.
 
 CPU cache-range requests validate spans and establish a full host memory fence.
 The native GX path snapshots CPU data instead of submitting CPU addresses to

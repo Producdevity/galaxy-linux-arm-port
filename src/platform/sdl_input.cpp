@@ -1,4 +1,5 @@
 #include "platform/sdl_input.hpp"
+#include "platform/native_system.hpp"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,8 @@ float axis(SDL_GameController* pad, SDL_GameControllerAxis name) {
     return float(value > 0 ? value - deadzone : value + deadzone) / float(32768 - deadzone);
 }
 bool button(SDL_GameController* pad, SDL_GameControllerButton name) { return SDL_GameControllerGetButton(pad, name) != 0; }
+// The pause menu's Pointer Speed, 1 to 5, scales the pointer; 3 keeps the port's own speed.
+constexpr float pointer_speed_scales[pointer_speed_levels]{.5f, .7f, 1.f, 1.4f, 2.f};
 // Handhelds print the Nintendo layout: A on the right, B below, X above and Y on the left. SDL
 // names buttons by their place in the Xbox layout (A below, B on the right), so each printed
 // label reads the SDL button in its place.
@@ -144,7 +147,7 @@ void SdlInput::poll(std::uint64_t time) {
     const float length = std::hypot(x, y);
     if (length > 1) { x /= length; y /= length; }
     raw.fsStickX = static_cast<s8>(std::lround(x * 71)); raw.fsStickY = static_cast<s8>(std::lround(y * 71));
-    const float speed = state.sticks > 0 && left_trigger ? .6f : 1.5f;
+    const float speed = (state.sticks > 0 && left_trigger ? .6f : 1.5f) * pointer_speed_scales[pointer_speed() - 1];
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * speed, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * speed, -1.f, 1.f);
     if (button(state.pad, SDL_CONTROLLER_BUTTON_BACK)) state.pointer_x = state.pointer_y = 0;
