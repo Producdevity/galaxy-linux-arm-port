@@ -21,6 +21,11 @@ void RenderPacer::set_min_interval(unsigned min_interval) noexcept {
 
 bool RenderPacer::begin_frame(bool on_time) noexcept {
     frame_thread_.store(std::this_thread::get_id(), std::memory_order_relaxed);
+    if (planned_logic_) {
+        // The cadence frame after this one is prepared by this frame, not the one before.
+        planned_logic_ = unprepared_ = drawing_ = pending_ = false;
+        return false;
+    }
     const bool prepared = !unprepared_;
     unprepared_ = false;
     since_draw_ = std::min(since_draw_ + 1, max_interval);
@@ -32,10 +37,13 @@ bool RenderPacer::begin_frame(bool on_time) noexcept {
 
 bool RenderPacer::prepare_next_frame() noexcept {
     if (frame_thread_.load(std::memory_order_relaxed) != std::this_thread::get_id()) return true;
+    if (planned_logic_) return false;
     if (std::min(since_draw_ + 1, max_interval) >= interval_) return true;
     unprepared_ = true;
     return false;
 }
+
+void RenderPacer::plan_logic_frame() noexcept { planned_logic_ = true; }
 
 RenderPacer& main_render_pacer() noexcept {
     static RenderPacer pacer;

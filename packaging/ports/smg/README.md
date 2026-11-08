@@ -41,7 +41,7 @@ helps the next release prepare them for everyone.
 | L1 | Z |
 | L2 | Slow pointer |
 | Start | + |
-| Select | Center the pointer |
+| Select | Center the pointer; hold to speed up or skip a cutscene |
 | Guide | HOME |
 | Left stick | Nunchuk stick |
 | Right stick, or R2 + D-Pad | Pointer |
@@ -50,6 +50,10 @@ helps the next release prepare them for everyone.
 
 The Star Ball and the Ray, which you steer by tilting the Remote on a Wii, steer
 with the stick.
+
+Hold Select during a cutscene to play it faster, up to four times its speed as
+far as the device keeps up. Holding Select for half a second during a movie, such
+as the prologue, skips the movie.
 
 The game's button prompts show these buttons instead of the Wii's.
 

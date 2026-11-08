@@ -125,5 +125,26 @@ int main() {
         std::thread([&] { other = pacer.prepare_next_frame(); }).join();
         require(other && !pacer.prepare_next_frame(), "only the frame thread skips preparation");
     }
+    {
+        RenderPacer pacer;
+        run(pacer, 60, 10 * ms, 6 * ms);
+        for (unsigned i = 0; i < 30; ++i) {
+            pacer.plan_logic_frame();
+            require(!pacer.prepare_next_frame(), "a planned logic-only frame skips preparation");
+            require(!pacer.begin_frame(true), "a planned logic-only frame does not draw");
+            pacer.end_frame(1000 * ms);
+        }
+        require(pacer.interval() == 1 && run(pacer, 10, 10 * ms, 6 * ms) == std::string(10, 'D'),
+                "planned logic-only frames leave the cadence and the averages as they were");
+    }
+    {
+        RenderPacer pacer(2);
+        pacer.begin_frame(true);
+        require(pacer.begin_frame(true), "the cadence draws before the planned frame");
+        pacer.plan_logic_frame();
+        require(!pacer.begin_frame(true), "the planned frame runs logic only");
+        require(!pacer.prepare_next_frame() && !pacer.begin_frame(true), "the cadence resumes where it was");
+        require(pacer.prepare_next_frame() && pacer.begin_frame(true), "and draws at its turn");
+    }
     std::puts("render pacing contracts passed");
 }

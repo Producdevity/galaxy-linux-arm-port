@@ -26,6 +26,10 @@ public:
     // Time the frame begun last spent before waiting for the next retrace. Calls without a
     // frame begun since the last one are ignored.
     void end_frame(std::uint64_t busy_ns) noexcept;
+    // The next frame runs logic only, outside the drawing cadence: it does not draw, count
+    // toward the interval or enter the averages, and work that only drawing uses is skipped
+    // before it. Called on the frame thread after the game's update, before that work.
+    void plan_logic_frame() noexcept;
     unsigned interval() const noexcept { return interval_; }
 
 private:
@@ -34,7 +38,7 @@ private:
     double retrace_ns_;
     double drawn_ns_ = 0, logic_ns_ = 0;
     bool drawn_measured_ = false, logic_measured_ = false;
-    bool pending_ = false, drawing_ = false, unprepared_ = false;
+    bool pending_ = false, drawing_ = false, unprepared_ = false, planned_logic_ = false;
     std::atomic<std::thread::id> frame_thread_{};
     unsigned since_draw_ = 0;
     // Frames the next shorter interval has fitted with headroom, how many it must, and

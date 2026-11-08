@@ -15,7 +15,8 @@ the face buttons swaps them in the game too.
 A and the right shoulder are Remote A; B is Remote B, so is the right trigger
 once a right stick has moved, so the right thumb can keep aiming while holding or
 firing. Y is C, the left shoulder Z, Start plus, Guide Home, and Back recenters
-the pointer; the game reads minus only in "any button" checks.
+the pointer and, held, fast-forwards or skips cutscenes (`cutscene_skip.md`); the
+game reads minus only in "any button" checks.
 `options.txt` (`port_options.md`) can move Remote A and B, the shake, C and Z to
 any of A, B, X, Y, the shoulders and the triggers. The triggers keep their
 pointer and camera roles, so a control on a trigger acts only while no D-pad

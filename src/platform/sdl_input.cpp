@@ -1,4 +1,5 @@
 #include "platform/sdl_input.hpp"
+#include "platform/cutscene_skip.hpp"
 #include "platform/native_system.hpp"
 #include <SDL.h>
 #include <algorithm>
@@ -93,7 +94,7 @@ void SdlInput::poll(std::uint64_t time) {
     if (state.clock_started && time < state.previous) throw std::invalid_argument("SDL input time moved backwards");
     const float elapsed = state.clock_started ? std::min(0.05f, float(time - state.previous) / 1.e9f) : 0;
     state.previous = time; state.clock_started = true;
-    if (!state.pad) { state.spin_held = false; return; }
+    if (!state.pad) { state.spin_held = false; set_cutscene_skip_held(false); return; }
     raw.dev = WPAD_DEV_FREESTYLE; raw.err = WPAD_ERR_NONE; raw.accZ = raw.fsAccZ = 100;
     bool left_trigger = SDL_GameControllerGetAxis(state.pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
     bool left_shoulder = button(state.pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
@@ -150,7 +151,10 @@ void SdlInput::poll(std::uint64_t time) {
     const float speed = (state.sticks > 0 && left_trigger ? .6f : 1.5f) * pointer_speed_scales[pointer_speed() - 1];
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * speed, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * speed, -1.f, 1.f);
-    if (button(state.pad, SDL_CONTROLLER_BUTTON_BACK)) state.pointer_x = state.pointer_y = 0;
+    // Select recentres the pointer; held during a cutscene it fast-forwards or skips it.
+    const bool select = button(state.pad, SDL_CONTROLLER_BUTTON_BACK);
+    if (select) state.pointer_x = state.pointer_y = 0;
+    set_cutscene_skip_held(select);
     // Invert KPAD's 1024x768 DPD normalization and calibrated screen scaling.
     const float sensor_per_screen = 512.f * (.75f - std::abs(state.sensor_height)) / 1.25f;
     const auto center_x = static_cast<s16>(std::lround(511.5f - state.pointer_x * sensor_per_screen));

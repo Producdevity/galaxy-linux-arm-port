@@ -28,6 +28,9 @@ presented frames per second the game slows instead. `GALAXY_RENDER_INTERVAL`
 at 29.97 frames per second. Late frames keep the retrace schedule instead of dropping retraces, so
 the frames after a late one start at once. More than four retraces behind
 (loading stalls), the schedule restarts instead of fast-forwarding.
+While Select fast-forwards a cutscene, up to three extra logic-only frames run
+before each frame that waits; they sit outside the cadence and the averages, and
+the schedule restarts after them (`cutscene_skip.md`).
 Scenario-select star models clear their J3D draw buffers before entering, since
 only a drawn frame would clear them. Work that only feeds drawing (view matrices
 of actors using LiveActor's calcViewAndEntry, models' material display lists, patch

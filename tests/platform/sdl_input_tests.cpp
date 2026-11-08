@@ -1,4 +1,5 @@
 #include "platform/sdl_input.hpp"
+#include "platform/cutscene_skip.hpp"
 #include "platform/native_system.hpp"
 #include "compat/native_heap.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
@@ -160,7 +161,10 @@ int main() {
         const int fast = raw.obj[0].x - neutral.obj[0].x;
         set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); raw = sample();
         require(fast < 0 && raw.obj[0].x == neutral.obj[0].x && raw.obj[0].y == neutral.obj[0].y,"back recenters the pointer");
-        set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,0); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERLEFT,32767);
+        require(galaxy::platform::cutscene_skip_held() && raw.button == 0,"back holds the cutscene skip and no game button");
+        set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,0); sample();
+        require(!galaxy::platform::cutscene_skip_held(),"releasing back releases the cutscene skip");
+        set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERLEFT,32767);
         for (unsigned i=0;i<20;++i) raw = sample();
         const int slow = raw.obj[0].x - neutral.obj[0].x;
         require(slow < 0 && slow * 2 > fast && raw.button == 0,"left trigger slows the pointer");
