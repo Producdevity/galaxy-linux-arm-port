@@ -56,8 +56,9 @@ The game's button prompts show these buttons instead of the Wii's.
 On devices without analog sticks, such as the RG35XX SP, the D-Pad moves Mario and
 L2 + D-Pad controls the camera.
 
-Without a right stick, the D-Pad and left stick also move the pointer on screens
-that stop Mario, such as the file select, the star select and the pause menu.
+On screens that stop Mario, such as the file select, the star select and the
+pause menu, the left stick also moves the pointer, and so does the D-Pad on
+devices without a right stick.
 
 To exchange R1 with R2 or L1 with L2, add `swap_r=1` or `swap_l=1` as a line of
 `smg/saves/settings.txt`.
