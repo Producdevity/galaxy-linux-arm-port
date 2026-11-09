@@ -1,4 +1,4 @@
-#include "graphics/gx_draw.hpp"
+#include "starlet/gx/draw.hpp"
 #include "native_charwriter_fixture.hpp"
 #include "assets/brlyt.hpp"
 #include "assets/brlan.hpp"
@@ -197,17 +197,17 @@ void windows(JKRExpHeap* heap) {
     }
     Layout::mspAllocator=nullptr;
 }
-struct Sink : galaxy::gx::CommandSink {
-    std::vector<std::shared_ptr<const galaxy::gx::DrawPacket>> packets;
+struct Sink : starlet::gx::CommandSink {
+    std::vector<std::shared_ptr<const starlet::gx::DrawPacket>> packets;
     std::string error;
-    bool draw(const galaxy::gx::State& state,const galaxy::gx::Draw& draw,galaxy::gx::MemoryReader& memory) override {
-        auto capture=galaxy::gx::capture_draw(state,draw,memory);
+    bool draw(const starlet::gx::State& state,const starlet::gx::Draw& draw,starlet::gx::MemoryReader& memory) override {
+        auto capture=starlet::gx::capture_draw(state,draw,memory);
         if(!capture){error=capture.status.message;return false;}
-        auto plan=galaxy::gx::plan_gles_draw(*capture.packet);
+        auto plan=starlet::gx::plan_gles_draw(*capture.packet);
         if(!plan){error=plan.status.message;return false;}
         packets.push_back(capture.packet);return true;
     }
-    bool bp_write(const galaxy::gx::State&,u8,u32) override {return true;}
+    bool bp_write(const starlet::gx::State&,u8,u32) override {return true;}
     bool invalidate_vertices() override {return true;}
 };
 void finish(galaxy::gx::NativeGx& context,const Sink& sink) {

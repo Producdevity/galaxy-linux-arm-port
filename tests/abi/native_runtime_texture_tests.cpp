@@ -1,6 +1,6 @@
 #include "graphics/native_gx_sdk.hpp"
 #include "graphics/native_timg.hpp"
-#include "graphics/gx_texture.hpp"
+#include "starlet/gx/texture.hpp"
 #include "compat/native_heap.hpp"
 #include "compat/native_bti.hpp"
 #include "assets/rarc.hpp"
@@ -20,6 +20,7 @@
 #include <vector>
 #include <stdexcept>
 using namespace galaxy::gx;
+using namespace starlet::gx;
 namespace {
 void require(bool ok,const char* why){if(!ok){std::fprintf(stderr,"runtime texture: %s\n",why);std::abort();}}
 struct Sink:CommandSink {

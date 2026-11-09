@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <vector>
 using namespace galaxy::gx;
+using namespace starlet::gx;
 namespace {
 void require(bool ok,const char* why) { if(!ok) { std::fprintf(stderr,"completion: %s\n",why);std::abort(); } }
 std::vector<unsigned> events;

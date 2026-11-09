@@ -1,6 +1,6 @@
 #include "application/native_boot.hpp"
 #include "compat/native_heap.hpp"
-#include "graphics/gles_renderer.hpp"
+#include "starlet/gx/gles/renderer.hpp"
 #include "graphics/native_gx_sdk.hpp"
 #include "platform/button_prompts.hpp"
 #include "platform/native_ai.hpp"
@@ -116,22 +116,22 @@ __attribute__((constructor(101))) void report_fatal_signals() {
     for (int signal : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) sigaction(signal, &action, nullptr);
 }
 
-class DrawSink final : public gx::CommandSink {
+class DrawSink final : public starlet::gx::CommandSink {
 public:
-    explicit DrawSink(gx::GlesRenderer& renderer) : renderer_(renderer) {}
-    bool draw(const gx::State& state, const gx::Draw& draw, gx::MemoryReader& memory) override {
+    explicit DrawSink(starlet::gx::GlesRenderer& renderer) : renderer_(renderer) {}
+    bool draw(const starlet::gx::State& state, const starlet::gx::Draw& draw, starlet::gx::MemoryReader& memory) override {
         compat::HostAllocationScope host;
-        renderer_.draw_direct(state, draw, memory, gx::TextureCmprModel::gx_candidate_v1);
+        renderer_.draw_direct(state, draw, memory, starlet::gx::TextureCmprModel::gx_candidate_v1);
         return true;
     }
     // Draw-done, token and copy-execute writes only get here from raw display
     // lists. Their effects are implemented behind the SDK calls alone.
-    bool bp_write(const gx::State&, std::uint8_t address, std::uint32_t) override {
+    bool bp_write(const starlet::gx::State&, std::uint8_t address, std::uint32_t) override {
         return address != 0x45 && address != 0x47 && address != 0x48 && address != 0x52;
     }
     bool invalidate_vertices() override { return true; }
 private:
-    gx::GlesRenderer& renderer_;
+    starlet::gx::GlesRenderer& renderer_;
 };
 
 // Retraces run on the game thread; presentation is queued behind the frame's GX
@@ -166,7 +166,7 @@ private:
 
 class Video final : public platform::VideoBackend {
 public:
-    Video(SDL_Window* window, gx::GlesRenderer& renderer, AudioReport& audio)
+    Video(SDL_Window* window, starlet::gx::GlesRenderer& renderer, AudioReport& audio)
         : window_(window), renderer_(renderer), audio_(audio) {}
     void attach(gx::NativeGx& context) { context_ = &context; }
     void retrace(const platform::VideoOutput& output) override {
@@ -182,14 +182,14 @@ public:
             int width = 0, height = 0;
             SDL_GL_GetDrawableSize(window_, &width, &height);
             const bool black = !output.configured || output.black;
-            gx::FramebufferView frame;
+            starlet::gx::FramebufferView frame;
             if (!black) frame = context_->framebuffer(output.framebuffer);
             renderer_.present_framebuffer(frame, width, height, black);
         });
     }
 private:
     SDL_Window* window_;
-    gx::GlesRenderer& renderer_;
+    starlet::gx::GlesRenderer& renderer_;
     AudioReport& audio_;
     gx::NativeGx* context_ = nullptr;
 };
@@ -268,7 +268,7 @@ std::string shipped_program_list() {
 // Builds the listed shaders the cache lacks before the game starts, behind a progress bar
 // (first launch, new lists, driver updates): beside the running game, builds stall its
 // GL thread on Mali drivers and the audio callback falls behind.
-void prepare_programs(gx::GlesRenderer& renderer, SDL_Window* window) {
+void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
     auto s = renderer.program_builder();
     while (s.running && !s.planned) {
         SDL_Delay(10);
@@ -327,14 +327,14 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     platform::find_languages(disc);
     std::printf("Language: %s\n", platform::language_folder());
     std::printf("Star Bit reach: %d\n", platform::star_bit_reach());
-    gx::GlesLimits limits;
+    starlet::gx::GlesLimits limits;
     limits.aspect_width = shape.across;
     limits.aspect_height = shape.down;
-    limits.direct.shading = gx::DirectShading::fast;
+    limits.direct.shading = starlet::gx::DirectShading::fast;
     limits.direct.program_cache = programs;
     // This device's own list first: what its player has already reached.
     limits.direct.program_lists = {std::string(programs) + "/programs.list", shipped_program_list()};
-    gx::GlesRenderer renderer(limits);
+    starlet::gx::GlesRenderer renderer(limits);
     prepare_programs(renderer, display.window);
     platform::SdlAudioOutput audio;
     platform::NativeAiBinding audio_binding(audio);
@@ -346,7 +346,10 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     AudioReport audio_report(audio);
     Video video(display.window, renderer, audio_report);
     application::NativeBoot boot(disc, embedded, video, saves);
-    gx::NativeGx context(sink, {}, &renderer, &renderer, &renderer, &renderer, &renderer);
+    gx::NativeLimits native_limits;
+    // DrawSink hands every draw to the direct renderer, which draws merged primitive runs.
+    native_limits.decoder.merge_primitives = true;
+    gx::NativeGx context(sink, native_limits, &renderer, &renderer, &renderer, &renderer, &renderer);
     context.forgive_bad_sources();
     gx::NativeGxBinding binding(context);
     context.set_bloom_backend(&renderer);
@@ -366,7 +369,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     // The renderer must own the context again before it is destroyed.
     struct Worker {
         gx::NativeGx& context;
-        gx::GlesRenderer& renderer;
+        starlet::gx::GlesRenderer& renderer;
         const Display& display;
         ~Worker() {
             try { context.stop_worker(); } catch (...) {}

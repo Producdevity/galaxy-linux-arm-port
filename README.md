@@ -25,9 +25,13 @@ The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
 ## Source layout
 
 - `third_party/petari`: the pinned decompilation, never edited.
+- `third_party/starlet`: Starlet, the GameCube and Wii compatibility layer the port
+  draws with (its GX command core and OpenGL ES renderer). Starlet is its own
+  repository: check it out here, or pass `-DGALAXY_STARLET_DIR=/path/to/starlet`.
 - `patches/petari`: the patch series applied to a generated copy at build time.
 - `src/graphics`, `src/platform`, `src/compat`, `src/assets`, `src/setup`: the
   port's services, built against the Wii SDK, JSystem and nw4r headers only.
+  `src/graphics` connects the game's SDK GX code to Starlet.
 - `src/game`: port code that needs Galaxy's own classes, such as the fatal
   screen, the HOME menu, the file ripper, collision, the star pointer and the
   game's audio resources. The directory names the dependency; the namespaces

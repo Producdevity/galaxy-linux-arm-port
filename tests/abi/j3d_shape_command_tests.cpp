@@ -1,6 +1,6 @@
 #include "compat/native_heap.hpp"
 #include "compat/native_j3d_shape.hpp"
-#include "graphics/gx_vertex.hpp"
+#include "starlet/gx/vertex.hpp"
 #include <revolution/gx.h>
 #include <JSystem/J3DGraphBase/J3DShapeDraw.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
@@ -15,20 +15,20 @@ void require(bool value, const char *why) {
     if (!value)
         throw std::runtime_error(why);
 }
-struct Sink : gx::CommandSink {
-    bool draw(const gx::State &, const gx::Draw &, gx::MemoryReader &) override {
+struct Sink : starlet::gx::CommandSink {
+    bool draw(const starlet::gx::State &, const starlet::gx::Draw &, starlet::gx::MemoryReader &) override {
         throw std::runtime_error("unexpected shape test draw");
     }
-    bool bp_write(const gx::State &, std::uint8_t, std::uint32_t) override { return true; }
+    bool bp_write(const starlet::gx::State &, std::uint8_t, std::uint32_t) override { return true; }
     bool invalidate_vertices() override { return true; }
 };
 void array_rebinding() {
-    struct PointSink : gx::CommandSink {
-        gx::VertexResult last;
-        bool draw(const gx::State& state,const gx::Draw& draw,gx::MemoryReader& memory) override {
-            last=gx::capture_vertices(state,draw,memory);return bool(last);
+    struct PointSink : starlet::gx::CommandSink {
+        starlet::gx::VertexResult last;
+        bool draw(const starlet::gx::State& state,const starlet::gx::Draw& draw,starlet::gx::MemoryReader& memory) override {
+            last=starlet::gx::capture_vertices(state,draw,memory);return bool(last);
         }
-        bool bp_write(const gx::State&,std::uint8_t,std::uint32_t) override { return true; }
+        bool bp_write(const starlet::gx::State&,std::uint8_t,std::uint32_t) override { return true; }
         bool invalidate_vertices() override { return true; }
     } sink;
     gx::NativeGx context(sink);gx::NativeGxBinding binding(context);
@@ -49,7 +49,7 @@ void array_rebinding() {
     require(point() && sink.last.snapshot && sink.last.snapshot->vertices()[0].position==std::array<float,3>{10,11,12},"actual indexed draw consumes rebound array and permits inactive null normal");
     require(context.state().cp(0xa1)==UINT32_MAX && context.error()==gx::NativeError::none,"unused null array has no invented registration");
     compat::load_j3d_array_base(GX_VA_POS,nullptr);
-    require(!point(3) && sink.last.error==gx::VertexError::memory_read,"active null array remains an explicit read failure");
+    require(!point(3) && sink.last.error==starlet::gx::VertexError::memory_read,"active null array remains an explicit read failure");
 }
 void rewrite() {
     constexpr unsigned stride = 5;
@@ -165,13 +165,13 @@ void coalesced_dispatch() {
     struct Triangles:gx::CommandSink {
         std::vector<std::array<float,3>> positions;
         unsigned draws=0;
-        bool draw(const gx::State& state,const gx::Draw& draw,gx::MemoryReader& memory)override{
-            auto value=gx::capture_vertices(state,draw,memory);require(bool(value),"coalesced dispatch vertex capture");
+        bool draw(const starlet::gx::State& state,const starlet::gx::Draw& draw,starlet::gx::MemoryReader& memory)override{
+            auto value=starlet::gx::capture_vertices(state,draw,memory);require(bool(value),"coalesced dispatch vertex capture");
             if(!value.snapshot->indices().empty())++draws;
             for(auto i:value.snapshot->indices())positions.push_back(value.snapshot->vertices()[i].position);
             return true;
         }
-        bool bp_write(const gx::State&,std::uint8_t,std::uint32_t)override{return true;}
+        bool bp_write(const starlet::gx::State&,std::uint8_t,std::uint32_t)override{return true;}
         bool invalidate_vertices()override{return true;}
     } sink;
     gx::NativeGx context(sink);gx::NativeGxBinding binding(context);

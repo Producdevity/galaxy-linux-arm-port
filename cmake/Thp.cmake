@@ -25,7 +25,7 @@ set_property(TARGET galaxy_thp_draw PROPERTY C_STANDARD 11)
 
 if(BUILD_TESTING)
     add_executable(galaxy_thp_draw_test "${CMAKE_CURRENT_LIST_DIR}/../tests/graphics/thp_draw_tests.cpp")
-    target_link_libraries(galaxy_thp_draw_test PRIVATE galaxy_thp_draw galaxy_gx_draw)
+    target_link_libraries(galaxy_thp_draw_test PRIVATE galaxy_thp_draw starlet::gx)
     if(APPLE)
         target_link_options(galaxy_thp_draw_test PRIVATE -Wl,-dead_strip)
     else()

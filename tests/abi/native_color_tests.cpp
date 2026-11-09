@@ -1,5 +1,5 @@
 #include "graphics/native_gx_sdk.hpp"
-#include "graphics/gx_draw.hpp"
+#include "starlet/gx/draw.hpp"
 #include <JSystem/J2DGraph/J2DOrthoGraph.hpp>
 #include <JSystem/JUtility/TColor.hpp>
 #undef gx
@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <stdexcept>
 using namespace galaxy::gx;
+using namespace starlet::gx;
 namespace {
 void check(bool ok,const char* why){if(!ok){std::fprintf(stderr,"color: %s\n",why);std::abort();}}
 struct Sink : CommandSink {

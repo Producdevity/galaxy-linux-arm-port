@@ -18,4 +18,4 @@ add_library(petari_native_game_declarations2 OBJECT
     "${PETARI_SOURCE_DIR}/src/Game/Util/DemoUtil.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/Util/LayoutUtil.cpp"
 )
-target_link_libraries(petari_native_game_declarations2 PRIVATE petari_headers)
+target_link_libraries(petari_native_game_declarations2 PRIVATE petari_headers galaxy_native_gx_sdk)

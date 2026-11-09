@@ -1,4 +1,4 @@
-#include "graphics/gx_draw.hpp"
+#include "starlet/gx/draw.hpp"
 #include "graphics/native_gx_sdk.hpp"
 #include <revolution/thp.h>
 #undef gx
@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <stdexcept>
 using namespace galaxy::gx;
+using namespace starlet::gx;
 namespace {
 void check(bool ok, const char *why) {
     if (!ok)

@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 using namespace galaxy::gx;
+using namespace starlet::gx;
 namespace {
 void require(bool value, const char* why) { if (!value) { std::fprintf(stderr, "native bloom: %s\n", why); std::abort(); } }
 std::vector<std::string> events;

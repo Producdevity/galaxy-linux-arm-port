@@ -1,6 +1,6 @@
 #include "graphics/native_gx_sdk.hpp"
-#include "graphics/gx_texture.hpp"
-#include "graphics/gx_vertex.hpp"
+#include "starlet/gx/texture.hpp"
+#include "starlet/gx/vertex.hpp"
 #include <revolution/gd.h>
 #include <JSystem/J3DGraphBase/J3DGD.hpp>
 #include <revolution/gd/GDTransform.h>
@@ -17,6 +17,8 @@
 #include <unistd.h>
 
 using namespace galaxy::gx;
+
+using namespace starlet::gx;
 namespace {
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
 struct Sink : CommandSink {

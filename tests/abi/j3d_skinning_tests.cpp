@@ -6,7 +6,7 @@
 
 #undef gx
 #include "graphics/native_gx_sdk.hpp"
-#include "graphics/gx_texture.hpp"
+#include "starlet/gx/texture.hpp"
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -88,6 +88,7 @@ struct Fixture {
 };
 void default_texture() {
     using namespace galaxy::gx;
+    using namespace starlet::gx;
     struct Sink : CommandSink {
         bool draw(const State&,const Draw&,MemoryReader&) override { return false; }
         bool bp_write(const State&,std::uint8_t,std::uint32_t) override { return true; }
@@ -108,6 +109,7 @@ void default_texture() {
 }
 void matrix_sources() {
     using namespace galaxy::gx;
+    using namespace starlet::gx;
     struct Sink : CommandSink {
         bool draw(const State&,const Draw&,MemoryReader&) override { return false; }
         bool bp_write(const State&,std::uint8_t,std::uint32_t) override { return true; }

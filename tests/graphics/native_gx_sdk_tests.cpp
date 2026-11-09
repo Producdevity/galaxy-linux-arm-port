@@ -1,5 +1,5 @@
 #include "graphics/native_gx_sdk.hpp"
-#include "graphics/gx_vertex.hpp"
+#include "starlet/gx/vertex.hpp"
 #include "revolution/gx.h"
 #include "revolution/gx/GXRegs.h"
 #undef gx
@@ -16,6 +16,8 @@
 #include <vector>
 
 using namespace galaxy::gx;
+
+using namespace starlet::gx;
 extern "C" void native_gx_c_draw(float);
 extern "C" void native_gx_c_bp(u32);
 extern "C" void native_gx_c_signed_writers(void);

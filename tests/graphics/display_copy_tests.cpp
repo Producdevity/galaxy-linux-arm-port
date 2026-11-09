@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <stdexcept>
 using namespace galaxy::gx;
+using namespace starlet::gx;
 namespace {
 void require(bool v, const char *why) {
     if (!v) {
@@ -32,6 +33,8 @@ struct Sink : CommandSink {
     bool bp_write(const State &, std::uint8_t, std::uint32_t) override { return true; }
     bool invalidate_vertices() override { return true; }
 };
+constexpr int efb_width = EfbLayout::width;
+constexpr int efb_height = EfbLayout{}.height;
 struct Backend : DisplayCopyBackend {
     std::vector<std::uint8_t> source = std::vector<std::uint8_t>(std::size_t(efb_width) * efb_height * 4, 0);
     DisplayCopy last;

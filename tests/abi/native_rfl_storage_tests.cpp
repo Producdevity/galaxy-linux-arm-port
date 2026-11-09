@@ -10,9 +10,9 @@
 
 namespace {
 void require(bool ok, const char* why) { if (!ok) { std::fprintf(stderr, "RFL storage: %s\n", why); std::abort(); } }
-struct Sink : galaxy::gx::CommandSink {
-    bool draw(const galaxy::gx::State&, const galaxy::gx::Draw&, galaxy::gx::MemoryReader&) override { return false; }
-    bool bp_write(const galaxy::gx::State&, std::uint8_t, std::uint32_t) override { return false; }
+struct Sink : starlet::gx::CommandSink {
+    bool draw(const starlet::gx::State&, const starlet::gx::Draw&, starlet::gx::MemoryReader&) override { return false; }
+    bool bp_write(const starlet::gx::State&, std::uint8_t, std::uint32_t) override { return false; }
     bool invalidate_vertices() override { return false; }
 };
 }

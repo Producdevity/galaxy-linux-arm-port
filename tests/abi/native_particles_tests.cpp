@@ -31,9 +31,9 @@ void require(bool value, const char *text) {
     if (!value)
         throw std::runtime_error(text);
 }
-struct Sink : gx::CommandSink {
-    bool draw(const gx::State &, const gx::Draw &, gx::MemoryReader &) override { return true; }
-    bool bp_write(const gx::State &, std::uint8_t, std::uint32_t) override { return true; }
+struct Sink : starlet::gx::CommandSink {
+    bool draw(const starlet::gx::State &, const starlet::gx::Draw &, starlet::gx::MemoryReader &) override { return true; }
+    bool bp_write(const starlet::gx::State &, std::uint8_t, std::uint32_t) override { return true; }
     bool invalidate_vertices() override { return true; }
 };
 int signed16(assets::ByteView b, unsigned at) {

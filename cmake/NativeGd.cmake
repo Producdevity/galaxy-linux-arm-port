@@ -8,7 +8,7 @@ target_link_libraries(petari_native_gd PUBLIC galaxy_native_gx_sdk petari_native
 set_property(TARGET petari_native_gd PROPERTY C_STANDARD 11)
 if(BUILD_TESTING)
     add_executable(petari_native_gd_tests "${CMAKE_CURRENT_LIST_DIR}/../tests/graphics/native_gd_tests.cpp")
-    target_link_libraries(petari_native_gd_tests PRIVATE petari_native_gd galaxy_gx_vertex galaxy_gx_texture)
+    target_link_libraries(petari_native_gd_tests PRIVATE petari_native_gd starlet::gx)
     add_test(NAME petari_native_gd COMMAND petari_native_gd_tests)
     set_tests_properties(petari_native_gd PROPERTIES TIMEOUT 30)
 endif()

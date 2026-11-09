@@ -116,6 +116,12 @@ private:
 extern "C" { GXData* const __GXData = &sdk_data; }
 
 namespace galaxy::gx {
+using starlet::gx::Decoder;
+using starlet::gx::DisplayCopy;
+using starlet::gx::Draw;
+using starlet::gx::Error;
+using starlet::gx::TextureCopy;
+
 namespace {
 const char* error_name(NativeError error) noexcept {
     constexpr const char* names[]{"none", "invalid source", "overlapping source", "source limit", "token exhausted",
@@ -946,7 +952,9 @@ MemoryArrayView NativeGx::array_view(std::uint32_t address) {
         region.encoding == SourceEncoding::native_u16 ? 2u : 4u;
     if (offset >= region.size || (unit && offset % unit)) return {};
     // ForwardSink holds a borrow until the draw callback returns.
-    return {{region.data + offset, region.size - offset}, static_cast<std::uint8_t>(unit), region.generation};
+    MemoryArrayView array{{region.data + offset, region.size - offset}, static_cast<std::uint8_t>(unit)};
+    array.generation = region.generation;
+    return array;
 }
 ByteView NativeGx::begin_borrow(std::uint32_t address, std::size_t bytes) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);

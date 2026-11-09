@@ -2,13 +2,13 @@
 
 #include <cstring>
 
-#include "graphics/gx_decoder.hpp"
-#include "graphics/gpu_completion.hpp"
-#include "graphics/efb_clear.hpp"
-#include "graphics/efb_peek.hpp"
-#include "graphics/efb_bloom.hpp"
-#include "graphics/display_copy.hpp"
-#include "graphics/texture_copy.hpp"
+#include "starlet/gx/decoder.hpp"
+#include "starlet/gx/gpu_completion.hpp"
+#include "starlet/gx/efb_clear.hpp"
+#include "starlet/gx/efb_peek.hpp"
+#include "starlet/gx/efb_bloom.hpp"
+#include "starlet/gx/display_copy.hpp"
+#include "starlet/gx/texture_copy.hpp"
 #include <revolution/gx/GXManage.h>
 #include <revolution/gx/GXFifo.h>
 
@@ -16,6 +16,26 @@
 #include <memory>
 
 namespace galaxy::gx {
+// The Starlet GX core types this bridge's interface is written in.
+using starlet::gx::ByteView;
+using starlet::gx::CommandSink;
+using starlet::gx::DisplayCopyBackend;
+using starlet::gx::EfbBloom;
+using starlet::gx::EfbBloomBackend;
+using starlet::gx::EfbClearBackend;
+using starlet::gx::EfbPeekBackend;
+using starlet::gx::FramebufferView;
+using starlet::gx::GpuCompletionBackend;
+using starlet::gx::Limits;
+using starlet::gx::MemoryArrayView;
+using starlet::gx::MemoryReader;
+using starlet::gx::State;
+using starlet::gx::Status;
+using starlet::gx::TextureCopyBackend;
+
+// Safe from a native alarm callback; the GX owner observes it at completion.
+void request_gpu_abort() noexcept;
+
 
 enum class SourceEncoding { canonical_big_endian, native_u16, native_u32, native_f32 };
 enum class NativeError {

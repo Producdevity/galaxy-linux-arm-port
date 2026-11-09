@@ -1,5 +1,5 @@
 #include "graphics/native_gx_sdk.hpp"
-#include "graphics/gx_texture.hpp"
+#include "starlet/gx/texture.hpp"
 #include <revolution/gx.h>
 #include <revolution/vi.h>
 #undef gx
@@ -10,6 +10,8 @@
 #include <limits>
 
 using namespace galaxy::gx;
+
+using namespace starlet::gx;
 namespace {
 u32 television = VI_NTSC;
 void require(bool value, const char* reason) {

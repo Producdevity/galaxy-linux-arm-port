@@ -1,5 +1,5 @@
 #include "graphics/native_gx_sdk.hpp"
-#include "graphics/gx_texture.hpp"
+#include "starlet/gx/texture.hpp"
 #include <revolution/gx.h>
 #include <revolution/gx/GXTypes.h>
 #undef gx
@@ -16,6 +16,8 @@
 #include <sys/mman.h>
 
 using namespace galaxy::gx;
+
+using namespace starlet::gx;
 extern "C" GXTexObj native_gx_c_texture(void*, void*);
 extern "C" void native_gx_c_texture_copy(GXTexObj*, const GXTexObj*);
 extern "C" void* native_gx_c_texture_user(const GXTexObj*);

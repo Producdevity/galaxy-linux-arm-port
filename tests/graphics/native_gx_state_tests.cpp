@@ -14,6 +14,7 @@
 #include <vector>
 #include <thread>
 using namespace galaxy::gx;
+using namespace starlet::gx;
 extern "C" void GXSetViewportJitter(f32,f32,f32,f32,f32,f32,u32);
 extern "C" u32 native_gx_cpp_color(GXColor);
 extern "C" GXLightObj native_gx_c_light(GXLightObj);

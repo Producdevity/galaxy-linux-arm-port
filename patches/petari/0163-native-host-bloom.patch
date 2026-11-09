@@ -8,7 +8,7 @@
 +    // Host bloom replacing the passes' EFB copies and draws; then the GX state the
 +    // passes leave behind, in the order they leave it.
 +    void nativePostDraw(const BloomEffect& rEffect) {
-+        galaxy::gx::EfbBloom bloom;
++        starlet::gx::EfbBloom bloom;
 +        bloom.threshold = rEffect._20;
 +        bloom.level1_weight = static_cast< u8 >(rEffect._18 * 255.0f);
 +        bloom.level2_weight = static_cast< u8 >(rEffect._1C * 255.0f);

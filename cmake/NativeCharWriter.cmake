@@ -12,7 +12,7 @@ if(BUILD_TESTING)
     target_include_directories(galaxy_native_charwriter_tests PRIVATE
         "${CMAKE_CURRENT_LIST_DIR}/../tests/abi")
     target_link_libraries(galaxy_native_charwriter_tests PRIVATE
-        galaxy_native_charwriter_fixture galaxy_gx_draw petari_scoped_new)
+        galaxy_native_charwriter_fixture starlet::gx petari_scoped_new)
     add_test(NAME galaxy_native_charwriter COMMAND galaxy_native_charwriter_tests)
     set_tests_properties(galaxy_native_charwriter PROPERTIES TIMEOUT 60)
 endif()

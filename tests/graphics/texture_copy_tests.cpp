@@ -9,6 +9,8 @@
 #include <thread>
 
 using namespace galaxy::gx;
+
+using namespace starlet::gx;
 namespace {
 void require(bool value,const char* why) { if (!value) { std::fprintf(stderr,"texture copy: %s\n",why); std::abort(); } }
 template<class F> void rejects(F function,const char* why) {
@@ -129,7 +131,7 @@ void channel_copies() {
             require(output[i]==0xa7&&output[64+i]==0xa7,"channel-copy span canaries");
         }
     }
-    p.format=8;rejects([&]{texture_copy_bytes(p);},"color channel format cannot select depth");
+    p.format=4;rejects([&]{texture_copy_bytes(p);},"RGB565 has no depth encoding");
     p.format=1;p.luminance=true;rejects([&]{texture_copy_bytes(p);},"depth and luminance are distinct sources");
 }
 
@@ -161,7 +163,9 @@ void sdk() {
         require(backend.last.depth==(format==GX_TF_Z8)&&backend.last.luminance==(format==GX_TF_I8)&&backend.last.format==(unsigned(format)&15),
                 "actual SDK channel, luminance and depth selections remain distinct");
     }
-    GXSetTexCopyDst(8,8,GX_TF_Z16,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"depth copy unsupported");
+    GXSetTexCopyDst(8,8,GX_TF_Z16,GX_FALSE);GXCopyTex(output.data()+32,GX_FALSE);
+    require(backend.last.depth && backend.last.format==11,"actual SDK Z16 copy is a depth RG8 copy");
+    GXSetTexCopyDst(8,8,GX_CTF_Z4,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"Z4 depth copy unsupported");
     GXSetTexCopyDst(8,8,GX_TF_IA8,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"unsupported conversion rejected");
     GXSetTexCopyDst(8,8,GX_TF_RGB5A3,GX_FALSE);
     const u8 game[7]{32,0,32,0,0,0,0};GXSetCopyFilter(GX_FALSE,nullptr,GX_TRUE,game);
@@ -173,7 +177,7 @@ void sdk() {
     GXSetTexCopyDst(8,8,GX_TF_Z8,GX_FALSE);GXCopyTex(output.data()+32,GX_FALSE);
     require(backend.last.depth && backend.last.filtered(),"filtered depth copy reaches the backend");
     GXSetCopyFilter(GX_FALSE,nullptr,GX_FALSE,nullptr);GXSetTexCopyDst(8,8,GX_TF_RGB5A3,GX_FALSE);
-    require(backend.calls==11 && context.error()==NativeError::none,"validation has no copy side effects");
+    require(backend.calls==12 && context.error()==NativeError::none,"validation has no copy side effects");
     lease.reset();rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"expired destination rejected");
     lease=context.register_texture_storage(output.data()+32,256);require(bool(lease),"lease replacement");
     backend.fail=true;rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"backend error propagates");

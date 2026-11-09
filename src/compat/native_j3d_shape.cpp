@@ -97,16 +97,16 @@ std::shared_ptr<ShapeCommands> coalesce_shape_commands(assets::ByteView input, s
     return result;
 }
 void coalesce_j3d_shape(J3DShape& shape) {
-    struct Descriptor:gx::MemoryReader,gx::CommandSink {
+    struct Descriptor:gx::MemoryReader,starlet::gx::CommandSink {
         bool copy(std::uint32_t,std::uint8_t*,std::size_t)override{return false;}
-        bool draw(const gx::State&,const gx::Draw&,gx::MemoryReader&)override{return false;}
-        bool bp_write(const gx::State&,std::uint8_t,std::uint32_t)override{return true;}
+        bool draw(const starlet::gx::State&,const starlet::gx::Draw&,starlet::gx::MemoryReader&)override{return false;}
+        bool bp_write(const starlet::gx::State&,std::uint8_t,std::uint32_t)override{return true;}
         bool invalidate_vertices()override{return true;}
     } descriptor;
-    gx::Decoder decoder(descriptor,descriptor);
+    starlet::gx::Decoder decoder(descriptor,descriptor);
     if(!decoder.feed({shape.mVcdVatCmd,J3DShape::kVcdVatDLSize}) || !decoder.finish())
         throw assets::AssetError("invalid J3D shape vertex descriptor");
-    gx::VertexLayout layout;std::string error;
+    starlet::gx::VertexLayout layout;std::string error;
     if(!decoder.state().vertex_layout(0,layout,error))throw assets::AssetError(error);
     for(unsigned i=0;i<shape.mMtxGroupNum;++i)if(shape.mShapeDraw[i])shape.mShapeDraw[i]->coalesce(layout.stride);
 }

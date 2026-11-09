@@ -1,5 +1,5 @@
 #include "native_charwriter_fixture.hpp"
-#include "graphics/gx_draw.hpp"
+#include "starlet/gx/draw.hpp"
 #include "compat/native_heap.hpp"
 #include "compat/native_vertex_sources.hpp"
 #include "native_font_fixture.hpp"
@@ -15,6 +15,7 @@
 
 void JUTException::panic_f(const char*,int,const char*,...) { std::abort(); }
 using namespace galaxy::gx;
+using namespace starlet::gx;
 namespace {
 void require(bool value,const char* message) { if(!value) throw std::runtime_error(message); }
 struct Sink : CommandSink {

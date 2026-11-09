@@ -14,7 +14,7 @@ if(BUILD_TESTING)
         "${PETARI_SOURCE_DIR}/src/JSystem/J3DGraphBase/J3DSys.cpp"
         "${PETARI_SOURCE_DIR}/src/JSystem/J3DGraphBase/J3DTevs.cpp"
         "${PETARI_SOURCE_DIR}/src/JSystem/J3DGraphBase/J3DVertex.cpp")
-    target_link_libraries(petari_native_j3d_skinning_test PRIVATE petari_scoped_new petari_native_j3d_skinning petari_native_gd galaxy_native_gx_sdk galaxy_gx_texture)
+    target_link_libraries(petari_native_j3d_skinning_test PRIVATE petari_scoped_new petari_native_j3d_skinning petari_native_gd galaxy_native_gx_sdk starlet::gx)
     target_compile_options(petari_native_j3d_skinning_test PRIVATE -ffp-contract=off -ffunction-sections -fdata-sections)
     if(APPLE)
         target_link_options(petari_native_j3d_skinning_test PRIVATE -Wl,-dead_strip)

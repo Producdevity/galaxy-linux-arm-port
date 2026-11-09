@@ -7,7 +7,7 @@ target_link_libraries(petari_native_runtime_textures PUBLIC petari_native_gx_sta
 target_compile_options(petari_native_runtime_textures PRIVATE -ffunction-sections -fdata-sections)
 if(BUILD_TESTING)
     add_executable(petari_native_runtime_texture_test "${CMAKE_CURRENT_LIST_DIR}/../tests/abi/native_runtime_texture_tests.cpp")
-    target_link_libraries(petari_native_runtime_texture_test PRIVATE petari_native_runtime_textures petari_scoped_new galaxy_gx_texture)
+    target_link_libraries(petari_native_runtime_texture_test PRIVATE petari_native_runtime_textures petari_scoped_new starlet::gx)
     if(GALAXY_FILESYSTEM_SEPARATE)
         target_link_libraries(petari_native_runtime_texture_test PRIVATE stdc++fs)
     endif()

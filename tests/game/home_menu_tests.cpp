@@ -1,6 +1,6 @@
 #include "game/native_home_menu.hpp"
 #include "graphics/native_gx_sdk.hpp"
-#include "graphics/gx_draw.hpp"
+#include "starlet/gx/draw.hpp"
 #include <Game/System/HomeButtonMenuWrapper.hpp>
 #include <array>
 #include <cstdio>
@@ -10,15 +10,15 @@
 namespace{
 void require(bool ok,const char* why){if(!ok){std::fprintf(stderr,"HOME menu: %s\n",why);std::abort();}}
 unsigned effects=0;int sound(int type,int){require(type==HBMSEV_PLAY_SOUND,"SDK sound event");++effects;return HBMSEV_RET_PLAY_SOUND;}
-struct Sink:galaxy::gx::CommandSink{
+struct Sink:starlet::gx::CommandSink{
     unsigned draws=0,vertices=0;
-    bool draw(const galaxy::gx::State& state,const galaxy::gx::Draw& draw,galaxy::gx::MemoryReader& memory)override{
-        const auto captured=galaxy::gx::capture_draw(state,draw,memory);require(bool(captured),"real SDK menu draw capture");
-        const auto pipeline=galaxy::gx::plan_gles_draw(*captured.packet);
+    bool draw(const starlet::gx::State& state,const starlet::gx::Draw& draw,starlet::gx::MemoryReader& memory)override{
+        const auto captured=starlet::gx::capture_draw(state,draw,memory);require(bool(captured),"real SDK menu draw capture");
+        const auto pipeline=starlet::gx::plan_gles_draw(*captured.packet);
         if(!pipeline)std::fprintf(stderr,"menu pipeline: %s\n",pipeline.status.message.c_str());
         require(bool(pipeline),"menu belongs to the actual GLES rendering domain");++draws;vertices+=draw.vertex_count;return true;
     }
-    bool bp_write(const galaxy::gx::State&,std::uint8_t,std::uint32_t)override{return true;}
+    bool bp_write(const starlet::gx::State&,std::uint8_t,std::uint32_t)override{return true;}
     bool invalidate_vertices()override{return true;}
 };
 }

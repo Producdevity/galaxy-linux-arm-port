@@ -1,12 +1,12 @@
 #include "platform/sdl_video_output.hpp"
 #include "compat/native_heap.hpp"
-#include "graphics/gles_renderer.hpp"
+#include "starlet/gx/gles/renderer.hpp"
 #include "graphics/native_gx_sdk.hpp"
 #include <SDL.h>
 #include <stdexcept>
 
 namespace galaxy::platform {
-SdlVideoOutput::SdlVideoOutput(SDL_Window *window, gx::GlesRenderer &renderer)
+SdlVideoOutput::SdlVideoOutput(SDL_Window *window, starlet::gx::GlesRenderer &renderer)
     : window_(window), renderer_(renderer) {
     if (!window)
         throw std::invalid_argument("native VI needs an SDL window");
@@ -19,7 +19,7 @@ void SdlVideoOutput::retrace(const VideoOutput &output) {
             throw std::runtime_error("native SDL window closed");
     int width = 0, height = 0;
     SDL_GL_GetDrawableSize(window_, &width, &height);
-    gx::FramebufferView frame;
+    starlet::gx::FramebufferView frame;
     const bool black = !output.configured || output.black;
     if (!black) {
         if (output.mode.aa || output.mode.field_rendering)
