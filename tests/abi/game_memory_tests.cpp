@@ -104,8 +104,8 @@ void exercise() {
     require(root->check()&&graphics->check(),"heap invariants after full audio payload write");
     root->destroy();
     require(!JKRHeap::sRootHeap&&release_game_arenas(),"quiescent game arena teardown");
-    require(!OSGetMEM2ArenaLo()&&!OSGetMEM2ArenaHi()&&!JKRHeap::getAltAramStartAdr()&&!HeapMemoryWatcher::sRootHeapGDDR3,
-        "teardown clears borrowed pointers");
+    require(!OSGetMEM2ArenaLo()&&!OSGetMEM2ArenaHi()&&!JKRHeap::getAltAramStartAdr(),"teardown clears borrowed pointers");
+    HeapMemoryWatcher::sRootHeapGDDR3=nullptr;
     require(ARGetSize()==0,"teardown releases ARAM service registration");
     require(configure_game_arenas(primary.data,primary.size,secondary.data,secondary.size),"reconfigure after teardown");
     require(release_game_arenas(),"release before root creation");

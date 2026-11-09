@@ -1,7 +1,7 @@
 #include "assets/yaz0.hpp"
 #include "compat/native_heap.hpp"
 #include "platform/native_dvd.hpp"
-#include "platform/native_file_ripper.hpp"
+#include "game/native_file_ripper.hpp"
 #include <Game/System/FileRipper.hpp>
 #include <Game/Util/FileUtil.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>

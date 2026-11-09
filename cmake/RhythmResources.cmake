@@ -1,5 +1,5 @@
 add_library(petari_native_rhythm_resources STATIC
-    "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_rhythm_resources.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/native_rhythm_resources.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/RhythmLib/AudChordInfo.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/RhythmLib/AudMePlayer.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/AudioLib/AudRemixMgr.cpp")

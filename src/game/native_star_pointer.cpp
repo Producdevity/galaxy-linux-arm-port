@@ -1,4 +1,4 @@
-#include "compat/native_star_pointer.hpp"
+#include "game/native_star_pointer.hpp"
 #include <Game/Screen/StarPointerDirector.hpp>
 #include <Game/Util/ScreenUtil.hpp>
 #include <revolution/mtx.h>

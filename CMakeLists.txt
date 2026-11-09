@@ -57,4 +57,6 @@ if(BUILD_TESTING)
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/assets/test_extract_embedded.py")
   add_test(NAME upstream_workflow
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/upstream/test_prepare_petari.py")
+  add_test(NAME source_layers
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/source/test_layers.py")
 endif()

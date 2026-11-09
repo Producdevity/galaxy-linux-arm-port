@@ -6,11 +6,12 @@
 #include "platform/native_nand.hpp"
 #include "platform/native_dsp.hpp"
 #include "platform/native_ai.hpp"
-#include "platform/native_home_menu.hpp"
-#include "platform/native_fatal.hpp"
+#include "game/native_home_menu.hpp"
+#include "game/native_fatal.hpp"
 #include "platform/native_input.hpp"
 #include "platform/native_lifecycle.hpp"
 #include "platform/native_game_memory.hpp"
+#include <Game/System/HeapMemoryWatcher.hpp>
 #include <JSystem/JKernel/JKRHeap.hpp>
 #include <JSystem/JKernel/JKRFileLoader.hpp>
 #include <cerrno>
@@ -110,6 +111,7 @@ struct NativeBoot::Impl {
         if (lifecycle) { platform::stop_native_lifecycle(); lifecycle = false; }
         if (arenas) {
             if (!platform::release_game_arenas()) std::abort();
+            HeapMemoryWatcher::sRootHeapGDDR3 = nullptr;
             arenas = false;
         }
     }

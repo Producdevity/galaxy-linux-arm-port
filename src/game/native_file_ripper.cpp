@@ -1,4 +1,4 @@
-#include "platform/native_file_ripper.hpp"
+#include "game/native_file_ripper.hpp"
 #include "assets/yaz0.hpp"
 #include "assets/yaz0_decode.hpp"
 #include "compat/native_archive.hpp"

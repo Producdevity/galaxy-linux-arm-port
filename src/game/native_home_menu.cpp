@@ -1,4 +1,4 @@
-#include "platform/native_home_menu.hpp"
+#include "game/native_home_menu.hpp"
 #include "platform/native_system.hpp"
 #include <Game/System/HomeButtonMenuWrapper.hpp>
 #include <revolution/gx.h>

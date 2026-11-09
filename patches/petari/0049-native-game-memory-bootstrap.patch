@@ -47,7 +47,7 @@
 -    }
 -
 -    HeapMemoryWatcher::sRootHeapGDDR3 = pHeap;
-+    galaxy::platform::create_game_root_heaps();
++    HeapMemoryWatcher::sRootHeapGDDR3 = galaxy::platform::create_game_root_heaps();
  }
  
  void HeapMemoryWatcher::createHeaps() {

@@ -2,7 +2,7 @@
 #include "assets/kcl.hpp"
 #include "assets/rarc.hpp"
 #include "assets/yaz0.hpp"
-#include "compat/native_collision.hpp"
+#include "game/native_collision.hpp"
 #include "compat/native_heap.hpp"
 #include <Game/Camera/CameraPolygonCodeUtil.hpp>
 #include <Game/Map/CollisionCode.hpp>

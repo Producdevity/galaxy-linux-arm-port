@@ -90,6 +90,6 @@ Font.arc, Message.arc, ObjNameTable.arc and TitleLogo.arc. Input and output
 hashes stay private, and no original assets are shipped.
 
 Host ASan/UBSan and AArch64 compilation/linkage are required. The separate
-[native loader contract](native_file_loader.md) covers synchronized completion,
+[native loader contract](../platform/native_file_loader.md) covers synchronized completion,
 multiple receivers, failure publication, and archive-before-backing teardown.
 FileRipper setup/shutdown must surround quiesced loader users.

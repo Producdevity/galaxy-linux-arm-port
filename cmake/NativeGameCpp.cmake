@@ -19,7 +19,7 @@ if(BUILD_TESTING)
     set_tests_properties(petari_native_game_contract PROPERTIES TIMEOUT 30)
 endif()
 
-add_library(petari_native_star_pointer STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_star_pointer.cpp")
+add_library(petari_native_star_pointer STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/game/native_star_pointer.cpp")
 target_link_libraries(petari_native_star_pointer PUBLIC petari_native_math galaxy_native_gx_sdk)
 target_compile_options(petari_native_star_pointer PRIVATE -ffunction-sections -fdata-sections -ffp-contract=off)
 if(BUILD_TESTING)

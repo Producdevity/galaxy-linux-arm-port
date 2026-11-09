@@ -3,7 +3,7 @@ add_library(petari_native_sound_names STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_sound_table.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_sequence_collection.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JAUSeqCollection.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_sound_name_index.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/native_sound_name_index.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JAUSoundTable.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/AudioLib/AudSoundNameConverter.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JGadget/hashcode.cpp")

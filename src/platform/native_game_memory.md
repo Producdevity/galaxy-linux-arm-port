@@ -6,13 +6,15 @@ DVD, rendering and audio users have stopped, the root heap has been destroyed,
 and `release_game_arenas` succeeds. Configuration and teardown require quiescent
 callers. No fixed console address or low-address host mapping is used.
 
-`HeapMemoryWatcher::createRootHeap` creates the primary JKR root and an external
-secondary child. The secondary prefix reserves 0x4000 SDK bytes plus 0xe00000
-usable audio bytes. The original JKRAram constructor allocates that audio payload
-after ARInit's prefix; reserving only the payload makes its remaining-size
-subtraction underflow. Graphics storage begins after the full reservation.
-A pre-boot MEM2 high bound is honored. Teardown clears borrowed pointers
-and the ARAM transfer registration.
+`HeapMemoryWatcher::createRootHeap` (Petari patch 0049) calls
+`create_game_root_heaps`, which creates the primary JKR root and an external
+secondary child and returns the child for the game to keep as its graphics root;
+the boot clears that pointer after `release_game_arenas`. The secondary prefix
+reserves 0x4000 SDK bytes plus 0xe00000 usable audio bytes. The original JKRAram
+constructor allocates that audio payload after ARInit's prefix; reserving only
+the payload makes its remaining-size subtraction underflow. Graphics storage
+begins after the full reservation. A pre-boot MEM2 high bound is honored.
+Teardown clears borrowed pointers and the ARAM transfer registration.
 
 ARAM addresses remain bounded 32-bit offsets. Main-RAM transfer addresses and the
 alternate-ARAM backing pointer retain native pointer width. Transfers copy real

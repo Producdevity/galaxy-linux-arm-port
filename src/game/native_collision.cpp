@@ -1,4 +1,4 @@
-#include "compat/native_collision.hpp"
+#include "game/native_collision.hpp"
 #include "assets/kcl.hpp"
 #include "compat/native_heap.hpp"
 #include <Game/Map/KCollision.hpp>

@@ -1,4 +1,4 @@
-#include "platform/native_home_menu.hpp"
+#include "game/native_home_menu.hpp"
 #include "graphics/native_gx_sdk.hpp"
 #include "graphics/gx_draw.hpp"
 #include <Game/System/HomeButtonMenuWrapper.hpp>

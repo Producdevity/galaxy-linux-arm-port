@@ -1,5 +1,5 @@
 add_library(petari_native_collision STATIC
-    "${CMAKE_CURRENT_LIST_DIR}/../src/compat/native_collision.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../src/game/native_collision.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/Map/KCollision.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/Map/KCollisionPlus.cpp")
 target_link_libraries(petari_native_collision PUBLIC galaxy_assets petari_native_jmap petari_native_game_math)

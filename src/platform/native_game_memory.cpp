@@ -1,7 +1,6 @@
 #include "platform/native_game_memory.hpp"
 #include "platform/native_aralt.hpp"
 #include "compat/native_heap.hpp"
-#include <Game/System/HeapMemoryWatcher.hpp>
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <climits>
 #include <mutex>
@@ -49,12 +48,11 @@ bool release_game_arenas() noexcept {
     galaxy::compat::clear_game_arenas();
     reset_aram_service();
     JKRHeap::setAltAramStartAdr(nullptr);
-    HeapMemoryWatcher::sRootHeapGDDR3=nullptr;
     secondary_begin=secondary_end=secondary_hi=0; roots_created=false;
     return true;
 }
 
-void create_game_root_heaps() {
+JKRExpHeap* create_game_root_heaps() {
     std::lock_guard<std::mutex> lock(arena_mutex);
     if (!secondary_begin || roots_created || JKRHeap::sRootHeap) invalid("game arenas not ready for bootstrap");
     const auto graphics_begin=secondary_begin+reserved_aram_bytes;
@@ -69,9 +67,9 @@ void create_game_root_heaps() {
     if (!graphics) invalid("secondary root construction failed");
     secondary_hi=graphics_begin;
     JKRHeap::setAltAramStartAdr(reinterpret_cast<void*>(secondary_begin));
-    HeapMemoryWatcher::sRootHeapGDDR3=graphics;
     root->becomeCurrentHeap();
     roots_created=true;
+    return graphics;
 }
 }
 

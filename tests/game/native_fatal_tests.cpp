@@ -1,4 +1,4 @@
-#include "platform/native_fatal.hpp"
+#include "game/native_fatal.hpp"
 #include "compat/native_heap.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <Game/System/GameSystemException.hpp>

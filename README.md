@@ -22,6 +22,21 @@ The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
   the DSP has no surround mixing.
 - Only RVZ and WIA disc images are accepted.
 
+## Source layout
+
+- `third_party/petari`: the pinned decompilation, never edited.
+- `patches/petari`: the patch series applied to a generated copy at build time.
+- `src/graphics`, `src/platform`, `src/compat`, `src/assets`, `src/setup`: the
+  port's services, built against the Wii SDK, JSystem and nw4r headers only.
+- `src/game`: port code that needs Galaxy's own classes, such as the fatal
+  screen, the HOME menu, the file ripper, collision, the star pointer and the
+  game's audio resources. The directory names the dependency; the namespaces
+  name the service.
+- `src/application`: the Galaxy executable.
+
+The `source_layers` test fails when a service layer includes Galaxy's code or
+the game layer.
+
 ## Build and test on the host
 
 Requirements: CMake 3.24+, Ninja, Python 3.9+, Git and a C++17 compiler.

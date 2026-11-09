@@ -3,12 +3,16 @@
 #include <cstddef>
 #include <cstdint>
 
+class JKRExpHeap;
+
 namespace galaxy::platform {
 // Caller-owned, disjoint storage. Configure before boot; release after all heap users.
 bool configure_game_arenas(void* primary, std::size_t primary_size,
                            void* secondary, std::size_t secondary_size) noexcept;
 bool release_game_arenas() noexcept;
-void create_game_root_heaps();
+// Creates the primary root heap and returns the secondary root, which the game keeps as its
+// graphics root (HeapMemoryWatcher::sRootHeapGDDR3, Petari patch 0049).
+JKRExpHeap* create_game_root_heaps();
 
 // Archive members are copied out of their cached archive on first use
 // (native_archive.md), so the console's scene file cache holds about half as
