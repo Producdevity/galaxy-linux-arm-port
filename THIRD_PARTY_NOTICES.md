@@ -11,6 +11,13 @@ and `third_party/petari.lock.json`.
 
 Game data is user supplied and is not covered by Petari's source license.
 
+## Starlet
+
+The game draws through Starlet, the GameCube and Wii compatibility layer in
+`third_party/starlet` (or `GALAXY_STARLET_DIR`), licensed under the GNU General
+Public License, version 3.
+The PortMaster package ships its licence as `licenses/LICENSE.starlet.txt`.
+
 ## Zstandard
 
 `galaxy-setup` links the decompressor from the pinned `third_party/zstd`

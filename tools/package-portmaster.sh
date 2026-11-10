@@ -39,6 +39,9 @@ cp "$root/LICENSE" "$port/smg/licenses/LICENSE.galaxy.txt"
 cp "$root/third_party/petari/LICENSE" "$port/smg/licenses/LICENSE.petari.txt"
 cp "$root/third_party/zstd/LICENSE" "$port/smg/licenses/LICENSE.zstd.txt"
 cp "$root/src/platform/button_glyphs/LICENSE.kenney.txt" "$port/smg/licenses/LICENSE.kenney.txt"
+starlet=$(sed -n 's/^GALAXY_STARLET_DIR:PATH=//p' "$build/CMakeCache.txt")
+[ -f "$starlet/LICENSE" ] || { echo "no Starlet LICENSE in $starlet" >&2; exit 1; }
+cp "$starlet/LICENSE" "$port/smg/licenses/LICENSE.starlet.txt"
 
 # PortMaster's release zips keep the launcher at the root and move the catalogue
 # files into the port folder, with the README renamed after the port.
