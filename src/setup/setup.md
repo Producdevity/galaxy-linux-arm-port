@@ -9,12 +9,10 @@ instead of being guessed at. An error for a missing image names the folder and
 one file in it, because users see it on the device and can't check anything
 else.
 
-`galaxy-prepare` passes the port's own `gamefiles`. When that has no image it
-tries the same folder on muOS's other cards and under `ROMS/Ports`: PortMaster
-installs to the second card when there is one, while the frontend shows both
-cards' ports as a single list. The launcher only reaches this step when its own
-folder has no prepared data, so prepared data in one of those folders means it
-started another copy of the port, and the error says where each one is.
+`galaxy-prepare` passes the port's own `gamefiles` by absolute path, so a
+missing-image error names the exact folder. PortMaster requires CFW-agnostic
+scripts, so it does not search other cards; on muOS with two cards, PortMaster
+installs to the second card and the README says so.
 
 Starlet's `starlet::disc` (`src/disc/disc.md` in the Starlet tree) does the
 disc work: the image search, WIA/RVZ reading with Zstandard, finding the DATA

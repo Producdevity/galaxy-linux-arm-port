@@ -14,27 +14,9 @@ fail() {
 [ -x ./galaxy-setup ] || chmod +x ./galaxy-setup 2>/dev/null
 [ -x ./galaxy-setup ] || fail 'galaxy-setup is missing. Reinstall the port.'
 mkdir -p gamefiles
-has_image() {
-    [ -n "$(find "$1" -maxdepth 1 -type f \( -iname '*.rvz' -o -iname '*.wia' \) 2>/dev/null | head -n 1)" ]
-}
-# muOS keeps a port on one card and lists both cards' ports together, with launchers under ROMS/Ports.
-folders='/mnt/mmc/ports /mnt/sdcard/ports /mnt/usb/ports /mnt/mmc/ROMS/Ports /mnt/sdcard/ROMS/Ports /mnt/usb/ROMS/Ports'
-gamefiles=$PWD/gamefiles
-if ! has_image "$gamefiles"; then
-    # Prepared data elsewhere means this launcher started another copy of the port.
-    for folder in $folders; do
-        if [ "$folder/smg" != "$PWD" ] && [ -f "$folder/smg/gamedata/.prepared" ]; then
-            fail "Your game data is in $folder/smg, but the port started from $PWD."
-        fi
-    done
-    for folder in $folders; do
-        has_image "$folder/smg/gamefiles" && gamefiles=$folder/smg/gamefiles && break
-    done
-fi
-echo "Looking for the disc image in $gamefiles"
 echo 'Preparing Super Mario Galaxy from your disc image.'
 echo 'This runs once and needs about 3.5 GB of free space.'
-if ! ./galaxy-setup "$gamefiles" . galaxy-gamedata.sha1 | tee .setup-output; then
+if ! ./galaxy-setup "$PWD/gamefiles" . galaxy-gamedata.sha1 | tee .setup-output; then
     message=$(sed -n 's/^ERROR: //p' .setup-output | tail -n 1)
     rm -f .setup-output
     [ -n "$message" ] && fail "$(printf '%s' "$message" | awk '{print toupper(substr($0, 1, 1)) substr($0, 2) "."}')"
