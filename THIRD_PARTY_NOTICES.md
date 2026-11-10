@@ -20,10 +20,11 @@ The PortMaster package ships its licence as `licenses/LICENSE.starlet.txt`.
 
 ## Zstandard
 
-`galaxy-setup` links the decompressor from the pinned `third_party/zstd`
-submodule (https://github.com/facebook/zstd), under its BSD license in
-`third_party/zstd/LICENSE`. The PortMaster package ships it as
-`licenses/LICENSE.zstd.txt`.
+`galaxy-setup` links Starlet's disc module, which links the Zstandard
+decompressor (https://github.com/facebook/zstd) from Starlet's pinned
+`third_party/zstd` submodule, under its BSD license in
+`third_party/zstd/LICENSE` of the Starlet tree. The PortMaster package ships it
+as `licenses/LICENSE.zstd.txt`.
 
 ## Kenney Input Prompts
 

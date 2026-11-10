@@ -1,6 +1,7 @@
 #pragma once
 
-#include "assets/fst.hpp"
+#include "assets/bytes.hpp"
+#include "starlet/disc/fst.hpp"
 
 namespace galaxy::platform {
 
@@ -31,10 +32,10 @@ public:
     ~DiscFilesystem();
     DiscFilesystem(const DiscFilesystem&) = delete;
     DiscFilesystem& operator=(const DiscFilesystem&) = delete;
-    const assets::DiscTable& table() const noexcept { return table_; }
+    const starlet::disc::FileTable& table() const noexcept { return table_; }
     DiscFile open(std::uint32_t entry) const;
 private:
-    assets::DiscTable table_;
+    starlet::disc::FileTable table_;
     int root_fd_ = -1;
 };
 

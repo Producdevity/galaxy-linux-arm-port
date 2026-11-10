@@ -54,31 +54,6 @@ struct Temporary {
         std::ofstream f(at(suffix),std::ios::binary|std::ios::trunc);f << data;require(bool(f),"create fixture file");
     }
 };
-void metadata_tests() {
-    auto bytes=fixture(); const DiscTable table{Bytes(bytes)};
-    require(table.size()==6 && table.entry(2).byte_offset==0x3c0000000ull,"stable entries and 64-bit word offset");
-    require(table.path(4)=="/Dir/Sub/Child" && table.path(0)=="/","canonical FST paths");
-    require(table.resolve("/dir/HELLO.BIN")==2,"SDK case folding");
-    require(table.resolve("../Hello.bin",3)==2 && table.resolve("../../..",3)==0,"relative parent lookup");
-    require(table.resolve(".",3)==3 && table.resolve("")==0,"current directory lookup");
-    require(table.resolve("/Dir//root.bin")==5,"SDK repeated slash resets to root");
-    require(!table.resolve("/Dir/Sub/Child/") && !table.resolve("/missing"),"file trailing slash and missing lookup");
-    require(table.resolve("/Dir/")==1,"directory trailing slash");
-    rejects([&]{table.resolve("a",2);},"non-directory cwd");
-    rejects([&]{table.resolve(std::string_view("a\0b",3));},"embedded NUL");
-    rejects([&]{table.entry(6);},"entry range");
-    const auto mutation=[&](std::size_t at,std::uint32_t value) {
-        auto copy=bytes;put(copy,at,value);rejects([&]{DiscTable invalid{Bytes(copy)};},"invalid FST accepted");
-    };
-    mutation(8,0);mutation(8,65537);mutation(0,0);mutation(40,0);mutation(44,6);mutation(44,3);
-    mutation(24,0x02000005);mutation(24,0x00ffffff);mutation(60,1);
-    auto unterminated=bytes;unterminated.resize(74);unterminated[73]='x';
-    rejects([&]{DiscTable invalid{Bytes(unterminated)};},"unterminated or absent names");
-    auto escaping=bytes;escaping[73]='.';escaping[74]='.';escaping[75]=0;
-    rejects([&]{DiscTable invalid{Bytes(escaping)};},"parent name entry");
-    auto duplicate=bytes;put(duplicate,60,1);put(duplicate,68,0);
-    rejects([&]{DiscTable invalid{Bytes(duplicate)};},"case-insensitive duplicate siblings");
-}
 void file_tests() {
     Temporary t;
     require(!mkdir(t.at("/Dir").c_str(),0700) && !mkdir(t.at("/Dir/Sub").c_str(),0700),"create fixture hierarchy");
@@ -126,6 +101,6 @@ void corpus(const char* fst, const char* files) {
 int main(int argc,char** argv) {
     try {
         if(argc==4 && std::string(argv[1])=="--corpus") corpus(argv[2],argv[3]);
-        else { require(argc==1,"usage: galaxy_disc_tests [--corpus FST FILES]");metadata_tests();file_tests();std::cout << "disc table and extracted-file tests passed\n"; }
+        else { require(argc==1,"usage: galaxy_disc_tests [--corpus FST FILES]");file_tests();std::cout << "extracted-file tests passed\n"; }
     } catch(const std::exception& error) { std::cerr << error.what() << '\n';return 1; }
 }

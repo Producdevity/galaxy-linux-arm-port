@@ -57,19 +57,19 @@ endianness and owner lifetimes.
 
 ## Original disc files
 
-`galaxy_disc` reads Wii FST records as big-endian words and preserves original
-entry numbers. File offsets become 64-bit byte offsets; no disk field is
-interpreted as a native pointer. Directory extents, parent links, names and
-case-insensitive sibling uniqueness are checked before lookup. Metadata is
-bounded to 8 MiB input, 65,536 entries, 255-byte names and 63 nested
-directories. Lookup follows pinned SDK case folding and slash/parent behavior.
+`galaxy_disc` parses `sys/fst.bin` with Starlet's `starlet::disc::FileTable`
+and keeps the original entry numbers. File offsets become 64-bit byte offsets;
+no disk field is interpreted as a native pointer. Directory extents, parent
+links, names and case-insensitive sibling uniqueness are checked before lookup,
+and lookup follows the SDK's case folding and slash/parent behavior. Starlet's
+`src/disc/disc.md` lists the limits and its tests cover them.
 
-`DiscFilesystem` opens an existing extraction using those canonical paths. It
-checks regular-file type and the original size, and does not follow symlinks
-below the selected root. `DiscFile` owns a descriptor and uses positional reads;
-it remains valid after the filesystem object is destroyed. Reads permit the
-SDK's aligned transfer tail of at most 31 bytes beyond EOF. That tail is zero
-padding for extracted files. No game data is modified or copied into a full-disc
+`DiscFilesystem` opens an existing extraction by the host paths setup writes
+(`FileTable::host_path()`). It checks regular-file type and the original size,
+and does not follow symlinks below the selected root. `DiscFile` owns a
+descriptor and uses positional reads; it remains valid after the filesystem
+object is destroyed. Reads permit the SDK's aligned transfer tail of at most 31
+bytes beyond EOF. That tail is zero padding for extracted files. No game data is modified or copied into a full-disc
 memory image.
 
 This supplies file data and stable IDs. DVD asynchronous command ownership,

@@ -26,8 +26,10 @@ The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
 
 - `third_party/petari`: the pinned decompilation, never edited.
 - `third_party/starlet`: Starlet, the GameCube and Wii compatibility layer the port
-  draws with (its GX command core and OpenGL ES renderer). Starlet is its own
-  repository: check it out here, or pass `-DGALAXY_STARLET_DIR=/path/to/starlet`.
+  draws with (its GX command core and OpenGL ES renderer) and prepares the game
+  files with (its disc module). Starlet is its own repository: check it out here
+  with its `third_party/zstd` submodule, or pass
+  `-DGALAXY_STARLET_DIR=/path/to/starlet`.
 - `patches/petari`: the patch series applied to a generated copy at build time.
 - `src/graphics`, `src/platform`, `src/compat`, `src/assets`, `src/setup`: the
   port's services, built against the Wii SDK, JSystem and nw4r headers only.
@@ -86,8 +88,8 @@ release. `galaxy` is the game; `galaxy-setup` turns the disc image into
 
 ## Licenses
 
-This project is not open source; see [LICENSE](LICENSE). Petari is CC0-1.0 and
-the bundled Zstandard decoder is BSD-licensed; see
+This project is not open source; see [LICENSE](LICENSE). Petari is CC0-1.0,
+Starlet is GPL-3.0, and the Zstandard decoder Starlet links is BSD-licensed; see
 [third-party notices](THIRD_PARTY_NOTICES.md).
 
 Validation history is in [validation status](docs/validation.md).

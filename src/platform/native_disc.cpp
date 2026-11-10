@@ -43,7 +43,7 @@ void DiscFile::read(void* output, std::size_t bytes, std::uint32_t offset) const
     }
     if (bytes > real) std::memset(destination+real, 0, bytes-real);
 }
-DiscFilesystem::DiscFilesystem(const assets::Bytes& fst, const char* root) : table_(fst) {
+DiscFilesystem::DiscFilesystem(const assets::Bytes& fst, const char* root) : table_(fst.data(), fst.size(), 2) {
     if (!root) throw AssetError("missing extracted disc root");
     root_fd_ = ::open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (root_fd_ < 0) throw AssetError("cannot open extracted disc root");
@@ -52,7 +52,7 @@ DiscFilesystem::~DiscFilesystem() { if (root_fd_ >= 0) ::close(root_fd_); }
 DiscFile DiscFilesystem::open(std::uint32_t index) const {
     const auto& e = table_.entry(index);
     if (e.directory) throw AssetError("cannot open a disc directory as a file");
-    const auto path = table_.path(index);
+    const auto path = table_.host_path(index);
     OwnedFd directory(::fcntl(root_fd_, F_DUPFD_CLOEXEC, 0));
     if (directory.get() < 0) throw AssetError("cannot retain disc root descriptor");
     std::size_t begin = 1;

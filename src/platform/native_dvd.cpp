@@ -219,7 +219,7 @@ BOOL DVDFastOpen(s32 index, DVDFileInfo* info) {
     const auto& entry = table.entry(static_cast<u32>(index));
     if (entry.directory) return FALSE;
     info->nativeEntry = static_cast<u32>(index);
-    info->startAddr = static_cast<u32>(entry.byte_offset >> 2);
+    info->startAddr = static_cast<u32>(entry.offset >> 2);
     info->length = entry.length;
     info->callback = nullptr;
     info->cb.state = DVD_STATE_END;
