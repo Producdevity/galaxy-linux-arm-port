@@ -25,8 +25,9 @@ Saves are kept in `smg/saves`.
 
 The first launch, and the first after an update, builds the game's shaders before
 the title screen, behind a progress bar, in about one to two minutes. They are kept
-in `smg/shadercache`. Shaders still missing are built in the background, so a new
-area may show an object a moment late the first time instead of pausing. The list
+in `smg/shadercache`. Shaders still missing are built in the background; one still
+missing after a few frames is built at once, so the first visit to a new area can
+show an object a moment late or pause briefly. The list
 of shaders your device has needed is `smg/shadercache/programs.list`; sharing it
 helps the next release prepare them for everyone.
 
