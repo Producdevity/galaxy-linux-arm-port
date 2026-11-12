@@ -27,9 +27,9 @@ The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
 - `third_party/petari`: the pinned decompilation, never edited.
 - `third_party/starlet`: Starlet, the GameCube and Wii compatibility layer the port
   draws with (its GX command core and OpenGL ES renderer) and prepares the game
-  files with (its disc module). Starlet is its own repository: check it out here
-  with its `third_party/zstd` submodule, or pass
-  `-DGALAXY_STARLET_DIR=/path/to/starlet`.
+  files with (its disc module). Starlet is its own repository, pinned here as a
+  submodule (`git submodule update --init --recursive`); to build against another
+  Starlet checkout, pass `-DGALAXY_STARLET_DIR` with its path.
 - `patches/petari`: the patch series applied to a generated copy at build time.
 - `src/graphics`, `src/platform`, `src/compat`, `src/assets`, `src/setup`: the
   port's services, built against the Wii SDK, JSystem and nw4r headers only.
@@ -48,7 +48,7 @@ the game layer.
 Requirements: CMake 3.24+, Ninja, Python 3.9+, Git and a C++17 compiler.
 
 ```sh
-git submodule update --init
+git submodule update --init --recursive
 cmake -S . -B build/host -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure

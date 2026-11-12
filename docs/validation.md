@@ -14,7 +14,8 @@ and 4096 entries; retained draw packets have a separate budget.
 
 All 112 ASan/UBSan host tests pass, including U16/S16/F32 views, NBT3, same-address
 mutation/reuse, logical limits and eviction. The installed Mac SDL2 compatibility
-library needs `DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib` to find its existing
+library needs `DYLD_FALLBACK_LIBRARY_PATH` set to Homebrew's lib directory
+(`$(brew --prefix)/lib`) to find its existing
 SDL3 dependency; without it, the loader opens an error dialog before test main.
 No host package, firmware library, clock or affinity setting was changed.
 
