@@ -1,28 +1,25 @@
 #include "platform/sdl_input.hpp"
 #include "platform/cutscene_skip.hpp"
 #include "platform/native_system.hpp"
+#include "starlet/host/controllers.hpp"
 #include <SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 #include <utility>
 
 namespace galaxy::platform {
 namespace {
-float axis(SDL_GameController* pad, SDL_GameControllerAxis name) {
-    const int value = SDL_GameControllerGetAxis(pad, name);
-    constexpr int deadzone = 8000;
-    if (std::abs(value) <= deadzone) return 0;
-    return float(value > 0 ? value - deadzone : value + deadzone) / float(32768 - deadzone);
-}
-bool button(SDL_GameController* pad, SDL_GameControllerButton name) { return SDL_GameControllerGetButton(pad, name) != 0; }
+using starlet::host::Input;
+// An axial dead zone of 8000, rescaled to 1 at 32768; the Nunchuk range is applied below.
+constexpr starlet::host::StickResponse stick_response{starlet::host::StickResponse::Shape::axial, 8000, true, 32768.f, false, 71};
+bool button(const starlet::host::Gamepad& pad, Input input) { return (pad.buttons & starlet::host::bit(input)) != 0; }
 // The pause menu's Pointer Speed, 1 to 5, scales the pointer; 3 keeps the port's own speed.
 constexpr float pointer_speed_scales[pointer_speed_levels]{.5f, .7f, 1.f, 1.4f, 2.f};
-// Handhelds print the Nintendo layout: A on the right, B below, X above and Y on the left. SDL
-// names buttons by their place in the Xbox layout (A below, B on the right), so each printed
-// label reads the SDL button in its place.
-constexpr SDL_GameControllerButton labelled_a = SDL_CONTROLLER_BUTTON_B, labelled_b = SDL_CONTROLLER_BUTTON_A,
-                                   labelled_x = SDL_CONTROLLER_BUTTON_Y, labelled_y = SDL_CONTROLLER_BUTTON_X;
+// Handhelds print the Nintendo layout: A on the right, B below, X above and Y on the left, so each
+// printed label reads the button in its place.
+constexpr Input labelled_a = Input::east, labelled_b = Input::south, labelled_x = Input::north, labelled_y = Input::west;
 // A face-button press stands in for shaking the Remote. The game reads a swing
 // when the acceleration moves at least 1 g from its value 100 ms earlier, so a
 // press steps 1.5 g sideways, holds past that window, then eases back too slowly
@@ -51,8 +48,8 @@ private:
 };
 }
 struct SdlInput::Impl {
-    SDL_GameController* pad = nullptr;
-    int requested;
+    starlet::host::Controllers controllers;
+    starlet::host::Gamepad pad;
     unsigned sticks;
     std::uint64_t previous = 0;
     bool clock_started = false;
@@ -61,25 +58,19 @@ struct SdlInput::Impl {
     ControlMap controls;
     bool spin_held = false, right_stick_seen = false, swap_left;
     WPADFSStatus cached{};
-    Impl(int index, unsigned analog_sticks, const ControlMap& map, bool swap_l)
-        : requested(index), sticks(analog_sticks), controls(map), swap_left(swap_l) {
+    Impl(unsigned analog_sticks, const ControlMap& map, bool swap_l)
+        : controllers(1, [](const char* line) { std::printf("%s\n", line); }), sticks(analog_sticks), controls(map),
+          swap_left(swap_l) {
         cached.dev=WPAD_DEV_NOT_FOUND;cached.err=WPAD_ERR_NO_CONTROLLER;
-        if (index < -1) throw std::invalid_argument("invalid SDL controller index");
-        if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)) throw std::runtime_error(SDL_GetError());
     }
-    ~Impl() { if (pad) SDL_GameControllerClose(pad); SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER); }
     void update() {
-        SDL_PumpEvents(); SDL_GameControllerUpdate();
-        if (pad && !SDL_GameControllerGetAttached(pad)) { SDL_GameControllerClose(pad); pad = nullptr; }
-        if (pad) return;
-        for (int i = requested < 0 ? 0 : requested; i < SDL_NumJoysticks(); ++i) {
-            if (SDL_IsGameController(i)) pad = SDL_GameControllerOpen(i);
-            if (pad || requested >= 0) break;
-        }
+        SDL_PumpEvents();
+        controllers.update();
+        pad = controllers.state(0);
     }
 };
-SdlInput::SdlInput(int index, unsigned analog_sticks, const ControlMap& controls, bool swap_left)
-    : impl_(std::make_unique<Impl>(index, analog_sticks, controls, swap_left)) {}
+SdlInput::SdlInput(unsigned analog_sticks, const ControlMap& controls, bool swap_left)
+    : impl_(std::make_unique<Impl>(analog_sticks, controls, swap_left)) {}
 SdlInput::~SdlInput() = default;
 void SdlInput::pointer_sensor_height(unsigned channel, float height) {
     if (channel != 0) return;
@@ -94,16 +85,19 @@ void SdlInput::poll(std::uint64_t time) {
     if (state.clock_started && time < state.previous) throw std::invalid_argument("SDL input time moved backwards");
     const float elapsed = state.clock_started ? std::min(0.05f, float(time - state.previous) / 1.e9f) : 0;
     state.previous = time; state.clock_started = true;
-    if (!state.pad) { state.spin_held = false; set_cutscene_skip_held(false); return; }
+    if (!state.pad.connected) { state.spin_held = false; set_cutscene_skip_held(false); return; }
     raw.dev = WPAD_DEV_FREESTYLE; raw.err = WPAD_ERR_NONE; raw.accZ = raw.fsAccZ = 100;
-    bool left_trigger = SDL_GameControllerGetAxis(state.pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000;
-    bool left_shoulder = button(state.pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+    const auto& pad = state.pad;
+    bool left_trigger = pad.left_trigger > 16000;
+    bool left_shoulder = button(pad, Input::left_shoulder);
     if (state.swap_left) std::swap(left_trigger, left_shoulder);
-    const bool right_trigger = SDL_GameControllerGetAxis(state.pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
-    float x = axis(state.pad, SDL_CONTROLLER_AXIS_LEFTX), y = -axis(state.pad, SDL_CONTROLLER_AXIS_LEFTY);
-    const int dx = int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) - int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_LEFT));
-    const int dy = int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_UP)) - int(button(state.pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN));
-    float aim_x = axis(state.pad, SDL_CONTROLLER_AXIS_RIGHTX), aim_y = -axis(state.pad, SDL_CONTROLLER_AXIS_RIGHTY);
+    const bool right_trigger = pad.right_trigger > 16000;
+    const auto left = starlet::host::read_stick(pad.left_x, pad.left_y, stick_response);
+    const auto right = starlet::host::read_stick(pad.right_x, pad.right_y, stick_response);
+    float x = left.x, y = left.y;
+    const int dx = int(button(pad, Input::dpad_right)) - int(button(pad, Input::dpad_left));
+    const int dy = int(button(pad, Input::dpad_up)) - int(button(pad, Input::dpad_down));
+    float aim_x = right.x, aim_y = right.y;
     // ANALOG_STICKS can be wrong, so a right stick only counts once it has moved.
     if (std::hypot(aim_x, aim_y) > .5f) state.right_stick_seen = true;
     // Screens that stop Mario (patch 0200) aim with the left stick too, which then moves only the
@@ -116,9 +110,9 @@ void SdlInput::poll(std::uint64_t time) {
     // trigger's only once a right stick has moved.
     const bool dpad_held = dx || dy;
     const bool held[pad_button_count]{
-        button(state.pad, labelled_a), button(state.pad, labelled_b), button(state.pad, labelled_x),
-        button(state.pad, labelled_y), left_shoulder,
-        button(state.pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), left_trigger && !dpad_held,
+        button(pad, labelled_a), button(pad, labelled_b), button(pad, labelled_x),
+        button(pad, labelled_y), left_shoulder,
+        button(pad, Input::right_shoulder), left_trigger && !dpad_held,
         right_trigger && state.right_stick_seen && !dpad_held};
     const auto active = [&](Action action) {
         for (unsigned b = 0; b < pad_button_count; ++b)
@@ -132,13 +126,13 @@ void SdlInput::poll(std::uint64_t time) {
     const bool spin = active(Action::spin);
     if (spin && !state.spin_held) state.shake.press(time);
     state.spin_held = spin;
-    if (button(state.pad, SDL_CONTROLLER_BUTTON_START)) raw.button |= WPAD_BUTTON_PLUS;
-    if (button(state.pad, SDL_CONTROLLER_BUTTON_GUIDE)) raw.button |= WPAD_BUTTON_HOME;
+    if (button(pad, Input::start)) raw.button |= WPAD_BUTTON_PLUS;
+    if (button(pad, Input::guide)) raw.button |= WPAD_BUTTON_HOME;
     if (!right_trigger && !dpad_moves) {
-        const struct { SDL_GameControllerButton input; u16 output; } dpad[]{
-            {SDL_CONTROLLER_BUTTON_DPAD_LEFT, WPAD_BUTTON_LEFT}, {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, WPAD_BUTTON_RIGHT},
-            {SDL_CONTROLLER_BUTTON_DPAD_UP, WPAD_BUTTON_UP}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, WPAD_BUTTON_DOWN}};
-        for (const auto& mapping : dpad) if (button(state.pad, mapping.input)) raw.button |= mapping.output;
+        const struct { Input input; u16 output; } dpad[]{
+            {Input::dpad_left, WPAD_BUTTON_LEFT}, {Input::dpad_right, WPAD_BUTTON_RIGHT},
+            {Input::dpad_up, WPAD_BUTTON_UP}, {Input::dpad_down, WPAD_BUTTON_DOWN}};
+        for (const auto& mapping : dpad) if (button(pad, mapping.input)) raw.button |= mapping.output;
     }
     if (menu) { aim_x += x; aim_y += y; x = y = 0; }
     if ((right_trigger || menu_dpad_aims) && (dx || dy)) { aim_x = float(dx); aim_y = float(dy); }
@@ -152,7 +146,7 @@ void SdlInput::poll(std::uint64_t time) {
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * speed, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * speed, -1.f, 1.f);
     // Select recentres the pointer; held during a cutscene it fast-forwards or skips it.
-    const bool select = button(state.pad, SDL_CONTROLLER_BUTTON_BACK);
+    const bool select = button(pad, Input::back);
     if (select) state.pointer_x = state.pointer_y = 0;
     set_cutscene_skip_held(select);
     // Invert KPAD's 1024x768 DPD normalization and calibrated screen scaling.

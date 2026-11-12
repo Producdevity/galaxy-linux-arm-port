@@ -24,7 +24,7 @@ u8 input_release(void* p){work_heap->free(p);return 1;}
 struct TimedInput:galaxy::platform::InputBackend {
     galaxy::platform::SdlInput sdl;
     std::uint64_t now=0;unsigned polls=0;
-    TimedInput(int index,unsigned sticks):sdl(index,sticks){}
+    TimedInput(unsigned sticks):sdl(sticks){}
     std::uint64_t monotonic_ns()override{return now;}
     void poll(std::uint64_t time)override{++polls;sdl.poll(time);}
     void pointer_sensor_height(unsigned channel,float height)override{sdl.pointer_sensor_height(channel,height);}
@@ -39,7 +39,7 @@ void verify_kpad_pointer(int index,SDL_Joystick* joystick,SetButton set_button,S
     auto* root=JKRExpHeap::createRoot(1,false);require(root,"pointer fixture root");
     work_heap=JKRExpHeap::create(WPADGetWorkMemorySize()+0xd0,root,false);require(work_heap,"pointer fixture work heap");
     {
-        TimedInput input(index,0);galaxy::platform::NativeInputBinding binding(input);
+        TimedInput input(0);galaxy::platform::NativeInputBinding binding(input);
         WPADRegisterAllocator(input_allocate,input_release);KPADInit();
         KPADSetPosParam(0,0,1);KPADSetHoriParam(0,0,1);KPADSetDistParam(0,0,1);
         std::array<KPADStatus,120> output{};KPADRead(0,output.data(),120);
@@ -77,7 +77,7 @@ void verify_kpad_spin(int index,SDL_Joystick* joystick,SetButton set_button,SetA
     auto* root=JKRExpHeap::createRoot(1,false);require(root,"spin fixture root");
     work_heap=JKRExpHeap::create(WPADGetWorkMemorySize()+0xd0,root,false);require(work_heap,"spin fixture work heap");
     {
-        TimedInput input(index,2);galaxy::platform::NativeInputBinding binding(input);
+        TimedInput input(2);galaxy::platform::NativeInputBinding binding(input);
         WPADRegisterAllocator(input_allocate,input_release);KPADInit();
         KPADSetAccParam(0,0,.15f);  // WPadAcceleration's smoothing
         std::array<KPADStatus,120> output{};KPADRead(0,output.data(),120);
@@ -119,7 +119,7 @@ int main() {
         set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERLEFT,-32768);set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,-32768);};
     release_all();
     {
-        galaxy::platform::SdlInput input(index);
+        galaxy::platform::SdlInput input;
         std::uint64_t time = 0;
         auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
         const auto neutral = sample();
@@ -182,7 +182,7 @@ int main() {
         bool backwards=false; try { input.poll(0); } catch(const std::invalid_argument&) { backwards=true; } require(backwards,"time validation");
     }
     {
-        galaxy::platform::SdlInput input(index, 2, galaxy::platform::ControlMap::defaults(true), true);
+        galaxy::platform::SdlInput input(2, galaxy::platform::ControlMap::defaults(true), true);
         std::uint64_t time = 0;
         auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
         set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample(); release_all();
@@ -200,7 +200,7 @@ int main() {
         // options.txt: jump=b, star_bit=a, spin=y, camera=l2, crouch=r1.
         auto controls = galaxy::platform::ControlMap::defaults();
         controls.buttons = {1u << 1, 1u << 0, 1u << 3, 1u << 6, 1u << 5};
-        galaxy::platform::SdlInput input(index, 2, controls);
+        galaxy::platform::SdlInput input(2, controls);
         std::uint64_t time = 0;
         auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
         set_button(joystick,label_b,1);
@@ -226,7 +226,7 @@ int main() {
         release_all();
     }
     {
-        galaxy::platform::SdlInput input(index, 0);
+        galaxy::platform::SdlInput input(0);
         std::uint64_t time = 0;
         auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
         set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);

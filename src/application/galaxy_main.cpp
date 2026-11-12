@@ -11,9 +11,11 @@
 #include "platform/port_options.hpp"
 #include "platform/sdl_audio_output.hpp"
 #include "platform/sdl_input.hpp"
+#include "starlet/host/quit.hpp"
 #include <GLES3/gl31.h>
 #include <SDL.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <csignal>
 #include <cstdint>
@@ -149,13 +151,13 @@ private:
     void report(bool final) {
         const auto ai = platform::native_ai_stats();
         const auto device = output_.stats();
-        const auto late = device.late_requests;
+        const auto late = device.underruns;
         if (!final && ai.repeats == repeats_ && late == late_) return;
         std::printf("audio%s: %llu repeated buffers (game audio late), %llu device underruns, %llu waits (%llu ms), "
                     "%u-frame device buffer\n",
                     final ? " totals" : "", static_cast<unsigned long long>(ai.repeats),
                     static_cast<unsigned long long>(late), static_cast<unsigned long long>(ai.waits),
-                    static_cast<unsigned long long>(ai.wait_us / 1000), device.buffer_frames);
+                    static_cast<unsigned long long>(ai.wait_us / 1000), device.device_frames);
         repeats_ = ai.repeats;
         late_ = late;
     }
@@ -171,10 +173,9 @@ public:
     void attach(gx::NativeGx& context) { context_ = &context; }
     void retrace(const platform::VideoOutput& output) override {
         compat::HostAllocationScope host;
-        // SDL reports SIGINT/SIGTERM as SDL_QUIT; leave like the HOME menu's exit does.
-        SDL_Event event;
-        while (SDL_PollEvent(&event))
-            if (event.type == SDL_QUIT) throw platform::ApplicationExit(platform::ExitReason::frontend);
+        // The frontend's SIGTERM, or SDL_QUIT: leave like the HOME menu's exit does.
+        starlet::host::poll_events();
+        if (starlet::host::quit_requested()) throw platform::ApplicationExit(platform::ExitReason::frontend);
         if (!context_) throw std::logic_error("retrace before the GX worker started");
         audio_.retrace();
         context_->post([this, output] {
@@ -285,8 +286,8 @@ void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, width, height);
         for (; s.running && !s.lists_done; s = renderer.program_builder()) {
-            for (SDL_Event event; SDL_PollEvent(&event);)
-                if (event.type == SDL_QUIT) throw platform::ApplicationExit(platform::ExitReason::frontend);
+            starlet::host::poll_events();
+            if (starlet::host::quit_requested()) throw platform::ApplicationExit(platform::ExitReason::frontend);
             const int done = static_cast<int>(std::int64_t(bar_width) * s.finished / s.to_build);
             glDisable(GL_SCISSOR_TEST);
             glClearColor(0, 0, 0, 1);
@@ -340,7 +341,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     platform::NativeAiBinding audio_binding(audio);
     platform::set_prompt_sticks(analog_sticks());
     platform::set_prompt_controls(options.controls);
-    platform::SdlInput input(-1, analog_sticks(), options.controls, platform::swap_left_buttons());
+    platform::SdlInput input(analog_sticks(), options.controls, platform::swap_left_buttons());
     platform::NativeInputBinding input_binding(input);
     DrawSink sink(renderer);
     AudioReport audio_report(audio);
@@ -398,6 +399,10 @@ int main(int argc, char** argv) {
     }
     setvbuf(stdout, nullptr, _IOLBF, 0);
     std::printf("Super Mario Galaxy port %s, build %s\n", galaxy_version, build_id);
+    // Before SDL_Init, so SDL leaves SIGTERM to Starlet. A game stalled in a load or shader build
+    // still exits within the frontend's second; saves are renamed into place, so none is torn.
+    starlet::host::install_quit_signals();
+    starlet::host::exit_after_quit(std::chrono::milliseconds(800));
     int status = 0;
     try {
         if (run(argv[1], argv[2], argv[3], argv[4]) == platform::ExitReason::restart) {

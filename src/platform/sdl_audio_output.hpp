@@ -1,24 +1,18 @@
 #pragma once
 #include "platform/native_ai.hpp"
+#include "starlet/host/audio_output.hpp"
 namespace galaxy::platform {
-struct SdlAudioStats {
-    unsigned sample_rate, peak;
-    std::uint64_t device_frames, nonzero_samples;
-    // Times the device's queue was found empty while playing: an audible gap.
-    std::uint64_t late_requests;
-    unsigned buffer_frames; // The device buffer SDL granted.
-};
-// Uses the firmware SDL library and default audio route. Never changes system
-// volume/mute/mixer settings. Create/destroy outside native critical sections.
-class SdlAudioOutput final:public AudioBackend {
+// The AI DMA's output: starlet::host::AudioOutput pulls the game's samples on its own clock
+// (src/host/host.md in Starlet). Create and destroy outside native critical sections.
+class SdlAudioOutput final : public AudioBackend {
 public:
-    SdlAudioOutput();
-    ~SdlAudioOutput();
-    void configure(unsigned sample_rate,AudioPull,void*) override;
+    SdlAudioOutput() = default;
+    ~SdlAudioOutput() override;
+    void configure(unsigned sample_rate, AudioPull, void*) override;
     void close() noexcept override;
-    SdlAudioStats stats() const;
+    starlet::host::AudioStats stats() const noexcept { return output_.stats(); }
+    std::string device_error() const { return output_.device_error(); }
 private:
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
+    starlet::host::AudioOutput output_;
 };
 }

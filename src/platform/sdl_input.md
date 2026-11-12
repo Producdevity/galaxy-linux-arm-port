@@ -1,8 +1,10 @@
 # SDL controller input
 
-The native SDL backend uses the controller mapping supplied by the firmware and
-PortMaster. It opens the first recognized controller, supplies channel zero as a
-Remote/Nunchuk pair, and reports other channels disconnected. Sampling and hotplug
+The native SDL backend reads `starlet::host::Controllers`, which applies the
+controller mapping supplied by the firmware and PortMaster, opens the first
+controller with a mapping and logs each controller (Starlet's `src/host/host.md`).
+It supplies channel zero as a Remote/Nunchuk pair and reports other channels
+disconnected. Sampling and hotplug
 handling stay on the application's input owner thread.
 
 Face buttons are read by their printed labels in the Nintendo layout these
