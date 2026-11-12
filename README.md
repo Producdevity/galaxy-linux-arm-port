@@ -88,8 +88,9 @@ release. `galaxy` is the game; `galaxy-setup` turns the disc image into
 
 ## Licenses
 
-This project is not open source; see [LICENSE](LICENSE). Petari is CC0-1.0,
-Starlet is GPL-3.0, and the Zstandard decoder Starlet links is BSD-licensed; see
+This project is licensed under the GNU General Public License v3.0; see
+[LICENSE](LICENSE). Petari is CC0-1.0, Starlet is GPL-3.0, and the Zstandard
+decoder Starlet links is BSD-licensed; see
 [third-party notices](THIRD_PARTY_NOTICES.md).
 
 Validation history is in [validation status](docs/validation.md).
