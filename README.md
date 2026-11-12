@@ -86,6 +86,10 @@ release. `galaxy` is the game; `galaxy-setup` turns the disc image into
 `gamedata/` and `embedded/` and checks every file against
 `tools/assets/RMGE01-rev0-gamedata.sha1`.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Licenses
 
 This project is licensed under the GNU General Public License v3.0; see
