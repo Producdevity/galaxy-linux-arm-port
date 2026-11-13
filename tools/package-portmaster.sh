@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds the PortMaster port folder (the layout a ports/smg pull request uses)
-# and an installable smg.zip from an aarch64 build directory. PROGRAM_LIST, a
-# program list recorded on devices, ships as smg/programs.list so the game builds
-# those shaders in the background before they are first drawn.
+# and an installable smg.zip from an aarch64 build directory. smg/programs.list,
+# the programs recorded on devices, lets the game build those shaders at first
+# launch before they are drawn; PROGRAM_LIST replaces it for a test package.
 # Usage: [PROGRAM_LIST=FILE] tools/package-portmaster.sh BUILD_DIR OUTPUT_DIR
 set -euo pipefail
 
