@@ -86,6 +86,18 @@ release. `galaxy` is the game; `galaxy-setup` turns the disc image into
 `gamedata/` and `embedded/` and checks every file against
 `tools/assets/RMGE01-rev0-gamedata.sha1`.
 
+The package ships `packaging/ports/smg/smg/programs.list`, the shader programs
+the game builds on its first launch. Players' games record every program they
+build in `smg/shadercache/programs.list`; add the programs from such files with
+the host tool built next to the tests:
+
+```sh
+build/host/galaxy_merge_program_lists packaging/ports/smg/smg/programs.list programs.list...
+```
+
+It counts programs by the shaders they generate, skips entries this build
+cannot plan, and keeps the existing entries in order.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
