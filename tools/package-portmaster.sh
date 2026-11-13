@@ -10,11 +10,20 @@ if [ $# -ne 2 ]; then
     echo "usage: [PROGRAM_LIST=FILE] $0 BUILD_DIR OUTPUT_DIR" >&2
     exit 2
 fi
-if [ -n "${PROGRAM_LIST:-}" ] && ! head -1 "$PROGRAM_LIST" | grep -qx '# galaxy program list 1'; then
-    echo "PROGRAM_LIST is not a program list: $PROGRAM_LIST" >&2
-    exit 1
-fi
 root=$(cd "$(dirname "$0")/.." && pwd)
+if [ -n "${PROGRAM_LIST:-}" ]; then
+    if ! head -1 "$PROGRAM_LIST" | grep -qx '# galaxy program list 1'; then
+        echo "PROGRAM_LIST is not a program list: $PROGRAM_LIST" >&2
+        exit 1
+    fi
+    # A shorter list makes players build the missing shaders during play.
+    shipped=$(grep -vc '^#' "$root/packaging/ports/smg/smg/programs.list")
+    given=$(grep -vc '^#' "$PROGRAM_LIST")
+    if [ "$given" -lt "$shipped" ] && [ -z "${ALLOW_SHORTER_PROGRAM_LIST:-}" ]; then
+        echo "PROGRAM_LIST has $given entries, the tracked list $shipped; set ALLOW_SHORTER_PROGRAM_LIST=1 to package it" >&2
+        exit 1
+    fi
+fi
 build=$(cd "$1" && pwd)
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
