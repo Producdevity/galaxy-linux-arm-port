@@ -8,6 +8,7 @@
 #include "platform/native_lifecycle.hpp"
 #include "platform/native_system.hpp"
 #include "platform/native_video.hpp"
+#include "platform/overlay.hpp"
 #include "platform/port_options.hpp"
 #include "platform/sdl_audio_output.hpp"
 #include "platform/sdl_input.hpp"
@@ -174,7 +175,7 @@ public:
     void retrace(const platform::VideoOutput& output) override {
         compat::HostAllocationScope host;
         // The frontend's SIGTERM, or SDL_QUIT: leave like the HOME menu's exit does.
-        starlet::host::poll_events();
+        starlet::host::poll_events(platform::overlay::handle_event);
         if (starlet::host::quit_requested()) throw platform::ApplicationExit(platform::ExitReason::frontend);
         if (!context_) throw std::logic_error("retrace before the GX worker started");
         audio_.retrace();
@@ -286,7 +287,7 @@ void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, width, height);
         for (; s.running && !s.lists_done; s = renderer.program_builder()) {
-            starlet::host::poll_events();
+            starlet::host::poll_events(platform::overlay::handle_event);
             if (starlet::host::quit_requested()) throw platform::ApplicationExit(platform::ExitReason::frontend);
             const int done = static_cast<int>(std::int64_t(bar_width) * s.finished / s.to_build);
             glDisable(GL_SCISSOR_TEST);
@@ -302,6 +303,7 @@ void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
                 glClear(GL_COLOR_BUFFER_BIT);
             }
             glDisable(GL_SCISSOR_TEST);
+            platform::overlay::frame(width, height);
             SDL_GL_SwapWindow(window);
             SDL_Delay(30);
         }
@@ -312,6 +314,7 @@ void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
 platform::ExitReason run(const char* disc, const char* embedded, const char* saves, const char* programs) {
     Display display;
     std::printf("GL renderer: %s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+    platform::overlay::init(galaxy_version);
     int width = 0, height = 0;
     SDL_GL_GetDrawableSize(display.window, &width, &height);
     platform::load_settings(saves);
@@ -358,7 +361,12 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     {
         compat::HostAllocationScope host;
         SDL_GL_MakeCurrent(display.window, nullptr);
-        renderer.set_swap([&display] { SDL_GL_SwapWindow(display.window); });
+        renderer.set_swap([&display] {
+            int width = 0, height = 0;
+            SDL_GL_GetDrawableSize(display.window, &width, &height);
+            platform::overlay::frame(width, height);
+            SDL_GL_SwapWindow(display.window);
+        });
         context.start_worker(
             [&] {
                 renderer.adopt_thread();
@@ -376,6 +384,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
             try { context.stop_worker(); } catch (...) {}
             SDL_GL_MakeCurrent(display.window, display.gl);
             renderer.adopt_thread();
+            platform::overlay::shutdown();
         }
     } worker{context, renderer, display};
     video.attach(context);

@@ -16,7 +16,7 @@ the face buttons swaps them in the game too.
 
 A and the right shoulder are Remote A; B is Remote B, so is the right trigger
 once a right stick has moved, so the right thumb can keep aiming while holding or
-firing. Y is C, the left shoulder Z, Start plus, Guide Home, and Back recenters
+firing. Y is C, the left shoulder Z, Start plus, and Back recenters
 the pointer and, held, fast-forwards or skips cutscenes (`cutscene_skip.md`); the
 game reads minus only in "any button" checks.
 `options.txt` (`port_options.md`) can move Remote A and B, the shake, C and Z to
@@ -73,3 +73,8 @@ arrives as native WPAD_BUTTON_A. Pointer direction/feel, all physical controls,
 menu transitions and gameplay motion still require game-level validation. The
 host fixture additionally drives SDL input through original KPAD to check
 centering, corners, sensor-height changes and a500ms polling stall.
+
+Guide belongs to the settings overlay (`overlay.hpp`) in builds that include it: the game
+never reads Guide, and reads neutral input while the menu is open or draining held buttons.
+The menu's HOME action presses Home for 100 ms once it has closed. Builds without the overlay
+(`PORT_HAS_OVERLAY` undefined) pass Guide to the game as Home.

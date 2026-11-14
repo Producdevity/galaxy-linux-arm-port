@@ -1,6 +1,7 @@
 #include "platform/sdl_input.hpp"
 #include "platform/cutscene_skip.hpp"
 #include "platform/native_system.hpp"
+#include "platform/overlay.hpp"
 #include "starlet/host/controllers.hpp"
 #include <SDL.h>
 #include <algorithm>
@@ -57,6 +58,7 @@ struct SdlInput::Impl {
     Shake shake;
     ControlMap controls;
     bool spin_held = false, right_stick_seen = false, swap_left;
+    std::uint64_t home_until = 0;
     WPADFSStatus cached{};
     Impl(unsigned analog_sticks, const ControlMap& map, bool swap_l)
         : controllers(1, [](const char* line) { std::printf("%s\n", line); }), sticks(analog_sticks), controls(map),
@@ -82,6 +84,16 @@ void SdlInput::poll(std::uint64_t time) {
     auto& raw = impl_->cached;
     raw = {}; raw.dev = WPAD_DEV_NOT_FOUND; raw.err = WPAD_ERR_NO_CONTROLLER;
     auto& state = *impl_; state.update();
+#ifdef PORT_HAS_OVERLAY
+    // The overlay owns Guide. While its menu is open or draining held buttons the game reads
+    // neutral input; the menu's HOME action presses HOME for the game once the menu has closed.
+    constexpr std::uint64_t home_hold = 100000000;
+    const bool captured = overlay::captured();
+    if (captured) { const bool connected = state.pad.connected; state.pad = {}; state.pad.connected = connected; }
+    state.pad.buttons &= ~starlet::host::bit(Input::guide);
+    if (!captured && overlay::take_home_request()) state.home_until = time + home_hold;
+    if (time < state.home_until) state.pad.buttons |= starlet::host::bit(Input::guide);
+#endif
     if (state.clock_started && time < state.previous) throw std::invalid_argument("SDL input time moved backwards");
     const float elapsed = state.clock_started ? std::min(0.05f, float(time - state.previous) / 1.e9f) : 0;
     state.previous = time; state.clock_started = true;

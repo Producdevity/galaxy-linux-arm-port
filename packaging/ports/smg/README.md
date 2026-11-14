@@ -34,7 +34,7 @@ the game's shaders behind a progress bar; sharing
 | L2 | Slow pointer |
 | Start | + |
 | Select | Center the pointer; hold to speed up or skip a cutscene |
-| Guide | HOME |
+| Guide (Menu) | Settings menu and performance overlay; its Game page has the HOME menu |
 | Left stick | Nunchuk stick |
 | Right stick, or R2 + D-Pad | Pointer |
 | D-Pad | Remote D-Pad (camera) |
