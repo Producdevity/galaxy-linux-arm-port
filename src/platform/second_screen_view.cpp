@@ -24,7 +24,7 @@ namespace {
 using namespace galaxy::assets;
 constexpr std::uint32_t kind_picture = 0x70696331, kind_text = 0x74787431;
 constexpr std::uint32_t anim_pane = 0x524c5041, anim_colors = 0x524c5643;
-// Panes outside these subtrees are the menu's buttons and letter. BG is the striped dimming over the game.
+// Panes outside these subtrees are the menu's buttons and letter. BG is the menu's striped dimming.
 constexpr std::string_view drawn_roots[]{"BG", "PicStagebase", "Stars", "PicStagebase1", "Counter"};
 constexpr const char* star_shadow_names[7]{"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD", "ShaStarE", "ShaStarF", "ShaStarG"};
 constexpr const char* star_picture_names[7]{"PicStarA", "PicStarB", "PicStarC", "PicStarD", "PicStarE", "PicStarF", "PicStarG"};
@@ -96,8 +96,41 @@ std::vector<std::uint8_t> decode(std::uint32_t format, unsigned width, unsigned 
     return out;
 }
 
+// GX CMPR (S3TC blocks in 8x8 tiles of four 4x4 blocks) to RGBA8.
+std::vector<std::uint8_t> decode_cmpr(unsigned width, unsigned height, ByteView data) {
+    std::vector<std::uint8_t> out(std::size_t(width) * height * 4);
+    const auto colour = [](unsigned v) {
+        return std::array<unsigned, 3>{((v >> 11) & 31) * 255 / 31, ((v >> 5) & 63) * 255 / 63, (v & 31) * 255 / 31};
+    };
+    std::size_t at = 0;
+    for (unsigned ty = 0; ty < height; ty += 8)
+        for (unsigned tx = 0; tx < width; tx += 8)
+            for (unsigned sub = 0; sub < 4; ++sub, at += 8) {
+                const unsigned c0 = data.be16(at), c1 = data.be16(at + 2);
+                const auto a = colour(c0), b = colour(c1);
+                std::array<std::array<std::uint8_t, 4>, 4> palette{};
+                for (unsigned k = 0; k < 3; ++k) {
+                    palette[0][k] = std::uint8_t(a[k]);
+                    palette[1][k] = std::uint8_t(b[k]);
+                    palette[2][k] = std::uint8_t(c0 > c1 ? (2 * a[k] + b[k]) / 3 : (a[k] + b[k]) / 2);
+                    palette[3][k] = std::uint8_t(c0 > c1 ? (a[k] + 2 * b[k]) / 3 : 0);
+                }
+                palette[0][3] = palette[1][3] = palette[2][3] = 255;
+                palette[3][3] = c0 > c1 ? 255 : 0;
+                const std::uint32_t bits = data.be32(at + 4);
+                for (unsigned y = 0; y < 4; ++y)
+                    for (unsigned x = 0; x < 4; ++x) {
+                        const unsigned px = tx + (sub & 1) * 4 + x, py = ty + (sub >> 1) * 4 + y;
+                        if (px >= width || py >= height) continue;
+                        const auto& c = palette[(bits >> (30 - 2 * (y * 4 + x))) & 3];
+                        std::copy(c.begin(), c.end(), out.begin() + (std::size_t(py) * width + px) * 4);
+                    }
+            }
+    return out;
+}
+
 GLuint upload(std::uint32_t format, unsigned width, unsigned height, ByteView data) {
-    const auto pixels = decode(format, width, height, data);
+    const auto pixels = format == 14 ? decode_cmpr(width, height, data) : decode(format, width, height, data);
     GLuint texture = 0;
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
@@ -245,8 +278,32 @@ GLuint compile(GLenum type, const char* source) {
 }
 }
 
+// The textures of a J3D model's TEX1 block, in order.
+std::vector<GLuint> model_textures(const Bytes& model) {
+    const ByteView b(model);
+    for (std::size_t at = 0x20; at + 8 <= b.size(); at += b.be32(at + 4)) {
+        if (b.be32(at) != 0x54455831) {
+            if (b.be32(at + 4) == 0) break;
+            continue;
+        }
+        std::vector<GLuint> result;
+        const unsigned count = b.be16(at + 8);
+        const std::size_t headers = at + b.be32(at + 12);
+        for (unsigned i = 0; i < count; ++i) {
+            const std::size_t h = headers + i * 32;
+            const unsigned width = b.be16(h + 2), height = b.be16(h + 4);
+            const std::size_t image = h + b.be32(h + 0x1c);
+            result.push_back(upload(b.u8(h), width, height, b.subview(image, b.size() - image)));
+        }
+        return result;
+    }
+    throw AssetError("model without textures");
+}
+
 struct View::Impl {
     Bytes layout_bytes, appear_bytes, star_bytes;
+    // The star select's sky (ObjectData/ScenarioSelectSky): a star field and a nebula band.
+    std::vector<GLuint> sky;
     Brlyt layout;
     Brlan appear, stars;
     std::vector<GLuint> textures;
@@ -258,7 +315,7 @@ struct View::Impl {
     GLint scale_at = -1, color0_at = -1, color1_at = -1;
     std::vector<float> vertices;
 
-    Impl(RarcArchive menu, RarcArchive font_archive)
+    Impl(RarcArchive menu, RarcArchive font_archive, const RarcArchive& sky_archive)
         : layout_bytes(archive_file(menu, "pausemenu.brlyt")), appear_bytes(archive_file(menu, "appear.brlan")),
           star_bytes(archive_file(menu, "star.brlan")), layout(ByteView(layout_bytes)), appear(ByteView(appear_bytes)),
           stars(ByteView(star_bytes)) {
@@ -269,6 +326,8 @@ struct View::Impl {
             const auto& t = tpl.textures.front();
             textures.push_back(upload(t.format, t.width, t.height, t.image));
         }
+        sky = model_textures(archive_file(sky_archive, "scenarioselectsky.bdl"));
+        if (sky.size() < 2) throw AssetError("sky without its two textures");
         fonts.reserve(layout.fonts.size());
         for (const auto& name : layout.fonts) fonts.emplace_back(archive_file(font_archive, name));
         base.resize(layout.panes.size());
@@ -544,20 +603,71 @@ struct View::Impl {
         }
     }
 
-    // The game frame, as large as the screen allows at its own aspect.
-    void backdrop(unsigned width, unsigned height, const FrameCopy::Image& frame) {
-        const float screen = float(width) / float(height);
-        const float sx = frame.aspect > screen ? 1 : frame.aspect / screen, sy = frame.aspect > screen ? screen / frame.aspect : 1;
+    // The sky in screen space: the model's base colour, the star field at one texel per pixel, the nebula
+    // band across the middle.
+    void draw_sky(unsigned width, unsigned height) {
         glUniform2f(scale_at, 1, 1);
-        constexpr std::array<float, 4> one{1, 1, 1, 1}, none{0, 0, 0, 0};
-        // The copy is bottom-up, as GL reads the framebuffer.
-        quad(Affine{}, {{{-sx, sy}, {sx, sy}, {-sx, -sy}, {sx, -sy}}}, {0, 1, 1, 1, 0, 0, 1, 0}, {one, one, one, one},
-             frame.texture, none, one);
+        constexpr std::array<float, 4> one{1, 1, 1, 1}, none{0, 0, 0, 0}, base{4 / 255.f, 12 / 255.f, 16 / 255.f, 1};
+        const std::array<std::array<float, 2>, 4> screen{{{-1, 1}, {1, 1}, {-1, -1}, {1, -1}}};
+        glDisable(GL_BLEND);
+        quad(Affine{}, screen, {0, 0, 1, 0, 0, 1, 1, 1}, {one, one, one, one}, white, base, base);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+        const float u = float(width) / 256, v = float(height) / 256;
+        for (const GLuint texture : sky) {
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, texture == sky[0] ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+        }
+        quad(Affine{}, screen, {0, 0, u, 0, 0, v, u, v}, {one, one, one, one}, sky[0], none, one);
+        const std::array<float, 4> haze{1, 1, 1, 0.7f};
+        quad(Affine{}, {{{-1, 0.55f}, {1, 0.55f}, {-1, -0.55f}, {1, -0.55f}}}, {0, 0, u, 0, 0, 1, u, 1},
+             {haze, haze, haze, haze}, sky[1], none, one);
     }
 
-    void draw(unsigned width, unsigned height, const Status& status, const FrameCopy::Image& frame) {
-        std::vector<Node> nodes = base;
-        apply(nodes, status);
+    // The star select's missions as rows between the plates: the pause menu's star (gold when owned), then
+    // the name in the scenario text's style. The mission being played is at full strength, the others dimmed.
+    void draw_missions(const std::vector<Node>& nodes, const Status& status) {
+        const auto sha_star = by_name.find("ShaStarA"), pic_star = by_name.find("PicStarA");
+        const auto sha_text = by_name.find("ShaScenario"), txt_text = by_name.find("TxtScenario");
+        if (sha_star == by_name.end() || pic_star == by_name.end() || sha_text == by_name.end() || txt_text == by_name.end())
+            return;
+        const unsigned count = std::min<unsigned>(status.missions, mission_slots);
+        constexpr float top = 66, bottom = -112, text_left = -170, text_width = 440;
+        const float step = std::min(30.f, (top - bottom) / float(std::max(count, 1u)));
+        const float first = (top + bottom) / 2 + step * float(count - 1) / 2;
+        const float scale = std::min(1.f, step / 30);
+        for (unsigned row = 0; row < count; ++row) {
+            const float y = first - step * float(row);
+            const float alpha = row == status.mission_current ? 1 : 0.55f;
+            const Affine star = local(Node{{-200, y, 0}, {}, {0.8f * scale, 0.8f * scale}});
+            // The menu's empty star is a dark shadow that the sky hides; a faint gold star stands in.
+            const bool owned = (status.mission_owned >> row & 1) != 0;
+            if (owned) picture(layout.panes[sha_star->second], nodes[sha_star->second], star, 1);
+            picture(layout.panes[pic_star->second], nodes[pic_star->second], star * local(nodes[pic_star->second]),
+                    owned ? 1 : 0.3f);
+            std::vector<char16_t> name;
+            for (unsigned i = 0; i < name_units && status.mission_names[row][i]; ++i) name.push_back(status.mission_names[row][i]);
+            if (row == status.mission_current && status.purple_coins >= 0) {
+                const std::string coins = "  " + std::to_string(status.purple_coins) + "/100";
+                name.insert(name.end(), coins.begin(), coins.end());
+            }
+            for (const auto found : {sha_text, txt_text}) {
+                LayoutPane pane = layout.panes[found->second];
+                pane.text_position = 3;
+                pane.text_alignment = 0;
+                pane.font_size = {pane.font_size[0] * scale, pane.font_size[1] * scale};
+                Node node = nodes[found->second];
+                node.text = name;
+                node.size = {text_width, step};
+                const float shadow = found == sha_text ? -2 : 0;
+                node.translate = {text_left + text_width / 2, y + shadow, 0};
+                text(pane, node, local(node), alpha, status.luigi);
+            }
+        }
+    }
+
+    void draw(unsigned width, unsigned height, const Status* status) {
         glViewport(0, 0, GLsizei(width), GLsizei(height));
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);
@@ -567,7 +677,15 @@ struct View::Impl {
         glUniform1i(glGetUniformLocation(program, "image"), 0);
         glBindVertexArray(array);
         glBindBuffer(GL_ARRAY_BUFFER, buffer);
-        if (frame.texture) backdrop(width, height, frame);
+        draw_sky(width, height);
+        if (!status) {
+            glBindVertexArray(0);
+            glUseProgram(0);
+            glDisable(GL_BLEND);
+            return;
+        }
+        std::vector<Node> nodes = base;
+        apply(nodes, *status);
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         // The whole 608x456 layout, centred and as large as the screen allows.
@@ -585,8 +703,9 @@ struct View::Impl {
             if (parent && (layout.panes[*parent].flags & 2)) alphas[i] *= alphas[*parent];
             if (!shown[i] || !drawn[i] || alphas[i] <= 0) continue;
             if (pane.kind == kind_picture) picture(pane, nodes[i], world[i], alphas[i]);
-            else if (pane.kind == kind_text) text(pane, nodes[i], world[i], alphas[i], status.luigi);
+            else if (pane.kind == kind_text) text(pane, nodes[i], world[i], alphas[i], status->luigi);
         }
+        if (!status->hide_scenario) draw_missions(nodes, *status);
         glBindVertexArray(0);
         glUseProgram(0);
         glDisable(GL_BLEND);
@@ -596,16 +715,17 @@ struct View::Impl {
 View::View(std::string gamedata) : gamedata_(std::move(gamedata)) {}
 View::~View() = default;
 
-void View::draw(unsigned width, unsigned height, const Status* status, const FrameCopy::Image& frame) {
-    if (failed_ || !status || width == 0 || height == 0) return;
+void View::draw(unsigned width, unsigned height, const Status* status) {
+    if (failed_ || width == 0 || height == 0) return;
     try {
         if (!impl_) {
             const std::string folder = gamedata_ + "/files/LayoutData/";
             impl_ = std::make_unique<Impl>(RarcArchive(read_archive(folder + "PauseMenu.arc")),
-                                           RarcArchive(read_archive(folder + "Font.arc")));
+                                           RarcArchive(read_archive(folder + "Font.arc")),
+                                           RarcArchive(read_archive(gamedata_ + "/files/ObjectData/ScenarioSelectSky.arc")));
             std::printf("Second screen: pause menu status\n");
         }
-        impl_->draw(width, height, *status, frame);
+        impl_->draw(width, height, status);
     } catch (const std::exception& error) {
         failed_ = true;
         impl_.reset();

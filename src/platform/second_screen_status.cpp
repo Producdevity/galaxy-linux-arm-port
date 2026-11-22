@@ -40,7 +40,9 @@ bool Status::operator==(const Status& other) const noexcept {
            star_frame == other.star_frame && same(title, other.title, name_units) &&
            same(scenario, other.scenario, name_units) && same(star_label, other.star_label, label_units) &&
            same(player_label, other.player_label, label_units) && same(coin_label, other.coin_label, label_units) &&
-           same(piece_label, other.piece_label, label_units);
+           same(piece_label, other.piece_label, label_units) && missions == other.missions &&
+           mission_owned == other.mission_owned && mission_current == other.mission_current &&
+           purple_coins == other.purple_coins && same(mission_names[0], other.mission_names[0], mission_slots * name_units);
 }
 
 bool wanted() noexcept { return listener.load() != nullptr; }

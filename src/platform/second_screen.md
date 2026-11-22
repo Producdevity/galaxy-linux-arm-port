@@ -8,19 +8,28 @@ starts.
 ## What it shows
 
 The game's own pause screen (`PauseMenu.arc`), drawn from the disc with the
-game's fonts and icons over a copy of the game frame:
+game's fonts and icons over the star select's sky:
 
 - the galaxy name and the current mission, with the galaxy's star row (owned stars
   in gold, missing ones as shadows);
+- in the middle, the galaxy's missions as the star select would offer them: the
+  normal missions up to the first one without its star, hidden ones already won,
+  and the current one. Each row has a gold star (won) or a faint one, and the
+  current row is bright. In the purple coin mission, its row ends with
+  `collected/100`;
 - Power Stars, lives (Mario's or Luigi's face), coins and Star Bits.
 
-Behind the plates, the menu's `BG` pane dims the game frame with its striped
-`ImSysBG` texture, as the pause menu dims the game. The menu's buttons and letter
-are left out. Panes take their values
+The sky is `scenarioselectsky.bdl` from `ScenarioSelectSky.arc`: its star dots
+(I4) and nebula band (CMPR) over the material's base colour. The menu's `BG`
+pane dims it with its striped `ImSysBG` texture. Mission rows reuse the menu's
+`ShaStarA`/`PicStarA` and `ShaScenario`/`TxtScenario` panes; names come from
+the game's scenario messages. The menu's empty star is a dark shadow that the sky
+hides, so empty rows show a faint gold star. The menu's buttons and letter are
+left out. Panes take their values
 from the end of the menu's appear animation; the star row takes `star.brlan` at
 the frame the pause menu sets. The counters move as `PauseMenu::appear` moves them
 for longer numbers. The layout keeps its 608x456 shape, scaled to fit and centred.
-Outside a galaxy (title, file select: no galaxy name) the screen stays black.
+Outside a galaxy (title, file select: no galaxy name) the screen shows only the sky.
 
 ## Data flow
 
@@ -28,23 +37,13 @@ Outside a galaxy (title, file select: no galaxy name) the screen stays black.
 `PauseMenu::appear` and `PauseMenu::updateStarPane` do, every fourth logic frame,
 and only while a second screen is open. `second_screen_status.cpp` keeps the
 latest copy and asks the overlay to redraw only when it changed. A status that is
-not republished within a second (the game left GameScene) blanks the screen; the
+not republished within a second (the game left GameScene) leaves only the sky; the
 check runs once per presented frame.
 
 The screen thread of sbc-port-overlay draws with its own GLES context
 (`second_screen_view.cpp`). It loads the layout and fonts on its first draw and
-decodes the GX textures (I4, I8, IA4, IA8, RGB565, RGB5A3) itself. Draws are capped
+decodes the GX textures (I4, I8, IA4, IA8, RGB565, RGB5A3, CMPR) itself. Draws are capped
 at 30 Hz and happen only after a change.
-
-While the status is shown, `overlay::frame` copies the presented frame every
-100 ms (`second_screen_frame.cpp`): after `spo_frame` and before the swap, on
-Starlet's GL submission thread, it blits the default framebuffer into one of
-three 320x240 RGB565 textures and sets a fence. The swap flushes the fence; the
-screen thread uses the newest copy whose fence has signalled. The copy is never
-written while it is the ready or the pending one. On muos_35-h (H700, Mali-G31
-r20p0) one copy costs about 0.27 ms of CPU on the GL thread (almost all in
-`glBlitFramebuffer`) and about 0.02 ms of GPU; the backdrop adds no GPU time a
-pipelined screen draw can measure. The game's main thread does no work for it.
 
 The layout renderer covers what these panes use: picture and text panes, NW4R's
 default material (`mix(colour 0, colour 1, texture) * vertex colour`), texture

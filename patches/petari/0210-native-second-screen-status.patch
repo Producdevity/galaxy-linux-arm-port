@@ -12,7 +12,7 @@
  #include <JSystem/J3DGraphBase/J3DSys.hpp>
  
  namespace {
-@@ -56,6 +60,91 @@ namespace {
+@@ -56,6 +60,124 @@ namespace {
          return pScene->isExecScenarioOpeningCamera() || pScene->isExecScenarioStarter() || pScene->isExecStageClearDemo() ||
                 MR::isDemoActive();
      }
@@ -99,12 +99,45 @@
 +        }
 +
 +        status.star_frame = isInvalidAstroDome ? 0.0f : normalNum + extraStarCount - 1;
++
++        // The star select's rows (ScenarioSelectLayout::calcDisplayScenarioNum): normal missions up to the
++        // first without its star, the hidden ones already found, and the mission being played.
++        s32 currentNo = MR::getCurrentScenarioNo();
++        bool isNormalOpen = true;
++
++        for (s32 no = 1; no <= accessor.getPowerStarNum() && status.missions < galaxy::platform::second_screen::mission_slots; no++) {
++            bool isOwned = MR::hasPowerStarInCurrentStage(no);
++            bool isShown = no == currentNo || (no <= normalNum ? isNormalOpen : isOwned);
++
++            if (no <= normalNum && !isOwned) {
++                isNormalOpen = false;
++            }
++
++            if (!isShown) {
++                continue;
++            }
++
++            if (isOwned) {
++                status.mission_owned |= 1 << status.missions;
++            }
++
++            if (no == currentNo) {
++                status.mission_current = status.missions;
++            }
++
++            copySecondScreenText(status.mission_names[status.missions++], galaxy::platform::second_screen::name_units,
++                                 MR::getScenarioNameOnCurrentLanguage(accessor.getName(), no));
++        }
++
++        if (accessor.getCoin100CometScenarioNo() == currentNo) {
++            status.purple_coins = MR::getPurpleCoinNum();
++        }
 +        galaxy::platform::second_screen::publish(status);
 +    }
  };  // namespace
  
  namespace NrvGameScene {
-@@ -179,6 +268,11 @@ void GameScene::update() {
+@@ -179,6 +301,11 @@ void GameScene::update() {
          galaxy::platform::note_cutscene_frame();
      }
  
