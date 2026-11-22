@@ -18,7 +18,7 @@ The menu's buttons, letter and background are left out. Panes take their values
 from the end of the menu's appear animation; the star row takes `star.brlan` at
 the frame the pause menu sets. The counters move as `PauseMenu::appear` moves them
 for longer numbers. The layout keeps its 608x456 shape, scaled to fit and centred.
-Outside a galaxy (title, file select) the screen stays black.
+Outside a galaxy (title, file select: no galaxy name) the screen stays black.
 
 ## Data flow
 
@@ -47,7 +47,8 @@ x and y across the second screen map to the whole game screen. The pointer stays
 where the finger lifts, and the sticks move it from there.
 
 - On screens that use the pointer (`menu_pointer()`, patch 0200), touch presses A
-  one input poll after the pointer lands, and holds it while the finger stays down.
+  150 ms after the pointer lands, and holds it while the finger stays down. The game's
+  buttons take A only after the pointer has hovered them for a few frames.
 - In play, a tap (under 300 ms, under 4% of the screen of travel) fires a Star Bit
   at the touched point (B).
 

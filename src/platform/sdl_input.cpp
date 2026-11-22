@@ -163,9 +163,10 @@ void SdlInput::poll(std::uint64_t time) {
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * speed, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * speed, -1.f, 1.f);
     // A finger on the second screen places the pointer where it touches the game screen. On pointer
-    // screens the touch presses A, one poll after the pointer lands so the game sees it there
-    // first; in play a short tap fires a Star Bit. The pointer stays where the finger left it.
-    constexpr std::uint64_t touch_hold = 50000000;
+    // screens the touch presses A once the pointer has rested there for touch_settle: the game's
+    // buttons ignore A until the pointer has hovered them for a few frames. In play a short tap
+    // fires a Star Bit. The pointer stays where the finger left it.
+    constexpr std::uint64_t touch_hold = 50000000, touch_settle = 150000000;
     const auto finger = second_screen::wanted() ? second_screen::touch_state() : second_screen::Touch{};
     const bool new_touch = finger.downs != state.touch_downs;
     if (finger.down || new_touch) {
@@ -175,7 +176,9 @@ void SdlInput::poll(std::uint64_t time) {
     if (new_touch) {
         state.touch_downs = finger.downs;
         state.touch_press_pending = menu;
-    } else if (state.touch_press_pending) {
+        state.touch_a_held = false;
+        state.touch_a_until = time + touch_settle;
+    } else if (state.touch_press_pending && time >= state.touch_a_until) {
         state.touch_press_pending = false;
         state.touch_a_held = true;
         state.touch_a_until = time + touch_hold;

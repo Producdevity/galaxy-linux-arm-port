@@ -48,6 +48,8 @@ bool wanted() noexcept { return listener.load() != nullptr; }
 void open(void (*changed)()) noexcept { listener.store(changed); }
 
 void publish(const Status& status) noexcept {
+    // The title and file select run in GameScene too, with no galaxy name; they leave the screen empty.
+    if (status.title[0] == 0) return;
     bool changed;
     {
         std::lock_guard<std::mutex> guard(lock);
