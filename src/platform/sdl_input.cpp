@@ -2,6 +2,7 @@
 #include "platform/cutscene_skip.hpp"
 #include "platform/native_system.hpp"
 #include "platform/overlay.hpp"
+#include "platform/second_screen_status.hpp"
 #include "starlet/host/controllers.hpp"
 #include <SDL.h>
 #include <algorithm>
@@ -59,6 +60,10 @@ struct SdlInput::Impl {
     ControlMap controls;
     bool spin_held = false, right_stick_seen = false, swap_left;
     std::uint64_t home_until = 0;
+    // Second-screen touch (second_screen.md).
+    std::uint32_t touch_downs = 0, touch_taps = 0;
+    bool touch_press_pending = false, touch_a_held = false;
+    std::uint64_t touch_a_until = 0, touch_b_until = 0;
     WPADFSStatus cached{};
     Impl(unsigned analog_sticks, const ControlMap& map, bool swap_l)
         : controllers(1, [](const char* line) { std::printf("%s\n", line); }), sticks(analog_sticks), controls(map),
@@ -157,6 +162,31 @@ void SdlInput::poll(std::uint64_t time) {
     const float speed = (state.sticks > 0 && left_trigger ? .6f : 1.5f) * pointer_speed_scales[pointer_speed() - 1];
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * speed, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * speed, -1.f, 1.f);
+    // A finger on the second screen places the pointer where it touches the game screen. On pointer
+    // screens the touch presses A, one poll after the pointer lands so the game sees it there
+    // first; in play a short tap fires a Star Bit. The pointer stays where the finger left it.
+    constexpr std::uint64_t touch_hold = 50000000;
+    const auto finger = second_screen::wanted() ? second_screen::touch_state() : second_screen::Touch{};
+    const bool new_touch = finger.downs != state.touch_downs;
+    if (finger.down || new_touch) {
+        state.pointer_x = std::clamp(2 * finger.x - 1, -1.f, 1.f);
+        state.pointer_y = std::clamp(1 - 2 * finger.y, -1.f, 1.f);
+    }
+    if (new_touch) {
+        state.touch_downs = finger.downs;
+        state.touch_press_pending = menu;
+    } else if (state.touch_press_pending) {
+        state.touch_press_pending = false;
+        state.touch_a_held = true;
+        state.touch_a_until = time + touch_hold;
+    }
+    if (state.touch_a_held && !finger.down && time >= state.touch_a_until) state.touch_a_held = false;
+    if (finger.taps != state.touch_taps) {
+        state.touch_taps = finger.taps;
+        if (!menu) state.touch_b_until = time + touch_hold;
+    }
+    if (state.touch_a_held) raw.button |= WPAD_BUTTON_A;
+    if (time < state.touch_b_until) raw.button |= WPAD_BUTTON_B;
     // Select recentres the pointer; held during a cutscene it fast-forwards or skips it.
     const bool select = button(pad, Input::back);
     if (select) state.pointer_x = state.pointer_y = 0;

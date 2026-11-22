@@ -13,6 +13,9 @@ void init(const char* version);
 bool handle_event(const SDL_Event& event);
 // True while the menu is open or draining held buttons: the game sees neutral input.
 bool captured();
+// After init, with the GL context current: on a device with a second screen it shows the pause
+// menu's status and its touch moves the pointer (second_screen.md). gamedata holds files/.
+void open_second_screen(const char* gamedata);
 // Just before every buffer swap, on the GL thread, with the default framebuffer bound.
 void frame(int width, int height);
 // True once after the menu asked for the game's HOME menu.
@@ -23,6 +26,7 @@ void shutdown();
 inline void init(const char*) {}
 inline bool handle_event(const SDL_Event&) { return false; }
 inline bool captured() { return false; }
+inline void open_second_screen(const char*) {}
 inline void frame(int, int) {}
 inline bool take_home_request() { return false; }
 inline void shutdown() {}

@@ -1,9 +1,13 @@
 #include "platform/overlay.hpp"
 #ifdef PORT_HAS_OVERLAY
+#include "platform/second_screen_status.hpp"
+#include "platform/second_screen_view.hpp"
 #include <SDL.h>
 #include <spo.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <sys/stat.h>
@@ -15,6 +19,11 @@ std::mutex lock;
 bool running = false, save_failed = false;
 std::atomic<bool> home_requested{false};
 std::string config_path;
+std::unique_ptr<second_screen::View> screen_view;
+std::uint32_t touch_finger = 0;
+bool touch_tracked = false;
+// A status nobody republished for a second belongs to a scene that has ended.
+constexpr std::uint64_t status_lifetime_ns = 1000000000;
 
 void* resolve(const char* name, void*) { return SDL_GL_GetProcAddress(name); }
 
@@ -29,6 +38,21 @@ std::string game_directory() {
     const auto slash = exe.rfind('/');
     return slash == std::string::npos ? "." : exe.substr(0, slash);
 }
+
+void draw_screen(const spo_screen_info* info, void*) {
+    second_screen::Status status;
+    screen_view->draw(info->width, info->height, second_screen::current(status) ? &status : nullptr);
+}
+
+// Runs inside spo_handle_sdl_event, under the lock. The first finger down drives the pointer.
+void touch_screen(std::uint32_t finger, std::uint32_t phase, float x, float y, void*) {
+    if (phase == SPO_TOUCH_DOWN && !touch_tracked) { touch_tracked = true; touch_finger = finger; }
+    if (!touch_tracked || finger != touch_finger) return;
+    if (phase == SPO_TOUCH_UP) touch_tracked = false;
+    second_screen::touch(phase != SPO_TOUCH_UP, std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f));
+}
+
+void redraw_screen() { spo_screen_invalidate(); }
 
 void save_if_closed() {
     if (save_failed || spo_menu_is_open() || !spo_config_dirty()) return;
@@ -74,6 +98,27 @@ void init(const char* version) {
     std::printf("Overlay: %s, settings in %s\n", spo_version(), config_path.c_str());
 }
 
+void open_second_screen(const char* gamedata) {
+    std::lock_guard<std::mutex> guard(lock);
+    if (!running) return;
+    screen_view = std::make_unique<second_screen::View>(gamedata);
+    spo_screen_desc desc = {};
+    desc.struct_size = sizeof desc;
+    desc.draw = draw_screen;
+    desc.touch = touch_screen;
+    desc.max_hz = 30;
+    const spo_result result = spo_screen_open(&desc);
+    if (result != SPO_OK) {
+        screen_view.reset();
+        if (result != SPO_UNSUPPORTED) std::printf("Second screen: not opened (%d)\n", int(result));
+        return;
+    }
+    second_screen::open(redraw_screen);
+    spo_screen_info info = {};
+    info.struct_size = sizeof info;
+    if (spo_screen_info_get(&info) == SPO_OK) std::printf("Second screen: %ux%u\n", info.width, info.height);
+}
+
 bool handle_event(const SDL_Event& event) {
     std::lock_guard<std::mutex> guard(lock);
     if (!running) return false;
@@ -90,6 +135,7 @@ bool captured() {
 void frame(int width, int height) {
     std::lock_guard<std::mutex> guard(lock);
     if (!running || width <= 0 || height <= 0) return;
+    if (screen_view) second_screen::expire(status_lifetime_ns);
     spo_frame(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
 }
 
@@ -99,8 +145,10 @@ void shutdown() {
     std::lock_guard<std::mutex> guard(lock);
     if (!running) return;
     running = false;
+    second_screen::open(nullptr);
     if (spo_config_dirty() && spo_config_save() != SPO_OK) std::printf("Overlay: cannot save %s\n", config_path.c_str());
     spo_shutdown();
+    screen_view.reset();
 }
 }
 #endif
