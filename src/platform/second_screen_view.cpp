@@ -24,8 +24,8 @@ namespace {
 using namespace galaxy::assets;
 constexpr std::uint32_t kind_picture = 0x70696331, kind_text = 0x74787431;
 constexpr std::uint32_t anim_pane = 0x524c5041, anim_colors = 0x524c5643;
-// Panes outside these subtrees are the menu's buttons, background and letter.
-constexpr std::string_view drawn_roots[]{"PicStagebase", "Stars", "PicStagebase1", "Counter"};
+// Panes outside these subtrees are the menu's buttons and letter. BG is the striped dimming over the game.
+constexpr std::string_view drawn_roots[]{"BG", "PicStagebase", "Stars", "PicStagebase1", "Counter"};
 constexpr const char* star_shadow_names[7]{"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD", "ShaStarE", "ShaStarF", "ShaStarG"};
 constexpr const char* star_picture_names[7]{"PicStarA", "PicStarB", "PicStarC", "PicStarD", "PicStarE", "PicStarF", "PicStarG"};
 
@@ -435,15 +435,36 @@ struct View::Impl {
                  {left + node.size[0], top - node.size[1]}}};
     }
 
+    static GLint wrap(std::uint8_t mode) {
+        switch (mode & 3) {
+        case 1: return GL_REPEAT;
+        case 2: return GL_MIRRORED_REPEAT;
+        default: return GL_CLAMP_TO_EDGE;
+        }
+    }
+
     void picture(const LayoutPane& pane, const Node& node, const Affine& m, float alpha) {
         const auto& material = layout.materials[pane.material];
         GLuint texture = white;
-        if (!material.textures.empty() && material.textures.front().index < textures.size())
-            texture = textures[material.textures.front().index];
-        float left, top;
-        const auto corners = rectangle(pane, node, left, top);
         std::array<float, 8> uv{0, 0, 1, 0, 0, 1, 1, 1};
         if (!pane.coordinates.empty()) uv = pane.coordinates.front();
+        if (!material.textures.empty() && material.textures.front().index < textures.size()) {
+            const auto& map = material.textures.front();
+            texture = textures[map.index];
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap(map.wrap_s_filter));
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap(map.wrap_t_filter));
+            // Texture SRT: translate x y, rotate, scale x y, about the texture centre. No pane here rotates.
+            if (!material.srts.empty()) {
+                const auto& srt = material.srts.front();
+                for (unsigned k = 0; k < 4; ++k) {
+                    uv[k * 2] = (uv[k * 2] - 0.5f) * srt[3] + 0.5f + srt[0];
+                    uv[k * 2 + 1] = (uv[k * 2 + 1] - 0.5f) * srt[4] + 0.5f + srt[1];
+                }
+            }
+        }
+        float left, top;
+        const auto corners = rectangle(pane, node, left, top);
         std::array<std::array<float, 4>, 4> colors;
         for (unsigned i = 0; i < 4; ++i) { colors[i] = unpack(node.colors[i]); colors[i][3] *= alpha; }
         quad(m, corners, uv, colors, texture, tev_color(material, 0), tev_color(material, 1));
@@ -523,23 +544,35 @@ struct View::Impl {
         }
     }
 
-    void draw(unsigned width, unsigned height, const Status& status) {
+    // The game frame, as large as the screen allows at its own aspect.
+    void backdrop(unsigned width, unsigned height, const FrameCopy::Image& frame) {
+        const float screen = float(width) / float(height);
+        const float sx = frame.aspect > screen ? 1 : frame.aspect / screen, sy = frame.aspect > screen ? screen / frame.aspect : 1;
+        glUniform2f(scale_at, 1, 1);
+        constexpr std::array<float, 4> one{1, 1, 1, 1}, none{0, 0, 0, 0};
+        // The copy is bottom-up, as GL reads the framebuffer.
+        quad(Affine{}, {{{-sx, sy}, {sx, sy}, {-sx, -sy}, {sx, -sy}}}, {0, 1, 1, 1, 0, 0, 1, 0}, {one, one, one, one},
+             frame.texture, none, one);
+    }
+
+    void draw(unsigned width, unsigned height, const Status& status, const FrameCopy::Image& frame) {
         std::vector<Node> nodes = base;
         apply(nodes, status);
         glViewport(0, 0, GLsizei(width), GLsizei(height));
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);
         glDisable(GL_SCISSOR_TEST);
-        glEnable(GL_BLEND);
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         glUseProgram(program);
         glActiveTexture(GL_TEXTURE0);
         glUniform1i(glGetUniformLocation(program, "image"), 0);
+        glBindVertexArray(array);
+        glBindBuffer(GL_ARRAY_BUFFER, buffer);
+        if (frame.texture) backdrop(width, height, frame);
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
         // The whole 608x456 layout, centred and as large as the screen allows.
         const float fit = std::min(float(width) / layout.size[0], float(height) / layout.size[1]);
         glUniform2f(scale_at, 2 * fit / float(width), 2 * fit / float(height));
-        glBindVertexArray(array);
-        glBindBuffer(GL_ARRAY_BUFFER, buffer);
         std::vector<Affine> world(nodes.size());
         std::vector<float> alphas(nodes.size(), 1);
         std::vector<bool> shown(nodes.size(), false);
@@ -563,7 +596,7 @@ struct View::Impl {
 View::View(std::string gamedata) : gamedata_(std::move(gamedata)) {}
 View::~View() = default;
 
-void View::draw(unsigned width, unsigned height, const Status* status) {
+void View::draw(unsigned width, unsigned height, const Status* status, const FrameCopy::Image& frame) {
     if (failed_ || !status || width == 0 || height == 0) return;
     try {
         if (!impl_) {
@@ -572,7 +605,7 @@ void View::draw(unsigned width, unsigned height, const Status* status) {
                                            RarcArchive(read_archive(folder + "Font.arc")));
             std::printf("Second screen: pause menu status\n");
         }
-        impl_->draw(width, height, *status);
+        impl_->draw(width, height, *status, frame);
     } catch (const std::exception& error) {
         failed_ = true;
         impl_.reset();

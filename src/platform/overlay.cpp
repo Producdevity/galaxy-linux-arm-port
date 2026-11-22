@@ -1,11 +1,13 @@
 #include "platform/overlay.hpp"
 #ifdef PORT_HAS_OVERLAY
+#include "platform/second_screen_frame.hpp"
 #include "platform/second_screen_status.hpp"
 #include "platform/second_screen_view.hpp"
 #include <SDL.h>
 #include <spo.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <mutex>
@@ -20,6 +22,10 @@ bool running = false, save_failed = false;
 std::atomic<bool> home_requested{false};
 std::string config_path;
 std::unique_ptr<second_screen::View> screen_view;
+second_screen::FrameCopy frame_copy;
+std::chrono::steady_clock::time_point last_copy;
+// The backdrop follows the game at this interval while the status is shown.
+constexpr std::chrono::milliseconds copy_interval{100};
 std::uint32_t touch_finger = 0;
 bool touch_tracked = false;
 // A status nobody republished for a second belongs to a scene that has ended.
@@ -41,7 +47,8 @@ std::string game_directory() {
 
 void draw_screen(const spo_screen_info* info, void*) {
     second_screen::Status status;
-    screen_view->draw(info->width, info->height, second_screen::current(status) ? &status : nullptr);
+    const bool shown = second_screen::current(status);
+    screen_view->draw(info->width, info->height, shown ? &status : nullptr, shown ? frame_copy.acquire() : second_screen::FrameCopy::Image{});
 }
 
 // Runs inside spo_handle_sdl_event, under the lock. The first finger down drives the pointer.
@@ -137,6 +144,13 @@ void frame(int width, int height) {
     if (!running || width <= 0 || height <= 0) return;
     if (screen_view) second_screen::expire(status_lifetime_ns);
     spo_frame(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+    second_screen::Status status;
+    const auto now = std::chrono::steady_clock::now();
+    if (screen_view && now - last_copy >= copy_interval && second_screen::current(status)) {
+        last_copy = now;
+        frame_copy.capture(width, height);
+        spo_screen_invalidate();
+    }
 }
 
 bool take_home_request() { return home_requested.exchange(false); }
