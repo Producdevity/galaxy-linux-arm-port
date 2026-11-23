@@ -54,8 +54,11 @@ alpha, base positions, text positions and alignment, and picture-font tags
 ## Touch
 
 The first finger down on the second screen drives the Wii Remote pointer:
-x and y across the second screen map to the whole game screen. The pointer stays
-where the finger lifts, and the sticks move it from there.
+x and y across the second screen map to the whole game screen. On the game screen
+itself, a finger points exactly where it touches: its position maps into the game
+image inside the window, and touches on the letterbox or pillarbox bars are
+ignored. Both use the same pointer and taps. The pointer stays where the finger
+lifts, and the sticks move it from there.
 
 - On screens that use the pointer (`menu_pointer()`, patch 0200), touch presses A
   150 ms after the pointer lands, and holds it while the finger stays down. The game's
@@ -63,4 +66,7 @@ where the finger lifts, and the sticks move it from there.
 - In play, a tap (under 300 ms, under 4% of the screen of travel) fires a Star Bit
   at the touched point (B).
 
-Touch on the game screen itself is not used.
+While the overlay menu has the input, a new touch on the game screen is ignored and
+a held one lets go. Game-screen touch works only while a second screen is open, and
+needs SDL 2.0.12 or later (the finger event's window); single-screen devices are
+unchanged.

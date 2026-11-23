@@ -330,7 +330,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     if (shape.widescreen) platform::set_wide_screen_width(shape.units);
     platform::find_languages(disc);
     std::printf("Language: %s\n", platform::language_folder());
-    platform::overlay::open_second_screen(disc);
+    platform::overlay::open_second_screen(disc, shape.across, shape.down);
     std::printf("Star Bit reach: %d\n", platform::star_bit_reach());
     starlet::gx::GlesLimits limits;
     limits.aspect_width = shape.across;

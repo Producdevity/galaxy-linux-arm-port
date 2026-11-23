@@ -22,6 +22,19 @@ std::string config_path;
 std::unique_ptr<second_screen::View> screen_view;
 std::uint32_t touch_finger = 0;
 bool touch_tracked = false;
+// Touch on the game window, mapped into the game image (letterboxed or pillarboxed).
+std::uint32_t game_window = 0;
+int image_across = 4, image_down = 3;
+SDL_FingerID game_finger = 0;
+bool game_tracked = false;
+// SDL_TouchFingerEvent gained windowID in 2.0.12; the build's headers predate it, the devices' SDL has it.
+struct FingerEvent {
+    Uint32 type, timestamp;
+    SDL_TouchID touchId;
+    SDL_FingerID fingerId;
+    float x, y, dx, dy, pressure;
+    Uint32 windowID;
+};
 // A status nobody republished for a second belongs to a scene that has ended.
 constexpr std::uint64_t status_lifetime_ns = 1000000000;
 
@@ -53,6 +66,23 @@ void touch_screen(std::uint32_t finger, std::uint32_t phase, float x, float y, v
 }
 
 void redraw_screen() { spo_screen_invalidate(); }
+
+void touch_game(const FingerEvent& event) {
+    SDL_Window* window = SDL_GetWindowFromID(event.windowID);
+    int width = 0, height = 0;
+    if (window) SDL_GetWindowSize(window, &width, &height);
+    if (width <= 0 || height <= 0) return;
+    const float w = float(std::min<long>(width, long(height) * image_across / image_down)), h = w * float(image_down) / float(image_across);
+    const float x = (event.x * float(width) - (float(width) - w) / 2) / w, y = (event.y * float(height) - (float(height) - h) / 2) / h;
+    if (event.type == SDL_FINGERDOWN && !game_tracked) {
+        if (x < 0 || x > 1 || y < 0 || y > 1 || spo_input_captured()) return;
+        game_tracked = true;
+        game_finger = event.fingerId;
+    }
+    if (!game_tracked || event.fingerId != game_finger) return;
+    if (event.type == SDL_FINGERUP || spo_input_captured()) game_tracked = false;
+    second_screen::touch(game_tracked, std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f));
+}
 
 void save_if_closed() {
     if (save_failed || spo_menu_is_open() || !spo_config_dirty()) return;
@@ -98,9 +128,15 @@ void init(const char* version) {
     std::printf("Overlay: %s, settings in %s\n", spo_version(), config_path.c_str());
 }
 
-void open_second_screen(const char* gamedata) {
+void open_second_screen(const char* gamedata, int across, int down) {
     std::lock_guard<std::mutex> guard(lock);
     if (!running) return;
+    image_across = across;
+    image_down = down;
+    SDL_version version;
+    SDL_GetVersion(&version);
+    SDL_Window* window = SDL_GL_GetCurrentWindow();
+    if (window && SDL_VERSIONNUM(version.major, version.minor, version.patch) >= SDL_VERSIONNUM(2, 0, 12)) game_window = SDL_GetWindowID(window);
     screen_view = std::make_unique<second_screen::View>(gamedata);
     spo_screen_desc desc = {};
     desc.struct_size = sizeof desc;
@@ -124,6 +160,11 @@ bool handle_event(const SDL_Event& event) {
     if (!running) return false;
     const bool consumed = spo_handle_sdl_event(&event) != 0;
     save_if_closed();
+    const bool finger = event.type == SDL_FINGERDOWN || event.type == SDL_FINGERUP || event.type == SDL_FINGERMOTION;
+    if (finger && screen_view && game_window) {
+        const auto& touch = reinterpret_cast<const FingerEvent&>(event);
+        if (touch.windowID == game_window) touch_game(touch);
+    }
     return consumed;
 }
 
