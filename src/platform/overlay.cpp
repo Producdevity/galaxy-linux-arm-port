@@ -105,6 +105,7 @@ void init(const char* version) {
     config.config_path = config_path.c_str();
     config.port_name = "Super Mario Galaxy";
     config.port_version = version;
+    config.port_author = "Producdevity";
     const spo_result result = spo_init(&config);
     if (result != SPO_OK) {
         std::printf("Overlay: disabled, spo_init failed (%d)\n", int(result));
