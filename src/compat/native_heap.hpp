@@ -18,10 +18,13 @@ void register_game_arena(const void* data, std::size_t size) noexcept;
 void clear_game_arenas() noexcept;
 
 // Bootstrap and heap-tree changes require quiesced users and one owner thread.
+// The caller owns the storage, which must outlive the root heap.
 bool configure_heap_arena(void* storage, std::size_t size) noexcept;
 bool take_heap_arena(char** storage, std::uint32_t* size) noexcept;
 bool reset_heap_arena_configuration() noexcept;
 
+// Routes ordinary new/delete on this thread to the heap (needs petari_scoped_new); no host fallback
+// on failure. Threads start outside any scope.
 class HeapAllocationScope {
 public:
     explicit HeapAllocationScope(JKRHeap* heap) noexcept;
@@ -33,6 +36,7 @@ private:
     bool previous_enabled_;
 };
 
+// Routes ordinary new to the host allocator, for bookkeeping that must not live in a game heap.
 class HostAllocationScope {
 public:
     HostAllocationScope() noexcept;

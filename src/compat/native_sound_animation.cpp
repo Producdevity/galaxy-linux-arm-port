@@ -17,6 +17,7 @@ struct SoundAnimationResource final : JKRDisposer, JAUSoundAnimationControl {
     explicit SoundAnimationResource(assets::ByteView bytes) {
         HostAllocationScope host;
         bytes.check(0, 8);
+        // Offset 4 is the console's 32-bit control-pointer slot, zero in the file.
         if (bytes.size() > native_archive_byte_limit || bytes.be32(4))
             throw assets::AssetError("invalid canonical sound-animation header");
         const auto count = bytes.be16(0);

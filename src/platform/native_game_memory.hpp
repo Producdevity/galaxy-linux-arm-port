@@ -14,9 +14,9 @@ bool release_game_arenas() noexcept;
 // graphics root (HeapMemoryWatcher::sRootHeapGDDR3, Petari patch 0049).
 JKRExpHeap* create_game_root_heaps();
 
-// Archive members are copied out of their cached archive on first use
-// (native_archive.md), so the console's scene file cache holds about half as
-// much here. The secondary arena grows with it to keep the scene heap's share.
+// Archive members are copied out of their cached archive on first use, so the
+// console's scene file cache holds about half as much here. The secondary arena
+// grows with it to keep the scene heap's share.
 constexpr std::uint32_t console_file_cache_bytes = 0x1040400;
 constexpr std::uint32_t native_file_cache_bytes = 2 * console_file_cache_bytes;
 
@@ -27,10 +27,11 @@ constexpr std::uint32_t native_stationed_primary_bytes = 18u * 1024u * 1024u;
 constexpr std::uint32_t native_stationed_secondary_bytes = 40u * 1024u * 1024u;
 constexpr std::uint32_t native_player_heap_bytes = 10u * 1024u * 1024u;
 
-// Native audio objects and resource metadata share a finite primary-arena budget.
+// The console's 1.875 MiB reservation ran out on a valid 20 KiB effect-buffer allocation.
 constexpr std::uint32_t native_audio_heap_bytes = 3u * 1024u * 1024u;
 
-// ARAM addresses remain offsets; the reserved range includes the SDK's prefix.
+// ARAM addresses are offsets. JKRAram allocates the audio payload after ARInit's prefix, so
+// reserving only the payload underflows its remaining-size arithmetic.
 constexpr std::uint32_t aram_prefix = 0x4000;
 constexpr std::uint32_t audio_aram_bytes = 0xe00000;
 constexpr std::uint32_t reserved_aram_bytes = aram_prefix + audio_aram_bytes;

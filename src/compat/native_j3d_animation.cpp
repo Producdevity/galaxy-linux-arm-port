@@ -95,6 +95,7 @@ std::shared_ptr<NativeAnimationResource> native_animation_resource(ByteView sour
     for(u32 i=0;i<count;++i){
         source.check(at,8);auto bytes=source.be32(at+4);
         if(bytes<8)throw AssetError("invalid J3D animation block size");
+        // The last block of original files can claim up to 31 padding bytes past the file end.
         if(bytes>source.size()-at){
             if(i+1!=count||bytes-(source.size()-at)>31)throw AssetError("J3D animation block exceeds physical input");
             bytes=source.size()-at;

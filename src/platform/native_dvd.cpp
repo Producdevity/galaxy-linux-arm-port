@@ -146,6 +146,7 @@ Request* reserve(DVDCommandBlock* block, s32 priority) {
     return nullptr;
 }
 bool submit(DVDFileInfo* info, void* output, s32 length, s32 offset, DVDCallback callback, s32 priority, Waiter* waiter) {
+    // The SDK accepts reads up to 31 bytes past the end of a file.
     if (!info || offset < 0 || (offset & 3) || length < 0 || (!output && length)) return false;
     auto& fs = filesystem();
     if (info->nativeEntry >= fs.table().size()) return false;

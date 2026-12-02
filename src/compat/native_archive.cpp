@@ -149,6 +149,7 @@ bool JKRMemArchive::mountFixed(void* data, u32 size, JKRMemBreakFlag ownership) 
     attach(*this);
     return true;
 }
+// BREAK_0 borrows data until unmount. BREAK_1 takes over an exact JKRExpHeap allocation and frees it at unmount.
 bool JKRMemArchive::open(void* data, u32 size, JKRMemBreakFlag ownership) {
     galaxy::compat::HostAllocationScope parser_storage;
     if (mNativeState || !mHeap || !data || size < 64 || size > native_archive_byte_limit ||
@@ -232,6 +233,7 @@ bool JKRMemArchive::open(s32 entry, EMountDirection direction) {
         report(error.what()); DVDClose(&file); JKRHeap::free(data, mHeap); mMountMode = MOUNT_MODE_0; return false;
     }
 }
+// Members are copied as stored; a compressed member stays compressed.
 void* JKRMemArchive::fetchResource(SDIFileEntry* file, u32* size) {
     if (size) *size = 0;
     if (!valid_file(*this, file)) return nullptr;
@@ -294,6 +296,7 @@ bool JKRMemArchive::detachResource(void* resource) {
     file->mFileData = nullptr;
     return true;
 }
+// Size from the Yaz0 header; not the extent of the bytes getResource returns.
 u32 JKRMemArchive::getExpandedResSize(const void* resource) const {
     auto* s = state(*this); if (!s) return UINT32_MAX;
     Lock lock(&s->mutex);

@@ -1,8 +1,7 @@
 #pragma once
 
 namespace galaxy::platform {
-// Holding Select fast-forwards the cutscenes the game plays in its engine and skips its movies
-// (cutscene_skip.md).
+// Holding Select fast-forwards the cutscenes the game plays in its engine and skips its movies.
 // Logic frames per retrace while a cutscene fast-forwards.
 constexpr unsigned cutscene_speed = 4;
 

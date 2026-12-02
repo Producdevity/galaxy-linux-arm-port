@@ -26,6 +26,14 @@ ports share belongs in [Starlet](https://github.com/Producdevity/starlet).
 - Say in your own words what the change does and how you tested it. For performance changes,
   include before/after numbers and the device.
 
+## Comments
+
+Comments are rare, factual and justified. Write one only for a non-obvious console or format
+fact, an external constraint, an invariant or an edge case, at the line it explains. Put API
+contracts (thread ownership, lifetime, failure) in one or two lines on the public declaration.
+Designs that span files go in `docs/`. Leave out narration, restated names and history: git has
+the history.
+
 ## Testing
 
 - Run the host tests described in the README.

@@ -41,6 +41,7 @@ void SpkWave::setResource(void* data){
         for(std::size_t n=0;n<samples[i].size();++n){const auto value=pcm.be16(n*2);samples[i][n]=value<0x8000?value:int(value)-65536;}
         waves[i]={size,start,end,samples[i].data()};
     }
+    // mResource is an identity only, not a relocated wire image.
     mNativeWaves=std::move(waves);mNativeSamples=std::move(samples);mResource=data;
 }
 WaveData* SpkWave::getWaveData(s32 index) const{

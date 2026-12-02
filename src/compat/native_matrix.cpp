@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 
+// std::fma sites mirror the paired-single operation order; the target builds with -ffp-contract=off.
 namespace {
 bool inverse_linear(const Mtx source, Mtx result) {
     const f32 a = source[0][0], b = source[0][1], c = source[0][2];
@@ -19,6 +20,7 @@ bool inverse_linear(const Mtx source, Mtx result) {
     result[2][1] = std::fma(b, g, -(a * h));
     result[2][2] = std::fma(a, e, -(b * d));
     const f32 determinant = std::fma(g, result[0][2], std::fma(d, result[0][1], a * result[0][0]));
+    // Only an exactly zero determinant fails; a nonzero one can still yield a nonfinite inverse.
     if (determinant == 0.0f) return false;
     const f32 reciprocal = 1.0f / determinant;
     for (unsigned row = 0; row < 3; ++row) {
@@ -118,6 +120,7 @@ void PSMTXScaleApply(const Mtx source, Mtx out, f32 x, f32 y, f32 z) {
     std::memcpy(out, result, sizeof(result));
 }
 
+// JMath's lookup tables, not libm, keep the original angle quantisation.
 void PSMTXRotRad(Mtx out, char axis, f32 radians) {
     const f32 sine = JMASinRadian(radians);
     const f32 cosine = JMACosRadian(radians);

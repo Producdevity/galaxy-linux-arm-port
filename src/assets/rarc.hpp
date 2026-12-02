@@ -32,6 +32,7 @@ public:
     std::string_view directory_name(std::size_t index) const;
     std::string_view entry_name(std::size_t index) const;
     std::optional<std::size_t> find(std::string_view path) const;
+    // Stored bytes; still Yaz0-compressed when is_compressed().
     ByteView file(std::size_t entry_index) const;
 
 private:

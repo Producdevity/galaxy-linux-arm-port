@@ -6,6 +6,7 @@
 namespace galaxy::assets {
 namespace {
 
+// Matches CArcName: ASCII case-folded query; bytes >= 128 are compared unchanged and hashed as signed chars.
 bool same_name(std::string_view query, std::string_view stored, std::uint16_t stored_hash) {
     if (query.size() != stored.size()) return false;
     std::uint16_t hash = 0;

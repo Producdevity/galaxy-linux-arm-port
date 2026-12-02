@@ -1090,6 +1090,7 @@ std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes)
         if (found->second.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return 0; }
         if (bytes > found->second.size - offset) { fail(NativeError::invalid_source); return 0; }
         const auto token = found->first + static_cast<std::uint32_t>(offset);
+        // BP texture addresses hold token >> 5 in 24 bits.
         if ((token & 31) || token >= 0x20000000) { fail(NativeError::invalid_source); return 0; }
         return token;
     }

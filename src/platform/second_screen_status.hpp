@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 
-// What the second screen shows and how its touch reaches the game (second_screen.md). The game
+// What the second screen shows and how its touch reaches the game. The game
 // publishes the pause menu's figures from GameScene; the screen thread reads them; the input layer
 // reads touch. Every call is thread-safe.
 namespace galaxy::platform::second_screen {

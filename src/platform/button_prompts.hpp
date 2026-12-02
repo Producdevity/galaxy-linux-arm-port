@@ -6,7 +6,7 @@
 namespace galaxy::assets { class BmgFile; }
 
 namespace galaxy::platform {
-// The game's Wii button prompts show the handheld controls they are mapped to (sdl_input.md).
+// The game's Wii button prompts show the handheld controls they are mapped to.
 
 // PortMaster's stick count picks stick or D-pad glyphs. Set it before the game boots.
 void set_prompt_sticks(unsigned sticks);

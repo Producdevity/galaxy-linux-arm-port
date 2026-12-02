@@ -22,6 +22,7 @@ Kcl::Kcl(ByteView data) : source_(data) {
     require(data.size() <= 32u * 1024u * 1024u, "KCL exceeds native input bound");
     for (unsigned i = 0; i < 4; ++i)
         offsets[i] = data.be32(i * 4);
+    // Prism 0 is unused; its record can overlap the end of the normals section.
     const auto first_prism = checked_add(offsets[2], 16);
     require(offsets[0] >= 56 && offsets[0] <= offsets[1] && offsets[1] <= first_prism &&
                 first_prism <= offsets[3] && offsets[3] < data.size(),

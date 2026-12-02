@@ -60,7 +60,7 @@ struct SdlInput::Impl {
     ControlMap controls;
     bool spin_held = false, right_stick_seen = false, swap_left;
     std::uint64_t home_until = 0;
-    // Second-screen touch (second_screen.md).
+    // Second-screen touch.
     std::uint32_t touch_downs = 0, touch_taps = 0;
     bool touch_press_pending = false, touch_a_held = false;
     std::uint64_t touch_a_until = 0, touch_b_until = 0;

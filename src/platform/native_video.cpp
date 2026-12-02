@@ -96,6 +96,7 @@ void pump_native_video() {dispatch(state());}
 extern "C" {
 void VIInit() {state();}
 void VISetTrapFilter(VIBool enabled) { state().pending.trap_filter = enabled != VI_FALSE; }
+// Firmware owns idle dimming. Reporting it disabled keeps the game's Wii-only screensaver audio attenuation off.
 BOOL VIEnableDimming(BOOL) { state(); return FALSE; }
 u32 VIGetDimmingCount() { query_state(); return UINT32_MAX; }
 void VIConfigure(const GXRenderModeObj* mode) {

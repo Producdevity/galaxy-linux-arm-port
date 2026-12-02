@@ -27,7 +27,7 @@ public:
     virtual void rumble(unsigned channel, bool enabled) {}
     virtual u8 battery(unsigned channel) { return WPAD_BATTERY_LEVEL_MAX; }
 };
-// The game reports whether its pointer screens have stopped Mario (sdl_input.md).
+// The game reports whether its pointer screens have stopped Mario.
 void set_menu_pointer(bool active) noexcept;
 bool menu_pointer() noexcept;
 class NativeInputBinding {

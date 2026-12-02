@@ -37,6 +37,8 @@ using starlet::gx::TextureCopyBackend;
 void request_gpu_abort() noexcept;
 
 
+// canonical_big_endian: original GX bytes. native_*: homogeneous native-endian storage,
+// serialized to big-endian words when read. Overlapping registrations are rejected.
 enum class SourceEncoding { canonical_big_endian, native_u16, native_u32, native_f32 };
 enum class NativeError {
     none, invalid_source, overlapping_source, source_limit, token_exhausted,
@@ -97,6 +99,7 @@ public:
     // Overlapping ranges are rejected, including differing views of one struct.
     NativeSource register_source(const void* source, std::size_t bytes, SourceEncoding encoding);
     NativeSource register_texture_storage(void*, std::size_t);
+    // Shares a live registration with the same base and encoding whose extent covers the request.
     std::shared_ptr<const NativeSource> share_source(const void*, std::size_t, SourceEncoding);
     bool copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) override;
     ByteView view(std::uint32_t address, std::size_t bytes) override;
@@ -150,6 +153,8 @@ public:
         write({data, size});
     }
     std::uint32_t array_address(unsigned attribute, const void* source) noexcept;
+    // Records canonical bytes without executing them; end_list pads to 32 bytes and returns the size,
+    // or returns 0 and fails the context on overflow. Nested calls need live canonical registrations.
     void begin_list(void* destination, std::size_t capacity) noexcept;
     std::uint32_t end_list() noexcept;
     void call_list(const void* source, std::size_t bytes) noexcept;

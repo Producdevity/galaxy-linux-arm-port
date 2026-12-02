@@ -97,6 +97,7 @@ std::uint32_t BcsvView::unsigned_value(std::size_t row, std::size_t field_index)
     return (value & field.mask) >> field.shift;
 }
 
+// Like JMapInfo: only unshifted, full-mask LONG/SHORT/BYTE fields read as signed; LONG_2 is unsigned.
 std::int32_t BcsvView::signed_value(std::size_t row, std::size_t field_index) const {
     const auto& field = field_at(field_index);
     const auto at = value_offset(row, field);
