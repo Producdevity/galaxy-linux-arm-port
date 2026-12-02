@@ -56,3 +56,7 @@ such as `display=3:2` in `smg/saves/options.txt` to choose.
 
 Press Start during play and choose Options for Star Bit Reach, Pointer Speed and
 Language.
+
+## Compile
+
+Source and build instructions: [galaxy-linux-arm-port](https://github.com/Producdevity/galaxy-linux-arm-port) (GPL-3.0).
