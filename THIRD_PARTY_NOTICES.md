@@ -26,6 +26,13 @@ decompressor (https://github.com/facebook/zstd) from Starlet's pinned
 `third_party/zstd/LICENSE` of the Starlet tree. The PortMaster package ships it
 as `licenses/LICENSE.zstd.txt`.
 
+## sbc-port-overlay
+
+The in-game menu and performance overlay come from
+[sbc-port-overlay](https://github.com/Producdevity/sbc-port-overlay), pinned in
+`third_party/sbc-port-overlay` and licensed under the MIT License. The
+PortMaster package ships its licence as `licenses/LICENSE.sbc-port-overlay.txt`.
+
 ## Kenney Input Prompts
 
 The handheld button glyphs in `src/platform/button_glyphs` are drawn from

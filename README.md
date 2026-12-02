@@ -1,51 +1,59 @@
 # Galaxy Linux ARM
 
-A native Linux ARM port of Super Mario Galaxy for handhelds that run
-[PortMaster](https://portmaster.games). The game itself is
-[Petari](https://github.com/SMGCommunity/Petari), SMGCommunity's decompilation;
-this project supplies the platform underneath it: graphics, audio, input, disc
-and save services. Petari keeps its CC0 license and upstream credits. This
-project is not affiliated with Nintendo.
+Super Mario Galaxy running natively on Linux ARM handhelds through
+[PortMaster](https://portmaster.games). No emulator: the game code is
+[Petari](https://github.com/SMGCommunity/Petari), SMGCommunity's decompilation,
+and this repo is everything underneath it: graphics, audio, input, disc and
+saves.
 
-No game data is distributed. You need your own copy of Super Mario Galaxy (USA,
-revision 0, game ID RMGE01, or Europe, game ID RMGP01) as an RVZ or WIA disc image.
-The European disc has not been tested on a real dump yet. The port prepares the
-game files from it on the device the first time it runs.
+You need your own copy of the game: USA revision 0 (`RMGE01`) or Europe
+(`RMGP01`), as an RVZ or WIA image. The European disc should work but hasn't
+been tested on a real dump yet. The first launch turns the image into game
+files on the device. Install steps and controls are in the
+[package README](packaging/ports/smg/README.md).
+
+This is an unofficial fan project, not affiliated with Nintendo.
 
 ## Status
 
-The game runs from the frontend on an RG35XX-SP (muOS) and a Miyoo Flip
-(spruce), with 60 Hz game logic, every second frame drawn, and the original
-640x456 framebuffer shown at 4:3. It is experimental. Known gaps:
+Playable on Allwinner H700, Rockchip RK3326 and RK3566 handhelds under muOS,
+KNULLI, spruce, AmberELEC and ROCKNIX. Game logic runs at 60 Hz. When a scene
+is too heavy to draw every frame, it draws every second, third or fourth frame
+instead and the game keeps its speed. The original 640x456 framebuffer is shown
+at 4:3, or in the game's widescreen mode on wide displays.
 
-- Sound is stereo only: the port reports the console's stereo sound mode, and
-  the DSP has no surround mixing.
-- Only RVZ and WIA disc images are accepted.
+Known gaps:
 
-## Source layout
+- Stereo only. The port reports the console's stereo mode and the DSP doesn't
+  mix surround.
+- Only RVZ and WIA images are accepted.
 
-- `third_party/petari`: the pinned decompilation, never edited.
-- `third_party/starlet`: Starlet, the GameCube and Wii compatibility layer the port
-  draws with (its GX command core and OpenGL ES renderer) and prepares the game
-  files with (its disc module). Starlet is its own repository, pinned here as a
-  submodule (`git submodule update --init --recursive`); to build against another
-  Starlet checkout, pass `-DGALAXY_STARLET_DIR` with its path.
+## Layout
+
+- `third_party/petari`: the pinned decompilation. It's never edited.
 - `patches/petari`: the patch series applied to a generated copy at build time.
+- `third_party/starlet`: [Starlet](https://github.com/Producdevity/starlet),
+  the GameCube and Wii layer. It draws the game (GX command core and OpenGL ES
+  renderer) and reads the disc. Use `-DGALAXY_STARLET_DIR=/path` to build
+  against another checkout.
+- `third_party/sbc-port-overlay`: [the in-game menu and performance
+  overlay](https://github.com/Producdevity/sbc-port-overlay).
 - `src/graphics`, `src/platform`, `src/compat`, `src/assets`, `src/setup`: the
-  port's services, built against the Wii SDK, JSystem and nw4r headers only.
-  `src/graphics` connects the game's SDK GX code to Starlet.
-- `src/game`: port code that needs Galaxy's own classes, such as the fatal
-  screen, the HOME menu, the file ripper, collision, the star pointer and the
-  game's audio resources. The directory names the dependency; the namespaces
-  name the service.
-- `src/application`: the Galaxy executable.
+  port's services. They build against the Wii SDK, JSystem and nw4r headers
+  only.
+- `src/game`: port code that needs Galaxy's own classes (fatal screen, HOME
+  menu, file loading, collision, star pointer, audio resources).
+- `src/application`: the executable.
 
-The `source_layers` test fails when a service layer includes Galaxy's code or
-the game layer.
+The `source_layers` test fails if a service layer includes game code. More
+detail for contributors: [compatibility layer](docs/Compatibility-layer.md),
+[platform services](docs/Platform-services.md),
+[assets and graphics](docs/Assets-and-graphics.md) and
+[updating Petari](docs/Updating-Petari.md).
 
 ## Build and test on the host
 
-Requirements: CMake 3.24+, Ninja, Python 3.9+, Git and a C++17 compiler.
+You need CMake 3.24+, Ninja, Python 3.9+, Git and a C++17 compiler.
 
 ```sh
 git submodule update --init --recursive
@@ -54,17 +62,15 @@ cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
 
-The build verifies the Petari revision and applies the compatibility patches in
-`patches/petari` to a generated build tree; the submodule stays pristine. There
-is no download during configuration and no fallback to original PowerPC objects.
-See [upstream maintenance](docs/upstream.md).
+The build checks the Petari revision and applies `patches/petari` to a
+generated tree, so the submodule stays untouched. Nothing is downloaded during
+configure.
 
 ## Build for a handheld
 
-The cross build needs an aarch64 sysroot with SDL2 and GLES 3 development files,
-Clang and LLD. Release builds use link-time optimization, which needs an LLD
-from the same LLVM release as Clang; with another linker CMake warns and links
-without it.
+The cross build needs an aarch64 sysroot with SDL2 and GLES 3 headers, Clang
+and LLD. Release builds use LTO, which needs LLD from the same LLVM release as
+Clang. With a different linker CMake warns and links without LTO.
 
 ```sh
 cmake -S . -B build/aarch64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -76,37 +82,34 @@ cmake --build build/aarch64 --target galaxy galaxy-setup
 tools/package-portmaster.sh build/aarch64 build/portmaster
 ```
 
-`-DGALAXY_PROFILE_USE=/path/to/galaxy.profdata` applies a Clang profile from an
-instrumented (`-fprofile-generate`) run of the same sources; code the profile
-did not reach is optimized as usual.
-
-`build/portmaster/smg` is the port folder in the layout PortMaster's
-repository uses, and `build/portmaster/smg.zip` installs like a PortMaster
-release. `galaxy` is the game; `galaxy-setup` turns the disc image into
-`gamedata/` and `embedded/` and checks every file against
+`build/portmaster/smg.zip` installs like any PortMaster release, and
+`build/portmaster/smg` is the same folder in the layout PortMaster's repo uses.
+`galaxy` is the game. `galaxy-setup` extracts the disc into `gamedata/` and
+`embedded/` and checks every file against
 `tools/assets/RMGE01-rev0-gamedata.sha1`.
 
+Release packages are built with a Clang profile:
+`-DGALAXY_PROFILE_USE=/path/to/galaxy.profdata` takes one from an
+instrumented (`-fprofile-generate`) run of the same sources.
+
+### Shader list
+
 The package ships `packaging/ports/smg/smg/programs.list`, the shader programs
-the game builds on its first launch. Players' games record every program they
-build in `smg/shadercache/programs.list`; add the programs from such files with
-the host tool built next to the tests:
+built on first launch. Every install records the programs it builds in
+`smg/shadercache/programs.list`. To add programs from players' lists:
 
 ```sh
 build/host/galaxy_merge_program_lists packaging/ports/smg/smg/programs.list programs.list...
 ```
 
-It counts programs by the shaders they generate, skips entries this build
-cannot plan, and keeps the existing entries in order.
+It skips entries this build can't plan and keeps the existing order.
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Licenses
+## License
 
-This project is licensed under the GNU General Public License v3.0; see
-[LICENSE](LICENSE). Petari is CC0-1.0, Starlet is GPL-3.0, and the Zstandard
-decoder Starlet links is BSD-licensed; see
-[third-party notices](THIRD_PARTY_NOTICES.md).
-
-Validation history is in [validation status](docs/validation.md).
+GPL-3.0, see [LICENSE](LICENSE). Petari is CC0-1.0, Starlet is GPL-3.0,
+sbc-port-overlay is MIT, and Starlet's Zstandard decoder is BSD. Details are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
