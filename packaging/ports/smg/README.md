@@ -4,8 +4,6 @@ Thanks to [SMGCommunity](https://github.com/SMGCommunity/Petari) and everyone wh
 worked on Petari, the Super Mario Galaxy decompilation this port is built on. The
 game draws through [Starlet](https://github.com/Producdevity/starlet) (GPL-3.0).
 
-No game data is included. You need your own copy of Super Mario Galaxy.
-
 ## Installation
 
 1. Dump your own Super Mario Galaxy disc (USA revision 0, `RMGE01`, or Europe,
