@@ -22,12 +22,6 @@ is too heavy to draw every frame, it draws every second, third or fourth frame
 instead and the game keeps its speed. The original 640x456 framebuffer is shown
 at 4:3, or in the game's widescreen mode on wide displays.
 
-Known gaps:
-
-- Stereo only. The port reports the console's stereo mode and the DSP doesn't
-  mix surround.
-- Only RVZ and WIA images are accepted.
-
 ## Layout
 
 - `third_party/petari`: the pinned decompilation. It's never edited.
