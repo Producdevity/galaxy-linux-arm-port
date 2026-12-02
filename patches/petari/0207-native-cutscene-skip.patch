@@ -1,6 +1,7 @@
+diff --git a/include/Game/Screen/MoviePlayingSequence.hpp b/include/Game/Screen/MoviePlayingSequence.hpp
 --- a/include/Game/Screen/MoviePlayingSequence.hpp
 +++ b/include/Game/Screen/MoviePlayingSequence.hpp
-@@ -78,6 +78,7 @@ private:
+@@ -78,6 +78,7 @@
      /* 0x20 */ const MoviePlayingInfo* mInfo;
      /* 0x24 */ MR::Vector< MR::AssignableArray< MovieSubtitles* > > mSubtitles;
      /* 0x30 */ DemoPadRumbler* mPadRumbler;
@@ -8,9 +9,10 @@
  };
  
  class MoviePlayingSequenceHolder : public NameObj {
+diff --git a/include/Game/System/MainLoopFramework.hpp b/include/Game/System/MainLoopFramework.hpp
 --- a/include/Game/System/MainLoopFramework.hpp
 +++ b/include/Game/System/MainLoopFramework.hpp
-@@ -44,6 +44,8 @@ public:
+@@ -44,6 +44,8 @@
      void copyXfb_triple();
      void preGX();
      void endGX();
@@ -19,6 +21,7 @@
      void waitForRetrace();
      void beginRender();
      void endRender();
+diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
 --- a/src/Game/Scene/GameScene.cpp
 +++ b/src/Game/Scene/GameScene.cpp
 @@ -38,12 +38,24 @@
@@ -34,7 +37,7 @@
      }
 +
 +    // Native: the cutscenes the port fast-forwards while its skip button is held. Movies keep the
-+    // pace of their sound and are skipped instead (cutscene_skip.md).
++    // pace of their sound and are skipped instead.
 +    bool isFastForwardCutscene(const GameScene* pScene) {
 +        if (MR::isActiveMoviePlayer()) {
 +            return false;
@@ -46,7 +49,7 @@
  };  // namespace
  
  namespace NrvGameScene {
-@@ -163,6 +175,10 @@ void GameScene::update() {
+@@ -163,6 +175,10 @@
      mPauseCtrl->updateNerve();
      updateNerve();
  
@@ -57,6 +60,7 @@
      bool isTimeUp = MR::isGlobalTimerEnd() && !isNerve(GET_NERVE(GameScene, GameSceneTimeUp)) && MR::isGreaterEqualStep(this, 2);
  
      if (isTimeUp) {
+diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePlayingSequence.cpp
 --- a/src/Game/Screen/MoviePlayingSequence.cpp
 +++ b/src/Game/Screen/MoviePlayingSequence.cpp
 @@ -15,8 +15,12 @@
@@ -72,16 +76,16 @@
      /// @brief A type of screen transition.
      enum WipeType {
          WipeType_None,
-@@ -225,7 +229,7 @@ namespace {
+@@ -225,7 +229,7 @@
      }
  };  // namespace
  
--MoviePlayingSequence::MoviePlayingSequence(const char* pName, s32 movieType) : LayoutActor(pName, true), mInfo(&::sInfoTable[movieType]), mSubtitles() {
-+MoviePlayingSequence::MoviePlayingSequence(const char* pName, s32 movieType) : LayoutActor(pName, true), mInfo(&::sInfoTable[movieType]), mSubtitles(), mSkipHoldFrames(0) {
+-MoviePlayingSequence::MoviePlayingSequence(const char* pName, s32 movieType) : LayoutActor(pName), mInfo(&::sInfoTable[movieType]), mSubtitles() {
++MoviePlayingSequence::MoviePlayingSequence(const char* pName, s32 movieType) : LayoutActor(pName), mInfo(&::sInfoTable[movieType]), mSubtitles(), mSkipHoldFrames(0) {
      mPadRumbler = new DemoPadRumbler(getMovieName(MovieType(movieType)));
  
      MR::createSceneObj(SceneObj_MoviePlayerSimple);
-@@ -249,6 +253,7 @@ MoviePlayingSequence::MoviePlayingSequence(const char* pName, s32 movieType) : L
+@@ -249,6 +253,7 @@
  
  void MoviePlayingSequence::appear() {
      LayoutActor::appear();
@@ -89,14 +93,14 @@
      setNerve(GET_NERVE(MoviePlayingSequence, HostTypePlayWait));
  }
  
-@@ -366,20 +371,32 @@ bool MoviePlayingSequence::trySkip() {
+@@ -366,20 +371,32 @@
          return false;
      }
  
 -    if (!MR::isEqualStringCase(mInfo->mMovieName, "/MovieData/FinalBattle.thp")) {
 -        return false;
 -    }
-+    // Native: holding the port's skip button skips any movie (cutscene_skip.md).
++    // Native: holding the port's skip button skips any movie.
 +    mSkipHoldFrames = galaxy::platform::cutscene_skip_held() ? mSkipHoldFrames + 1 : 0;
  
 -    if (!MR::isAlreadyVisitedStage("KoopaBattleVs3Galaxy")) {
@@ -130,9 +134,10 @@
      setNerve(GET_NERVE(MoviePlayingSequence, HostTypeEndWait));
  
      return true;
+diff --git a/src/Game/System/GameSystem.cpp b/src/Game/System/GameSystem.cpp
 --- a/src/Game/System/GameSystem.cpp
 +++ b/src/Game/System/GameSystem.cpp
-@@ -201,6 +201,7 @@ void GameSystem::frameLoop() {
+@@ -201,6 +201,7 @@
      }
      MainLoopFramework::sManager->endRender();
      update();
@@ -140,6 +145,7 @@
      MainLoopFramework::sManager->completeDrawDone();
      calcAnim();
      mObjHolder->captureIfAllowForScreenPreserver();
+diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFramework.cpp
 --- a/src/Game/System/MainLoopFramework.cpp
 +++ b/src/Game/System/MainLoopFramework.cpp
 @@ -2,6 +2,7 @@
@@ -150,7 +156,7 @@
  #include "platform/native_alarm.hpp"
  #include "graphics/native_gx_writer.h"
  #include "platform/native_video.hpp"
-@@ -37,6 +38,8 @@ namespace {
+@@ -37,6 +38,8 @@
  
      bool frameOnTime();
  
@@ -159,7 +165,7 @@
      galaxy::platform::RenderPacer& renderPacer();
  
      void waitDrawDoneAndSetAlarm();
-@@ -250,6 +253,10 @@ void MainLoopFramework::endGX() {
+@@ -250,6 +253,10 @@
      GXFlush();
  }
  
@@ -170,7 +176,7 @@
  void MainLoopFramework::waitForRetrace() {
      ::waitForTick(mTickDuration, mRetraceCount);
      JUTVideo::getManager()->waitRetraceIfNeed();
-@@ -478,6 +485,7 @@ void MainLoopFramework::setForOSResetSystem() {
+@@ -478,6 +485,7 @@
  
  namespace {
      bool sFrameOnTime = true;
@@ -178,11 +184,11 @@
  
      void waitForTick(u32 tickDuration, u16 retraceCount) {
          if (tickDuration) {
-@@ -516,6 +524,15 @@ namespace {
+@@ -516,6 +524,15 @@
              if (frameStart) {
                  renderPacer().end_frame(static_cast< u64 >(OSTicksToMicroseconds(OSGetTime() - frameStart)) * 1000);
              }
-+            // A fast-forwarded cutscene frame starts at once (cutscene_skip.md). Each plan serves
++            // A fast-forwarded cutscene frame starts at once. Each plan serves
 +            // one frame.
 +            static bool fastForwarded = false;
 +            if (sFastForwardNext) {
@@ -194,7 +200,7 @@
              while ((s32)(VIGetRetraceCount() - nextCount) < 0) {
                  VIWaitForRetrace();
                  while (OSReceiveMessage(queue, &message, OS_MESSAGE_NOBLOCK)) {
-@@ -524,13 +541,15 @@ namespace {
+@@ -524,13 +541,15 @@
              frameStart = OSGetTime();
              const s32 late = static_cast< s32 >(VIGetRetraceCount() - nextCount);
              // Less than a retrace behind still counts as on time, so one slow frame borrows
@@ -213,7 +219,7 @@
          }
      }
  
-@@ -538,6 +557,15 @@ namespace {
+@@ -538,6 +557,15 @@
          return sFrameOnTime;
      }
  

@@ -1,6 +1,7 @@
+diff --git a/include/Game/Screen/THPSimplePlayerWrapper.hpp b/include/Game/Screen/THPSimplePlayerWrapper.hpp
 --- a/include/Game/Screen/THPSimplePlayerWrapper.hpp
 +++ b/include/Game/Screen/THPSimplePlayerWrapper.hpp
-@@ -1,7 +1,13 @@
+@@ -1,8 +1,14 @@
  #pragma once
  
 +#undef gx
@@ -9,11 +10,12 @@
 +#include <array>
  #include "Game/System/NerveExecutor.hpp"
  #include <revolution/thp.h>
-+
-+#undef gx
  
++#undef gx
++
  class THPSimplePlayerWrapper;
  
+ class THPSimplePlayerStaticAudio {
 @@ -18,6 +24,8 @@
      THPSimplePlayerWrapper(const char*);
  
@@ -32,17 +34,30 @@
      void readFrameAsync();
      void checkPrefetch();
      void dvdCallBack(s32);
-@@ -62,6 +70,10 @@
-     void setUnpauseFrameFlag();
+@@ -63,6 +71,10 @@
  
      static THPSimplePlayerStaticAudio mStaticAudioPlayer;
-+
+ 
 +    std::unique_ptr<galaxy::platform::ThpVideoDecoder> mNativeVideo;
 +    std::array<galaxy::gx::NativeSource, 3> mPlaneSources;
 +    std::array<u32, 20> mReadBytes{};
- 
++
      // TODO: make proper member names
  #if (VERSION == RMGJ01 || VERSION == RMGE01 || VERSION == RMGP01)
+     /* 0x008 */ u8 _8;
+diff --git a/src/Game/Screen/MoviePlayerSimple.cpp b/src/Game/Screen/MoviePlayerSimple.cpp
+--- a/src/Game/Screen/MoviePlayerSimple.cpp
++++ b/src/Game/Screen/MoviePlayerSimple.cpp
+@@ -168,7 +168,7 @@
+         mPlayerWrapper->open(mMovie->mMovieName);
+     }
+ 
+-    if (mPlayerWrapper->_9) {
++    if (mPlayerWrapper->isOpenReady()) {
+         mPlayerWrapper->getVideoInfo(&mMovie->mVideoInfo);
+         mMovie->_20 = 0;
+         mMovie->_19 = false;
+diff --git a/src/Game/Screen/THPSimplePlayerWrapper.cpp b/src/Game/Screen/THPSimplePlayerWrapper.cpp
 --- a/src/Game/Screen/THPSimplePlayerWrapper.cpp
 +++ b/src/Game/Screen/THPSimplePlayerWrapper.cpp
 @@ -3,8 +3,15 @@
@@ -182,7 +197,7 @@
 +        mReadBytes.fill(0);
 +        mNativeVideo->reset();
  
- #if (VERSION == RMGK01)
+ #if (VERSION == RMGK01 || VERSION == SHIELD)
          _310 = 0;
 @@ -288,9 +334,12 @@
  }
@@ -470,17 +485,7 @@
      s32 en = OSDisableInterrupts();
      _2F0 = 1;
      OSRestoreInterrupts(en);
---- a/src/Game/Screen/MoviePlayerSimple.cpp
-+++ b/src/Game/Screen/MoviePlayerSimple.cpp
-@@ -168,7 +168,7 @@
-         mPlayerWrapper->open(mMovie->mMovieName);
-     }
- 
--    if (mPlayerWrapper->_9) {
-+    if (mPlayerWrapper->isOpenReady()) {
-         mPlayerWrapper->getVideoInfo(&mMovie->mVideoInfo);
-         mMovie->_20 = 0;
-         mMovie->_19 = false;
+diff --git a/src/JSystem/JAudio2/JASAiCtrl.cpp b/src/JSystem/JAudio2/JASAiCtrl.cpp
 --- a/src/JSystem/JAudio2/JASAiCtrl.cpp
 +++ b/src/JSystem/JAudio2/JASAiCtrl.cpp
 @@ -117,8 +117,11 @@

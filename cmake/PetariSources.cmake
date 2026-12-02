@@ -22,7 +22,7 @@ if(NOT petari_region STREQUAL "RMGE01")
     message(FATAL_ERROR "The native data/runtime contract currently supports RMGE01 only")
 endif()
 target_compile_definitions(petari_headers INTERFACE
-    RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3 VERSION=RMGE01)
+    RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3 SHIELD=4 VERSION=RMGE01)
 # Legacy register annotations have no semantics on the native compiler.
 target_compile_options(petari_headers INTERFACE
     "$<$<COMPILE_LANG_AND_ID:C,Clang,AppleClang,GNU>:-fsigned-char>"

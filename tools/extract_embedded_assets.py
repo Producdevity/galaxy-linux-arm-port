@@ -12,10 +12,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 # Region: whether tools/assets holds a per-file manifest of its disc.
 REGIONS = {"RMGE01": True, "RMGP01": False}
+# Symbol: (Petari's binary name, installed name). Installed names predate Petari's renames.
 ASSETS = {
-    "cStoryProgressTable": "StoryProgressTable.bcsv",
-    "cGalaxyInfoTable": "GalaxyInfoTable.bcsv",
-    "cErrorMessageArchive": "ErrorMessageArchive.arc",
+    "StoryProgressTable_bcsv_start": ("StoryProgressTable.bcsv", "StoryProgressTable.bcsv"),
+    "PowerStarNumTable_bcsv_start": ("PowerStarNumTable.bcsv", "GalaxyInfoTable.bcsv"),
+    "ErrorMessageArchive_rodata_start": ("ErrorMessageArchive.arc", "ErrorMessageArchive.arc"),
 }
 
 
@@ -60,8 +61,8 @@ def pinned_contract(region="RMGE01"):
         raise ValueError("Pinned DOL hash is ambiguous or missing")
     symbols = (config / "symbols.txt").read_text()
     spans = {}
-    for symbol, output in ASSETS.items():
-        declaration = rf"^- symbol: {re.escape(symbol)}\n  binary: assets/{re.escape(output)}\n"
+    for symbol, (binary, output) in ASSETS.items():
+        declaration = rf"^- symbol: {re.escape(symbol)}\n  binary: assets/{re.escape(binary)}\n"
         if len(re.findall(declaration, configuration, re.MULTILINE)) != 1:
             raise ValueError(f"Pinned extraction mapping changed: {symbol}")
         pattern = rf"^{symbol} = \.rodata:(0x[0-9A-Fa-f]+); // .*?size:(0x[0-9A-Fa-f]+)(?: |$)"

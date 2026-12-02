@@ -3,7 +3,7 @@ diff --git a/libs/MSL_C++/include/functional.hpp b/libs/MSL_C++/include/function
 +++ b/libs/MSL_C++/include/functional.hpp
 @@ -3,7 +3,11 @@
  
- #include "Inline.hpp"
+ #include <Inline.hpp>
  
 +#ifdef __MWERKS__
  namespace std {
@@ -77,12 +77,10 @@ diff --git a/src/Game/Demo/DemoExecutor.cpp b/src/Game/Demo/DemoExecutor.cpp
              mCameraKeeper->update();
              mActionKeeper->update();
 -            std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), std::mem_func(&DemoSheetKeeperBase::update));
--        }
--
--        std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), std::mem_func(&DemoTalkAnimCtrl::updateDemo));
 +            std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), galaxy::compat::mem_func(&DemoSheetKeeperBase::update));
-+        }
-+
+         }
+ 
+-        std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), std::mem_func(&DemoTalkAnimCtrl::updateDemo));
 +        std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), galaxy::compat::mem_func(&DemoTalkAnimCtrl::updateDemo));
      }
  }
@@ -92,10 +90,9 @@ diff --git a/src/Game/Demo/DemoExecutor.cpp b/src/Game/Demo/DemoExecutor.cpp
      mTimeKeeper->start();
      mCameraKeeper->start();
 -    std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), std::mem_func(&DemoSheetKeeperBase::start));
--
--    std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), std::mem_func(&DemoTalkAnimCtrl::startDemo));
 +    std::for_each(mSheetKeeper.begin(), mSheetKeeper.end(), galaxy::compat::mem_func(&DemoSheetKeeperBase::start));
-+
+ 
+-    std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), std::mem_func(&DemoTalkAnimCtrl::startDemo));
 +    std::for_each(mTalkAnimCtrl.begin(), mTalkAnimCtrl.end(), galaxy::compat::mem_func(&DemoTalkAnimCtrl::startDemo));
  
      mActor.clear();
@@ -664,8 +661,8 @@ diff --git a/src/Game/NameObj/NameObjHolder.cpp b/src/Game/NameObj/NameObjHolder
  }
  
  void NameObjHolder::callMethodAllObj(NameObjMethod pMethod) {
--    std::for_each(mObjArray1.begin(), mObjArray1.end(), std::mem_fun(pMethod));
-+    std::for_each(mObjArray1.begin(), mObjArray1.end(), galaxy::compat::mem_fun(pMethod));
+-    std::for_each(mObjArray.begin(), mObjArray.end(), std::mem_fun(pMethod));
++    std::for_each(mObjArray.begin(), mObjArray.end(), galaxy::compat::mem_fun(pMethod));
  }
  
  void NameObjHolder::clearArray() {
@@ -796,7 +793,7 @@ diff --git a/src/Game/Screen/GalaxyMap.cpp b/src/Game/Screen/GalaxyMap.cpp
 +    std::for_each(mCometIcon.begin(), mCometIcon.end(), galaxy::compat::mem_func(&GalaxyMapCometIcon::draw));
      drawGalaxyIconWithOrder(2);
  
- #if (VERSION == RMGK01)
+ #if (VERSION == RMGK01 || VERSION == SHIELD)
 @@ -206,70 +207,70 @@
          return;
      }

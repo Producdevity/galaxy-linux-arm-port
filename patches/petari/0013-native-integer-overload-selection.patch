@@ -545,10 +545,10 @@ diff --git a/src/Game/NPC/Rosetta.cpp b/src/Game/NPC/Rosetta.cpp
 diff --git a/src/Game/NPC/Tico.cpp b/src/Game/NPC/Tico.cpp
 --- a/src/Game/NPC/Tico.cpp
 +++ b/src/Game/NPC/Tico.cpp
-@@ -305,7 +305,7 @@
+@@ -301,7 +301,7 @@
  void Tico::exeDelight() {
      if (MR::isFirstStep(this)) {
-         MR::startAction(this, _13C);
+         MR::startAction(this, mReactionParam.mReactionActionName);
 -        MR::resetAndForwardNode(_174, MR::getRandom(0l, 5l));
 +        MR::resetAndForwardNode(_174, MR::getRandom(s32{0}, s32{5}));
      }
@@ -870,12 +870,12 @@ diff --git a/src/Game/Ride/SwingRope.cpp b/src/Game/Ride/SwingRope.cpp
 diff --git a/src/Game/Util/NPCUtil.cpp b/src/Game/Util/NPCUtil.cpp
 --- a/src/Game/Util/NPCUtil.cpp
 +++ b/src/Game/Util/NPCUtil.cpp
-@@ -563,7 +563,7 @@
-             return false;
-         }
+@@ -552,7 +552,7 @@
+         return false;
+     }
  
--        switch (getRandom(0L, 3L)) {
-+        switch (getRandom(s32{0}, s32{3})) {
-         case 0:
-             if (pAction0) {
-                 pActor->mParam._1C = pAction0;
+-    switch (MR::getRandom(0L, 3L)) {
++    switch (getRandom(s32{0}, s32{3})) {
+     case 0:
+         if (pAction0) {
+             pActor->mParam._1C = pAction0;

@@ -1,3 +1,4 @@
+diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.hpp
 --- a/include/Game/Screen/PauseMenu.hpp
 +++ b/include/Game/Screen/PauseMenu.hpp
 @@ -5,6 +5,7 @@
@@ -8,7 +9,7 @@
  class SysInfoWindow;
  
  class PauseMenu : public LayoutActor {
-@@ -46,35 +47,7 @@ public:
+@@ -46,35 +47,7 @@
      /* 0x4C */ TVec2f mStarPieceNumPos;
      /* 0x54 */ bool _54;
      PauseMenuOptions* mOptions;
@@ -45,6 +46,7 @@
 -    TVec2f mStarsPos;
 -    s32 mLevel;
 -};
+diff --git a/include/Game/Screen/PauseMenuOptions.hpp b/include/Game/Screen/PauseMenuOptions.hpp
 new file mode 100644
 --- /dev/null
 +++ b/include/Game/Screen/PauseMenuOptions.hpp
@@ -132,6 +134,7 @@ new file mode 100644
 +    s32 mSlider;
 +    s32 mLevel;
 +};
+diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 --- a/src/Game/Screen/PauseMenu.cpp
 +++ b/src/Game/Screen/PauseMenu.cpp
 @@ -1,8 +1,8 @@
@@ -154,7 +157,7 @@ new file mode 100644
  
  namespace {
      const s32 cBackSequenceFadeFrame = 90;
-@@ -31,84 +28,24 @@ namespace {
+@@ -31,84 +28,24 @@
          return MR::isStageBeginPrologueEvent() || MR::isStageAstroLocation();
      }
  
@@ -257,7 +260,7 @@ new file mode 100644
  };  // namespace
  
  namespace NrvPauseMenu {
-@@ -121,15 +58,9 @@ namespace NrvPauseMenu {
+@@ -121,15 +58,9 @@
      NEW_NERVE(PauseMenuNrvOptions, PauseMenu, Options);
  };  // namespace NrvPauseMenu
  
@@ -268,13 +271,13 @@ new file mode 100644
 -};  // namespace NrvPauseMenuOptions
 -
  PauseMenu::PauseMenu()
-     : LayoutActor("ポーズメニュー", true), _20(), _24(), _28(0.0f, 50.0f), _30(), mLuigiLetter(), _38(), mStageTitleOffset(0.0f, 39.0f),
+     : LayoutActor("ポーズメニュー"), _20(), _24(), _28(0.0f, 50.0f), _30(), mLuigiLetter(), _38(), mStageTitleOffset(0.0f, 39.0f),
 -      mCoinNumPos(0.0f, 0.0f), mStarPieceNumPos(0.0f, 0.0f), _54(true), mOptions(), mBackUpPos(0.0f, -28.0f), mBackDownPos(0.0f, -50.0f) {
 +      mCoinNumPos(0.0f, 0.0f), mStarPieceNumPos(0.0f, 0.0f), _54(true), mOptions(), mOptionsPill(), mBackUpPos(0.0f, 0.0f), mBackDownPos(0.0f, 0.0f) {
  }
  
  void PauseMenu::init(const JMapInfoIter& rIter) {
-@@ -162,13 +93,19 @@ void PauseMenu::init(const JMapInfoIter& rIter) {
+@@ -162,13 +93,19 @@
      _24 = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
      _24->_22 = false;
  
@@ -295,7 +298,7 @@ new file mode 100644
      mOptions = new PauseMenuOptions();
      mOptions->initWithoutIter();
  
-@@ -239,8 +176,8 @@ void PauseMenu::appear() {
+@@ -239,8 +176,8 @@
          _38->appear();
      }
  
@@ -306,7 +309,7 @@ new file mode 100644
      setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
      LayoutActor::appear();
  
-@@ -267,6 +204,7 @@ void PauseMenu::appear() {
+@@ -267,6 +204,7 @@
  
  void PauseMenu::draw() const {
      LayoutActor::draw();
@@ -314,7 +317,7 @@ new file mode 100644
      mOptions->draw();
  
      if (mLuigiLetter != nullptr) {
-@@ -276,7 +214,7 @@ void PauseMenu::draw() const {
+@@ -276,7 +214,7 @@
  
  void PauseMenu::kill() {
      LayoutActor::kill();
@@ -323,7 +326,7 @@ new file mode 100644
  
      if (_54) {
          MR::activateDefaultGameLayout();
-@@ -297,7 +235,7 @@ void PauseMenu::control() {
+@@ -297,7 +235,7 @@
          _38->update();
      }
  
@@ -332,7 +335,7 @@ new file mode 100644
      mStageTitleOffset.y = 39.0f;
  }
  
-@@ -369,12 +307,12 @@ void PauseMenu::forceToWaitAllButton() {
+@@ -369,12 +307,12 @@
          _38->forceToWait();
      }
  
@@ -347,7 +350,7 @@ new file mode 100644
  
      if (isPointingTrigger) {
          MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
-@@ -383,13 +321,13 @@ void PauseMenu::exeSelecting() {
+@@ -383,13 +321,13 @@
      bool isLetterHidden;
  
      if (_20->trySelect() || (_24 != nullptr && _24->trySelect()) || (!(isLetterHidden = (_38 == nullptr || _38->isHidden())) && _38->trySelect()) ||
@@ -363,7 +366,7 @@ new file mode 100644
  
      if (isAnimStopped && (MR::testCorePadTriggerPlus(0) || MR::testCorePadTriggerMinus(0))) {
          MR::startSystemSE("SE_SY_PAUSE_OFF");
-@@ -421,13 +359,13 @@ void PauseMenu::exeDecided() {
+@@ -421,13 +359,13 @@
                  setNerve(GET_NERVE(PauseMenu, PauseMenuNrvConfirm));
              }
          }
@@ -380,7 +383,7 @@ new file mode 100644
              setNerve(GET_NERVE(PauseMenu, PauseMenuNrvOptions));
          }
      } else {
-@@ -461,10 +399,10 @@ void PauseMenu::exeDisappear() {
+@@ -461,10 +399,10 @@
              _38->disappear();
          }
  
@@ -393,7 +396,7 @@ new file mode 100644
          bool b = _38 == nullptr || _38->isHidden();
  
          if (b) {
-@@ -526,8 +464,7 @@ void PauseMenu::exeLuigiLetter() {
+@@ -526,8 +464,7 @@
  
  void PauseMenu::exeOptions() {
      if (MR::isFirstStep(this)) {
@@ -403,7 +406,7 @@ new file mode 100644
          _20->disappear();
  
          if (_24 != nullptr) {
-@@ -538,12 +475,12 @@ void PauseMenu::exeOptions() {
+@@ -538,12 +475,12 @@
              _38->disappear();
          }
  
@@ -420,7 +423,7 @@ new file mode 100644
          _20->appear();
  
          if (_24 != nullptr) {
-@@ -554,199 +491,7 @@ void PauseMenu::exeOptions() {
+@@ -554,199 +491,7 @@
              _38->appear();
          }
  
@@ -621,6 +624,7 @@ new file mode 100644
 -        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
 -    }
 -}
+diff --git a/src/Game/Screen/PauseMenuOptions.cpp b/src/Game/Screen/PauseMenuOptions.cpp
 new file mode 100644
 --- /dev/null
 +++ b/src/Game/Screen/PauseMenuOptions.cpp

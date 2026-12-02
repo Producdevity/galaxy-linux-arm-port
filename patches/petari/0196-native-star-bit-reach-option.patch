@@ -1,3 +1,4 @@
+diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.hpp
 --- a/include/Game/Screen/PauseMenu.hpp
 +++ b/include/Game/Screen/PauseMenu.hpp
 @@ -4,6 +4,7 @@
@@ -8,7 +9,7 @@
  class SysInfoWindow;
  
  class PauseMenu : public LayoutActor {
-@@ -32,6 +33,7 @@ public:
+@@ -32,6 +33,7 @@
      void exeConfirm();
      void exeGameDataSave();
      void exeLuigiLetter();
@@ -16,7 +17,7 @@
  
      /* 0x20 */ ButtonPaneController* _20;
      /* 0x24 */ ButtonPaneController* _24;
-@@ -43,4 +45,34 @@ public:
+@@ -43,4 +45,34 @@
      /* 0x44 */ TVec2f mCoinNumPos;
      /* 0x4C */ TVec2f mStarPieceNumPos;
      /* 0x54 */ bool _54;
@@ -51,9 +52,10 @@
 +    TVec2f mStarsPos;
 +    s32 mLevel;
  };
+diff --git a/include/Game/Screen/StarPointerTarget.hpp b/include/Game/Screen/StarPointerTarget.hpp
 --- a/include/Game/Screen/StarPointerTarget.hpp
 +++ b/include/Game/Screen/StarPointerTarget.hpp
-@@ -10,6 +10,8 @@ public:
+@@ -10,6 +10,8 @@
  
      bool calcScreenPosition(TVec2f*) const;
      bool isPointing(const TVec2f&, f32, f32) const;
@@ -62,9 +64,10 @@
      void calcPosition(TVec3f*) const;
      f32 calcRadius2d(f32, f32, f32) const;
      bool calcScreenPositionFromView(TVec2f*, const TVec3f&) const;
+diff --git a/include/Game/Util/StarPointerUtil.hpp b/include/Game/Util/StarPointerUtil.hpp
 --- a/include/Game/Util/StarPointerUtil.hpp
 +++ b/include/Game/Util/StarPointerUtil.hpp
-@@ -32,6 +32,7 @@ namespace MR {
+@@ -32,6 +32,7 @@
      bool isStarPointerPointing2POnTriggerButton(const LiveActor*, const char*, bool, bool);
      bool isStarPointerPointingFileSelect(const LiveActor*);
      bool isStarPointerPointing1Por2P(const LiveActor*, const char*, bool, bool);
@@ -72,9 +75,10 @@
      bool requestTicoSeedGuidanceForce();
      bool requestPointerGuidanceNoInformation();
      bool isExistStarPointerGuidance();
+diff --git a/src/Game/MapObj/StarPiece.cpp b/src/Game/MapObj/StarPiece.cpp
 --- a/src/Game/MapObj/StarPiece.cpp
 +++ b/src/Game/MapObj/StarPiece.cpp
-@@ -1075,7 +1075,7 @@ void StarPiece::tryGotJudge() {
+@@ -1075,7 +1075,7 @@
      }
  
      if (mGettableDelayCounter < 0) {
@@ -83,6 +87,7 @@
          MR::getStarPointerLastPointedPort(this);
  
          if (isPointing == true) {
+diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 --- a/src/Game/Screen/PauseMenu.cpp
 +++ b/src/Game/Screen/PauseMenu.cpp
 @@ -15,6 +15,10 @@
@@ -96,7 +101,7 @@
  
  namespace {
      const s32 cBackSequenceFadeFrame = 90;
-@@ -26,6 +30,18 @@ namespace {
+@@ -26,6 +30,18 @@
      bool isStageHideScenarioTitle() {
          return MR::isStageBeginPrologueEvent() || MR::isStageAstroLocation();
      }
@@ -115,7 +120,7 @@
  };  // namespace
  
  namespace NrvPauseMenu {
-@@ -35,11 +51,18 @@ namespace NrvPauseMenu {
+@@ -35,11 +51,18 @@
      NEW_NERVE(PauseMenuNrvConfirm, PauseMenu, Confirm);
      NEW_NERVE(PauseMenuNrvGameDataSave, PauseMenu, GameDataSave);
      NEW_NERVE(PauseMenuNrvLuigiLetter, PauseMenu, LuigiLetter);
@@ -129,13 +134,13 @@
 +};  // namespace NrvPauseMenuOptions
 +
  PauseMenu::PauseMenu()
-     : LayoutActor("ポーズメニュー", true), _20(), _24(), _28(0.0f, 50.0f), _30(), mLuigiLetter(), _38(), mStageTitleOffset(0.0f, 39.0f),
+     : LayoutActor("ポーズメニュー"), _20(), _24(), _28(0.0f, 50.0f), _30(), mLuigiLetter(), _38(), mStageTitleOffset(0.0f, 39.0f),
 -      mCoinNumPos(0.0f, 0.0f), mStarPieceNumPos(0.0f, 0.0f), _54(true) {
 +      mCoinNumPos(0.0f, 0.0f), mStarPieceNumPos(0.0f, 0.0f), _54(true), mOptions(), mBackUpPos(0.0f, -28.0f), mBackDownPos(0.0f, -50.0f) {
  }
  
  void PauseMenu::init(const JMapInfoIter& rIter) {
-@@ -72,6 +95,16 @@ void PauseMenu::init(const JMapInfoIter& rIter) {
+@@ -72,6 +95,16 @@
      _24 = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
      _24->_22 = false;
  
@@ -152,7 +157,7 @@
      MR::setTextBoxGameMessageRecursive(this, "NBackDown", ::isInvalidBackAstroDome() ? "PauseMenu_ButtonEndGame" : "PauseMenu_ButtonBackAstroDome");
  
      if (MR::isEqualStageName("AstroDome")) {
-@@ -139,6 +172,8 @@ void PauseMenu::appear() {
+@@ -139,6 +172,8 @@
          _38->appear();
      }
  
@@ -161,7 +166,7 @@
      setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
      LayoutActor::appear();
  
-@@ -165,6 +200,7 @@ void PauseMenu::appear() {
+@@ -165,6 +200,7 @@
  
  void PauseMenu::draw() const {
      LayoutActor::draw();
@@ -169,7 +174,7 @@
  
      if (mLuigiLetter != nullptr) {
          mLuigiLetter->draw();
-@@ -173,6 +209,7 @@ void PauseMenu::draw() const {
+@@ -173,6 +209,7 @@
  
  void PauseMenu::kill() {
      LayoutActor::kill();
@@ -177,7 +182,7 @@
  
      if (_54) {
          MR::activateDefaultGameLayout();
-@@ -193,6 +230,7 @@ void PauseMenu::control() {
+@@ -193,6 +230,7 @@
          _38->update();
      }
  
@@ -185,7 +190,7 @@
      mStageTitleOffset.y = 39.0f;
  }
  
-@@ -263,11 +301,13 @@ void PauseMenu::forceToWaitAllButton() {
+@@ -263,11 +301,13 @@
      if (!b) {
          _38->forceToWait();
      }
@@ -200,7 +205,7 @@
  
      if (isPointingTrigger) {
          MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
-@@ -275,13 +315,14 @@ void PauseMenu::exeSelecting() {
+@@ -275,13 +315,14 @@
  
      bool isLetterHidden;
  
@@ -217,7 +222,7 @@
  
      if (isAnimStopped && (MR::testCorePadTriggerPlus(0) || MR::testCorePadTriggerMinus(0))) {
          MR::startSystemSE("SE_SY_PAUSE_OFF");
-@@ -313,6 +354,15 @@ void PauseMenu::exeDecided() {
+@@ -313,6 +354,15 @@
                  setNerve(GET_NERVE(PauseMenu, PauseMenuNrvConfirm));
              }
          }
@@ -233,7 +238,7 @@
      } else {
          bool isLetterHidden = _38 == nullptr || _38->isHidden();
  
-@@ -343,9 +393,11 @@ void PauseMenu::exeDisappear() {
+@@ -343,9 +393,11 @@
          if (!b) {
              _38->disappear();
          }
@@ -246,7 +251,7 @@
          bool b = _38 == nullptr || _38->isHidden();
  
          if (b) {
-@@ -404,3 +456,199 @@ void PauseMenu::exeLuigiLetter() {
+@@ -404,3 +456,199 @@
          setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
      }
  }
@@ -446,9 +451,10 @@
 +        setNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
 +    }
 +}
+diff --git a/src/Game/Screen/StarPointerTarget.cpp b/src/Game/Screen/StarPointerTarget.cpp
 --- a/src/Game/Screen/StarPointerTarget.cpp
 +++ b/src/Game/Screen/StarPointerTarget.cpp
-@@ -58,6 +58,39 @@ bool StarPointerTarget::isPointing(const TVec2f& rPointerPos, f32 zMargin, f32 r
+@@ -58,6 +58,39 @@
      return false;
  }
  
@@ -488,6 +494,7 @@
  void StarPointerTarget::calcPosition(TVec3f* pWorldPos) const {
      if (mMtx != nullptr) {
          if (mPosition != nullptr) {
+diff --git a/src/Game/Util/StarPointerUtil.cpp b/src/Game/Util/StarPointerUtil.cpp
 --- a/src/Game/Util/StarPointerUtil.cpp
 +++ b/src/Game/Util/StarPointerUtil.cpp
 @@ -22,6 +22,7 @@
@@ -498,7 +505,7 @@
  #include <JSystem/JUtility/JUTVideo.hpp>
  #include <revolution/wpad.h>
  
-@@ -32,12 +33,13 @@ namespace {
+@@ -32,12 +33,13 @@
      class StarPointerTargetInfo {
      public:
          StarPointerTargetInfo(StarPointerTarget* pTarget, HitInfo* pHitInfo, CollisionParts* pCollisionParts)
@@ -513,7 +520,7 @@
      };
  
      typedef bool (*StarPointerFunc1)(StarPointerTargetInfo*, const TVec3f&, const TVec2f&, f32, f32);
-@@ -77,6 +79,16 @@ namespace {
+@@ -77,6 +79,16 @@
          return pTargetInfo->mTarget->isPointing(rPointerPos, zMargin, radiusMargin);
      }
  
@@ -530,7 +537,7 @@
      bool checkPointingWithoutCheckZ(StarPointerTargetInfo* pTargetInfo, const TVec3f& rOffset, const TVec2f& rPointerPos, f32 zMargin,
                                      f32 radiusMargin) {
          return checkPointingTarget(pTargetInfo, rOffset, rPointerPos, ::hPointColRayLength, radiusMargin);
-@@ -363,6 +375,27 @@ namespace MR {
+@@ -363,6 +375,27 @@
          return false;
      }
  

@@ -1,7 +1,7 @@
 #include "platform/embedded_assets.hpp"
 #include "assets/bcsv.hpp"
 #include "compat/native_heap.hpp"
-#include "Game/System/GalaxyInfoTable.hpp"
+#include "Game/System/PowerStarNumTable.hpp"
 #include "Game/System/StoryProgressTable.hpp"
 #include "Game/System/ErrorMessageArchive.hpp"
 #include "Game/System/GalaxyNameSortTable.hpp"
@@ -48,7 +48,7 @@ struct Fixture {
     std::string path;
     Fixture(){char name[]="/tmp/galaxy-embedded-XXXXXX";const auto* p=mkdtemp(name);require(p,"fixture directory");path=p;reset();}
     void write(const char* name,const Buffer& b){std::ofstream out(path+"/"+name,std::ios::binary);out.write(reinterpret_cast<const char*>(b.data()),b.size());require(bool(out),"write fixture");}
-    void reset(){write("StoryProgressTable.bcsv",table(14,2,cStoryProgressTableSize,false));write("GalaxyInfoTable.bcsv",table(55,7,cGalaxyInfoTableSize,true));write("ErrorMessageArchive.arc",archive());}
+    void reset(){write("StoryProgressTable.bcsv",table(14,2,cStoryProgressTableSize,false));write("GalaxyInfoTable.bcsv",table(55,7,cPowerStarNumTableSize,true));write("ErrorMessageArchive.arc",archive());}
     ~Fixture(){for(const auto* n:{"StoryProgressTable.bcsv","GalaxyInfoTable.bcsv","ErrorMessageArchive.arc"})unlink((path+"/"+n).c_str());rmdir(path.c_str());}
 };
 void exercise(const char* directory,JKRExpHeap* heap,bool synthetic){
@@ -80,7 +80,7 @@ void exercise(const char* directory,JKRExpHeap* heap,bool synthetic){
     require(heap->check()&&heap->getTotalFreeSize()==before,"embedded consumers release all game allocations");
 }
 void failures(Fixture& fixture){
-    bool failed=false;try{(void)getGalaxyInfoTable();}catch(const std::logic_error&){failed=true;}require(failed,"pre-start game access rejected");
+    bool failed=false;try{(void)getPowerStarNumTable();}catch(const std::logic_error&){failed=true;}require(failed,"pre-start game access rejected");
     fixture.write("GalaxyInfoTable.bcsv",Buffer(5));
     failed=false;try{EmbeddedAssets invalid(fixture.path.c_str());}catch(const AssetError&){failed=true;}require(failed,"truncated embedded input rejected before publication");fixture.reset();
     auto bad=archive();put32(bad,0x28,0xffffffff);fixture.write("ErrorMessageArchive.arc",bad);

@@ -1,3 +1,4 @@
+diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
 --- a/src/Game/Scene/GameScene.cpp
 +++ b/src/Game/Scene/GameScene.cpp
 @@ -38,7 +38,11 @@
@@ -12,12 +13,12 @@
  #include <JSystem/J3DGraphBase/J3DSys.hpp>
  
  namespace {
-@@ -56,6 +60,124 @@ namespace {
+@@ -56,6 +60,124 @@
          return pScene->isExecScenarioOpeningCamera() || pScene->isExecScenarioStarter() || pScene->isExecStageClearDemo() ||
                 MR::isDemoActive();
      }
 +
-+    // Native: the pause menu's figures for a second screen (second_screen.md), computed as
++    // Native: the pause menu's figures for a second screen, computed as
 +    // PauseMenu::appear and PauseMenu::updateStarPane do.
 +    u32 sSecondScreenFrame = 0;
 +
@@ -137,7 +138,7 @@
  };  // namespace
  
  namespace NrvGameScene {
-@@ -179,6 +301,11 @@ void GameScene::update() {
+@@ -179,6 +301,11 @@
          galaxy::platform::note_cutscene_frame();
      }
  

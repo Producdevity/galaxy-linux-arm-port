@@ -1,7 +1,7 @@
 add_library(petari_native_embedded STATIC
     "${CMAKE_CURRENT_LIST_DIR}/../src/platform/embedded_assets.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/System/StoryProgressTable.cpp"
-    "${PETARI_SOURCE_DIR}/src/Game/System/GalaxyInfoTable.cpp"
+    "${PETARI_SOURCE_DIR}/src/Game/System/PowerStarNumTable.cpp"
     "${PETARI_SOURCE_DIR}/src/Game/System/ErrorMessageArchive.cpp")
 target_link_libraries(petari_native_embedded PUBLIC petari_headers galaxy_assets)
 if(BUILD_TESTING)

@@ -1,3 +1,4 @@
+diff --git a/src/Game/Screen/BloomEffect.cpp b/src/Game/Screen/BloomEffect.cpp
 --- a/src/Game/Screen/BloomEffect.cpp
 +++ b/src/Game/Screen/BloomEffect.cpp
 @@ -43,6 +43,41 @@
@@ -12,7 +13,7 @@
 +        bloom.threshold = rEffect._20;
 +        bloom.level1_weight = static_cast< u8 >(rEffect._18 * 255.0f);
 +        bloom.level2_weight = static_cast< u8 >(rEffect._1C * 255.0f);
-+        bloom.intensity = static_cast< u8 >(rEffect._14 * rEffect.get_10());
++        bloom.intensity = static_cast< u8 >(rEffect._14 * rEffect.getFadeIntensity());
 +        for (u32 i = 0; i < bloom.level1.size(); i++) {
 +            bloom.level1[i] = {rEffect._48[i][0][3], rEffect._48[i][1][3]};
 +        }
@@ -73,6 +74,6 @@
 +        nativePostDraw(*this);
 +        return;
 +    }
-     if (!isSomething()) {
+     if (!isVisible()) {
          return;
      }

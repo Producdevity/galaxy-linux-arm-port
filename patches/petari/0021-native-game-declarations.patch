@@ -1,7 +1,7 @@
 diff --git a/src/Game/Animation/XanimeResource.cpp b/src/Game/Animation/XanimeResource.cpp
 --- a/src/Game/Animation/XanimeResource.cpp
 +++ b/src/Game/Animation/XanimeResource.cpp
-@@ -220,7 +220,7 @@ const XanimeGroupInfo* XanimeResourceTable::getGroupInfo(const char* pArg) const
+@@ -220,7 +220,7 @@
      case 0:
          return nullptr;
  
@@ -10,7 +10,7 @@ diff --git a/src/Game/Animation/XanimeResource.cpp b/src/Game/Animation/XanimeRe
          s32 groupIndex = getGroupIndex(pArg);
          if (groupIndex == -1) {
              s32 simpleIndex = getSimpleIndex(pArg);
-@@ -232,6 +232,7 @@ const XanimeGroupInfo* XanimeResourceTable::getGroupInfo(const char* pArg) const
+@@ -232,6 +232,7 @@
          }
  
          return &mGroupInfos[groupIndex];
@@ -21,7 +21,7 @@ diff --git a/src/Game/Animation/XanimeResource.cpp b/src/Game/Animation/XanimeRe
 diff --git a/src/Game/AreaObj/ChangeBgmCube.cpp b/src/Game/AreaObj/ChangeBgmCube.cpp
 --- a/src/Game/AreaObj/ChangeBgmCube.cpp
 +++ b/src/Game/AreaObj/ChangeBgmCube.cpp
-@@ -77,7 +77,7 @@ void ChangeBgmCube::movement() {
+@@ -77,7 +77,7 @@
          s32 objArg2 = mObjArg2;
  
          switch (objArg0) {
@@ -30,7 +30,7 @@ diff --git a/src/Game/AreaObj/ChangeBgmCube.cpp b/src/Game/AreaObj/ChangeBgmCube
              if (objArg1 < 0) {
                  MR::startCurrentStageBGM();
                  break;
-@@ -119,7 +119,8 @@ void ChangeBgmCube::movement() {
+@@ -119,7 +119,8 @@
                  }
              }
              break;
@@ -40,7 +40,7 @@ diff --git a/src/Game/AreaObj/ChangeBgmCube.cpp b/src/Game/AreaObj/ChangeBgmCube
              if (mObjArg3 != 1) {
                  if (MR::isGalaxyRedCometAppearInCurrentStage()) {
                      break;
-@@ -152,6 +153,7 @@ void ChangeBgmCube::movement() {
+@@ -152,6 +153,7 @@
  
              MR::stopStageBGM(arg1);
              break;
@@ -51,7 +51,7 @@ diff --git a/src/Game/AreaObj/ChangeBgmCube.cpp b/src/Game/AreaObj/ChangeBgmCube
 diff --git a/src/Game/Boss/BossKameckStateBattle.cpp b/src/Game/Boss/BossKameckStateBattle.cpp
 --- a/src/Game/Boss/BossKameckStateBattle.cpp
 +++ b/src/Game/Boss/BossKameckStateBattle.cpp
-@@ -162,7 +162,7 @@ bool BossKameckStateBattle::tryAttackWait() {
+@@ -162,7 +162,7 @@
  }
  
  bool BossKameckStateBattle::trySummonKameck() {
@@ -75,7 +75,7 @@ diff --git a/src/Game/Demo/DemoCameraFunction.cpp b/src/Game/Demo/DemoCameraFunc
 diff --git a/src/Game/Demo/DemoDirector.cpp b/src/Game/Demo/DemoDirector.cpp
 --- a/src/Game/Demo/DemoDirector.cpp
 +++ b/src/Game/Demo/DemoDirector.cpp
-@@ -186,7 +186,7 @@ void DemoDirector::startDemoRequested() {
+@@ -186,7 +186,7 @@
  
      const DemoStartInfo& info = *mStartRequestHolder->getCurrentInfo();
  
@@ -87,7 +87,7 @@ diff --git a/src/Game/Demo/DemoDirector.cpp b/src/Game/Demo/DemoDirector.cpp
 diff --git a/src/Game/Enemy/BallBeamer.cpp b/src/Game/Enemy/BallBeamer.cpp
 --- a/src/Game/Enemy/BallBeamer.cpp
 +++ b/src/Game/Enemy/BallBeamer.cpp
-@@ -34,7 +34,7 @@ void BallBeamer::makeArchiveList(NameObjArchiveListCollector* pCollector, const
+@@ -34,7 +34,7 @@
  }
  
  void BallBeamer::init(const JMapInfoIter& rIter) {
@@ -96,7 +96,7 @@ diff --git a/src/Game/Enemy/BallBeamer.cpp b/src/Game/Enemy/BallBeamer.cpp
      MR::initDefaultPos(this, rIter);
      mPosition.y = mPosition.y - 50.0f;
      MR::connectToSceneEnemy(this);
-@@ -42,8 +42,8 @@ void BallBeamer::init(const JMapInfoIter& rIter) {
+@@ -42,8 +42,8 @@
      initHitSensor(1);
      MR::addHitSensorPush(this, "Body", 8, 120.0f, TVec3f(0.0f, -20.0f, 0.0f));
      MR::initShadowVolumeSphere(this, 120.0f);
@@ -110,7 +110,7 @@ diff --git a/src/Game/Enemy/BallBeamer.cpp b/src/Game/Enemy/BallBeamer.cpp
 diff --git a/src/Game/Enemy/BegomanBase.cpp b/src/Game/Enemy/BegomanBase.cpp
 --- a/src/Game/Enemy/BegomanBase.cpp
 +++ b/src/Game/Enemy/BegomanBase.cpp
-@@ -948,7 +948,7 @@ void BegomanBase::dampingVerticalAndParallelVelocity(f32 f1, f32 f2) {
+@@ -948,7 +948,7 @@
  
  bool BegomanBase::isInWaterAndSetWaterNerve(const Nerve* pWaterNerve, TPos3f* pPos) {
      WaterInfo info;
@@ -122,7 +122,7 @@ diff --git a/src/Game/Enemy/BegomanBase.cpp b/src/Game/Enemy/BegomanBase.cpp
 diff --git a/src/Game/Enemy/HammerHeadPackun.cpp b/src/Game/Enemy/HammerHeadPackun.cpp
 --- a/src/Game/Enemy/HammerHeadPackun.cpp
 +++ b/src/Game/Enemy/HammerHeadPackun.cpp
-@@ -448,7 +448,7 @@ void HammerHeadPackun::initShadow() {
+@@ -448,7 +448,7 @@
  }
  
  inline s32 JMapInfo_getEntries(const JMapInfo* jmap) {
@@ -134,7 +134,7 @@ diff --git a/src/Game/Enemy/HammerHeadPackun.cpp b/src/Game/Enemy/HammerHeadPack
 diff --git a/src/Game/Enemy/Mogucchi.cpp b/src/Game/Enemy/Mogucchi.cpp
 --- a/src/Game/Enemy/Mogucchi.cpp
 +++ b/src/Game/Enemy/Mogucchi.cpp
-@@ -76,7 +76,7 @@ void Mogucchi::init(const JMapInfoIter& rIter) {
+@@ -76,7 +76,7 @@
  
  void Mogucchi::initAfterPlacement() {
      MR::moveCoordToNearestPos(this, mPosition);
@@ -146,7 +146,7 @@ diff --git a/src/Game/Enemy/Mogucchi.cpp b/src/Game/Enemy/Mogucchi.cpp
 diff --git a/src/Game/Enemy/OtaRock.cpp b/src/Game/Enemy/OtaRock.cpp
 --- a/src/Game/Enemy/OtaRock.cpp
 +++ b/src/Game/Enemy/OtaRock.cpp
-@@ -35,7 +35,7 @@ namespace NrvOtaRock {
+@@ -35,7 +35,7 @@
  
  OtaRock::OtaRock(const char* pName)
      : LiveActor(pName), mNoThrowCocoNut(false), mCocoNutArray(nullptr), mFireBallArray(nullptr), mFixedPosition(nullptr),
@@ -158,7 +158,7 @@ diff --git a/src/Game/Enemy/OtaRock.cpp b/src/Game/Enemy/OtaRock.cpp
 diff --git a/src/Game/MapObj/CrystalCage.cpp b/src/Game/MapObj/CrystalCage.cpp
 --- a/src/Game/MapObj/CrystalCage.cpp
 +++ b/src/Game/MapObj/CrystalCage.cpp
-@@ -45,7 +45,7 @@ void CrystalCage::init(const JMapInfoIter& rIter) {
+@@ -45,7 +45,7 @@
  
      if (mHasBinding) {
          initBinder(50.0f, 0.0f, 0);
@@ -170,7 +170,7 @@ diff --git a/src/Game/MapObj/CrystalCage.cpp b/src/Game/MapObj/CrystalCage.cpp
 diff --git a/src/Game/MapObj/LavaFloater.cpp b/src/Game/MapObj/LavaFloater.cpp
 --- a/src/Game/MapObj/LavaFloater.cpp
 +++ b/src/Game/MapObj/LavaFloater.cpp
-@@ -51,7 +51,7 @@ void LavaFloater::init(const JMapInfoIter& rIter) {
+@@ -51,7 +51,7 @@
          initModelManagerWithAnm(mObjectName, nullptr, false);
      }
  
@@ -182,7 +182,7 @@ diff --git a/src/Game/MapObj/LavaFloater.cpp b/src/Game/MapObj/LavaFloater.cpp
 diff --git a/src/Game/MapObj/MapPartsRailPosture.cpp b/src/Game/MapObj/MapPartsRailPosture.cpp
 --- a/src/Game/MapObj/MapPartsRailPosture.cpp
 +++ b/src/Game/MapObj/MapPartsRailPosture.cpp
-@@ -60,7 +60,7 @@ void MapPartsRailPosture::exeMove() {
+@@ -60,7 +60,7 @@
          TVec3f v9(0.0f, 1.0f, 0.0f);
          TVec3f v8(0.0f, 0.0f, 1.0f);
  
@@ -194,7 +194,7 @@ diff --git a/src/Game/MapObj/MapPartsRailPosture.cpp b/src/Game/MapObj/MapPartsR
 diff --git a/src/Game/MapObj/MarioLauncherAttractor.cpp b/src/Game/MapObj/MarioLauncherAttractor.cpp
 --- a/src/Game/MapObj/MarioLauncherAttractor.cpp
 +++ b/src/Game/MapObj/MarioLauncherAttractor.cpp
-@@ -12,7 +12,7 @@ MarioLauncherAttractor::MarioLauncherAttractor(const char* pName) : LiveActor(pN
+@@ -12,7 +12,7 @@
  
  void MarioLauncherAttractor::init(const JMapInfoIter& rIter) {
      MR::initDefaultPos(this, rIter);
@@ -206,7 +206,7 @@ diff --git a/src/Game/MapObj/MarioLauncherAttractor.cpp b/src/Game/MapObj/MarioL
 diff --git a/src/Game/MapObj/PlantGroup.cpp b/src/Game/MapObj/PlantGroup.cpp
 --- a/src/Game/MapObj/PlantGroup.cpp
 +++ b/src/Game/MapObj/PlantGroup.cpp
-@@ -179,12 +179,12 @@ s32 PlantGroup::placeOnCollisionFormCircle(TVec3f* pCenter, const TVec3f& rGravi
+@@ -179,12 +179,12 @@
          offset.scale(radius);
          TVec3f start(mPosition);
          start += offset;
@@ -226,7 +226,7 @@ diff --git a/src/Game/MapObj/PlantGroup.cpp b/src/Game/MapObj/PlantGroup.cpp
 diff --git a/src/Game/MapObj/Sandstorm.cpp b/src/Game/MapObj/Sandstorm.cpp
 --- a/src/Game/MapObj/Sandstorm.cpp
 +++ b/src/Game/MapObj/Sandstorm.cpp
-@@ -229,7 +229,7 @@ void Sandstorm::exeStormEnd() {
+@@ -229,7 +229,7 @@
  
          // BUG: Invokes `__ptmf_test` instead of calling the function.
  
@@ -238,7 +238,7 @@ diff --git a/src/Game/MapObj/Sandstorm.cpp b/src/Game/MapObj/Sandstorm.cpp
 diff --git a/src/Game/NPC/NPCActor.cpp b/src/Game/NPC/NPCActor.cpp
 --- a/src/Game/NPC/NPCActor.cpp
 +++ b/src/Game/NPC/NPCActor.cpp
-@@ -432,7 +432,7 @@ void NPCActor::initialize(const JMapInfoIter& rIter, const NPCActorCaps& rCaps)
+@@ -428,7 +428,7 @@
  
      if (rCaps._70 != nullptr) {
          mScaleController = new AnimScaleController(&::sParam);
@@ -250,7 +250,7 @@ diff --git a/src/Game/NPC/NPCActor.cpp b/src/Game/NPC/NPCActor.cpp
 diff --git a/src/Game/NPC/Syati.cpp b/src/Game/NPC/Syati.cpp
 --- a/src/Game/NPC/Syati.cpp
 +++ b/src/Game/NPC/Syati.cpp
-@@ -88,7 +88,7 @@ void Syati::init(const JMapInfoIter& rIter) {
+@@ -88,7 +88,7 @@
      MR::calcModelBoundingRadius(&mClippingRange, this);
      MR::setClippingTypeSphere(this, mClippingRange);
      MR::validateClipping(this);
@@ -259,7 +259,7 @@ diff --git a/src/Game/NPC/Syati.cpp b/src/Game/NPC/Syati.cpp
  
      if (mSwimMode) {
          MR::initEffectSyncBck(this, "Ripple", ::cBckForRipple);
-@@ -593,7 +593,7 @@ void Syati::updateBlink() {
+@@ -593,7 +593,7 @@
      if (mBlinkTimer < 0) {
          MR::startBva(this, "Blink");
          s16 frame = MR::getBvaCtrl(this)->mEnd;
@@ -271,7 +271,7 @@ diff --git a/src/Game/NPC/Syati.cpp b/src/Game/NPC/Syati.cpp
 diff --git a/src/Game/NPC/TalkState.cpp b/src/Game/NPC/TalkState.cpp
 --- a/src/Game/NPC/TalkState.cpp
 +++ b/src/Game/NPC/TalkState.cpp
-@@ -80,8 +80,8 @@ void TalkStateShort::clos() {
+@@ -80,8 +80,8 @@
  
  TalkStateEvent::TalkStateEvent() {
      _18 = nullptr;
@@ -282,7 +282,7 @@ diff --git a/src/Game/NPC/TalkState.cpp b/src/Game/NPC/TalkState.cpp
      _1D = true;
  }
  
-@@ -129,7 +129,7 @@ bool TalkStateEvent::talk(const TalkMessageCtrl* pArg1) {
+@@ -129,7 +129,7 @@
  
      bool unknownBool = false;
  
@@ -294,7 +294,7 @@ diff --git a/src/Game/NPC/TalkState.cpp b/src/Game/NPC/TalkState.cpp
 diff --git a/src/Game/Player/MarineSnow.cpp b/src/Game/Player/MarineSnow.cpp
 --- a/src/Game/Player/MarineSnow.cpp
 +++ b/src/Game/Player/MarineSnow.cpp
-@@ -121,7 +121,7 @@ void MarineSnow::draw(const TVec3f& rPosition, const TVec3f& rUp, f32 surfaceDis
+@@ -121,7 +121,7 @@
                      continue;
                  }
  
@@ -306,7 +306,7 @@ diff --git a/src/Game/Player/MarineSnow.cpp b/src/Game/Player/MarineSnow.cpp
 diff --git a/src/Game/Player/Mario.cpp b/src/Game/Player/Mario.cpp
 --- a/src/Game/Player/Mario.cpp
 +++ b/src/Game/Player/Mario.cpp
-@@ -1061,7 +1061,7 @@ void Mario::fixFrontVecByGravity() {
+@@ -1061,7 +1061,7 @@
      }
  
      TVec3f front = _344.cross(up);
@@ -315,7 +315,7 @@ diff --git a/src/Game/Player/Mario.cpp b/src/Game/Player/Mario.cpp
          setFrontVec(front);
          _22C = mFrontVec;
          f32 _328mag = _328.length();
-@@ -1219,7 +1219,7 @@ void Mario::setFrontVecKeepSide(const TVec3f& rFront) {
+@@ -1219,7 +1219,7 @@
      }
  
      headVec.cross(mFrontVec, mSideVec);
@@ -327,7 +327,7 @@ diff --git a/src/Game/Player/Mario.cpp b/src/Game/Player/Mario.cpp
 diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
 --- a/src/Game/Player/MarioActor.cpp
 +++ b/src/Game/Player/MarioActor.cpp
-@@ -1334,7 +1334,7 @@ void MarioActor::updateSwingAction() {
+@@ -1334,7 +1334,7 @@
  
      u8 action = selectAction("スピンアタック");
      switch (action) {
@@ -336,7 +336,7 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
          bool didSpinPunch = true;
          if (!mMario->mMovementStates._F && isJumping() && !mMario->isDamaging() && !mMario->mMovementStates._2B) {
              bool tmp = false;
-@@ -1384,6 +1384,7 @@ void MarioActor::updateSwingAction() {
+@@ -1384,6 +1384,7 @@
          }
  
          break;
@@ -344,7 +344,7 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
      case 2:
          if (isEnableSpinPunch() && !mMario->isSwimming()) {
              shootFireBall();
-@@ -1397,7 +1398,7 @@ void MarioActor::updateSwingAction() {
+@@ -1397,7 +1398,7 @@
          }
  
          break;
@@ -353,7 +353,7 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
          if (mMario->_418 != 0) {
              break;
          }
-@@ -1406,6 +1407,7 @@ void MarioActor::updateSwingAction() {
+@@ -1406,6 +1407,7 @@
          const MarioConstTable* pConstants = mConst->getTable();
          _946 = pConstants->mTeresaWallThroughTime + pConstants->mSpinIntervalTime;
          break;
@@ -364,7 +364,7 @@ diff --git a/src/Game/Player/MarioActor.cpp b/src/Game/Player/MarioActor.cpp
 diff --git a/src/Game/Player/MarioActorParts.cpp b/src/Game/Player/MarioActorParts.cpp
 --- a/src/Game/Player/MarioActorParts.cpp
 +++ b/src/Game/Player/MarioActorParts.cpp
-@@ -238,7 +238,7 @@ void MarioActor::updateTakingPosition() {
+@@ -238,7 +238,7 @@
  #pragma pop
  
  const HitSensor* MarioActor::getCarrySensor() const {
@@ -376,7 +376,7 @@ diff --git a/src/Game/Player/MarioActorParts.cpp b/src/Game/Player/MarioActorPar
 diff --git a/src/Game/Player/MarioActorRushMsg.cpp b/src/Game/Player/MarioActorRushMsg.cpp
 --- a/src/Game/Player/MarioActorRushMsg.cpp
 +++ b/src/Game/Player/MarioActorRushMsg.cpp
-@@ -353,7 +353,7 @@ bool MarioActor::tryJumpRush() {
+@@ -353,7 +353,7 @@
  
          bool out = jumpTarget->receiveMessage(ACTMES_AUTORUSH_BEGIN, getSensor("body"));
  
@@ -388,7 +388,7 @@ diff --git a/src/Game/Player/MarioActorRushMsg.cpp b/src/Game/Player/MarioActorR
 diff --git a/src/Game/Player/MarioSideStep.cpp b/src/Game/Player/MarioSideStep.cpp
 --- a/src/Game/Player/MarioSideStep.cpp
 +++ b/src/Game/Player/MarioSideStep.cpp
-@@ -94,7 +94,7 @@ bool MarioSideStep::start() {
+@@ -94,7 +94,7 @@
      if (!isAnimationRun("壁押し")) {
          playSound("声壁押し");
      }
@@ -397,7 +397,7 @@ diff --git a/src/Game/Player/MarioSideStep.cpp b/src/Game/Player/MarioSideStep.c
      mActor->setBlendMtxTimer(10);
      return true;
  }
-@@ -141,7 +141,7 @@ bool MarioSideStep::update() {
+@@ -141,7 +141,7 @@
              if (!isAnimationRun("壁押し")) {
                  playSound("声壁押し");
              }
@@ -409,18 +409,21 @@ diff --git a/src/Game/Player/MarioSideStep.cpp b/src/Game/Player/MarioSideStep.c
 diff --git a/src/Game/Player/MarioWarp.cpp b/src/Game/Player/MarioWarp.cpp
 --- a/src/Game/Player/MarioWarp.cpp
 +++ b/src/Game/Player/MarioWarp.cpp
-@@ -8,10 +8,6 @@
+@@ -8,13 +8,6 @@
  #include "Game/Util/CameraUtil.hpp"
  #include "Game/Util/MathUtil.hpp"
  
+-// The Shield's newer compiler (Wii/1.0) rejects redeclaring a member outside its class
+-#if (VERSION != SHIELD)
 -namespace JGeometry {
 -    TVec3< f32 > TVec3< f32 >::operator*(f32) const NO_INLINE;
 -};  // namespace JGeometry
+-#endif
 -
  bool Mario::doObjWarp(LiveActor* pActor) {
      if (getPlayer()->getMovementStates().debugMode) {
          return false;
-@@ -533,7 +529,7 @@ bool MarioWarp::close() {
+@@ -536,7 +529,7 @@
          break;
      }
  
@@ -429,7 +432,7 @@ diff --git a/src/Game/Player/MarioWarp.cpp b/src/Game/Player/MarioWarp.cpp
          MR::endGlobalEventCamera("引き戻し", -1, true);
          if (getPlayerMode() != 1) {
              mActor->_A6E = 0;
-@@ -549,6 +545,7 @@ bool MarioWarp::close() {
+@@ -552,6 +545,7 @@
          player->_42A = 0;
          player->_430 = 0;
          break;
@@ -440,7 +443,7 @@ diff --git a/src/Game/Player/MarioWarp.cpp b/src/Game/Player/MarioWarp.cpp
 diff --git a/src/Game/Ride/SurfRay.cpp b/src/Game/Ride/SurfRay.cpp
 --- a/src/Game/Ride/SurfRay.cpp
 +++ b/src/Game/Ride/SurfRay.cpp
-@@ -382,7 +382,7 @@ void SurfRay::exeTutorial() {
+@@ -382,7 +382,7 @@
          }
          break;
      case 7:
@@ -449,7 +452,7 @@ diff --git a/src/Game/Ride/SurfRay.cpp b/src/Game/Ride/SurfRay.cpp
          if (MR::isFirstStep(this)) {
              MR::startBckPlayerJ("サーフィン傾き開始");
          }
-@@ -395,6 +395,7 @@ void SurfRay::exeTutorial() {
+@@ -395,6 +395,7 @@
              MR::setBckBlendWeight(1.0f - rot, 0.0f, rot);
          }
          break;
@@ -460,7 +463,7 @@ diff --git a/src/Game/Ride/SurfRay.cpp b/src/Game/Ride/SurfRay.cpp
 diff --git a/src/Game/Scene/IntermissionScene.cpp b/src/Game/Scene/IntermissionScene.cpp
 --- a/src/Game/Scene/IntermissionScene.cpp
 +++ b/src/Game/Scene/IntermissionScene.cpp
-@@ -30,6 +30,6 @@ void IntermissionScene::setCurrentSceneControllerState(const char* pState, ...)
+@@ -30,6 +30,6 @@
      va_list list;
      va_start(list, pState);
      vsnprintf(mState, sizeof(mState), pState, list);
@@ -471,7 +474,7 @@ diff --git a/src/Game/Scene/IntermissionScene.cpp b/src/Game/Scene/IntermissionS
 diff --git a/src/Game/Screen/GalaxyMapController.cpp b/src/Game/Screen/GalaxyMapController.cpp
 --- a/src/Game/Screen/GalaxyMapController.cpp
 +++ b/src/Game/Screen/GalaxyMapController.cpp
-@@ -104,7 +104,7 @@ void GalaxyMapController::init(const JMapInfoIter& rIter) {
+@@ -104,7 +104,7 @@
          _38 = new JUTTexture(getFbWidth() / 2, MR::getScreenHeight() / 2, GX_TF_RGB565);
      }
  
@@ -483,7 +486,7 @@ diff --git a/src/Game/Screen/GalaxyMapController.cpp b/src/Game/Screen/GalaxyMap
 diff --git a/src/Game/Screen/GalaxyMapSelectButton.cpp b/src/Game/Screen/GalaxyMapSelectButton.cpp
 --- a/src/Game/Screen/GalaxyMapSelectButton.cpp
 +++ b/src/Game/Screen/GalaxyMapSelectButton.cpp
-@@ -47,7 +47,7 @@ bool GalaxyMapSelectButton::isPointingAnything() const {
+@@ -47,7 +47,7 @@
  }
  
  bool GalaxyMapSelectButton::isDecidedList() const {
@@ -495,7 +498,7 @@ diff --git a/src/Game/Screen/GalaxyMapSelectButton.cpp b/src/Game/Screen/GalaxyM
 diff --git a/src/Game/Screen/LogoFader.cpp b/src/Game/Screen/LogoFader.cpp
 --- a/src/Game/Screen/LogoFader.cpp
 +++ b/src/Game/Screen/LogoFader.cpp
-@@ -23,7 +23,7 @@ void LogoFader::draw() const {
+@@ -23,7 +23,7 @@
          GXSetColorUpdate(GX_TRUE);
          GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_NOOP);
  
@@ -507,7 +510,7 @@ diff --git a/src/Game/Screen/LogoFader.cpp b/src/Game/Screen/LogoFader.cpp
 diff --git a/src/Game/Screen/OdhConverter.cpp b/src/Game/Screen/OdhConverter.cpp
 --- a/src/Game/Screen/OdhConverter.cpp
 +++ b/src/Game/Screen/OdhConverter.cpp
-@@ -105,7 +105,7 @@ namespace MR {
+@@ -105,7 +105,7 @@
  
      u32 getOdhImageSize() {
          if (!isExistSceneObj(SceneObj_OdhConverter)) {
@@ -519,7 +522,7 @@ diff --git a/src/Game/Screen/OdhConverter.cpp b/src/Game/Screen/OdhConverter.cpp
 diff --git a/src/Game/Screen/PaneEffectKeeper.cpp b/src/Game/Screen/PaneEffectKeeper.cpp
 --- a/src/Game/Screen/PaneEffectKeeper.cpp
 +++ b/src/Game/Screen/PaneEffectKeeper.cpp
-@@ -37,7 +37,7 @@ void PaneEffectKeeper::init(const LayoutActor* pActor, const EffectSystem* pSyst
+@@ -37,7 +37,7 @@
  }
  
  void PaneEffectKeeper::add(const char* pName1, const char* pName2, const char* pName3) {
@@ -531,7 +534,7 @@ diff --git a/src/Game/Screen/PaneEffectKeeper.cpp b/src/Game/Screen/PaneEffectKe
 diff --git a/src/Game/Screen/SubMeterLayout.cpp b/src/Game/Screen/SubMeterLayout.cpp
 --- a/src/Game/Screen/SubMeterLayout.cpp
 +++ b/src/Game/Screen/SubMeterLayout.cpp
-@@ -34,7 +34,7 @@ void SubMeterLayout::requestDeactivate() {
+@@ -34,7 +34,7 @@
  
  void SubMeterLayout::requestAppear() {
      MR::showLayout(this);
@@ -543,7 +546,7 @@ diff --git a/src/Game/Screen/SubMeterLayout.cpp b/src/Game/Screen/SubMeterLayout
 diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 --- a/src/Game/System/FileLoader.cpp
 +++ b/src/Game/System/FileLoader.cpp
-@@ -97,7 +97,7 @@ void FileLoader::getMountedArchiveAndHeap(const char* pName, JKRArchive** pArchi
+@@ -97,7 +97,7 @@
  }
  
  void FileLoader::clearRequestFileInfo(bool) {
@@ -555,7 +558,7 @@ diff --git a/src/Game/System/FileLoader.cpp b/src/Game/System/FileLoader.cpp
 diff --git a/src/Game/System/GameEventFlagChecker.cpp b/src/Game/System/GameEventFlagChecker.cpp
 --- a/src/Game/System/GameEventFlagChecker.cpp
 +++ b/src/Game/System/GameEventFlagChecker.cpp
-@@ -19,20 +19,22 @@ bool GameEventFlagChecker::canOn(const char* pFlagName) const {
+@@ -19,20 +19,22 @@
          return true;
      case GameEventFlag::Type_StarNum:
          return mDataHolder->calcCurrentPowerStarNum() >= pFlag->mStarNum;
@@ -580,10 +583,10 @@ diff --git a/src/Game/System/GameEventFlagChecker.cpp b/src/Game/System/GameEven
      case GameEventFlag::Type_StoryEvent:
          return mDataHolder->isPassedStoryEvent(pFlag->mStoryEventName);
      case GameEventFlag::Type_Galaxy:
-@@ -41,12 +43,13 @@ bool GameEventFlagChecker::canOn(const char* pFlagName) const {
+@@ -41,12 +43,13 @@
          return isOnComet(pFlag);
-     case GameEventFlag::Type_StoryEventSync:
-         return isOn(pFlag->mEventFlagName);
+     case GameEventFlag::Type_ProgressSync:
+         return isOn(pFlag->mDependedFlagName);
 -    case GameEventFlag::Type_StarPiece:
 +    case GameEventFlag::Type_StarPiece: {
          GameEventFlagAccessor accessor1 = GameEventFlagAccessor(pFlag);
@@ -596,7 +599,7 @@ diff --git a/src/Game/System/GameEventFlagChecker.cpp b/src/Game/System/GameEven
          GameEventFlagAccessor accessor2 = GameEventFlagAccessor(pFlag);
  
          if (isOn(accessor2.getRequirement()) == false) {
-@@ -54,6 +57,7 @@ bool GameEventFlagChecker::canOn(const char* pFlagName) const {
+@@ -54,6 +57,7 @@
          }
  
          return static_cast< u16 >(mDataHolder->getGameEventValue(accessor2.getEventValueName())) == 0;
@@ -607,7 +610,7 @@ diff --git a/src/Game/System/GameEventFlagChecker.cpp b/src/Game/System/GameEven
 diff --git a/src/Game/System/StorySequenceExecutor.cpp b/src/Game/System/StorySequenceExecutor.cpp
 --- a/src/Game/System/StorySequenceExecutor.cpp
 +++ b/src/Game/System/StorySequenceExecutor.cpp
-@@ -717,7 +717,7 @@ void StorySequenceExecutor::exePlayDemoSequence() {
+@@ -717,7 +717,7 @@
          exePlayDemoSequence();
          break;
      case 12:
@@ -616,7 +619,7 @@ diff --git a/src/Game/System/StorySequenceExecutor.cpp b/src/Game/System/StorySe
              exePlayDemoSequence();
          } else {
              _48.clear();
-@@ -729,7 +729,7 @@ void StorySequenceExecutor::exePlayDemoSequence() {
+@@ -729,7 +729,7 @@
  
          break;
      case 13:
@@ -628,7 +631,7 @@ diff --git a/src/Game/System/StorySequenceExecutor.cpp b/src/Game/System/StorySe
 diff --git a/src/Game/Util/JMapInfo.cpp b/src/Game/Util/JMapInfo.cpp
 --- a/src/Game/Util/JMapInfo.cpp
 +++ b/src/Game/Util/JMapInfo.cpp
-@@ -57,10 +57,11 @@ bool JMapInfo::getValueFast(int entryIndex, int itemIndex, const char** pValueOu
+@@ -57,10 +57,11 @@
      const char* valuePtr = getEntryAddress(mData, mData->mDataOffset, entryIndex) + item->mOffsData;
  
      switch (item->mType) {
@@ -641,7 +644,7 @@ diff --git a/src/Game/Util/JMapInfo.cpp b/src/Game/Util/JMapInfo.cpp
      default:
          *pValueOut = valuePtr;
          break;
-@@ -96,7 +97,7 @@ bool JMapInfo::getValueFast(int entryIndex, int itemIndex, u32* pValueOut) const
+@@ -96,7 +97,7 @@
  bool JMapInfo::getValueFast(int entryIndex, int itemIndex, s32* pValueOut) const {
      const JMapItem* item = &mData->mItems[itemIndex];
      if (item->mShift != 0) {

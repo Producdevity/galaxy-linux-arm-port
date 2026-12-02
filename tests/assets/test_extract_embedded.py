@@ -86,7 +86,7 @@ class EmbeddedTests(unittest.TestCase):
         digest, symbols = module.pinned_contract()
         self.assertEqual(digest, "9a71008ae1ee9010e267fa67d1f0b0d4f0e895dd")
         self.assertEqual(symbols["ErrorMessageArchive.arc"], (0x8053dfe0, 0x9ac0))
-        self.assertEqual(set(symbols), set(module.ASSETS.values()))
+        self.assertEqual(set(symbols), {output for _, output in module.ASSETS.values()})
         digest, european = module.pinned_contract("RMGP01")
         self.assertEqual(digest, "9bd1daa520bd1f573b6a4b82e03336e9c51b511f")
         self.assertEqual(european, symbols)
