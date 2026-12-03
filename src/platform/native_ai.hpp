@@ -1,11 +1,11 @@
 #pragma once
+#include "starlet/host/audio_output.hpp"
 #include <revolution/ai.h>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 
 namespace galaxy::platform {
-using AudioPull = void (*)(void*, std::int16_t*, std::size_t) noexcept;
+using AudioPull = starlet::host::AudioPull;
 class AudioBackend {
 public:
     virtual ~AudioBackend() = default;
@@ -14,18 +14,16 @@ public:
     virtual void configure(unsigned sample_rate, AudioPull, void*) = 0;
     virtual void close() noexcept = 0;
 };
+// starlet::ai plays the game's AI DMA through the bound backend.
 class NativeAiBinding {
 public:
     explicit NativeAiBinding(AudioBackend&);
     ~NativeAiBinding();
     NativeAiBinding(const NativeAiBinding&) = delete;
     NativeAiBinding& operator=(const NativeAiBinding&) = delete;
-private:
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
 };
 struct AiStats {
-    bool initialized, running, failed;
+    bool initialized, running;
     unsigned rate_index;
     std::uint64_t frames, completions;
     // Transfers that found no newly programmed buffer, those that then replayed

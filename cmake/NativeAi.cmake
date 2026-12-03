@@ -1,5 +1,5 @@
 add_library(petari_native_ai STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/native_ai.cpp")
-target_link_libraries(petari_native_ai PUBLIC petari_native_heap petari_native_threads)
+target_link_libraries(petari_native_ai PUBLIC petari_native_heap petari_native_threads starlet::ai_model)
 target_compile_options(petari_native_ai PRIVATE -ffunction-sections -fdata-sections)
 if(BUILD_TESTING)
     add_executable(petari_native_ai_test "${CMAKE_CURRENT_LIST_DIR}/../tests/platform/native_ai_tests.cpp")
