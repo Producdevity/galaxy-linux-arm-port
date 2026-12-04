@@ -85,7 +85,6 @@
 0085-native-audio-heap-budget.patch
 0086-native-remix-resource-storage.patch
 0087-native-speaker-archive-views.patch
-0088-native-dsp-effect-history-spans.patch
 0089-native-sound-name-tables.patch
 0090-native-canonical-sound-identities.patch
 0091-native-sound-name-index.patch
@@ -138,9 +137,7 @@
 0138-native-sound-metadata.patch
 0139-native-particle-emitter-user-pointer.patch
 0140-native-ast-stream-metadata.patch
-0141-native-dsp-wave-playback.patch
 0142-native-mixer-configuration.patch
-0143-native-stream-playback-windows.patch
 0144-native-heap-owner-exclusion.patch
 0145-native-sequence-collection.patch
 0146-native-track-list-hook.patch
@@ -175,7 +172,6 @@
 0175-native-fur-map-storage.patch
 0176-native-fur-layer-positions.patch
 0177-native-idle-main-thread-tasks.patch
-0178-native-dsp-oscillator-voices.patch
 0179-native-water-vertex-arrays.patch
 0180-native-scene-draw-sync-completion.patch
 0181-native-capture-zero-divisions.patch

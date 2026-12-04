@@ -53,8 +53,10 @@ XFB. The XFB is published only after its display copy finishes.
 ## Audio
 
 The AI transport pulls fixed slices from the SDL output at the rate JASDriver programs (32028 or
-48043 Hz). The DSP is a CPU implementation of what Petari's JAS code uses; unsupported modes fail
-with an error. Output uses the firmware's default route and leaves the system volume alone.
+48043 Hz). Petari's DSP driver (`dsptask`, `dspproc`, `osdsp`) talks to `starlet::dsp`, which
+models the game's microcode at the mailbox (`src/platform/native_dsp.cpp`);
+`GALAXY_DSP_RECORD=FILE` records a run for Starlet's `dsp-replay`. Output uses the firmware's
+default route and leaves the system volume alone.
 
 ## Memory
 

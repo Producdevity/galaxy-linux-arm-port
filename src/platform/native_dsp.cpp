@@ -1,460 +1,533 @@
+// The audio DSP: Starlet's model of the game's JAudio2 microcode (starlet::dsp) behind the SDK's
+// DSP calls. JAudio's own driver (dsptask.cpp, dspproc.cpp, osdsp.cpp, osdsp_task.cpp) talks to it
+// through the mailbox; its interrupt handler runs on a thread of its own under the interrupt gate.
+//
+// The DSP addresses game memory at physical addresses: the primary arena from 0, the secondary
+// arena (its first part is the alternate ARAM that holds the wave data) and the JAudio tables after
+// it. DMA converts between the microcode's big-endian words and the native layout of what it
+// reaches: wave data is big-endian as loaded, voices and effect lines are native structures.
+//
+// Development: GALAXY_DSP_RECORD=FILE records what the CPU hands the model, for Starlet's
+// tools/dsp_replay; GALAXY_DSP_STATS=1 logs the model's CPU time every 10 s.
 #include "platform/native_dsp.hpp"
-#include "platform/native_aralt.hpp"
-#include "platform/jas_wave_decoder.hpp"
-#include <JSystem/JAudio2/JASWaveInfo.hpp>
-#include <optional>
+#include "platform/native_game_memory.hpp"
+#include "platform/native_threads.hpp"
+#include "compat/native_heap.hpp"
+
+#include "starlet/dsp/microcode.hpp"
+#include "starlet/dsp/recording.hpp"
+
 #include <JSystem/JAudio2/JASDSPInterface.hpp>
-#include <JSystem/JAudio2/JASCriticalSection.hpp>
+#include <revolution/dsp.h>
+#include <revolution/os.h>
+
+#include <pthread.h>
+
 #include <algorithm>
-#include <array>
-#include <JSystem/JAudio2/dspproc.hpp>
-#include <JSystem/JKernel/JKRHeap.hpp>
-#include <revolution/aralt.h>
 #include <atomic>
-#include <cmath>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <stdexcept>
+#include <deque>
+#include <memory>
+#include <mutex>
 #include <thread>
-#include <utility>
+#include <vector>
+
+extern "C" void __DSPHandler(__OSInterrupt, OSContext*);
 
 namespace {
-struct EffectSpan { s16* data=nullptr; std::size_t bytes=0; };
-struct Voice {
-    std::optional<galaxy::platform::JasWaveCursor> cursor;
-    galaxy::platform::JasWavePlayback playback;
-    std::uint32_t aram_offset = 0, control_end = 0;
-    bool streaming = false;
-    s32 remaining = 0, read_offset = 0;
-    u16 cached = 0;
-    unsigned fraction = 0, tail = 0;
-    std::array<s16,4> resample_history{};
-    // x[n-1], y[n-1]
-    std::array<s16,2> distortion{};
-    // The FIR's previous seven inputs, oldest first.
-    std::array<s16,7> fir{};
-    // x[n-1], x[n-2], y[n-1], y[n-2]
-    std::array<s16,4> biquad{};
-    bool converted = false, exhausted = false;
-    // Oscillator source type, or -1 for a wave, and its 16-bit phase.
-    int oscillator = -1;
-    u16 phase = 0;
+
+using starlet::dsp::DmaData;
+
+[[noreturn]] void contract(const char* message) {
+    std::fprintf(stderr, "Native DSP contract failure: %s\n", message);
+    std::fflush(nullptr);
+    std::abort();
+}
+
+// The DSP control register: the DSP, ARAM and AI interrupt bits (0x80, 0x20, 0x08) are
+// acknowledged by writing 1; PIINT (0x2) interrupts the DSP.
+constexpr u16 kControlAcknowledge = 0xA8;
+constexpr u16 kControlCpuInterrupt = 0x2;
+// As the boot ROM leaves it: DSP, ARAM and AI interrupts unmasked.
+constexpr u16 kBootControl = 0x0950;
+// Leaving reset, the DSP loads 4 KiB from here into its instruction memory.
+constexpr std::uint32_t kResetLoad = 0x01000000;
+constexpr std::uint32_t kSpanAlign = 0x100000;
+
+// Word layouts of game memory as the DSP's DMA sees it.
+enum class Layout {
+    BigEndian,      // bytes as the console holds them
+    Native16,       // native 16-bit words; voices and effect lines by their structures
+    Native32,       // native 32-bit words, high half first
 };
-struct State {
-    bool booted=false, tables=false, failed=false, frame=false, mail=false;
-    std::thread::id owner;
-    void (*callback)(void*)=nullptr;
-    JASDsp::TChannel* channels=nullptr;
-    JASDsp::FxBuf* effects=nullptr;
-    std::array<EffectSpan,4> effect_spans{};
-    // Each effect line's next history block and the last eight samples it read.
-    std::array<unsigned,4> effect_block{};
-    std::array<std::array<s16,8>,4> effect_tail{};
-    const void* resample=nullptr;
-    const void* adpcm=nullptr;
-    void* aram=nullptr;
-    unsigned voices=0, subframes=0, completed=0, group=0;
-    s16* left=nullptr; s16* right=nullptr;
-    std::uint64_t total=0;
-} state;
-std::array<Voice,64> voice_state;
-std::atomic<u16> mixer_level{0x4000};
-[[noreturn]] void fail(const char* reason) { state.failed=true; throw std::runtime_error(reason); }
-void owner() {
-    if (!state.booted || state.owner!=std::this_thread::get_id() || state.failed)
-        fail("native DSP is unbooted, failed, or used from another thread");
+
+struct Span {
+    std::uintptr_t host;
+    std::uint32_t dsp, size;
+    Layout layout;
+};
+
+// Words of JASDsp::TChannel that are halves of a 32-bit field.
+bool voice_pair_word(std::uint32_t word) {
+    return (word >= 0x34 && word < 0x3C) || (word >= 0x86 && word < 0x90);
 }
-bool aligned(std::uintptr_t value) { return value && !(value&31); }
-unsigned voice_index(const JASDsp::TChannel* channel) {
-    owner();
-    const auto base = reinterpret_cast<std::uintptr_t>(state.channels);
-    const auto address = reinterpret_cast<std::uintptr_t>(channel);
-    if (!state.tables || address < base || (address - base) % sizeof(*channel) ||
-        (address - base) / sizeof(*channel) >= state.voices)
-        fail("native DSP voice does not belong to the registered table");
-    return (address - base) / sizeof(*channel);
-}
-int signed16(unsigned value) { return static_cast<std::int16_t>(value); }
-// Mixing buses: main left/right, then the inputs of effect lines 0-3.
-int bus_slot(unsigned address) {
-    switch (address) {
-    case 0x0d00: return 0;
-    case 0x0d60: return 1;
-    case 0x0dc0: return 2;
-    case 0x0e20: return 3;
-    case 0x0e80: return 4;
-    case 0x0ee0: return 5;
-    default: return -1;
+
+class AddressMap {
+public:
+    void build() {
+        const auto arenas = galaxy::platform::game_arena_spans();
+        if (!arenas.primary || !arenas.secondary) contract("DSP boot before the game arenas");
+        spans_.clear();
+        next_ = 0;
+        add(arenas.primary, arenas.primary_end - arenas.primary, 0, Layout::Native16);
+        const std::uintptr_t aram_end =
+            std::min<std::uintptr_t>(arenas.secondary + galaxy::platform::reserved_aram_bytes, arenas.secondary_end);
+        add(arenas.secondary, aram_end - arenas.secondary, align(next_), Layout::BigEndian);
+        add(aram_end, arenas.secondary_end - aram_end, next_, Layout::Native16);
+        next_ = align(next_);
+        add_static(JASDsp::DSPRES_FILTER, sizeof(JASDsp::DSPRES_FILTER), Layout::Native32);
+        add_static(JASDsp::DSPADPCM_FILTER, sizeof(JASDsp::DSPADPCM_FILTER), Layout::BigEndian);
     }
-}
-// Floor division by 2^shift: an arithmetic right shift.
-std::int64_t floor_shift(std::int64_t value, unsigned shift) { return value >> shift; }
-bool cursor_changed(const JASDsp::TChannel& channel, const Voice& voice) {
-    return !channel._8 && (channel._74 != voice.remaining || channel._70 != voice.read_offset ||
-        channel._64 != voice.cached || channel._114 != s32(voice.control_end) ||
-        ((voice.streaming || voice.playback.loop) && channel._110 != voice.playback.loop_start) ||
-        bool(channel._102) != voice.playback.loop);
-}
-void apply_stream_window(Voice& voice, const JASDsp::TChannel& channel) {
-    if (!voice.streaming || channel._74 < 0 || channel._114 < 0 ||
-        channel._70 != voice.read_offset || channel._64 != voice.cached)
-        fail("native DSP invalid stream progress edit");
-    try {
-        voice.cursor->set_pcm_window(channel._102 != 0, channel._110, channel._114,
-                                     u32(channel._74) + channel._64);
-    } catch (const galaxy::assets::AssetError&) {
-        fail("native DSP stream window exceeds its allocation");
+    void add_static(const void* data, std::size_t size, Layout layout) {
+        const auto host = reinterpret_cast<std::uintptr_t>(data);
+        for (const Span& span : spans_)
+            if (host >= span.host && host - span.host < span.size) return;
+        add(host, size, (next_ + 31) & ~31u, layout);
     }
-    voice.playback.loop = channel._102 != 0;
-    voice.playback.loop_start = channel._110;
-    voice.playback.loop_end = voice.control_end = channel._114;
-}
-void validate_voice(unsigned index) {
-    const auto& channel = state.channels[index];
-    if (!channel.mIsActive || channel.mIsFinished) return;
-    const auto& voice = voice_state[index];
-    if (!voice.cursor && voice.oscillator < 0) fail("native DSP active voice has no prepared sample source");
-    if (channel.mPitch > 0x7fff || channel.mForcedStop > 1)
-        fail("native DSP invalid stop flag or invalid pitch");
-    // Bit 5 enables the biquad and the low five bits give the FIR length. JAudio only
-    // ever selects its eight-coefficient table.
-    if ((channel.mFilterMode & 0x1f) > 8)
-        fail("native DSP FIR longer than eight taps is unsupported");
-    // Automatic mixing: _50 is the left/right position over the front/back one, _52 the
-    // reverb send. Only front positions are mixed; the rear buses are not implemented.
-    if (channel._58 && ((channel._50 >> 8) > 127 || (channel._50 & 255) || channel._52 > 32767 || channel._54 > 32767 || channel._56 > 32767))
-        fail("native DSP automatic surround routing or gain is unsupported");
-    if (voice.cursor && cursor_changed(channel,voice)) {
-        auto validated = voice;
-        apply_stream_window(validated,channel);
+    std::uint32_t size() const { return next_; }
+
+    std::uint32_t to_dsp(const void* data) const {
+        if (!data) return 0;
+        const auto host = reinterpret_cast<std::uintptr_t>(data);
+        for (const Span& span : spans_)
+            if (host >= span.host && host - span.host < span.size) return span.dsp + std::uint32_t(host - span.host);
+        contract("game memory outside the DSP's reach");
     }
-    if (!channel._58) for (const auto& bus : channel._10) {
-        if (bus[3]) fail("native DSP mixer control flags are unsupported");
-        if ((bus[1] || bus[2]) && bus[0] && bus_slot(bus[0]) < 0)
-            fail("native DSP rear or unknown bus routing is not implemented");
+    // The span holding [address, address + bytes), or nullptr.
+    const Span* find(std::uint32_t address, std::uint32_t bytes) const {
+        for (const Span& span : spans_)
+            if (address >= span.dsp && address - span.dsp <= span.size && bytes <= span.size - (address - span.dsp))
+                return &span;
+        return nullptr;
     }
-}
-unsigned pan_gain(unsigned pan) {
-    const auto* table = static_cast<const u32*>(state.resample);
-    const unsigned position = pan * 128, index = position / 127, fraction = position % 127;
-    const auto quarter = [&](unsigned i) -> unsigned {
-        if (i >= 128) return 32768;
-        const auto word = table[256 + i / 2];
-        return (word >> (i % 2 ? 0 : 16)) & 65535;
+
+private:
+    static std::uint32_t align(std::uint32_t value) { return (value + kSpanAlign - 1) & ~(kSpanAlign - 1); }
+    void add(std::uintptr_t host, std::size_t size, std::uint32_t dsp, Layout layout) {
+        if (!size) return;
+        if (dsp + std::uint64_t(size) > 0x10000000) contract("DSP address map exceeds 256 MiB");
+        spans_.push_back({host, dsp, std::uint32_t(size), layout});
+        next_ = dsp + std::uint32_t(size);
+    }
+
+    std::vector<Span> spans_;
+    std::uint32_t next_ = 0;
+};
+
+AddressMap address_map;
+std::atomic<bool> address_map_ready{false};
+
+// DMA between DSP words and game memory. The layout follows from the span and the data kind.
+class Memory {
+public:
+    static bool read(std::uint32_t address, std::uint16_t* words, std::uint32_t count, DmaData data) {
+        const Span* span = address_map.find(address, count * 2);
+        if (!span) return false;
+        if (data == DmaData::effects) return read_effects(address, words, count);
+        const auto* host = reinterpret_cast<const std::uint8_t*>(span->host) + (address - span->dsp);
+        switch (span->layout) {
+        case Layout::BigEndian:
+            for (std::uint32_t i = 0; i < count; ++i) words[i] = std::uint16_t(host[2 * i] << 8 | host[2 * i + 1]);
+            return true;
+        case Layout::Native32:
+            for (std::uint32_t i = 0; i < count; ++i) {
+                const std::uint32_t at = (address - span->dsp) + 2 * i;
+                std::uint32_t value;
+                std::memcpy(&value, reinterpret_cast<const std::uint8_t*>(span->host) + (at & ~3u), 4);
+                words[i] = std::uint16_t(at & 2 ? value : value >> 16);
+            }
+            return true;
+        case Layout::Native16:
+            if (data == DmaData::voice) {
+                VoiceWords(address, *span).each(count, [&](std::uint32_t i, std::uint8_t* at) { std::memcpy(&words[i], at, 2); });
+                return true;
+            }
+            if (data == DmaData::table) return false;
+            std::memcpy(words, host, count * 2);
+            return true;
+        }
+        return false;
+    }
+    static bool write(std::uint32_t address, const std::uint16_t* words, std::uint32_t count, DmaData data) {
+        const Span* span = address_map.find(address, count * 2);
+        if (!span || data == DmaData::effects || data == DmaData::table) return false;
+        auto* host = reinterpret_cast<std::uint8_t*>(span->host) + (address - span->dsp);
+        switch (span->layout) {
+        case Layout::BigEndian:
+            for (std::uint32_t i = 0; i < count; ++i) {
+                host[2 * i] = std::uint8_t(words[i] >> 8);
+                host[2 * i + 1] = std::uint8_t(words[i]);
+            }
+            return true;
+        case Layout::Native32:
+            return false;
+        case Layout::Native16:
+            if (data == DmaData::voice) {
+                VoiceWords(address, *span).each(count, [&](std::uint32_t i, std::uint8_t* at) { std::memcpy(at, &words[i], 2); });
+                return true;
+            }
+            std::memcpy(host, words, count * 2);
+            return true;
+        }
+        return false;
+    }
+    // Wave data the model reads in place: only big-endian memory.
+    static std::uint8_t* direct(std::uint32_t address, std::uint32_t bytes) {
+        const Span* span = address_map.find(address, bytes);
+        if (!span || span->layout != Layout::BigEndian) return nullptr;
+        return reinterpret_cast<std::uint8_t*>(span->host) + (address - span->dsp);
+    }
+
+private:
+    // The words of a voice DMA from address; the halves of 32-bit fields swap places.
+    class VoiceWords {
+    public:
+        VoiceWords(std::uint32_t address, const Span& span)
+            : host_(reinterpret_cast<std::uint8_t*>(span.host)), offset_(address - span.dsp), address_(address),
+              base_(address_map.to_dsp(JASDsp::CH_BUF)) {}
+        // f(i, host byte address of word i), for i in [0, count).
+        template <class F> void each(std::uint32_t count, F f) const {
+            constexpr std::uint32_t kWords = sizeof(JASDsp::TChannel) / 2;
+            std::uint32_t i = 0;
+            for (; i < count && address_ + 2 * i < base_; ++i) f(i, host_ + offset_ + 2 * i);
+            if (i == count) return;
+            std::uint32_t word = (address_ + 2 * i - base_) / 2 % kWords;
+            for (; i < count; ++i) {
+                f(i, host_ + ((offset_ + 2 * i) ^ (voice_pair_word(word) ? 2u : 0u)));
+                if (++word == kWords) word = 0;
+            }
+        }
+
+    private:
+        std::uint8_t* host_;
+        std::uint32_t offset_, address_, base_;
     };
-    return (quarter(index) * (127 - fraction) + quarter(index + 1) * fraction + 63) / 127;
-}
-s16 next_voice_sample(Voice& voice, u16 pitch) {
-    if (!voice.converted && pitch == 4096) {
-        s16 sample = 0;
-        if (voice.cursor->read(sample)) voice.tail = 4;
-        else if (voice.tail) --voice.tail;
-        for (unsigned j = 0; j < 3; ++j) voice.resample_history[j] = voice.resample_history[j + 1];
-        voice.resample_history[3] = sample;
-        return sample;
-    }
-    voice.converted = true;
-    voice.fraction += pitch;
-    const unsigned steps = voice.fraction >> 12;
-    voice.fraction &= 4095;
-    for (unsigned i = 0; i < steps; ++i) {
-        s16 sample = 0;
-        if (voice.cursor->read(sample)) voice.tail = 4;
-        else if (voice.tail) --voice.tail;
-        if (!voice.tail && voice.cursor->finished()) voice.exhausted = true;
-        for (unsigned j = 0; j < 3; ++j) voice.resample_history[j] = voice.resample_history[j + 1];
-        voice.resample_history[3] = sample;
-    }
-    // Each phase holds its four taps as two words, the first tap of each pair in the high half.
-    const auto* taps = static_cast<const u32*>(state.resample) + (voice.fraction >> 6) * 2;
-    const auto& h = voice.resample_history;
-    const std::int64_t sum = std::int64_t(h[0]) * signed16(taps[0] >> 16) + std::int64_t(h[1]) * signed16(taps[0]) +
-                             std::int64_t(h[2]) * signed16(taps[1] >> 16) + std::int64_t(h[3]) * signed16(taps[1]);
-    return std::clamp<std::int64_t>(floor_shift(sum,15),-32768,32767);
-}
-// Oscillators run at the output rate with the pitch as phase step: type 0 is a square
-// wave and type 3 one with a quarter duty cycle, both at +-0x4000; type 1 is a full-scale
-// saw. The phase keeps 16 bits between subframes.
-void oscillate(Voice& voice, u16 pitch, std::array<s16,80>& samples) {
-    if (voice.oscillator == 1) {
-        for (auto& sample : samples) { sample = s16(voice.phase); voice.phase = u16(voice.phase + (pitch >> 1)); }
-        return;
-    }
-    const unsigned shift = voice.oscillator == 0 ? 1 : 2, mask = (1u << shift) - 1;
-    std::uint32_t position = std::uint32_t(voice.phase) << shift;
-    for (auto& sample : samples) {
-        sample = (position >> 16) & mask ? s16(-0x4000) : s16(0x4000);
-        position += std::uint32_t(pitch) << (shift - 1);
-    }
-    voice.phase = u16(position >> shift);
-}
-// y[n] = y[n-1] + ((x[n] - x[n-1]) * c >> 7), saturating: gain c/128 on every step, so
-// large amounts clip the waveform. IIR slot 4 holds c; zero bypasses the stage.
-s16 distort(Voice& voice, u16 c, s16 x) {
-    auto& h = voice.distortion;
-    const auto y = static_cast<s16>(std::clamp<std::int64_t>(h[1] + floor_shift(std::int64_t(x - h[0]) * c, 7), -32768, 32767));
-    h = {x, y};
-    return y;
-}
-// N taps over the newest N inputs with c[0] on the oldest, the order of the effect-line
-// filter. Reversing the taps would only change the phase response.
-s16 fir(Voice& voice, const s16* c, unsigned taps, s16 x) {
-    auto& h = voice.fir;
-    std::int64_t sum = std::int64_t(c[taps - 1]) * x;
-    for (unsigned k = 0; k + 1 < taps; ++k) sum += std::int64_t(c[k]) * h[8 - taps + k];
-    std::copy(h.begin() + 1, h.end(), h.begin());
-    h.back() = x;
-    return std::clamp<std::int64_t>(floor_shift(sum, 15), -32768, 32767);
-}
-// y[n] = (c0 x[n-1] + c1 x[n-2] + c2 y[n-1] + c3 y[n-2]) >> 15. The identity set
-// {0x7fff, 0, 0, 0} passes samples through without the one-sample delay.
-s16 biquad(Voice& voice, const s16* c, s16 x) {
-    if (c[0] == 0x7fff && !c[1] && !c[2] && !c[3]) return x;
-    auto& h = voice.biquad;
-    std::int64_t sum = 0;
-    for (unsigned i = 0; i < 4; ++i) sum += std::int64_t(c[i]) * h[i];
-    const auto y = static_cast<s16>(std::clamp<std::int64_t>(floor_shift(sum, 15), -32768, 32767));
-    h = {x, h[0], y, h[2]};
-    return y;
-}
-void validate_effect(unsigned index) {
-    const auto& effect = state.effects[index];
-    if (!effect._0) return;
-    const auto& span = state.effect_spans[index];
-    const auto samples = std::size_t(effect._2) * 80;
-    if (effect._0 > 3 || !samples || !span.data || effect._4 != span.data || samples > span.bytes / sizeof(s16))
-        fail("unsupported native DSP effect configuration or history span");
-    for (const unsigned destination : {unsigned(effect._8), unsigned(effect._C)})
-        if (destination && destination != 0x0d00 && destination != 0x0d60)
-            fail("native DSP effect output to an auxiliary or rear bus is not implemented");
-}
-// Effect lines are delays of `_2` subframes. Each subframe a line reads the block it
-// wrote that long ago, runs the 8-tap filter over it (bit 0: before its output, bit 1:
-// after), adds it to its two destinations and seeds its own input bus with the result.
-// Voice sends then add to that bus, and the bus is written back as the newest block.
-using Mix = std::array<std::int64_t,80>;
-void effect_returns(std::array<Mix,6>& mixed) {
-    for (unsigned index = 0; index < 4; ++index) {
-        const auto& effect = state.effects[index];
-        if (!effect._0) continue;
-        auto& tail = state.effect_tail[index];
-        const auto* block = state.effect_spans[index].data + (state.effect_block[index] % effect._2) * 80;
-        std::array<s16,88> buffer;
-        std::copy(tail.begin(), tail.end(), buffer.begin());
-        std::copy(block, block + 80, buffer.begin() + 8);
-        std::copy(buffer.begin() + 80, buffer.end(), tail.begin());
-        const auto filter = [&] {
-            for (unsigned i = 0; i < 80; ++i) {
-                std::int64_t sum = 0;
-                for (unsigned tap = 0; tap < 8; ++tap) sum += std::int64_t(buffer[i + tap]) * signed16(effect._10[tap]);
-                buffer[i] = std::clamp<std::int64_t>(floor_shift(sum, 15), -32768, 32767);
-            }
-        };
-        if (effect._0 & 1) filter();
-        for (const auto& [destination, gain] : {std::pair<unsigned,int>{effect._8, effect._A}, {effect._C, effect._E}}) {
-            if (!destination) continue;
-            auto& output = mixed[destination == 0x0d00 ? 0 : 1];
-            for (unsigned i = 0; i < 80; ++i) output[i] += std::int64_t(buffer[i]) * gain;
-        }
-        if (effect._0 & 2) filter();
-        for (unsigned i = 0; i < 80; ++i) mixed[2 + index][i] = std::int64_t(buffer[i]) << 15;
-    }
-}
-void effect_writes(const std::array<Mix,6>& mixed) {
-    for (unsigned index = 0; index < 4; ++index) {
-        const auto& effect = state.effects[index];
-        if (!effect._0) continue;
-        auto& position = state.effect_block[index];
-        position %= effect._2;
-        auto* block = state.effect_spans[index].data + position * 80;
-        for (unsigned i = 0; i < 80; ++i)
-            block[i] = std::clamp<std::int64_t>(floor_shift(mixed[2 + index][i], 15), -32768, 32767);
-        position = (position + 1) % effect._2;
-    }
-}
-void render_subframe(s16* left, s16* right) {
-    std::array<Mix,6> mixed{};
-    effect_returns(mixed);
-    for (unsigned index = 0; index < state.voices; ++index) {
-        auto& channel = state.channels[index];
-        if (!channel.mIsActive || channel.mIsFinished) continue;
-        auto& voice = voice_state[index];
-        if (voice.cursor && cursor_changed(channel,voice)) apply_stream_window(voice,channel);
-        const bool stopping = channel.mForcedStop != 0;
-        const auto pan = channel._50 >> 8;
-        const unsigned left_gain = channel._58 ? pan_gain(127 - pan) : 0;
-        const unsigned right_gain = channel._58 ? pan_gain(pan) : 0;
-        if (!channel.mPauseFlag) {
-            std::array<s16,80> generated;
-            if (voice.oscillator >= 0) oscillate(voice, channel.mPitch, generated);
-            // The JAS critical section held by the caller keeps the channel fixed for the subframe.
-            const u16 pitch = channel.mPitch, distortion = channel.iir_filter_params[4];
-            const unsigned taps = channel.mFilterMode & 0x1f;
-            const bool filtered = channel.mFilterMode & 0x20, automatic = channel._58;
-            const s32 start = channel._54, change = (stopping ? 0 : s32(channel._56)) - start, send = channel._52;
-            for (unsigned sample_index = 0; sample_index < 80; ++sample_index) {
-                auto sample = voice.oscillator >= 0 ? generated[sample_index] : next_voice_sample(voice,pitch);
-                if (distortion) sample = distort(voice, distortion, sample);
-                if (taps) sample = fir(voice, channel.fir_filter_params, taps, sample);
-                if (filtered) sample = biquad(voice, channel.iir_filter_params, sample);
-                if (automatic) {
-                    const auto volume = change ? start + change * s32(sample_index + 1) / 80 : start;
-                    const auto scaled = std::int64_t(sample) * volume;
-                    const auto front_left = floor_shift(scaled * left_gain,15), front_right = floor_shift(scaled * right_gain,15);
-                    mixed[0][sample_index] += front_left;
-                    mixed[1][sample_index] += front_right;
-                    // The front reverb sends feed effect lines 2 and 3.
-                    if (send) {
-                        mixed[4][sample_index] += floor_shift(front_left * send,15);
-                        mixed[5][sample_index] += floor_shift(front_right * send,15);
-                    }
-                } else for (const auto& bus : channel._10) {
-                    if (!bus[0] || (!bus[1] && !bus[2])) continue;
-                    const auto output = bus_slot(bus[0]);
-                    const auto initial = signed16(bus[2]), change = (stopping ? 0 : signed16(bus[1])) - initial;
-                    const auto volume = change ? initial + change * s32(sample_index + 1) / 80 : initial;
-                    mixed[output][sample_index] += std::int64_t(sample) * volume;
-                }
+    // The microcode's 16-word effect line: flags, ring blocks, ring address, two sends, the filter.
+    static bool read_effects(std::uint32_t address, std::uint16_t* words, std::uint32_t count) {
+        const std::uint32_t base = address_map.to_dsp(JASDsp::FX_BUF);
+        if (address < base || (address - base) % 2 || (address - base) / 2 + count > 4 * 16) return false;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const std::uint32_t word = (address - base) / 2 + i;
+            const JASDsp::FxBuf& line = JASDsp::FX_BUF[word / 16];
+            const std::uint32_t field = word % 16;
+            switch (field) {
+            case 0: words[i] = line._0; break;
+            case 1: words[i] = line._2; break;
+            case 2: words[i] = std::uint16_t(address_map.to_dsp(line._4) >> 16); break;
+            case 3: words[i] = std::uint16_t(address_map.to_dsp(line._4)); break;
+            case 4: words[i] = line._8; break;
+            case 5: words[i] = std::uint16_t(line._A); break;
+            case 6: words[i] = line._C; break;
+            case 7: words[i] = std::uint16_t(line._E); break;
+            default: words[i] = line._10[field - 8]; break;
             }
         }
-        if (channel._58) channel._54 = stopping ? 0 : channel._56;
-        else for (auto& bus : channel._10) bus[2] = stopping ? 0 : bus[1];
-        channel._8 = 0;
-        if (voice.oscillator >= 0) {
-            channel._60 = voice.phase;
-            if (stopping) channel.mIsFinished = 1;
-            continue;
+        return true;
+    }
+};
+
+class Recording {
+public:
+    explicit Recording(std::uint32_t main_size) : recorder_(main_size), shadow_(main_size, 0) {}
+    bool open(const char* path) { return recorder_.open(path); }
+    void close() { recorder_.close(); }
+    starlet::dsp::Recorder& recorder() { return recorder_; }
+
+    // The boot ROM's handshake and task upload, as the SDK's __DSP_boot_task performs it.
+    void boot(const DSPTaskInfo& task, std::uint32_t hash, u16 control) {
+        recorder_.main_access(kResetLoad, shadow_.data() + kResetLoad, 0x1000);
+        for (u16 value : {0x0004, 0x08AC, 0x0805, 0x0844, 0x0864, 0x0854, 0x0954, 0x0954}) recorder_.control(value);
+        recorder_.control(control);
+        recorder_.mail_out(0x8071FEED, false);
+        const std::uint32_t iram = address_map.to_dsp(task.iram_mmem_addr);
+        const std::uint32_t dram = address_map.to_dsp(task.dram_mem_addr);
+        for (std::uint32_t mail : {0x80F3A001u, iram, 0x80F3A002u, task.iram_length, 0x80F3C002u, task.iram_addr,
+                                   0x80F3B002u, dram, 0x80F3D001u, std::uint32_t(task.dsp_vector)})
+            recorder_.mail_in(mail);
+        recorder_.main_access(iram, fill(iram, task.iram_length, DmaData::samples), task.iram_length);
+        recorder_.microcode(hash, iram, task.iram_length, task.dsp_vector);
+    }
+    void read(std::uint32_t address, std::uint32_t bytes, DmaData data) {
+        if (address + std::uint64_t(bytes) > shadow_.size()) return;
+        recorder_.main_access(address, fill(address, bytes, data), bytes);
+    }
+    void write(std::uint32_t address, const std::uint16_t* words, std::uint32_t count, DmaData data) {
+        if (address + std::uint64_t(count) * 2 > shadow_.size()) return;
+        recorder_.main_access(address, fill(address, count * 2, data), count * 2);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            shadow_[address + 2 * i] = std::uint8_t(words[i] >> 8);
+            shadow_[address + 2 * i + 1] = std::uint8_t(words[i]);
         }
-        channel._60 = voice.fraction;
-        channel._64 = voice.cached = voice.cursor->decoded_remaining();
-        channel._74 = voice.remaining = voice.cursor->remaining_samples() - voice.cached;
-        channel._70 = voice.read_offset = voice.aram_offset + voice.cursor->encoded_offset();
-        channel._110 = voice.playback.loop_start;
-        channel._114 = voice.control_end;
-        if (stopping || (voice.converted ? voice.exhausted : voice.cursor->finished())) channel.mIsFinished = 1;
     }
-    effect_writes(mixed);
-    const auto level = mixer_level.load();
-    for (unsigned i = 0; i < 80; ++i) {
-        left[i] = std::clamp<std::int64_t>(floor_shift(floor_shift(mixed[0][i],15) * level,14), -32768, 32767);
-        right[i] = std::clamp<std::int64_t>(floor_shift(floor_shift(mixed[1][i],15) * level,14), -32768, 32767);
+
+private:
+    // Memory as the DSP's DMA reads it, big-endian at its DSP address.
+    const std::uint8_t* fill(std::uint32_t address, std::uint32_t bytes, DmaData data) {
+        std::uint8_t* out = shadow_.data() + address;
+        // Wave data: byte runs of any length and alignment.
+        if (const std::uint8_t* wave = data == DmaData::samples ? Memory::direct(address, bytes) : nullptr) {
+            std::memcpy(out, wave, bytes);
+            return out;
+        }
+        words_.resize(bytes / 2);
+        if (!Memory::read(address, words_.data(), bytes / 2, data)) return out;
+        for (std::size_t i = 0; i < words_.size(); ++i) {
+            out[2 * i] = std::uint8_t(words_[i] >> 8);
+            out[2 * i + 1] = std::uint8_t(words_[i]);
+        }
+        return out;
     }
-}
-}
+
+    starlet::dsp::Recorder recorder_;
+    std::vector<std::uint8_t> shadow_;
+    std::vector<std::uint16_t> words_;
+};
+
+// The DSP interrupt: a latch that a thread of its own serves under the interrupt gate, as the
+// console takes it once the CPU enables interrupts again.
+class Interrupt {
+public:
+    void start() {
+        stop_ = false;
+        pending_ = false;
+        thread_ = std::thread([this] { run(); });
+    }
+    void stop() {
+        if (!thread_.joinable()) return;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            stop_ = true;
+        }
+        wake_.notify_one();
+        thread_.join();
+    }
+    void raise() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            pending_ = true;
+        }
+        wake_.notify_one();
+    }
+
+private:
+    void run() {
+#if defined(__linux__)
+        pthread_setname_np(pthread_self(), "dsp-irq");
+#endif
+        std::unique_lock<std::mutex> lock(mutex_);
+        for (;;) {
+            wake_.wait(lock, [this] { return pending_ || stop_; });
+            if (stop_) return;
+            pending_ = false;
+            lock.unlock();
+            {
+                galaxy::compat::HostAllocationScope host;
+                galaxy::platform::CancellationDeferral defer;
+                const BOOL enabled = OSDisableInterrupts();
+                __DSPHandler(0, nullptr);
+                OSRestoreInterrupts(enabled);
+            }
+            lock.lock();
+        }
+    }
+
+    std::mutex mutex_;
+    std::condition_variable wake_;
+    bool pending_ = false, stop_ = false;
+    std::thread thread_;
+};
+
+class Dsp final : public starlet::dsp::Host {
+public:
+    // Under the interrupt gate, from DSPAddPriorTask.
+    void boot(DSPTaskInfo* task) {
+        galaxy::compat::HostAllocationScope host;
+        if (model_) contract("DSP booted twice");
+        address_map.build();
+        address_map.add_static(task->iram_mmem_addr, task->iram_length, Layout::Native16);
+        address_map.add_static(task->dram_mem_addr, task->dram_len, Layout::Native16);
+        address_map_ready.store(true, std::memory_order_release);
+        std::vector<std::uint8_t> iram(task->iram_length);
+        for (std::uint32_t i = 0; i + 1 < task->iram_length; i += 2) {
+            iram[i] = std::uint8_t(task->iram_mmem_addr[i / 2] >> 8);
+            iram[i + 1] = std::uint8_t(task->iram_mmem_addr[i / 2]);
+        }
+        const std::uint32_t hash = starlet::dsp::microcode_hash(iram.data(), task->iram_length);
+        if (const char* path = std::getenv("GALAXY_DSP_RECORD")) {
+            recording_ = std::make_unique<Recording>(address_map.size());
+            if (!recording_->open(path)) {
+                std::fprintf(stderr, "galaxy: GALAXY_DSP_RECORD: cannot write %s\n", path);
+                recording_.reset();
+            }
+        }
+        starlet::dsp::Options options;
+        // A recording needs every DMA between the mails that bound it.
+        options.render_inline = recording_ != nullptr;
+        if (const char* stats = std::getenv("GALAXY_DSP_STATS")) options.verbosity = std::atoi(stats);
+        if (recording_) recording_->boot(*task, hash, control_);
+        model_ = starlet::dsp::create_microcode(hash, *this, options);
+        if (!model_) {
+            std::fprintf(stderr, "galaxy: no DSP model for microcode %08x\n", hash);
+            contract("unknown DSP microcode");
+        }
+        interrupt_.start();
+        model_->start();
+    }
+    // The handler thread first: its handler may wait for the model's next mail.
+    void shutdown() noexcept {
+        interrupt_.stop();
+        {
+            galaxy::compat::HostAllocationScope host;
+            model_.reset();
+            if (recording_) recording_->close();
+            recording_.reset();
+        }
+        std::lock_guard<std::mutex> lock(mutex_);
+        from_dsp_.clear();
+        last_read_ = 0;
+        control_ = kBootControl;
+        address_map_ready.store(false, std::memory_order_release);
+    }
+
+    void mail_to_dsp(std::uint32_t mail) {
+        galaxy::compat::HostAllocationScope host;
+        if (!model_) contract("mail to an unbooted DSP");
+        if (recording_) recording_->recorder().mail_in(mail);
+        model_->mail(mail);
+    }
+    void assert_interrupt() {
+        galaxy::compat::HostAllocationScope host;
+        const u16 value = u16((control_ & ~kControlAcknowledge) | kControlCpuInterrupt);
+        if (recording_) recording_->recorder().control(value);
+        control_ = u16(value & ~(kControlAcknowledge | kControlCpuInterrupt));
+        if (model_) model_->cpu_interrupt();
+    }
+    // Every caller polls this in a loop. The interrupt handler polls for the mail after the one it
+    // took; blocking leaves the core to the model's thread, which sends it.
+    bool mail_waiting() {
+        std::unique_lock<std::mutex> lock(mutex_);
+        if (from_dsp_.empty()) {
+            ++pollers_;
+            mail_sent_.wait_for(lock, std::chrono::microseconds(500), [this] { return !from_dsp_.empty(); });
+            --pollers_;
+        }
+        return !from_dsp_.empty();
+    }
+    // A mail with the interrupt raises it when it reaches the mailbox, after the CPU has read the
+    // ones before it.
+    std::uint32_t read_mail() {
+        bool raise = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (from_dsp_.empty()) return last_read_;
+            last_read_ = from_dsp_.front().mail;
+            from_dsp_.pop_front();
+            raise = !from_dsp_.empty() && from_dsp_.front().interrupt;
+        }
+        if (raise) interrupt_.raise();
+        return last_read_;
+    }
+
+    void send_mail(std::uint32_t mail, bool interrupt) override {
+        if (recording_) recording_->recorder().mail_out(mail, interrupt);
+        bool raise = false, poll = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            raise = interrupt && from_dsp_.empty();
+            poll = pollers_ != 0;
+            from_dsp_.push_back({mail, interrupt});
+        }
+        if (poll) mail_sent_.notify_all();
+        if (raise) interrupt_.raise();
+    }
+    void raise_interrupt() override {
+        if (recording_) recording_->recorder().interrupt();
+        interrupt_.raise();
+    }
+    void post_interrupt() override { raise_interrupt(); }
+    std::uint8_t* main_memory(std::uint32_t address, std::uint32_t size) override {
+        std::uint8_t* host = Memory::direct(address, size);
+        if (host && recording_) recording_->read(address, size, DmaData::samples);
+        return host;
+    }
+    bool read_main(std::uint32_t address, std::uint16_t* words, std::uint32_t count, DmaData data) override {
+        if (recording_) recording_->read(address, count * 2, data);
+        return Memory::read(address, words, count, data);
+    }
+    bool write_main(std::uint32_t address, const std::uint16_t* words, std::uint32_t count, DmaData data) override {
+        if (recording_) recording_->write(address, words, count, data);
+        return Memory::write(address, words, count, data);
+    }
+    const std::uint8_t* aram() override { contract("the Wii's DSP has no ARAM"); }
+    void log(const char* line) override { std::fprintf(stderr, "galaxy: audio: %s\n", line); }
+
+private:
+    struct Mail {
+        std::uint32_t mail;
+        bool interrupt;
+    };
+
+    std::unique_ptr<starlet::dsp::Microcode> model_;
+    std::unique_ptr<Recording> recording_;
+    Interrupt interrupt_;
+    std::mutex mutex_;
+    std::deque<Mail> from_dsp_;
+    std::condition_variable mail_sent_;
+    unsigned pollers_ = 0;
+    std::uint32_t last_read_ = 0;
+    u16 control_ = kBootControl;
+};
+
+// Never destroyed: audio threads may still use it while the process exits.
+Dsp& dsp = *new Dsp();
+
+thread_local OSContext* current_context = nullptr;
+
+} // namespace
+
 namespace galaxy::platform {
-void reset_native_dsp_voice(JASDsp::TChannel* channel) {
-    voice_state[voice_index(channel)] = {};
+void dsp_memory_fence(const void*, std::size_t) { std::atomic_thread_fence(std::memory_order_seq_cst); }
+std::uint32_t dsp_address(const void* pointer) {
+    if (!address_map_ready.load(std::memory_order_acquire)) contract("DSP address before the DSP boots");
+    return address_map.to_dsp(pointer);
 }
-void configure_native_dsp_wave(JASDsp::TChannel* channel, const JASWaveInfo& wave,
-                               std::uint32_t aram_offset, std::uint32_t skip) {
-    const auto index = voice_index(channel);
-    if (wave.mSampleCount < 0 || (wave.mLoopFlags && (wave.mSampleLoopStart < 0 || wave.mSampleLoopEnd <= 0)))
-        fail("native DSP invalid signed wave bounds");
-    JasWavePlayback playback{wave.mFormat,std::uint32_t(wave.mSampleCount),wave.mLoopFlags != 0,
-        wave.mLoopFlags ? std::uint32_t(wave.mSampleLoopStart) : 0,
-        wave.mLoopFlags ? std::uint32_t(wave.mSampleLoopEnd) : 0,
-        wave.mLoopFlags && wave.mFormat == 0 ? AfcHistory{wave.mpLastSample,wave.mpPenultSample} : AfcHistory{}};
-    const auto end = playback.loop ? playback.loop_end : playback.samples;
-    if (playback.loop && (playback.loop_start >= end || end > playback.samples))
-        fail("native DSP invalid loop bounds");
-    if (playback.format != 0 && playback.format != 2 && playback.format != 3)
-        fail("native DSP unsupported wave format");
-    std::uint64_t bytes = playback.format == 0 ? ((std::uint64_t(end) + 15) / 16) * 9 :
-                                std::uint64_t(end) * (playback.format == 3 ? 2 : 1);
-    if (bytes > UINT32_MAX) fail("native DSP wave extent overflows ARAM offsets");
-    if (wave.mNativeStreamBytes) {
-        const unsigned sample_bytes = playback.format == 3 ? 2 : 1;
-        if ((playback.format != 2 && playback.format != 3) || wave.mNativeStreamBytes % sample_bytes || bytes > wave.mNativeStreamBytes)
-            fail("native DSP invalid PCM stream allocation");
-        bytes = wave.mNativeStreamBytes;
-        playback.samples = bytes / sample_bytes;
-    }
-    Voice prepared;
-    prepared.streaming = wave.mNativeStreamBytes != 0;
-    prepared.control_end = end;
-    prepared.playback = playback;
-    prepared.aram_offset = aram_offset;
-    prepared.cursor.emplace(assets::ByteView(audio_aram_span(aram_offset,bytes),bytes),playback,
-                            assets::ByteView(state.adpcm,64));
-    if (prepared.streaming && !playback.loop) prepared.cursor->set_pcm_window(false,0,end,end);
-    if (playback.loop && skip == 1) skip = playback.loop_start;
-    if (skip < end) for (std::uint32_t i = 0; i < skip; ++i) { s16 sample; prepared.cursor->read(sample); }
-    prepared.exhausted = prepared.cursor->finished();
-    voice_state[index] = prepared;
+void shutdown_native_dsp() noexcept { dsp.shutdown(); }
 }
-void configure_native_dsp_oscillator(JASDsp::TChannel* channel, std::uint32_t type) {
-    const auto index = voice_index(channel);
-    if (type != 0 && type != 1 && type != 3) fail("native DSP oscillator type is not implemented");
-    Voice prepared;
-    prepared.oscillator = int(type);
-    voice_state[index] = prepared;
+
+// The SDK's DSP calls. JAudio runs only its own task, so tasks never switch.
+DSPTaskInfo* __DSP_curr_task;
+DSPTaskInfo* __DSP_first_task;
+
+extern "C" {
+void DSPInit(void) {}
+u32 DSPCheckMailToDSP(void) { return 0; }
+u32 DSPCheckMailFromDSP(void) { return dsp.mail_waiting() ? 1 : 0; }
+u32 DSPReadMailFromDSP(void) { return dsp.read_mail(); }
+void DSPSendMailToDSP(u32 mail) { dsp.mail_to_dsp(mail); }
+void DSPAssertInt(void) { dsp.assert_interrupt(); }
+void __DSP_boot_task(DSPTaskInfo* task) { dsp.boot(task); }
+void __DSP_exec_task(DSPTaskInfo*, DSPTaskInfo*) { contract("DSP task switching is not modelled"); }
+void __DSP_remove_task(DSPTaskInfo*) { contract("DSP task switching is not modelled"); }
+
+// For __DSPHandler's interrupt context; natively there is no FPU state to save.
+void OSClearContext(OSContext* context) {
+    context->mode = 0;
+    context->state = 0;
 }
-void dsp_memory_fence(const void* data,std::size_t bytes) {
-    if ((!data&&bytes) || bytes>UINTPTR_MAX-reinterpret_cast<std::uintptr_t>(data))
-        fail("invalid native DSP memory span");
-    std::atomic_thread_fence(std::memory_order_seq_cst);
+void OSSetCurrentContext(OSContext* context) { current_context = context; }
+OSContext* OSGetCurrentContext(void) { return current_context; }
 }
-void register_dsp_effect_buffer(unsigned index, std::int16_t* data, std::size_t bytes) {
-    JASCriticalSection guard;
-    if (!state.booted || index >= state.effect_spans.size() || (!data != !bytes) ||
-        (reinterpret_cast<std::uintptr_t>(data) & 1) || bytes > 0x2800 * sizeof(s16) || (bytes & 1) ||
-        bytes > UINTPTR_MAX - reinterpret_cast<std::uintptr_t>(data))
-        throw std::invalid_argument("invalid native DSP effect-history span");
-    state.effect_spans[index] = {data,bytes};
-}
-void shutdown_native_dsp() noexcept {
-    state=State{}; for (auto& voice : voice_state) voice = {}; mixer_level.store(0x4000);
-    JASDsp::CH_BUF=nullptr; JASDsp::FX_BUF=nullptr;
-}
-DspStartupStats native_dsp_stats() { return {state.booted,state.tables,state.total}; }
-}
-void DspBoot(void (*callback)(void*)) {
-    if (state.booted) { owner(); if(state.callback!=callback)fail("DSP callback changed while active"); return; }
-    if (!callback) fail("native DSP requires a completion callback");
-    state=State{}; for (auto& voice : voice_state) voice = {}; state.booted=true;state.owner=std::this_thread::get_id();state.callback=callback;
-}
-void JASDsp::boot(void (*callback)(void*)) {
-    DspBoot(callback);
-    ::DsetVARAM(JKRHeap::getAltAramStartAdr());
-}
-void JASDsp::finishWork(u16) { fail("native DSP work-token commands are not implemented"); }
-void DsetVARAM(void* base) {
-    owner();
-    const auto* backing=galaxy::platform::audio_aram_span(ARGetBaseAddress(),0)-ARGetBaseAddress();
-    if(base!=backing)fail("DSP ARAM base does not match registered backing");
-    state.aram=base;
-}
-void DsetupTable(u32 count,std::uintptr_t channels,std::uintptr_t resample,std::uintptr_t adpcm,std::uintptr_t effects) {
-    owner();
-    if(state.frame || !state.aram || !count || count>64 || !aligned(channels) || !aligned(resample) || !aligned(adpcm) || !aligned(effects))
-        fail("invalid native DSP setup tables");
-    state.voices=count;state.channels=reinterpret_cast<JASDsp::TChannel*>(channels);
-    state.effects=reinterpret_cast<JASDsp::FxBuf*>(effects);
-    state.resample=reinterpret_cast<const void*>(resample);state.adpcm=reinterpret_cast<const void*>(adpcm);state.tables=true;
-}
-void DsetMixerLevel(f32 value) {
-    if(!std::isfinite(value) || value<0 || value>65535.0f/4096.0f)fail("unsupported DSP mixer level");
-    mixer_level.store(static_cast<u16>(value*4096.0f));
-}
-void DsyncFrame2(u32 subframes,std::uintptr_t left,std::uintptr_t right) {
-    owner();const auto bytes=std::size_t(subframes)*80*sizeof(s16);
-    if(!state.tables || state.frame || state.mail || !subframes || subframes>10 || !left || !right || (left&1) || (right&1) ||
-       bytes>UINTPTR_MAX-left || bytes>UINTPTR_MAX-right || (left<right+bytes && right<left+bytes))
-        fail("invalid native DSP stereo frame");
-    state.subframes=subframes;state.completed=0;state.group=0;state.left=reinterpret_cast<s16*>(left);state.right=reinterpret_cast<s16*>(right);state.frame=true;
-}
-void DsyncFrame2ch(u32 n,std::uintptr_t left,std::uintptr_t right) { DsyncFrame2(n,left,right); }
-void DsyncFrame4ch(u32,std::uintptr_t,std::uintptr_t,std::uintptr_t,std::uintptr_t) { fail("native DSP four-channel frames are not implemented"); }
-void DSPReleaseHalt2(u32 group) {
-    JASCriticalSection guard;
-    owner();
-    if(!state.frame || state.mail || group!=state.group)fail("out-of-order DSP voice-group release");
-    if(group!=3){++state.group;return;}
-    for (unsigned i=0;i<state.voices;++i) validate_voice(i);
-    for (unsigned i=0;i<4;++i) validate_effect(i);
-    render_subframe(state.left+state.completed*80,state.right+state.completed*80);
-    ++state.completed;++state.total;state.group=0;if(state.completed==state.subframes)state.frame=false;
-    state.mail=true;state.callback(nullptr);
-    if(state.mail)fail("DSP callback did not consume its completion mail");
-}
-extern "C" u32 DSPCheckMailFromDSP() { owner();return state.mail?1:0; }
-extern "C" u32 DSPReadMailFromDSP() { owner();if(!state.mail)fail("empty DSP mailbox read");state.mail=false;return 0xF355FF00; }

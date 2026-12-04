@@ -10,6 +10,9 @@ namespace galaxy::platform {
 bool configure_game_arenas(void* primary, std::size_t primary_size,
                            void* secondary, std::size_t secondary_size) noexcept;
 bool release_game_arenas() noexcept;
+// The configured arenas, 32-byte aligned; all zero before configuration.
+struct GameArenaSpans { std::uintptr_t primary, primary_end, secondary, secondary_end; };
+GameArenaSpans game_arena_spans() noexcept;
 // Creates the primary root heap and returns the secondary root, which the game keeps as its
 // graphics root (HeapMemoryWatcher::sRootHeapGDDR3, Petari patch 0049).
 JKRExpHeap* create_game_root_heaps();

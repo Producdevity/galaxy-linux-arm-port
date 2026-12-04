@@ -13,10 +13,7 @@ list(REMOVE_ITEM petari_native_game_sources
     "${PETARI_SOURCE_DIR}/src/JSystem/JKernel/JKRDvdArchive.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JKernel/JKRCompArchive.cpp"
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JASWSParser.cpp"
-    "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JASBNKParser.cpp"
-    "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/dspproc.cpp"
-    "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/osdsp_task.cpp"
-    "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/osdsp.cpp")
+    "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JASBNKParser.cpp")
 get_property(petari_native_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 set(petari_native_runtime_targets)
 foreach(target IN LISTS petari_native_targets)

@@ -7,7 +7,7 @@
 
 namespace {
 std::mutex arena_mutex;
-std::uintptr_t secondary_begin, secondary_end, secondary_hi;
+std::uintptr_t primary_begin, primary_end, secondary_begin, secondary_end, secondary_hi;
 bool roots_created;
 
 bool range(void* data, std::size_t size, std::uintptr_t& begin, std::uintptr_t& end) {
@@ -37,6 +37,7 @@ bool configure_game_arenas(void* primary, std::size_t primary_size,
     if (!galaxy::compat::configure_heap_arena(primary,primary_size)) return false;
     galaxy::compat::register_game_arena(primary,primary_size);
     galaxy::compat::register_game_arena(secondary,secondary_size);
+    primary_begin=first; primary_end=first_end;
     secondary_begin=second; secondary_end=second_end; secondary_hi=second_end;
     return true;
 }
@@ -48,8 +49,13 @@ bool release_game_arenas() noexcept {
     galaxy::compat::clear_game_arenas();
     reset_aram_service();
     JKRHeap::setAltAramStartAdr(nullptr);
-    secondary_begin=secondary_end=secondary_hi=0; roots_created=false;
+    primary_begin=primary_end=secondary_begin=secondary_end=secondary_hi=0; roots_created=false;
     return true;
+}
+
+GameArenaSpans game_arena_spans() noexcept {
+    std::lock_guard<std::mutex> lock(arena_mutex);
+    return {primary_begin, primary_end, secondary_begin, secondary_end};
 }
 
 JKRExpHeap* create_game_root_heaps() {
