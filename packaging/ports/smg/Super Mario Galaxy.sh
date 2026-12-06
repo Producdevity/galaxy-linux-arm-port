@@ -29,8 +29,8 @@ if [ ! -f gamedata/.prepared ]; then
   [ -f gamedata/.prepared ] || { pm_message "Game setup did not finish. See smg/setup.log."; sleep 5; pm_finish; exit 1; }
 fi
 
-# AmberELEC's GO-Super Gamepad mapping leaves FN unmapped; SDL uses the last mapping given.
-if [ "$CFW_NAME" = AmberELEC ] && grep ',GO-Super Gamepad,' <<< "$sdl_controllerconfig" | grep -qv 'rightstick:'; then
+# A GO-Super Gamepad mapping without rightstick leaves FN unmapped; SDL uses the last mapping given.
+if grep ',GO-Super Gamepad,' <<< "$sdl_controllerconfig" | grep -qv 'rightstick:'; then
   pm_pad=$(grep -m1 ',GO-Super Gamepad,' "$controlfolder/gamecontrollerdb.txt")
   [ -n "$pm_pad" ] && sdl_controllerconfig="$sdl_controllerconfig"$'\n'"$pm_pad"
 fi
@@ -38,7 +38,7 @@ export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 $ESUDO chmod +x "$GAMEDIR/galaxy.${DEVICE_ARCH}"
 mkdir -p saves shadercache
 
-$GPTOKEYB "galaxy.${DEVICE_ARCH}" &
+$GPTOKEYB2 "galaxy.${DEVICE_ARCH}" &
 pm_platform_helper "$GAMEDIR/galaxy.${DEVICE_ARCH}"
 ./galaxy.${DEVICE_ARCH} gamedata embedded saves shadercache
 

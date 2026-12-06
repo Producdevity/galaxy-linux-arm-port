@@ -46,6 +46,8 @@ cp "$starlet/third_party/zstd/LICENSE" "$port/smg/licenses/LICENSE.zstd.txt"
 overlay=$(sed -n 's/^sbc_port_overlay_SOURCE_DIR:STATIC=//p' "$build/CMakeCache.txt")
 [ -f "$overlay/LICENSE" ] || { echo "no sbc-port-overlay LICENSE in $overlay" >&2; exit 1; }
 cp "$overlay/LICENSE" "$port/smg/licenses/LICENSE.sbc-port-overlay.txt"
+[ -f "$overlay/vendor/spleen/LICENSE" ] || { echo "no Spleen LICENSE in $overlay/vendor/spleen" >&2; exit 1; }
+cp "$overlay/vendor/spleen/LICENSE" "$port/smg/licenses/LICENSE.spleen.txt"
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
