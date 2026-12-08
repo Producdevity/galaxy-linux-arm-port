@@ -15,6 +15,7 @@ add_library(galaxy_native_gx_sdk STATIC
 target_link_libraries(galaxy_native_gx_sdk PUBLIC petari_headers starlet::gx Threads::Threads petari_native_heap)
 target_compile_definitions(galaxy_native_gx_sdk PUBLIC GALAXY_NATIVE_GX=1)
 target_compile_features(galaxy_native_gx_sdk PUBLIC cxx_std_17)
+target_compile_options(galaxy_native_gx_sdk PRIVATE $<$<COMPILE_LANGUAGE:C>:-fexceptions>)
 set_property(TARGET galaxy_native_gx_sdk PROPERTY C_STANDARD 11)
 
 if(BUILD_TESTING)
