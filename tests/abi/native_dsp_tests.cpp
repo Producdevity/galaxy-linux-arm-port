@@ -133,6 +133,7 @@ int main() {
     channel.setFilterMode(0);
     JASWaveInfo info{};
     info.mFormat = 3;
+    info.mLoopFlags = 0;
     info.mSampleCount = 100;
     channel.setWaveInfo(info, offset, 0);
     channel.setPitch(4096);

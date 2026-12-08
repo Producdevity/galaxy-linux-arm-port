@@ -179,10 +179,15 @@ int main() {
         require(!absent && Constructed::count==0,"nullable custom new skips constructor on OOM");
         root->free(exhausted);
         for (std::size_t i=0;i<fragment_count;++i) root->free(fragments[i]);
-        std::thread thread([&] {
-            require(JKRHeap::getCurrentHeap()==nullptr && !galaxy::compat::heap_allocation_enabled(),"scope and heap are not implicitly inherited");
-            int* p=new int(3); require(!JKRHeap::findFromRoot(p),"worker defaults to host allocation"); delete p;
-        }); thread.join();
+        std::thread thread;
+        {
+            galaxy::compat::HostAllocationScope platform;
+            thread = std::thread([&] {
+                require(JKRHeap::getCurrentHeap()==nullptr && !galaxy::compat::heap_allocation_enabled(),"scope and heap are not implicitly inherited");
+                int* p=new int(3); require(!JKRHeap::findFromRoot(p),"worker defaults to host allocation"); delete p;
+            });
+        }
+        thread.join();
     }
     require(*game==17 && aligned->bytes[0]==0,"allocations survive scope exit");
     delete game; delete aligned;
