@@ -25,7 +25,7 @@ the game's shaders behind a progress bar; sharing
 | Button | Wii control |
 |--|--|
 | A / R1 | A |
-| B / R2 | B |
+| B / R2 | B (R2 with a right stick) |
 | X | Spin (shake the Remote) |
 | Y | C (camera behind Mario) |
 | L1 | Z |
@@ -39,8 +39,9 @@ the game's shaders behind a progress bar; sharing
 | Start + Select | Quit |
 
 On devices without analog sticks the D-Pad moves Mario and L2 + D-Pad controls the
-camera. On menu screens the left stick also moves the pointer. The Star Ball and
-the Ray steer with the stick.
+camera. Without a right stick, R2 only turns the D-Pad into the pointer, and on menu
+screens the D-Pad moves the pointer by itself. On menu screens the left stick also
+moves the pointer. The Star Ball and the Ray steer with the stick.
 
 To remap, edit `smg/saves/options.txt` (created on the first start) and remove the
 `#` in front of a line, for example `jump=b` and `star_bit=a`. To exchange R1 with

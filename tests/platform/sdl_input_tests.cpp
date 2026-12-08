@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <stdexcept>
+#include <string>
 #include <vector>
 namespace {
 // The handheld's printed labels by SDL place: A right, B below, X above, Y left.
@@ -130,12 +131,11 @@ int main() {
         auto raw = sample(); require(raw.button == (WPAD_BUTTON_A|WPAD_BUTTON_B),"actual SDL simultaneous A+B");
         release_all();
         set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
-        raw = sample(); require(raw.button == 0,"no right trigger B before a right stick has moved");
+        raw = sample(); require(raw.button == WPAD_BUTTON_B,"with two sticks the right trigger is B at once");
         set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);
         for (unsigned i=0;i<20;++i) raw = sample();
-        require(raw.button == 0 && raw.obj[0].x < neutral.obj[0].x,"right trigger plus D-pad aims whatever stick count is reported");
-        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,0);
-        set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); release_all();
+        require(raw.button == 0 && raw.obj[0].x < neutral.obj[0].x,"right trigger plus D-pad aims and holds no B");
+        release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); release_all();
         set_button(joystick,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
         raw = sample(); require(raw.button == (WPAD_BUTTON_A|WPAD_BUTTON_B),"right shoulder and trigger duplicate A and B");
         set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_UP,1);
@@ -183,9 +183,9 @@ int main() {
     }
     {
         galaxy::platform::SdlInput input(2, galaxy::platform::ControlMap::defaults(true), true);
+        require(input.analog_sticks() == 2,"a full mapping keeps both declared sticks");
         std::uint64_t time = 0;
         auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
-        set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample(); release_all();
         set_button(joystick,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1);
         auto raw = sample(); require(raw.button == WPAD_BUTTON_B,"swapped right shoulder is B");
         release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
@@ -215,8 +215,7 @@ int main() {
         raw = sample(); require(raw.button == WPAD_BUTTON_C,"left trigger control without the D-pad");
         set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);
         raw = sample(); require(raw.button == WPAD_BUTTON_RIGHT,"left trigger control yields to the D-pad");
-        release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample(); release_all();
-        set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
+        release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
         raw = sample(); require(raw.button == 0,"an unbound right trigger only aims");
         release_all();
         bool spun = false;
@@ -226,7 +225,30 @@ int main() {
         release_all();
     }
     {
+        // A one-stick handheld whose ANALOG_STICKS says two: its mapping leaves the right stick unbound.
+        char guid[33]; SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joystick),guid,sizeof guid);
+        std::string buttons=std::string(guid)+",one stick,";
+        for(int i=0;i<SDL_CONTROLLER_BUTTON_MAX;++i)
+            buttons+=std::string(SDL_GameControllerGetStringForButton(SDL_GameControllerButton(i)))+":b"+std::to_string(i)+",";
+        require(SDL_GameControllerAddMapping((buttons+"leftx:a0,lefty:a1,lefttrigger:a4,righttrigger:a5,").c_str())>=0,"one-stick mapping");
+        galaxy::platform::SdlInput input(2);
+        require(input.analog_sticks() == 1,"an unbound right stick leaves one stick before the first poll");
+        std::uint64_t time = 0;
+        auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
+        const auto centre = sample();
+        set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);
+        auto raw = sample(); require(raw.button == 0,"an unbound right stick leaves the right trigger to aim");
+        release_all(); galaxy::platform::set_menu_pointer(true);
+        set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);
+        for (unsigned i=0;i<20;++i) raw = sample();
+        require(raw.button == WPAD_BUTTON_RIGHT && raw.obj[0].x < centre.obj[0].x,"an unbound right stick lets the menu D-pad aim");
+        galaxy::platform::set_menu_pointer(false); release_all();
+        require(SDL_GameControllerAddMapping((buttons+"leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5,").c_str())>=0,"full mapping again");
+        sample(); release_all();
+    }
+    {
         galaxy::platform::SdlInput input(0);
+        require(input.analog_sticks() == 0,"bound sticks never exceed the declared count");
         std::uint64_t time = 0;
         auto sample = [&] { time += 5000000; input.poll(time); return input.sample(0,time); };
         set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);
@@ -251,7 +273,7 @@ int main() {
         require(raw.obj[0].y > centre.obj[0].y && raw.fsStickY == 0,"menu left stick aims and leaves the Nunchuk stick at rest");
         release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); sample();
         release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_DPAD_RIGHT,1);
-        raw = sample(); require(raw.button == 0 && raw.fsStickX == 71,"a moved right stick ends menu D-pad aiming");
+        raw = sample(); require(raw.button == WPAD_BUTTON_RIGHT && raw.fsStickX == 0,"a moved right stick leaves the stickless menu D-pad aiming");
         release_all(); set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); release_all();
         set_axis(joystick,SDL_CONTROLLER_AXIS_LEFTX,-32768);
         for (unsigned i=0;i<20;++i) raw = sample();

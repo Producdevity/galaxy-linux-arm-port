@@ -52,13 +52,13 @@ private:
 struct SdlInput::Impl {
     starlet::host::Controllers controllers;
     starlet::host::Gamepad pad;
-    unsigned sticks;
+    unsigned sticks, usable_sticks;
     std::uint64_t previous = 0;
     bool clock_started = false;
     float pointer_x = 0, pointer_y = 0, sensor_height = 0;
     Shake shake;
     ControlMap controls;
-    bool spin_held = false, right_stick_seen = false, swap_left;
+    bool spin_held = false, swap_left;
     std::uint64_t home_until = 0;
     // Second-screen touch.
     std::uint32_t touch_downs = 0, touch_taps = 0;
@@ -66,19 +66,24 @@ struct SdlInput::Impl {
     std::uint64_t touch_a_until = 0, touch_b_until = 0;
     WPADFSStatus cached{};
     Impl(unsigned analog_sticks, const ControlMap& map, bool swap_l)
-        : controllers(1, [](const char* line) { std::printf("%s\n", line); }), sticks(analog_sticks), controls(map),
-          swap_left(swap_l) {
+        : controllers(1, [](const char* line) { std::printf("%s\n", line); }), sticks(analog_sticks),
+          usable_sticks(analog_sticks), controls(map), swap_left(swap_l) {
         cached.dev=WPAD_DEV_NOT_FOUND;cached.err=WPAD_ERR_NO_CONTROLLER;
     }
     void update() {
         SDL_PumpEvents();
         controllers.update();
         pad = controllers.state(0);
+        // PortMaster declares the handheld's sticks; a stick the mapping leaves unbound is absent.
+        if (pad.connected) usable_sticks = std::min(sticks, !pad.left_stick_bound ? 0u : pad.right_stick_bound ? 2u : 1u);
     }
 };
 SdlInput::SdlInput(unsigned analog_sticks, const ControlMap& controls, bool swap_left)
-    : impl_(std::make_unique<Impl>(analog_sticks, controls, swap_left)) {}
+    : impl_(std::make_unique<Impl>(analog_sticks, controls, swap_left)) {
+    impl_->update();
+}
 SdlInput::~SdlInput() = default;
+unsigned SdlInput::analog_sticks() const { return impl_->usable_sticks; }
 void SdlInput::pointer_sensor_height(unsigned channel, float height) {
     if (channel != 0) return;
     if (!std::isfinite(height) || std::abs(height) >= .75f)
@@ -115,22 +120,21 @@ void SdlInput::poll(std::uint64_t time) {
     const int dx = int(button(pad, Input::dpad_right)) - int(button(pad, Input::dpad_left));
     const int dy = int(button(pad, Input::dpad_up)) - int(button(pad, Input::dpad_down));
     float aim_x = right.x, aim_y = right.y;
-    // ANALOG_STICKS can be wrong, so a right stick only counts once it has moved.
-    if (std::hypot(aim_x, aim_y) > .5f) state.right_stick_seen = true;
+    const unsigned sticks = state.usable_sticks;
     // Screens that stop Mario (patch 0200) aim with the left stick too, which then moves only the
     // pointer; without a right stick their D-pad aims as well.
     const bool menu = menu_pointer();
-    const bool menu_dpad_aims = menu && !state.right_stick_seen;
+    const bool menu_dpad_aims = menu && sticks < 2;
     // Without any stick the D-pad moves Mario, and the left trigger turns it into the camera.
-    const bool dpad_moves = state.sticks == 0 && !right_trigger && !left_trigger && !menu_dpad_aims;
+    const bool dpad_moves = sticks == 0 && !right_trigger && !left_trigger && !menu_dpad_aims;
     // The triggers also modify the D-pad, so their controls act only without it, and the right
-    // trigger's only once a right stick has moved.
+    // trigger's only with a right stick.
     const bool dpad_held = dx || dy;
     const bool held[pad_button_count]{
         button(pad, labelled_a), button(pad, labelled_b), button(pad, labelled_x),
         button(pad, labelled_y), left_shoulder,
         button(pad, Input::right_shoulder), left_trigger && !dpad_held,
-        right_trigger && state.right_stick_seen && !dpad_held};
+        right_trigger && sticks == 2 && !dpad_held};
     const auto active = [&](Action action) {
         for (unsigned b = 0; b < pad_button_count; ++b)
             if (held[b] && state.controls.uses(action, PadButton(b))) return true;
@@ -159,7 +163,7 @@ void SdlInput::poll(std::uint64_t time) {
     const float length = std::hypot(x, y);
     if (length > 1) { x /= length; y /= length; }
     raw.fsStickX = static_cast<s8>(std::lround(x * 71)); raw.fsStickY = static_cast<s8>(std::lround(y * 71));
-    const float speed = (state.sticks > 0 && left_trigger ? .6f : 1.5f) * pointer_speed_scales[pointer_speed() - 1];
+    const float speed = (sticks > 0 && left_trigger ? .6f : 1.5f) * pointer_speed_scales[pointer_speed() - 1];
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * speed, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * speed, -1.f, 1.f);
     // A finger on the second screen places the pointer where it touches the game screen. On pointer

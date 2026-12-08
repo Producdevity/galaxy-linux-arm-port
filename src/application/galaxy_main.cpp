@@ -343,9 +343,9 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     prepare_programs(renderer, display.window);
     platform::SdlAudioOutput audio;
     platform::NativeAiBinding audio_binding(audio);
-    platform::set_prompt_sticks(analog_sticks());
-    platform::set_prompt_controls(options.controls);
     platform::SdlInput input(analog_sticks(), options.controls, platform::swap_left_buttons());
+    platform::set_prompt_sticks(input.analog_sticks());
+    platform::set_prompt_controls(options.controls);
     platform::NativeInputBinding input_binding(input);
     DrawSink sink(renderer);
     AudioReport audio_report(audio);
