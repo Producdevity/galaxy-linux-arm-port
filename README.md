@@ -9,8 +9,7 @@ saves.
 <p align="center"><img src="packaging/ports/smg/screenshot.jpg" alt="Super Mario Galaxy running on a handheld" width="480"></p>
 
 You need your own copy of the game: USA revision 0 (`RMGE01`) or Europe
-(`RMGP01`), as an RVZ or WIA image. The European disc should work but hasn't
-been tested on a real dump yet. The first launch turns the image into game
+(`RMGP01`), as an RVZ or WIA image. The first launch turns the image into game
 files on the device. Install steps and controls are in the
 [package README](packaging/ports/smg/README.md).
 

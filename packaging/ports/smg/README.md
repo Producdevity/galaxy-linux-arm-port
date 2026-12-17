@@ -9,9 +9,8 @@ game draws through [Starlet](https://github.com/Producdevity/starlet) (GPL-3.0).
 1. Dump your own Super Mario Galaxy disc (USA revision 0, `RMGE01`, or Europe,
    `RMGP01`) with CleanRip and convert it to RVZ in Dolphin (right-click the game,
    Convert File, format RVZ). ISO and WBFS dumps convert the same way.
-2. Copy the `.rvz` into `smg/gamefiles/`, extracted if it came in a `.zip` or
-   `.7z`. On muOS the `smg` folder is `ports/smg` at the top of the card that
-   PortMaster installed to.
+2. Copy the `.rvz` into `smg/gamefiles/`. On muOS the `smg` folder is
+   `ports/smg` at the top of the card that PortMaster installed to.
 3. Launch Super Mario Galaxy. The first launch prepares the game files, which
    takes a few minutes and about 3.5 GB of free space. You can delete the disc
    image afterwards.
@@ -54,7 +53,7 @@ the shape differs. Set `display=fill`, `display=4:3`, `display=16:9` or a shape
 such as `display=3:2` in `smg/saves/options.txt` to choose.
 
 Press Start during play and choose Options for Star Bit Reach, Pointer Speed and
-Language.
+Language: English, Spanish and French, plus German and Italian on the European disc.
 
 ## Compile
 

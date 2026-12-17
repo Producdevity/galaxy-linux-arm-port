@@ -1,8 +1,6 @@
-Place your own Super Mario Galaxy disc image here: the USA/Canada release,
-revision 0 (game ID RMGE01), or the European release (game ID RMGP01, still
-being tested), as a single .rvz file (Dolphin's RVZ format; WIA
-works too). Any filename works. ISO and WBFS images are not supported yet;
-Dolphin can convert them to RVZ.
+Place an RVZ image of your own Super Mario Galaxy Wii disc here: the USA/Canada
+release, revision 0 (game ID RMGE01), or the European release (game ID RMGP01).
+Any filename works. Dolphin converts ISO and WBFS dumps to RVZ.
 
 On muOS this folder is ports/smg/gamefiles at the top of the card, and with
 two cards PortMaster uses the second one.
