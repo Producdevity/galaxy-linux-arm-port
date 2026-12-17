@@ -628,7 +628,7 @@ diff --git a/src/Game/Screen/PauseMenuOptions.cpp b/src/Game/Screen/PauseMenuOpt
 new file mode 100644
 --- /dev/null
 +++ b/src/Game/Screen/PauseMenuOptions.cpp
-@@ -0,0 +1,516 @@
+@@ -0,0 +1,507 @@
 +#include "Game/Screen/PauseMenuOptions.hpp"
 +#include "Game/LiveActor/Nerve.hpp"
 +#include "Game/Screen/ButtonPaneController.hpp"
@@ -683,18 +683,18 @@ new file mode 100644
 +        return static_cast< s32 >(galaxy::platform::language());
 +    }
 +
-+    // The Star Bit's French name differs between the USA and PAL discs, so its texts have a seventh
++    // The Star Bit's French name differs between the USA and PAL discs, so its texts have a sixth
 +    // row for PAL French.
 +    s32 getStarBitRow() {
 +        galaxy::platform::Language language = galaxy::platform::language();
-+        return language == galaxy::platform::Language::french && galaxy::platform::european_disc() ? 6 : static_cast< s32 >(language);
++        return language == galaxy::platform::Language::french && galaxy::platform::european_disc() ? 5 : static_cast< s32 >(language);
 +    }
 +
-+    const PetariChar16* cMenuTexts[] = {u"Options", u"Opciones", u"Options", u"Optionen", u"Opzioni", u"Opties"};
-+    const PetariChar16* cBackTexts[] = {u"Back", u"Volver", u"Retour", u"Zurück", u"Indietro", u"Terug"};
++    const PetariChar16* cMenuTexts[] = {u"Options", u"Opciones", u"Options", u"Optionen", u"Opzioni"};
++    const PetariChar16* cBackTexts[] = {u"Back", u"Volver", u"Retour", u"Zurück", u"Indietro"};
 +    const PetariChar16* cLanguageTexts[] = {
 +        u"Language: English", u"Idioma: Español", u"Langue : Français",
-+        u"Sprache: Deutsch", u"Lingua: Italiano", u"Taal: Nederlands",
++        u"Sprache: Deutsch", u"Lingua: Italiano",
 +    };
 +    const PetariChar16* cRestartTexts[] = {
 +        u"Restart the game to apply",
@@ -702,12 +702,11 @@ new file mode 100644
 +        u"Redémarre le jeu pour appliquer",
 +        u"Spiel neu starten zum Übernehmen",
 +        u"Riavvia il gioco per applicare",
-+        u"Start het spel opnieuw om toe te passen",
 +    };
 +
 +    const PetariChar16* cStarBitTitles[] = {
-+        u"Star Bit Reach", u"Alcance de Trozos", u"Portée des Éclats", u"Sternenstaub-Reichweite",
-+        u"Portata Astroschegge", u"Bereik Sterrenstukjes", u"Portée des Fragments",
++        u"Star Bit Reach", u"Alcance de Trozos", u"Portée des Éclats", u"Sternenstaub-Radius",
++        u"Portata Astroschegge", u"Portée des Fragments",
 +    };
 +    const PetariChar16* cStarBitLevelTexts[][cLevelCount] = {
 +        {
@@ -719,51 +718,44 @@ new file mode 100644
 +        },
 +        {
 +            u"Apunta a los Trozos para recogerlos",
-+            u"Recoge Trozos de Estrellas cerca del cursor",
-+            u"Recoge Trozos de Estrellas más lejos",
-+            u"Recoge Trozos de Estrellas mucho más lejos",
++            u"Recoge Trozos cerca del cursor",
++            u"Recoge Trozos más lejos",
++            u"Recoge Trozos mucho más lejos",
 +            u"Recoge todos los Trozos en pantalla",
 +        },
 +        {
 +            u"Pointe les Éclats pour les ramasser",
-+            u"Ramasse les Éclats d'Étoile près du curseur",
-+            u"Ramasse les Éclats d'Étoile plus loin",
++            u"Ramasse les Éclats près du curseur",
++            u"Ramasse les Éclats plus loin",
 +            u"Ramasse les Éclats beaucoup plus loin",
-+            u"Ramasse tous les Éclats d'Étoile à l'écran",
++            u"Ramasse tous les Éclats à l'écran",
 +        },
 +        {
-+            u"Zeige auf Sternenstaub, um ihn zu sammeln",
++            u"Zeige auf Sternenstaub zum Sammeln",
 +            u"Sammelt Sternenstaub nahe am Zeiger",
-+            u"Sammelt Sternenstaub weiter entfernt",
-+            u"Sammelt Sternenstaub viel weiter entfernt",
++            u"Sammelt Sternenstaub weiter weg",
++            u"Sammelt Sternenstaub viel weiter weg",
 +            u"Sammelt allen Sternenstaub im Bild",
 +        },
 +        {
 +            u"Punta le Astroschegge per raccoglierle",
-+            u"Raccoglie Astroschegge vicino al puntatore",
-+            u"Raccoglie Astroschegge più lontano",
-+            u"Raccoglie Astroschegge molto più lontano",
-+            u"Raccoglie tutte le Astroschegge a schermo",
++            u"Raccoglie le Astroschegge vicine",
++            u"Raccoglie Astroschegge più lontane",
++            u"Raccoglie Astroschegge lontanissime",
++            u"Raccoglie ogni Astroscheggia visibile",
 +        },
 +        {
-+            u"Wijs Sterrenstukjes aan om ze te pakken",
-+            u"Pakt Sterrenstukjes dicht bij de aanwijzer",
-+            u"Pakt Sterrenstukjes verder weg",
-+            u"Pakt Sterrenstukjes veel verder weg",
-+            u"Pakt alle Sterrenstukjes op het scherm",
-+        },
-+        {
-+            u"Pointe les Fragments pour les ramasser",
-+            u"Ramasse les Fragments d'Étoile près du curseur",
-+            u"Ramasse les Fragments d'Étoile plus loin",
-+            u"Ramasse les Fragments beaucoup plus loin",
++            u"Pointe un Fragment pour le ramasser",
++            u"Ramasse les Fragments près du curseur",
++            u"Ramasse les Fragments plus loin",
++            u"Ramasse les Fragments bien plus loin",
 +            u"Ramasse tous les Fragments à l'écran",
 +        },
 +    };
 +
 +    const PetariChar16* cPointerSpeedTitles[] = {
 +        u"Pointer Speed", u"Velocidad del cursor", u"Vitesse du curseur",
-+        u"Zeigertempo", u"Velocità del puntatore", u"Snelheid aanwijzer",
++        u"Zeigertempo", u"Velocità del puntatore",
 +    };
 +    const PetariChar16* cPointerSpeedLevelTexts[][cLevelCount] = {
 +        {u"Very slow", u"Slow", u"Normal", u"Fast", u"Very fast"},
@@ -771,7 +763,6 @@ new file mode 100644
 +        {u"Très lente", u"Lente", u"Normale", u"Rapide", u"Très rapide"},
 +        {u"Sehr langsam", u"Langsam", u"Normal", u"Schnell", u"Sehr schnell"},
 +        {u"Molto lenta", u"Lenta", u"Normale", u"Veloce", u"Molto veloce"},
-+        {u"Heel traag", u"Traag", u"Normaal", u"Snel", u"Heel snel"},
 +    };
 +
 +    const PetariChar16* getSliderTitle(s32 slider) {

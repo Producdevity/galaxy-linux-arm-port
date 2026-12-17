@@ -22,8 +22,8 @@ std::atomic<int> language{0}, next_language{0};
 std::atomic<unsigned> disc_languages{0b111};
 std::atomic<bool> european{false};
 constexpr const char* language_folders[2][galaxy::platform::language_count]{
-    {"UsEnglish", "UsSpanish", "UsFrench", "UsGerman", "UsItalian", "UsDutch"},
-    {"EuEnglish", "EuSpanish", "EuFrench", "EuGerman", "EuItalian", "EuDutch"},
+    {"UsEnglish", "UsSpanish", "UsFrench", "UsGerman", "UsItalian"},
+    {"EuEnglish", "EuSpanish", "EuFrench", "EuGerman", "EuItalian"},
 };
 std::atomic<bool> swap_right{false}, swap_left{false};
 std::mutex settings_mutex;
@@ -128,7 +128,7 @@ void galaxy::platform::set_next_language(Language value) {
 }
 extern "C" {
 u8 SCGetLanguage() {
-    constexpr u8 languages[]{SC_LANG_ENGLISH, SC_LANG_SPANISH, SC_LANG_FRENCH, SC_LANG_GERMAN, SC_LANG_ITALIAN, SC_LANG_DUTCH};
+    constexpr u8 languages[]{SC_LANG_ENGLISH, SC_LANG_SPANISH, SC_LANG_FRENCH, SC_LANG_GERMAN, SC_LANG_ITALIAN};
     return languages[::language.load(std::memory_order_relaxed)];
 }
 u8 SCGetSoundMode() { return SC_SOUND_MODE_STEREO; }

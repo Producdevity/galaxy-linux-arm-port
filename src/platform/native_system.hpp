@@ -27,8 +27,8 @@ void set_pointer_speed(int level);
 // The USA disc holds the first three languages and a PAL disc more. The game loads its text at
 // boot, so a change is saved at once and shows at the next start: language() is this run's,
 // next_language() the saved one.
-enum class Language { english, spanish, french, german, italian, dutch };
-constexpr int language_count = 6;
+enum class Language { english, spanish, french, german, italian };
+constexpr int language_count = 5;
 Language language();
 Language next_language();
 void set_next_language(Language value);
