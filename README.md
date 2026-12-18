@@ -9,7 +9,7 @@ saves.
 <p align="center"><img src="packaging/ports/smg/screenshot.jpg" alt="Super Mario Galaxy running on a handheld" width="480"></p>
 
 You need your own copy of the game: USA revision 0 (`RMGE01`) or Europe
-(`RMGP01`), as an RVZ or WIA image. The first launch turns the image into game
+(`RMGP01`), as an RVZ image. The first launch turns the image into game
 files on the device. Install steps and controls are in the
 [package README](packaging/ports/smg/README.md).
 
@@ -17,10 +17,10 @@ This is an unofficial fan project, not affiliated with Nintendo.
 
 ## Status
 
-Playable on Allwinner H700, Rockchip RK3326 and RK3566 handhelds under muOS,
-KNULLI, spruce, AmberELEC and ROCKNIX. Game logic runs at 60 Hz. When a scene
-is too heavy to draw every frame, it draws every second, third or fourth frame
-instead and the game keeps its speed. The original 640x456 framebuffer is shown
+Playable on Allwinner H700 and Rockchip RK3326, RK3566 and RK3568 handhelds
+under muOS, KNULLI, spruce, AmberELEC, dArkOS and ROCKNIX. Game logic runs at
+60 Hz. When a scene is too heavy to draw every frame, it draws every second,
+third or fourth frame instead and the game keeps its speed. The original 640x456 framebuffer is shown
 at 4:3, or in the game's widescreen mode on wide displays.
 
 ## Layout
@@ -80,8 +80,8 @@ tools/package-portmaster.sh build/aarch64 build/portmaster
 `build/portmaster/smg.zip` installs like any PortMaster release, and
 `build/portmaster/smg` is the same folder in the layout PortMaster's repo uses.
 `galaxy` is the game. `galaxy-setup` extracts the disc into `gamedata/` and
-`embedded/` and checks every file against
-`tools/assets/RMGE01-rev0-gamedata.sha1`.
+`embedded/`. It identifies the disc by its `main.dol` and checks the USA disc's
+files against `tools/assets/RMGE01-rev0-gamedata.sha1`.
 
 Release packages are built with a Clang profile:
 `-DGALAXY_PROFILE_USE=/path/to/galaxy.profdata` takes one from an
