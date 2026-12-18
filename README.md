@@ -20,8 +20,8 @@ This is an unofficial fan project, not affiliated with Nintendo.
 Playable on Allwinner H700 and Rockchip RK3326, RK3566 and RK3568 handhelds
 under muOS, KNULLI, spruce, AmberELEC, dArkOS and ROCKNIX. Game logic runs at
 60 Hz. When a scene is too heavy to draw every frame, it draws every second,
-third or fourth frame instead and the game keeps its speed. The original 640x456 framebuffer is shown
-at 4:3, or in the game's widescreen mode on wide displays.
+third or fourth frame instead and the game keeps its speed. Wide screens get
+the game's widescreen mode, others 4:3.
 
 ## Layout
 
@@ -41,10 +41,10 @@ at 4:3, or in the game's widescreen mode on wide displays.
 - `src/application`: the executable.
 
 The `source_layers` test fails if a service layer includes game code. More
-detail for contributors: [compatibility layer](docs/Compatibility-layer.md),
-[platform services](docs/Platform-services.md),
-[assets and graphics](docs/Assets-and-graphics.md) and
-[updating Petari](docs/Updating-Petari.md).
+detail for contributors: [compatibility layer](docs/compatibility-layer.md),
+[platform services](docs/platform-services.md),
+[assets and graphics](docs/assets-and-graphics.md) and
+[updating Petari](docs/updating-petari.md).
 
 ## Build and test on the host
 
@@ -105,6 +105,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Petari is CC0-1.0, Starlet is GPL-3.0,
-sbc-port-overlay is MIT, and Starlet's Zstandard decoder is BSD. Details are in
+GPL-3.0, see [LICENSE](LICENSE). Petari is CC0-1.0, Starlet is GPL-3.0 and
+sbc-port-overlay is MIT. Details are in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
