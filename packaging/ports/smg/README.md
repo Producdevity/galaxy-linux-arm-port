@@ -4,6 +4,10 @@ Thanks to [SMGCommunity](https://github.com/SMGCommunity/Petari) and everyone wh
 worked on Petari, the Super Mario Galaxy decompilation this port is built on. The
 game draws through [Starlet](https://github.com/Producdevity/starlet) (GPL-3.0).
 
+This port isn't made or supported by SMGCommunity or the Petari project. Report
+problems as a [GitHub issue](https://github.com/Producdevity/galaxy-linux-arm-port/issues/new/choose)
+and attach `smg/log.txt` from the run where it happened.
+
 ## Installation
 
 1. Dump your own Super Mario Galaxy disc (USA revision 0, `RMGE01`, or Europe,

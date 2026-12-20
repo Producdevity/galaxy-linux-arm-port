@@ -1,0 +1,77 @@
+name: Bug report
+description: Something broke, crashed, looks wrong or runs badly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. The more of this you fill in, the faster I can reproduce and fix it.
+
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: Anbernic RG35XX-SP
+    validations:
+      required: true
+
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware and its version
+      placeholder: muOS, KNULLI, ROCKNIX... with its version
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Port version
+      description: The first line of `log.txt` has it.
+      placeholder: "0.1.31"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: disc
+    attributes:
+      label: Disc
+      options:
+        - USA (RMGE01)
+        - Europe (RMGP01)
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to get there
+      description: Which galaxy and star, and what you did right before it. Say whether it happens every time.
+      placeholder: |
+        Good Egg Galaxy, star 2. Talked to the Luma at the start, then...
+        Happens every time.
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Drag `smg/log.txt` in here. Grab it right after the problem, before you launch the game again: every launch overwrites it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots, video or save
+      description: Anything that shows the problem. If it only happens with your save, zip `smg/saves` and attach it.

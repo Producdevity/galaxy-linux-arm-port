@@ -13,7 +13,10 @@ You need your own copy of the game: USA revision 0 (`RMGE01`) or Europe
 files on the device. Install steps and controls are in the
 [package README](packaging/ports/smg/README.md).
 
-This is an unofficial fan project, not affiliated with Nintendo.
+This is an unofficial fan project, not affiliated with Nintendo, SMGCommunity
+or the Petari project. Petari's contributors don't support this port, so bring
+problems here as a [GitHub issue](https://github.com/Producdevity/galaxy-linux-arm-port/issues/new/choose)
+and leave their channels for the decompilation.
 
 ## Status
 
