@@ -129,9 +129,10 @@ public:
     }
     // Draw-done, token and copy-execute writes only get here from raw display
     // lists. Their effects are implemented behind the SDK calls alone.
-    bool bp_write(const starlet::gx::State&, std::uint8_t address, std::uint32_t) override {
-        return address != 0x45 && address != 0x47 && address != 0x48 && address != 0x52;
+    bool observes_bp(std::uint8_t address) const override {
+        return address == 0x45 || address == 0x47 || address == 0x48 || address == 0x52;
     }
+    bool bp_write(const starlet::gx::State&, std::uint8_t, std::uint32_t) override { return false; }
     bool invalidate_vertices() override { return true; }
 private:
     starlet::gx::GlesRenderer& renderer_;

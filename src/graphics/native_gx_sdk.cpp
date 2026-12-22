@@ -389,7 +389,7 @@ struct NativeGx::Impl {
         NativeGx& context;
         CommandSink& destination;
         ForwardSink(NativeGx& value, CommandSink& sink) : context(value), destination(sink) {}
-        // Runs after every BP write: a failure latched elsewhere only has to stop decoding
+        // Runs after every observed BP write: a failure latched elsewhere only has to stop decoding
         // soon, so these loads need no ordering. The decoder's own failures end it anyway.
         bool failed() const {
             return context.impl_->error.load(std::memory_order_relaxed) != NativeError::none ||
@@ -406,6 +406,7 @@ struct NativeGx::Impl {
         bool bp_write(const State& state, std::uint8_t address, std::uint32_t value) override {
             return destination.bp_write(state, address, value) && !failed();
         }
+        bool observes_bp(std::uint8_t address) const override { return destination.observes_bp(address); }
         bool invalidate_vertices() override {
             return destination.invalidate_vertices() && !failed();
         }
