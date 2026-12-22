@@ -1,0 +1,20 @@
+--- a/include/Game/Util/Color.hpp
++++ b/include/Game/Util/Color.hpp
+@@ -18,7 +18,7 @@
+     }
+ 
+     Color8(u32 color) {
+-        mColor = color;
++        set(color >> 24, color >> 16, color >> 8, color);
+     }
+ 
+     inline operator GXColor() const {
+@@ -26,7 +26,7 @@
+     }
+ 
+     inline operator u32() const {
+-        return mColor;
++        return u32(r) << 24 | u32(g) << 16 | u32(b) << 8 | a;
+     }
+ 
+     inline const Color8& operator=(const GXColor& rOther) {
