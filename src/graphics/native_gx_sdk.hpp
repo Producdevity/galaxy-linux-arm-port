@@ -6,6 +6,7 @@
 #include "starlet/gx/gpu_completion.hpp"
 #include "starlet/gx/efb_clear.hpp"
 #include "starlet/gx/efb_peek.hpp"
+#include "starlet/gx/efb_alpha_fill.hpp"
 #include "starlet/gx/efb_bloom.hpp"
 #include "starlet/gx/display_copy.hpp"
 #include "starlet/gx/texture_copy.hpp"
@@ -20,6 +21,8 @@ namespace galaxy::gx {
 using starlet::gx::ByteView;
 using starlet::gx::CommandSink;
 using starlet::gx::DisplayCopyBackend;
+using starlet::gx::EfbAlphaFill;
+using starlet::gx::EfbAlphaFillBackend;
 using starlet::gx::EfbBloom;
 using starlet::gx::EfbBloomBackend;
 using starlet::gx::EfbClearBackend;
@@ -84,6 +87,9 @@ bool bound_bloom_available();
 bool bound_bloom_open();
 void begin_bound_bloom();
 void end_bound_bloom(const EfbBloom&);
+// The bound context's in-place alpha fill (NativeGx::fill_by_alpha).
+bool bound_fills_by_alpha();
+void fill_bound_by_alpha(const EfbAlphaFill&);
 
 class NativeGx final : public MemoryReader {
 public:
@@ -126,6 +132,10 @@ public:
     bool bloom_open() const;
     void begin_bloom();
     void end_bloom(const EfbBloom&);
+    // In-place alpha fill (efb_alpha_fill.hpp), ordered and owned as the host bloom.
+    void set_alpha_fill_backend(EfbAlphaFillBackend*);
+    bool fills_by_alpha() const;
+    void fill_by_alpha(const EfbAlphaFill&);
     GXDrawSyncCallback set_draw_sync_callback(GXDrawSyncCallback);
     GXDrawDoneCallback set_draw_done_callback(GXDrawDoneCallback);
     void wait_until_gpu_idle();

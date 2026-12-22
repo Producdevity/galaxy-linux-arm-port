@@ -140,6 +140,8 @@ bool bound_bloom_available() { return current().bloom_available(); }
 bool bound_bloom_open() { return current().bloom_open(); }
 void begin_bound_bloom() { current().begin_bloom(); }
 void end_bound_bloom(const EfbBloom& bloom) { current().end_bloom(bloom); }
+bool bound_fills_by_alpha() { return current().fills_by_alpha(); }
+void fill_bound_by_alpha(const EfbAlphaFill& fill) { current().fill_by_alpha(fill); }
 void request_gpu_abort() noexcept { abort_requested.store(true, std::memory_order_release); }
 struct SourceRegistry {
     RegistryMutex mutex;
@@ -381,6 +383,7 @@ struct NativeGx::Impl {
     EfbPeekBackend* peek = nullptr;
     EfbBloomBackend* bloom = nullptr;
     bool bloom_open = false;
+    EfbAlphaFillBackend* alpha_fill = nullptr;
     DisplayCopyBackend* display_copy = nullptr;
     TextureCopyBackend* texture_copy = nullptr;
     struct Framebuffer { std::uint8_t* data; std::size_t capacity; unsigned width=0,height=0; std::size_t stride=0; };
@@ -668,6 +671,15 @@ void NativeGx::end_bloom(const EfbBloom& bloom) {
     if (!finish()) throw std::runtime_error("native GX command stream failed before bloom");
     impl_->bloom_open = false;
     backend([target = impl_->bloom, bloom] { target->end_bloom(bloom); }, false);
+}
+void NativeGx::set_alpha_fill_backend(EfbAlphaFillBackend* backend) { impl_->alpha_fill = backend; }
+bool NativeGx::fills_by_alpha() const { return impl_->alpha_fill && impl_->alpha_fill->fills_by_alpha(); }
+void NativeGx::fill_by_alpha(const EfbAlphaFill& fill) {
+    if (!impl_->bound || !enter_sdk() || recording() || !fills_by_alpha()) throw std::logic_error("invalid native alpha fill boundary");
+    galaxy::compat::HostAllocationScope host;
+    __GXSetDirtyState();
+    if (!finish()) throw std::runtime_error("native GX command stream failed before an alpha fill");
+    backend([target = impl_->alpha_fill, fill] { target->fill_by_alpha(fill); }, false);
 }
 GXDrawSyncCallback NativeGx::set_draw_sync_callback(GXDrawSyncCallback callback) {
     if (!enter_sdk() || recording()) throw std::logic_error("invalid draw-sync callback registration");

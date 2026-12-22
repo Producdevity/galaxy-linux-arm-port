@@ -359,6 +359,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     context.forgive_bad_sources();
     gx::NativeGxBinding binding(context);
     context.set_bloom_backend(&renderer);
+    context.set_alpha_fill_backend(&renderer);
     compat::HeapAllocationScope allocation(nullptr);
     {
         compat::HostAllocationScope host;
