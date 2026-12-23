@@ -1,10 +1,10 @@
 # Galaxy Linux ARM
 
 Super Mario Galaxy running natively on Linux ARM handhelds through
-[PortMaster](https://portmaster.games). No emulator: the game code is
-[Petari](https://github.com/SMGCommunity/Petari), SMGCommunity's decompilation,
-and this repo is everything underneath it: graphics, audio, input, disc and
-saves.
+[PortMaster](https://portmaster.games). The game code is
+[Petari](https://github.com/SMGCommunity/Petari), SMGCommunity's decompilation.
+This repo adds the graphics, audio, input, disc and save code it needs to run on
+these devices.
 
 <p align="center"><img src="packaging/ports/smg/screenshot.jpg" alt="Super Mario Galaxy running on a handheld" width="480"></p>
 
