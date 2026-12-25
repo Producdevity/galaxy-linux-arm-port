@@ -47,7 +47,7 @@ void GDPadCurr32() {
 
 void GDFlushCurrToMem() {
     galaxy_gd_check(0);
-    // Native GX reads coherent host memory; GPU upload occurs on submission.
+    // GX reads coherent host memory; the renderer uploads on submission.
     std::atomic_thread_fence(std::memory_order_release);
 }
 }

@@ -42,7 +42,7 @@ diff --git a/include/Game/Util/SystemUtil.hpp b/include/Game/Util/SystemUtil.hpp
      void clearFileLoaderRequestFileInfo(bool);
      void startFunctionAsyncExecute(const MR::FunctorBase&, int, const char*);
      bool startFunctionAsyncExecuteOnMainThread(const MR::FunctorBase&, const char*);
-+    // Like startFunctionAsyncExecuteOnMainThread, but may also run while the main thread waits for a retrace.
++    // May also run while the main thread waits for a retrace.
 +    bool startFunctionAsyncExecuteOnMainThreadAtIdle(const MR::FunctorBase&, const char*);
      void waitForEndFunctionAsyncExecute(const char*);
      bool isEndFunctionAsyncExecute(const char*);

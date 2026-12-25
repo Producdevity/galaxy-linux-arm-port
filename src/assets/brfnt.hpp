@@ -27,7 +27,7 @@ struct BrfntGlyphs {
     ByteView sheets;
 };
 
-// Metadata is decoded; sheet bytes remain borrowed and must outlive the font.
+// Sheet bytes are borrowed and must outlive the font.
 class BrfntView {
   public:
     explicit BrfntView(ByteView resource);

@@ -1,5 +1,5 @@
-// THP video frames decode in starlet::thp; this keeps the decoder's state off the game's heaps and
-// reports failures as asset errors, as the patched player expects.
+// Keeps starlet::thp's decoder state off the game's heaps and reports failures as asset errors, as
+// the patched player expects.
 #define STARLET_SDK_TYPES_ONLY
 #include "starlet/thp/thp.hpp"
 #undef STARLET_SDK_TYPES_ONLY

@@ -172,7 +172,7 @@ struct Font {
     }
 };
 
-// 2D affine transform: x' = a x + c y + e, y' = b x + d y + f.
+// x' = a x + c y + e, y' = b x + d y + f.
 struct Affine {
     float a = 1, b = 0, c = 0, d = 1, e = 0, f = 0;
     Affine operator*(const Affine& o) const {
@@ -424,7 +424,7 @@ struct View::Impl {
         return m;
     }
 
-    // Follows PauseMenu::appear: the coin and Star Bit counters move left as their numbers grow.
+    // As PauseMenu::appear: the coin and Star Bit counters move left as their numbers grow.
     void place(std::vector<Node>& nodes, std::string_view pane, std::string_view anchor) {
         const auto moved = by_name.find(pane), target = by_name.find(anchor);
         if (moved == by_name.end() || target == by_name.end()) return;
@@ -513,7 +513,8 @@ struct View::Impl {
             glBindTexture(GL_TEXTURE_2D, texture);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap(map.wrap_s_filter));
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap(map.wrap_t_filter));
-            // Texture SRT: translate x y, rotate, scale x y, about the texture centre. No pane here rotates.
+            // Texture SRT: translate x y, rotate, scale x y, about the texture centre. No pane here
+            // rotates.
             if (!material.srts.empty()) {
                 const auto& srt = material.srts.front();
                 for (unsigned k = 0; k < 4; ++k) {
@@ -603,7 +604,7 @@ struct View::Impl {
         }
     }
 
-    // The sky in screen space: the model's base colour, the star field at one texel per pixel, the nebula
+    // In screen space: the model's base colour, the star field at one texel per pixel, the nebula
     // band across the middle.
     void draw_sky(unsigned width, unsigned height) {
         glUniform2f(scale_at, 1, 1);
@@ -625,8 +626,8 @@ struct View::Impl {
              {haze, haze, haze, haze}, sky[1], none, one);
     }
 
-    // The star select's missions as rows between the plates: the pause menu's star (gold when owned), then
-    // the name in the scenario text's style. The mission being played is at full strength, the others dimmed.
+    // The star select's missions as rows between the plates: the pause menu's star (gold when
+    // owned) and the name. The mission being played is at full strength, the others dimmed.
     void draw_missions(const std::vector<Node>& nodes, const Status& status) {
         const auto sha_star = by_name.find("ShaStarA"), pic_star = by_name.find("PicStarA");
         const auto sha_text = by_name.find("ShaScenario"), txt_text = by_name.find("TxtScenario");
@@ -641,7 +642,8 @@ struct View::Impl {
             const float y = first - step * float(row);
             const float alpha = row == status.mission_current ? 1 : 0.55f;
             const Affine star = local(Node{{-200, y, 0}, {}, {0.8f * scale, 0.8f * scale}});
-            // The menu's empty star is a dark shadow that the sky hides; a faint gold star stands in.
+            // The menu's empty star is a dark shadow that the sky hides; a faint gold star stands
+            // in.
             const bool owned = (status.mission_owned >> row & 1) != 0;
             if (owned) picture(layout.panes[sha_star->second], nodes[sha_star->second], star, 1);
             picture(layout.panes[pic_star->second], nodes[pic_star->second], star * local(nodes[pic_star->second]),
@@ -688,7 +690,6 @@ struct View::Impl {
         apply(nodes, *status);
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        // The whole 608x456 layout, centred and as large as the screen allows.
         const float fit = std::min(float(width) / layout.size[0], float(height) / layout.size[1]);
         glUniform2f(scale_at, 2 * fit / float(width), 2 * fit / float(height));
         std::vector<Affine> world(nodes.size());

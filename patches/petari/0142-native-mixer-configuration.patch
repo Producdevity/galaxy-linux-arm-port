@@ -141,8 +141,8 @@
  
  void JASDsp::TChannel::setBusConnect(u8 param_0, u8 param_1) {
 +    if (param_0 >= 6) throw std::invalid_argument("native JAS mixer index out of range");
-+    // Dolby mode marks bus 0 with route 0xFF. The console reads past the table; a positional
-+    // voice never reads its sends.
++    // Dolby mode marks bus 0 with route 0xFF, which reads past the table on the console; a
++    // positional voice never reads its sends.
 +    if (param_1 == 0xFF && _58) {
 +        _10[param_0][0] = 0;
 +        return;

@@ -4,19 +4,16 @@
 
 namespace galaxy::platform {
 
-// Native OS calls serialize participating critical sections; they do not mask
-// hardware interrupts or preempt arbitrary host code. Thread cancellation and
-// remote suspension require a blocking wait, yield, or explicit checkpoint.
-// Cancellation waits for worker quiescence before returning; failure to reach a
-// checkpoint aborts after five seconds. Callers must stop concurrent producers
-// before destroying their worker, queue storage, heap, or callback state.
-// OSSetThreadPriority rejects changes: strict console scheduling is not provided.
-// Created pthreads use host-owned stacks of at least 1 MiB; console stack buffers
-// remain caller-owned metadata and may be freed once cancellation/join completes.
+// OS calls serialize critical sections; they do not mask hardware interrupts or preempt host code.
+// Cancelling or suspending a thread needs it to wait, yield or reach a checkpoint. Cancellation
+// waits for the thread and aborts after five seconds; stop its producers before destroying the
+// worker or anything it uses.
+// OSSetThreadPriority rejects changes.
+// Threads run on host stacks of at least 1 MiB; the console stack buffers stay caller-owned and may
+// be freed once cancellation or join completes.
 
-// Keep cooperative cancellation pending through noexcept allocation/destruction.
-// Destruction restores eligibility without throwing; delivery needs a later wait
-// or explicit checkpoint. Owners must release required locks before cancel/join.
+// Keeps cancellation pending through noexcept allocation and destruction. It is delivered at a
+// later wait or checkpoint. Release required locks before cancel or join.
 void begin_cancellation_deferral() noexcept;
 void end_cancellation_deferral() noexcept;
 
@@ -31,10 +28,10 @@ public:
 // Call before starting timed waits, with the same frequency used by OSGetTime.
 bool configure_thread_tick_frequency(std::uint64_t ticks_per_second) noexcept;
 
-// Whether this thread currently owns an interrupt or scheduler scope.
+// Whether this thread owns an interrupt or scheduler scope.
 bool thread_in_critical_section() noexcept;
 
-// Cooperative cancellation/suspension boundary for long native service loops.
+// Cancellation and suspension point for long native loops.
 void thread_checkpoint();
 
 } // namespace galaxy::platform

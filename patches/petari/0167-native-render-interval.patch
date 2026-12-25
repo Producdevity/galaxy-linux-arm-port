@@ -24,11 +24,12 @@
      calcAnim();
 --- a/src/Game/Scene/ScenarioSelectScene.cpp
 +++ b/src/Game/Scene/ScenarioSelectScene.cpp
-@@ -108,6 +108,9 @@
+@@ -108,6 +108,10 @@
          mScenarioLayout->calcAnim();
          mCinemaFrame->calcAnim();
          MR::Effect::movementEffectNormal(mEffectSystem);
-+        // Only draw() clears these buffers; a frame that was not drawn would enter its packets twice.
++        // Only draw() clears these buffers; a frame that was not drawn would enter its packets
++        // twice.
 +        _20->frameInit();
 +        _24->frameInit();
          calcViewAndEntry();

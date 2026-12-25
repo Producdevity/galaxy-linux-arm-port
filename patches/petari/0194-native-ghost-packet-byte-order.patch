@@ -4,7 +4,7 @@
      }
  }
  
-+// Native: ghost recordings keep the console's big-endian words.
++// Ghost recordings keep the console's big-endian words.
  void GhostPacket::read(u32* pOut) {
 -    read((u8*)pOut, 4);
 +    u8 bytes[4];

@@ -1,7 +1,7 @@
 add_library(petari_native_audio_pools STATIC
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JASMemPool.cpp")
 target_link_libraries(petari_native_audio_pools PUBLIC petari_native_heap)
-# Task thread scheduling is not linked yet; compile the real pool callers.
+# Task thread scheduling is not linked here; the pool callers are the game's.
 add_library(petari_audio_task_layout OBJECT
     "${PETARI_SOURCE_DIR}/src/JSystem/JAudio2/JASTaskThread.cpp")
 target_link_libraries(petari_audio_task_layout PRIVATE petari_native_audio_pools)

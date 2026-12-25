@@ -140,7 +140,7 @@ diff --git a/src/Game/Scene/StageDataHolder.cpp b/src/Game/Scene/StageDataHolder
 -    if (_E4 <= data && data < _E8) {
 -        return this;
 +    if (!rIter.isValid()) return nullptr;
-+    // Native archive members are separate allocations; match their source identity.
++    // Native archive members are separate allocations, so compare their source identity.
 +    for (const auto* tables : {&mPlacementObjs, &mStartObjs, &mGeneralPosObjs, &mChildObjs, &mPathObjs}) {
 +        for (s32 i = 0; i < tables->size(); ++i) {
 +            if ((*tables)[i] == *rIter.mInfo) return this;

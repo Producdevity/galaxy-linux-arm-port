@@ -18,9 +18,9 @@ diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.h
      TVec2f mBackDownPos;
  };
 -
--// Native: the port's options screen, opened from a third pause menu button. It is a second instance
--// of the pause menu's layout: its lower button is the Options button, and the open screen shows the
--// setting in the title band with the star icons as a five-step slider.
+-// The options screen, opened from a third pause menu button. It is a second instance of the pause
+-// menu's layout: its lower button is the Options button, and the open screen shows the setting in
+-// the title band with the star icons as a five-step slider.
 -class PauseMenuOptions : public LayoutActor {
 -public:
 -    PauseMenuOptions();
@@ -50,7 +50,7 @@ diff --git a/include/Game/Screen/PauseMenuOptions.hpp b/include/Game/Screen/Paus
 new file mode 100644
 --- /dev/null
 +++ b/include/Game/Screen/PauseMenuOptions.hpp
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,81 @@
 +#pragma once
 +
 +#include "Game/Screen/LayoutActor.hpp"
@@ -58,11 +58,11 @@ new file mode 100644
 +
 +class ButtonPaneController;
 +
-+// Native: the pause menu's layout has room for two buttons. Its menus stack more of the same pill
-+// buttons, scaled down to fit between the title band and the counters.
++// The pause menu's layout has room for two buttons. Its menus stack more of the same pill buttons,
++// scaled down to fit between the title band and the counters.
 +namespace PauseMenuPillLayout {
-+    // The room between the title band's lower edge and the counter band's upper edge, and down to
-+    // the screen's lower edge while the counter band is put away.
++    // From the title band's lower edge to the counter band's upper edge, or to the screen's lower
++    // edge while the counter band is put away.
 +    const f32 cTop = 77.0f;
 +    const f32 cBottom = -123.0f;
 +    const f32 cBottomWithoutCounters = -213.0f;
@@ -70,13 +70,12 @@ new file mode 100644
 +
 +    // The centre of the index-th of count equal slots from top to bottom.
 +    f32 getCenter(s32 index, s32 count, f32 top, f32 bottom);
-+    // The follow offset that moves a pane to y, for a pane at paneY in a parent at parentY that is
-+    // scaled by scale. Follow offsets are in screen units, y down.
++    // The follow offset, in screen units with y down, that moves a pane at paneY to y, in a parent
++    // at parentY scaled by scale.
 +    f32 getFollowOffsetY(f32 parentY, f32 paneY, f32 scale, f32 y);
 +};  // namespace PauseMenuPillLayout
 +
-+// Native: one pill button, the upper button of the comet retry layout on its own. Its owner updates
-+// and selects the button.
++// One pill button, the upper button of the comet retry layout. Its owner updates and selects it.
 +class PauseMenuPill : public LayoutActor {
 +public:
 +    PauseMenuPill();
@@ -90,9 +89,9 @@ new file mode 100644
 +    TVec2f mOffset;
 +};
 +
-+// Native: the port's options, opened from the pause menu. The list page offers each setting as a
-+// pill. A slider opens a page that shows its name and current step in the title band, with large
-+// star icons below as five steps, the way the pause menu shows a galaxy's stars.
++// The options screen, opened from the pause menu. The list page offers each setting as a pill. A
++// slider opens a page that shows its name and current step in the title band, with star icons below
++// as five steps.
 +class PauseMenuOptions : public LayoutActor {
 +public:
 +    enum Item {
@@ -111,7 +110,6 @@ new file mode 100644
 +    virtual void draw() const;
 +    virtual void control();
 +
-+    // The label of the pause menu button that opens the options.
 +    static const PetariChar16* getMenuText();
 +
 +    void exeList();
@@ -239,8 +237,8 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 -    }
 -    const f32 cOptionStarPointRadius = 24.0f;
 -    const u8 cOptionStarOffAlpha = 70;
-+    // Native: the layout's button panel and its two buttons' places in it. The panel is scaled
-+    // down so that the Options button fits below them.
++    // The layout's button panel and its two buttons' places in it, scaled down so that the Options
++    // button fits below them.
 +    const f32 cBackButtonY = 12.0f;
 +    const f32 cBackUpY = 12.0f;
 +    const f32 cBackDownY = -85.0f;
@@ -250,7 +248,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 +        return PauseMenuPillLayout::getCenter(index, cButtonCount, PauseMenuPillLayout::cTop, PauseMenuPillLayout::cBottom);
 +    }
 +
-+    // Native: the options screen replaces everything but the background and the buttons.
++    // The options screen replaces everything but the background and the buttons.
 +    void startPaneAnimForOptions(LayoutActor* pActor, const char* pAnimName) {
 +        MR::startPaneAnim(pActor, "PicStagebase", pAnimName, 0);
 +        MR::startPaneAnim(pActor, "PicStagebase1", pAnimName, 0);
@@ -281,7 +279,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      _24 = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
      _24->_22 = false;
  
--    // Native: the two buttons move up to make room for the Options button below them.
+-    // The two buttons move up to make room for the Options button below them.
 +    MR::setPaneScale(this, PauseMenuPillLayout::cScale, PauseMenuPillLayout::cScale, "BackButton");
      MR::createAndAddPaneCtrl(this, "BackUp", 1);
 +    mBackUpPos.y = PauseMenuPillLayout::getFollowOffsetY(cBackButtonY, cBackUpY, PauseMenuPillLayout::cScale, ::getButtonCenter(0));
@@ -646,9 +644,8 @@ new file mode 100644
 +    const f32 cPillPanelY = 0.0f;
 +    const f32 cPillButtonY = 48.0f;
 +
-+    // A text box has room for its layout's default text, ten characters on the retry layout's
-+    // buttons. Its labels and the band's texts get room for the longest text at init, so that
-+    // setting them never allocates.
++    // A text box only has room for its layout's default text, ten characters on the retry layout's
++    // buttons. Room for the longest text at init means setting a text never allocates.
 +    const u32 cTextLength = 64;
 +
 +    class TextBoxRecursiveReserve : public TextBoxRecursiveOperation {
@@ -664,8 +661,8 @@ new file mode 100644
 +        u32 mLength;
 +    };
 +
-+    // The pause menu layout's star row: its pane, and the stars' place in it once the "Star"
-+    // animation lines up five of them.
++    // The star row's pane, and the stars' place in it once the "Star" animation lines up five of
++    // them.
 +    const f32 cStarsPaneY = 145.0f;
 +    const f32 cStarY = -3.0f;
 +    const f32 cStarsScale = 1.6f;
@@ -673,7 +670,8 @@ new file mode 100644
 +    const u8 cStarOffAlpha = 70;
 +    const s32 cLevelCount = 5;
 +
-+    // The pause menu moves the galaxy name by this much to centre it when there is no scenario name.
++    // The pause menu moves the galaxy name by this much to centre it when there is no scenario
++    // name.
 +    const f32 cTitleOffsetWithoutSubtitle = 39.0f;
 +
 +    const char* cStarNames[cLevelCount] = {"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD", "ShaStarE"};

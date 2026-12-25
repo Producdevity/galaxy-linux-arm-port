@@ -7,7 +7,7 @@ namespace galaxy::platform {
 
 enum class EmbeddedAsset { story_progress, galaxy_info, error_messages };
 
-// Construct before game threads start; retain until all borrowers are quiescent.
+// Construct before game threads start; destroy after every borrower has stopped.
 class EmbeddedAssets {
 public:
     explicit EmbeddedAssets(const char* directory);
@@ -21,7 +21,7 @@ private:
     alignas(32) std::array<std::uint8_t, 0x9ac0> error_{};
 };
 
-// One bootstrap owner; start/stop require quiescent game and archive consumers.
+// Call start and stop only while the game and its archives are not running.
 void start_embedded_assets(const EmbeddedAssets& assets);
 void stop_embedded_assets();
 assets::ByteView embedded_asset(EmbeddedAsset asset);

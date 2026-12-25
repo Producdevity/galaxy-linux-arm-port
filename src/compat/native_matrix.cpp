@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstring>
 
-// std::fma sites mirror the paired-single operation order; the target builds with -ffp-contract=off.
+// std::fma follows the paired-single operation order; the target builds with -ffp-contract=off.
 namespace {
 bool inverse_linear(const Mtx source, Mtx result) {
     const f32 a = source[0][0], b = source[0][1], c = source[0][2];

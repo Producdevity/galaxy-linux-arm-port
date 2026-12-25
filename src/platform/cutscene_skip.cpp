@@ -6,7 +6,7 @@ namespace galaxy::platform {
 namespace {
 std::atomic<bool> skip_held{false};
 std::atomic<bool> cutscene_noted{false};
-// Frames in a row planned to start at once; only the main loop's thread touches it.
+// Frames in a row planned to start at once; main loop's thread only.
 unsigned fast_frames = 0;
 }
 

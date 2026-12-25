@@ -18,7 +18,7 @@
  #include "Game/Util/MathUtil.hpp"
  #include "Game/Util/StringUtil.hpp"
  #include <JSystem/JSupport/JSUMemoryInputStream.hpp>
-@@ -196,16 +197,21 @@
+@@ -196,16 +197,20 @@
  }
  
  SpinDriverPathStorageGalaxy::SpinDriverPathStorageGalaxy(const GalaxyStatusAccessor& rAccessor)
@@ -26,9 +26,8 @@
 +    : mScenarioStorage(nullptr), mNumScenarios(0), mGalaxyName(nullptr), mNumStorage(0) {
      s32 numScenarios = rAccessor.getScenarioNum();
 -    mScenarioStorage = new SpinDriverPathStorageScenario[rAccessor.getScenarioNum()];
-+    // getScenarioStorage indexes by scenario number, but the count skips hidden stars, so a
-+    // star after a hidden one (Battlerock's sixth after its hidden fourth) indexed past the
-+    // array on the console. Every entry gets storage; saves keep the visible count.
++    // getScenarioStorage indexes by scenario number, but the count skips hidden stars, so a star
++    // after a hidden one (Battlerock's sixth) indexed past the array. Saves keep the visible count.
 +    const s32 numEntries = rAccessor.mScenarioData->mScenarioData->getNumEntries();
 +    mNumStorage = numEntries > numScenarios ? numEntries : numScenarios;
 +    mScenarioStorage = new SpinDriverPathStorageScenario[mNumStorage];

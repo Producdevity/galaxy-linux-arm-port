@@ -18,15 +18,14 @@ using starlet::host::Input;
 // An axial dead zone of 8000, rescaled to 1 at 32768; the Nunchuk range is applied below.
 constexpr starlet::host::StickResponse stick_response{starlet::host::StickResponse::Shape::axial, 8000, true, 32768.f, false, 71};
 bool button(const starlet::host::Gamepad& pad, Input input) { return (pad.buttons & starlet::host::bit(input)) != 0; }
-// The pause menu's Pointer Speed, 1 to 5, scales the pointer; 3 keeps the port's own speed.
+// Pointer Speed 1 to 5 in the pause menu; 3 keeps the port's own speed.
 constexpr float pointer_speed_scales[pointer_speed_levels]{.5f, .7f, 1.f, 1.4f, 2.f};
-// Handhelds print the Nintendo layout: A on the right, B below, X above and Y on the left, so each
-// printed label reads the button in its place.
+// Handhelds print the Nintendo layout: A on the right, B below, X above and Y on the left.
 constexpr Input labelled_a = Input::east, labelled_b = Input::south, labelled_x = Input::north, labelled_y = Input::west;
-// A face-button press stands in for shaking the Remote. The game reads a swing
-// when the acceleration moves at least 1 g from its value 100 ms earlier, so a
-// press steps 1.5 g sideways, holds past that window, then eases back too slowly
-// to read as a second swing. Presses alternate direction, so one made during the
+// A face-button press stands in for shaking the Remote. The game reads a swing when the
+// acceleration moves at least 1 g from its value 100 ms earlier, so a press steps 1.5 g sideways,
+// holds past that window, then eases back too slowly to read as a second swing. Presses alternate
+// direction, so one made during the ease-back still steps by more than 1 g.
 // ease-back still steps by more than 1 g.
 class Shake {
 public:
@@ -96,8 +95,8 @@ void SdlInput::poll(std::uint64_t time) {
     raw = {}; raw.dev = WPAD_DEV_NOT_FOUND; raw.err = WPAD_ERR_NO_CONTROLLER;
     auto& state = *impl_; state.update();
 #ifdef PORT_HAS_OVERLAY
-    // The overlay owns Guide. While its menu is open or draining held buttons the game reads
-    // neutral input; the menu's HOME action presses HOME for the game once the menu has closed.
+    // The overlay owns Guide, and the game reads neutral input while its menu is open or draining
+    // held buttons. The menu's HOME action presses HOME once the menu has closed.
     constexpr std::uint64_t home_hold = 100000000;
     const bool captured = overlay::captured();
     if (captured) { const bool connected = state.pad.connected; state.pad = {}; state.pad.connected = connected; }
@@ -177,10 +176,10 @@ void SdlInput::poll(std::uint64_t time) {
     const float speed = (sticks > 0 && left_trigger ? .6f : 1.5f) * pointer_speed_scales[pointer_speed() - 1];
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * speed, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * speed, -1.f, 1.f);
-    // A finger on the second screen places the pointer where it touches the game screen. On pointer
-    // screens the touch presses A once the pointer has rested there for touch_settle: the game's
-    // buttons ignore A until the pointer has hovered them for a few frames. In play a short tap
-    // fires a Star Bit. The pointer stays where the finger left it.
+    // A finger on the second screen places the pointer where it touches the game screen, and the
+    // pointer stays there. On pointer screens the touch presses A after touch_settle, because the
+    // game's buttons ignore A until the pointer has hovered them for a few frames. In play a short
+    // tap fires a Star Bit.
     constexpr std::uint64_t touch_hold = 50000000, touch_settle = 150000000;
     const auto finger = second_screen::wanted() ? second_screen::touch_state() : second_screen::Touch{};
     const bool new_touch = finger.downs != state.touch_downs;
@@ -209,7 +208,7 @@ void SdlInput::poll(std::uint64_t time) {
     const bool select = button(pad, Input::back);
     if (select) state.pointer_x = state.pointer_y = 0;
     set_cutscene_skip_held(select);
-    // Invert KPAD's 1024x768 DPD normalization and calibrated screen scaling.
+    // Inverts KPAD's 1024x768 DPD normalization and calibrated screen scaling.
     const float sensor_per_screen = 512.f * (.75f - std::abs(state.sensor_height)) / 1.25f;
     const auto center_x = static_cast<s16>(std::lround(511.5f - state.pointer_x * sensor_per_screen));
     const auto center_y = static_cast<s16>(std::lround(383.5f - 512.f * state.sensor_height + state.pointer_y * sensor_per_screen));

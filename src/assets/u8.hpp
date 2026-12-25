@@ -18,11 +18,11 @@ struct U8Entry {
     std::uint32_t next_or_length;
     bool directory;
 };
-// Borrows the entire immutable source. Records are decoded by byte reads.
+// Borrows the source.
 class U8View {
 public:
     explicit U8View(ByteView source);
-    // Reuse a layout returned by validation of the same still-immutable span.
+    // layout must come from validating the same bytes.
     static U8View from_validated(ByteView source, U8Layout layout);
     U8Layout layout() const noexcept { return layout_; }
     U8Entry entry(std::uint32_t index) const;

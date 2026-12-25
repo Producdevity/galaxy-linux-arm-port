@@ -13,8 +13,8 @@
              entry->mAttribute = 0;
          } else {
 -            entry->mAttribute = static_cast< u8* >(entry->_20[0])[4];
-+            // The console read these at fixed offsets of the 32-bit object; a native vtable
-+            // pointer is wider, so read the members themselves.
++            // The console read these at fixed offsets of the 32-bit object, which a native vtable
++            // pointer shifts.
 +            const J3DAnmTransform* motion = static_cast< const J3DAnmTransform* >(entry->_20[0]);
 +            entry->mAttribute = motion->getAttribute();
              entry->mLoop = 0.0f;

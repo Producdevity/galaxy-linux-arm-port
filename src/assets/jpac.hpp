@@ -18,7 +18,7 @@ struct JpacTexture {
     ByteView source;
     std::string_view name;
 };
-// Original bytes remain immutable and live until all borrowed views are released.
+// Views borrow the original bytes.
 class Jpac {
   public:
     explicit Jpac(ByteView);

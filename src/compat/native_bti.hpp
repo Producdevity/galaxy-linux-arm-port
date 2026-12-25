@@ -3,7 +3,7 @@
 class JKRHeap;
 struct ResTIMG;
 namespace galaxy::compat {
-// Owns a native header and canonical pixels until the owning game heap is cleared.
+// The header and pixels live until the owning game heap is cleared.
 const ResTIMG* load_native_bti(assets::ByteView, JKRHeap*);
 const ResTIMG* load_native_bti(const void* bounded_resource);
 }

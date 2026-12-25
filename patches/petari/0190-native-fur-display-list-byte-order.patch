@@ -4,7 +4,7 @@
  }
  
  namespace {
-+    // Display lists hold big-endian GX commands, as on the console.
++    // Display lists hold big-endian GX commands.
 +    inline u16 readDisplayListShort(const u8* pRead) {
 +        return static_cast< u16 >((pRead[0] << 8) | pRead[1]);
 +    }

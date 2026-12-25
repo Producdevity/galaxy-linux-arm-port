@@ -85,7 +85,7 @@
 -
 -    *pX = angleXY;
 -    *pY = angleYZ;
-+    // Handhelds have no accelerometer: roll the ball with the Nunchuk stick, as SpherePadController does.
++    // No accelerometer: roll the ball with the Nunchuk stick, as SpherePadController does.
 +    SpherePadController::clacXY(pX, pY);
  }
 --- a/src/Game/Ride/TamakoroTutorial.cpp
@@ -96,7 +96,7 @@
  void TamakoroTutorial::control() {
 -    MR::getCorePadAcceleration(&mPadAccel, WPAD_CHAN0);
 -    MR::normalizeOrZero(&mPadAccel);
-+    // Handhelds have no accelerometer, so the Remote counts as held upright, as the ball expects.
++    // No accelerometer: the Remote counts as held upright, as the ball expects.
 +    mPadAccel.set(0.0f, -1.0f, 0.0f);
  }
  

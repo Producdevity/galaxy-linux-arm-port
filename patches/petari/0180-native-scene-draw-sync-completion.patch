@@ -10,8 +10,8 @@
  }
  
  void GameSystemSceneController::exeWaitDrawDoneScene() {
-+    // Native GX runs draw-sync callbacks some frames late; the scene that issued them
-+    // must still exist, and the next one may reuse its token range.
++    // Draw-sync callbacks run some frames late; the scene that issued them must still exist, and
++    // the next one may reuse its token range.
 +    galaxy_gx_complete_draw_syncs();
      const Nerve* pNerve;
  

@@ -1,5 +1,5 @@
-// The Wii SDK's NAND calls come from starlet::nand. Its header goes first, types only: Petari's
-// declares the same functions with its own types and defines the NAND constants as macros.
+// Types only and first: Petari declares the same functions with its own types and defines the NAND
+// constants as macros.
 #define STARLET_SDK_TYPES_ONLY
 #include "starlet/nand/nand.hpp"
 #undef STARLET_SDK_TYPES_ONLY

@@ -20,13 +20,13 @@ public:
     virtual void wait_until_ns(std::uint64_t deadline);
     virtual void retrace(const VideoOutput&) = 0;
 };
-// Borrowed backend and callbacks stay on this thread; stop before their storage dies.
+// The backend is borrowed and callbacks stay on this thread; stop before their storage dies.
 void start_native_video(VideoBackend&);
 void stop_native_video();
 void pump_native_video();
 // Owner-thread work that VIWaitForRetrace runs before sleeping; returns whether it ran anything.
 using RetraceIdleWork = bool (*)();
 void set_retrace_idle_work(RetraceIdleWork);
-// Wakes a retrace wait so newly queued idle work runs before the deadline. Any thread may call it.
+// Wakes a retrace wait so newly queued idle work runs before the deadline. Any thread.
 void signal_retrace_idle_work();
 }

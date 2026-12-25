@@ -39,8 +39,8 @@ extern const char galaxy_version[];
 namespace {
 using namespace galaxy;
 
-// A fatal signal logs where it happened as offsets into each module, with the
-// executable's build ID, so a player's log.txt maps onto the unstripped build.
+// A fatal signal logs module offsets and the build ID, so a player's log.txt maps onto the
+// unstripped build.
 char build_id[41];
 
 void write_text(const char* text) { (void)!write(STDERR_FILENO, text, std::strlen(text)); }
@@ -127,8 +127,8 @@ public:
         renderer_.draw_direct(state, draw, memory, starlet::gx::TextureCmprModel::gx_candidate_v1);
         return true;
     }
-    // Draw-done, token and copy-execute writes only get here from raw display
-    // lists. Their effects are implemented behind the SDK calls alone.
+    // Draw-done, token and copy-execute writes only get here from raw display lists. Only the SDK
+    // calls implement their effects.
     bool observes_bp(std::uint8_t address) const override {
         return address == 0x45 || address == 0x47 || address == 0x48 || address == 0x52;
     }
@@ -138,10 +138,9 @@ private:
     starlet::gx::GlesRenderer& renderer_;
 };
 
-// Retraces run on the game thread; presentation is queued behind the frame's GX
-// work on the decode thread, and the renderer's submission thread swaps.
-// Audio stutters leave no trace in the firmware's logs on most setups, so log.txt
-// notes new ones about every ten seconds and the totals on exit.
+// Retraces run on the game thread; presentation is queued behind the frame's GX work on the decode
+// thread, and the renderer's submission thread swaps.
+// Logs new audio stutters about every ten seconds and the totals on exit.
 class AudioReport {
 public:
     explicit AudioReport(const platform::SdlAudioOutput& output) : output_(output) {}
@@ -175,7 +174,7 @@ public:
     void attach(gx::NativeGx& context) { context_ = &context; }
     void retrace(const platform::VideoOutput& output) override {
         compat::HostAllocationScope host;
-        // The frontend's SIGTERM, or SDL_QUIT: leave like the HOME menu's exit does.
+        // Leaves as the HOME menu's exit does.
         starlet::host::poll_events(platform::overlay::handle_event);
         if (starlet::host::quit_requested()) throw platform::ApplicationExit(platform::ExitReason::frontend);
         if (!context_) throw std::logic_error("retrace before the GX worker started");
@@ -215,7 +214,7 @@ struct Display {
             release();
             throw std::runtime_error(error);
         }
-        // SDL's default of 0 flips mid-scanout on KMS, so a frame shows torn across a line.
+        // SDL's default of 0 flips mid-scanout on KMS, which tears.
         if (SDL_GL_SetSwapInterval(1) != 0) std::printf("Display: no vsync (%s)\n", SDL_GetError());
     }
     ~Display() { release(); }
@@ -237,8 +236,8 @@ unsigned analog_sticks() {
     return value && value[0] >= '0' && value[0] <= '2' && value[1] == 0 ? unsigned(value[0] - '0') : 2;
 }
 
-// The picture's shape. Between 4:3 and 16:9 the game uses its 16:9 setting, which Petari patch
-// 0205 narrows to `units` across, of 456 down.
+// Between 4:3 and 16:9 the game uses its 16:9 setting, which Petari patch 0205 narrows to `units`
+// across, of 456 down.
 struct ScreenShape {
     bool widescreen = false;
     int units = 608;
@@ -247,8 +246,8 @@ struct ScreenShape {
 ScreenShape screen_shape(int width, int height, platform::DisplayChoice choice) {
     using Kind = platform::DisplayChoice::Kind;
     const ScreenShape wide{true, 832, 16, 9};
-    // The game's 16:9 setting suits screens wider than the geometric mean of 4:3 and 16:9
-    // (5:3, 16:10, 16:9); squarer ones (1:1, 4:3, 3:2) keep 4:3.
+    // The game's 16:9 setting suits screens wider than the geometric mean of 4:3 and 16:9 (5:3,
+    // 16:10, 16:9); squarer ones (1:1, 4:3, 3:2) keep 4:3.
     if (choice.kind == Kind::automatic) return std::int64_t(width) * 1000 >= std::int64_t(height) * 1540 ? wide : ScreenShape{};
     if (choice.kind == Kind::fill) choice = {Kind::ratio, width, height};
     const std::int64_t across = choice.width, down = choice.height;
@@ -259,7 +258,6 @@ ScreenShape screen_shape(int width, int height, platform::DisplayChoice choice) 
     return {true, units, units, 456};
 }
 
-// The program list shipped beside the executable.
 std::string shipped_program_list() {
     char path[4096];
     const auto size = readlink("/proc/self/exe", path, sizeof path - 1);
@@ -268,9 +266,8 @@ std::string shipped_program_list() {
     return exe.substr(0, exe.rfind('/') + 1) + "programs.list";
 }
 
-// Builds the listed shaders the cache lacks before the game starts, behind a progress bar
-// (first launch, new lists, driver updates): beside the running game, builds stall its
-// GL thread on Mali drivers and the audio callback falls behind.
+// Builds the listed shaders the cache lacks before the game starts, behind a progress bar. Beside
+// the running game, builds stall its GL thread on Mali drivers and the audio callback falls behind.
 void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
     auto s = renderer.program_builder();
     while (s.running && !s.planned) {
@@ -426,8 +423,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "galaxy: %s\n", error.what());
         status = 1;
     }
-    // Petari's static objects still point into the released game arenas. The
-    // console never destroys them, so neither does this process.
+    // Petari's static objects still point into the released game arenas, so they are not destroyed.
     std::fflush(nullptr);
     std::_Exit(status);
 }

@@ -57,7 +57,7 @@ OSTime OSGetTime() {
     return checked(static_cast<__int128>(calendar_origin) + elapsed * galaxy::platform::wii_ticks_per_second / 1000000000);
 }
 OSTick OSGetTick() { return static_cast<OSTick>(OSGetTime()); }
-// This native runtime never rebases the timebase; its system-time bias is zero.
+// The time base is never rebased, so the system-time bias is zero.
 OSTime __OSGetSystemTime() { return OSGetTime(); }
 OSTime __OSTimeToSystemTime(OSTime value) { return value; }
 }

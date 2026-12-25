@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-# Renders the handheld button glyphs in src/platform/button_glyphs from Kenney's
-# Input Prompts (CC0, https://kenney.nl/assets/input-prompts) vector icons, drawn
-# like the game's own picture-font buttons: white body, steel-blue rim, black
-# outline and a dark symbol. Needs ImageMagick 7.
+# Renders the handheld button glyphs in src/platform/button_glyphs from Kenney's Input Prompts
+# (CC0, https://kenney.nl/assets/input-prompts) vector icons, drawn like the game's own
+# picture-font buttons. Needs ImageMagick 7.
 # Usage: tools/make-button-glyphs.py KENNEY_INPUT_PROMPTS_DIR OUTPUT_DIR
 import subprocess
 import sys
@@ -31,7 +30,6 @@ GLYPHS = {
     'stick_r': (DECK + 'stick_r.svg', (34, 35), (3, 4, 29, 29)),
     'dpad': (DECK + 'dpad.svg', (34, 35), (4, 6, 26, 26)),
 }
-# The talk icon shows the jump button, whichever it is.
 TALK = {}
 for button in ('a', 'b', 'x', 'y', 'l1', 'r1', 'l2', 'r2'):
     TALK['talk_%s_48' % button] = (DECK + 'button_%s.svg' % button, (48, 48), (4, 4, 40, 40), True)

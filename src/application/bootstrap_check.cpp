@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
         catch (const std::runtime_error& error) { rolled_back = std::string(error.what()) == "injected backend failure"; }
         require(rolled_back && !JKRHeap::sRootHeap, "failed video startup rolls back DVD/assets/arenas");
         Video video;
-        // Two lifetimes also exercise worker join, arena release and clock reuse.
+        // The second lifetime tests worker join, arena release and clock reuse.
         for (unsigned i = 0; i < 2; ++i) {
             galaxy::application::NativeBoot boot(argv[1], argv[2], video);
             bool duplicate = false;

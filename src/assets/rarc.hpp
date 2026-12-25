@@ -32,7 +32,7 @@ public:
     std::string_view directory_name(std::size_t index) const;
     std::string_view entry_name(std::size_t index) const;
     std::optional<std::size_t> find(std::string_view path) const;
-    // Stored bytes; still Yaz0-compressed when is_compressed().
+    // Still Yaz0-compressed when is_compressed().
     ByteView file(std::size_t entry_index) const;
 
 private:
@@ -43,7 +43,7 @@ private:
     std::vector<RarcEntry> entries_;
 };
 
-// Owning wrapper: file slices retain storage exactly as Bytes does.
+// Owning wrapper: file slices share the storage.
 class RarcArchive : public RarcView {
 public:
     explicit RarcArchive(Bytes source);

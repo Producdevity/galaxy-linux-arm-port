@@ -4,7 +4,7 @@
      union SoundFlags {
          u32 _0;
          u8 _4[4];
-+        // Native: the console reads _4[0], the most significant byte of the big-endian word.
++        // _4[0] on the console: the most significant byte of the word.
 +        u8 kind() const {
 +            return static_cast< u8 >(_0 >> 24);
 +        }

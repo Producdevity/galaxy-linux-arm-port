@@ -7,7 +7,7 @@
 
 namespace galaxy::text {
 
-// Tags remain native 16-bit words; their byte fields use original big-endian order.
+// Tags are native 16-bit words; their byte fields keep the original big-endian order.
 std::size_t tag_bytes(const PetariChar16* header);
 std::uint8_t tag_byte(const PetariChar16* header, std::size_t byte);
 std::uint16_t tag_u16(const PetariChar16* header, std::size_t byte);

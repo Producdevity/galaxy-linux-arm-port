@@ -35,8 +35,8 @@
 -        unsigned _1C : 1;
 -        unsigned _1D : 1;
 -        unsigned _1E : 1;
-+        // Declared last to first: the original big-endian compiler allocated _0 at the
-+        // most significant bit, and draws test the word's low bits as display-list flags.
++        // Last to first: the big-endian compiler allocated _0 at the top bit, and draws test the
++        // low bits as display-list flags.
          unsigned _1F : 1;
 +        unsigned _1E : 1;
 +        unsigned _1D : 1;

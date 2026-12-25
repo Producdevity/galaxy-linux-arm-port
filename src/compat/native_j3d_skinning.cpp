@@ -10,7 +10,7 @@ void envelope_product(const Mtx world, const Mtx inverse, Mtx result) {
         f32 value = inverse[0][column] * world[row][0];
         value = std::fma(inverse[1][column], world[row][1], value);
         value = std::fma(inverse[2][column], world[row][2], value);
-        // This PPC path multiplies the final (0,1) lane by (world.z,translation).
+        // The PowerPC code multiplies the final (0,1) lane by (world.z,translation).
         if (column >= 2) value = std::fma(column == 3 ? 1.0f : 0.0f, world[row][column], value);
         result[row][column] = value;
     }

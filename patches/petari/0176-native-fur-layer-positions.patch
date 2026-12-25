@@ -35,8 +35,8 @@
 +
 +#undef gx
 +
-+// The fur vertex shader rewrites these positions each frame in the model's native
-+// layout. The disposer, allocated in the same heap, ends the registration with it.
++// The fur vertex shader rewrites these positions each frame. The disposer, allocated in the same
++// heap, ends the registration with it.
 +void registerFurLayerPositions(void* pPositions, u32 bytes, s32 componentSize) {
 +    struct Positions : JKRDisposer {
 +        galaxy::gx::NativeSource mSource;

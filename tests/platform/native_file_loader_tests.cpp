@@ -30,7 +30,7 @@ JKRHeap* paired_napa;
 JKRHeap* paired_gddr;
 } // namespace
 void JUTException::panic_f(const char*, int, const char*, ...) { std::abort(); }
-// Bootstrap bindings only; loader, DVD, archives, heaps and OS are actual implementations.
+// Test bindings; loader, DVD, archives, heaps and OS are real.
 namespace MR {
 JKRHeap* getCurrentHeap() { return JKRHeap::getCurrentHeap(); }
 JKRExpHeap* getStationedHeapNapa() { return stationed_heap; }

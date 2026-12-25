@@ -15,7 +15,7 @@ diff --git a/include/Game/System/FileLoader.hpp b/include/Game/System/FileLoader
      void removeHolderIfIsEqualHeap(JKRHeap*);
      void removeFile(const char*);
      bool isNeedToLoad(const char*) const;
-+    // The returned request view is valid only while producers and clears are quiescent.
++    // The result stays valid only while no request is added or cleared.
      const RequestFileInfo* getRequestFileInfoConst(const char*) const;
 -    RequestFileInfo* addRequest(const char*);
  
@@ -84,7 +84,7 @@ diff --git a/include/Game/System/FileHolder.hpp b/include/Game/System/FileHolder
 -    /// @param pContext The context data.
 -    /// @param pHeap The heap used for allocation.
 -    void setContext(void*, JKRHeap*);
-+    // Completion is published once, after the worker has finished all request accesses.
++    // Publishes completion once, after the worker's last access to the request.
 +    void finish(void*, u32, const char* error);
 +    bool failed() const;
  
@@ -114,7 +114,7 @@ diff --git a/include/Game/System/FileHolder.hpp b/include/Game/System/FileHolder
      /// @brief Finds the file entry for the given file.
      /// @param pFilePath The path to the file.
      /// @return The pointer to the found entry, or `nullptr` if not found.
-+    // Raw entry views require quiescent removal.
++    // The entry must not be removed while in use.
      FileHolderFileEntry* findEntry(const char*) const;
  
      /* 0x0 */ MR::Vector< MR::AssignableArray< FileHolderFileEntry* > > mEntries;
@@ -146,7 +146,7 @@ diff --git a/include/Game/System/ArchiveHolder.hpp b/include/Game/System/Archive
      /// @brief Finds the entry with the given archive name.
      /// @param pArchiveName The name of the archive.
      /// @return The pointer to the found entry, or `nullptr` if not found.
-+    // Raw entry views require quiescent removal.
++    // The entry must not be removed while in use.
      ArchiveHolderArchiveEntry* findEntry(const char*) const;
  
      /* 0x0 */ MR::Vector< MR::AssignableArray< ArchiveHolderArchiveEntry* > > mEntries;
@@ -160,7 +160,7 @@ diff --git a/include/Game/System/FileRipper.hpp b/include/Game/System/FileRipper
 --- a/include/Game/System/FileRipper.hpp
 +++ b/include/Game/System/FileRipper.hpp
 @@ -15,5 +15,7 @@
-     // Legacy entry point requires at least four readable bytes.
+     // Needs at least four readable bytes.
      static s32 checkCompressed(const u8*);
      static void* loadToMainRAM(const char*, u8*, bool, JKRHeap*, AllocDirection);
 +    static void* loadToMainRAM(const char*, u8*, bool, JKRHeap*, AllocDirection, u32* outputSize);

@@ -5,7 +5,7 @@
 #include <utility>
 #include <vector>
 
-// The fixture omits registration in an unrelated scene and tests no movement paths.
+// Leaves out registration in a scene; nothing here moves.
 NameObj::NameObj(const char* name) : mName(name), mFlag(), mExecutorIdx(-1) {}
 NameObj::~NameObj() {}
 void NameObj::init(const JMapInfoIter&) {}
@@ -25,6 +25,6 @@ void sortSmall(s32 count, u32* values, s32* indices) {
     }
 }
 bool normalizeOrZero(TVec3f*) {
-    std::abort(); // Queries in this fixture deliberately leave vector output null.
+    std::abort(); // the tests leave the vector output null
 }
 }

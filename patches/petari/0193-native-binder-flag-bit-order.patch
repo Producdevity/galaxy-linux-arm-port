@@ -9,8 +9,8 @@
 -        u8 _2 : 1;
 -        u8 _3 : 1;
 -        u8 _4 : 1;
-+        // Native: declared last to first, so _0 is the top bit as on the console;
-+        // LiveActorUtil sets and clears these bits through the raw byte.
++        // Last to first, so _0 is the top bit as on the console; LiveActorUtil sets and clears
++        // these bits through the raw byte.
 +        u8 : 2;
          u8 _5 : 1;
 +        u8 _4 : 1;

@@ -1,11 +1,11 @@
-// The audio DSP: Starlet's model of the game's JAudio2 microcode (starlet::dsp) behind the SDK's
-// DSP calls. JAudio's own driver (dsptask.cpp, dspproc.cpp, osdsp.cpp, osdsp_task.cpp) talks to it
-// through the mailbox; its interrupt handler runs on a thread of its own under the interrupt gate.
+// Starlet's model of the game's JAudio2 microcode (starlet::dsp) behind the SDK's DSP calls.
+// JAudio's own driver talks to it through the mailbox; its interrupt handler runs on a thread of
+// its own under the interrupt gate.
 //
-// The DSP addresses game memory at physical addresses: the primary arena from 0, the secondary
-// arena (its first part is the alternate ARAM that holds the wave data) and the JAudio tables after
-// it. DMA converts between the microcode's big-endian words and the native layout of what it
-// reaches: wave data is big-endian as loaded, voices and effect lines are native structures.
+// The DSP's physical addresses: the primary arena from 0, the secondary arena (its first part is
+// the alternate ARAM with the wave data), then the JAudio tables. DMA converts between the
+// microcode's big-endian words and the native layout: wave data is big-endian as loaded, voices and
+// effect lines are native structures.
 //
 // Development: GALAXY_DSP_RECORD=FILE records what the CPU hands the model, for Starlet's
 // tools/dsp_replay; GALAXY_DSP_STATS=1 logs the model's CPU time every 10 s.
@@ -48,8 +48,8 @@ using starlet::dsp::DmaData;
     std::abort();
 }
 
-// The DSP control register: the DSP, ARAM and AI interrupt bits (0x80, 0x20, 0x08) are
-// acknowledged by writing 1; PIINT (0x2) interrupts the DSP.
+// The DSP control register: the DSP, ARAM and AI interrupt bits (0x80, 0x20, 0x08) are acknowledged
+// by writing 1; PIINT (0x2) interrupts the DSP.
 constexpr u16 kControlAcknowledge = 0xA8;
 constexpr u16 kControlCpuInterrupt = 0x2;
 // As the boot ROM leaves it: DSP, ARAM and AI interrupts unmasked.
@@ -107,7 +107,6 @@ public:
             if (host >= span.host && host - span.host < span.size) return span.dsp + std::uint32_t(host - span.host);
         contract("game memory outside the DSP's reach");
     }
-    // The span holding [address, address + bytes), or nullptr.
     const Span* find(std::uint32_t address, std::uint32_t bytes) const {
         for (const Span& span : spans_)
             if (address >= span.dsp && address - span.dsp <= span.size && bytes <= span.size - (address - span.dsp))
@@ -131,7 +130,6 @@ private:
 AddressMap address_map;
 std::atomic<bool> address_map_ready{false};
 
-// DMA between DSP words and game memory. The layout follows from the span and the data kind.
 class Memory {
 public:
     static bool read(std::uint32_t address, std::uint16_t* words, std::uint32_t count, DmaData data) {
@@ -193,7 +191,7 @@ public:
     }
 
 private:
-    // The words of a voice DMA from address; the halves of 32-bit fields swap places.
+    // The halves of 32-bit fields swap places.
     class VoiceWords {
     public:
         VoiceWords(std::uint32_t address, const Span& span)
@@ -275,10 +273,10 @@ public:
     }
 
 private:
-    // Memory as the DSP's DMA reads it, big-endian at its DSP address.
+    // Big-endian, as the DSP's DMA reads it.
     const std::uint8_t* fill(std::uint32_t address, std::uint32_t bytes, DmaData data) {
         std::uint8_t* out = shadow_.data() + address;
-        // Wave data: byte runs of any length and alignment.
+        // Byte runs of any length and alignment.
         if (const std::uint8_t* wave = data == DmaData::samples ? Memory::direct(address, bytes) : nullptr) {
             std::memcpy(out, wave, bytes);
             return out;
@@ -416,8 +414,8 @@ public:
         control_ = u16(value & ~(kControlAcknowledge | kControlCpuInterrupt));
         if (model_) model_->cpu_interrupt();
     }
-    // Every caller polls this in a loop. The interrupt handler polls for the mail after the one it
-    // took; blocking leaves the core to the model's thread, which sends it.
+    // Every caller polls this in a loop, so it blocks to leave the core to the model's thread,
+    // which sends the mail.
     bool mail_waiting() {
         std::unique_lock<std::mutex> lock(mutex_);
         if (from_dsp_.empty()) {
@@ -508,7 +506,7 @@ std::uint32_t dsp_address(const void* pointer) {
 void shutdown_native_dsp() noexcept { dsp.shutdown(); }
 }
 
-// The SDK's DSP calls. JAudio runs only its own task, so tasks never switch.
+// JAudio runs only its own task, so tasks never switch.
 DSPTaskInfo* __DSP_curr_task;
 DSPTaskInfo* __DSP_first_task;
 

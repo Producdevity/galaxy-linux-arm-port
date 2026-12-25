@@ -5,8 +5,8 @@
  }
  
 -// Gets the arg-th bool of TalkDirector's booleans, which start at 0x70
-+// The arg-th of TalkDirector's 28 booleans, which follow each other from byte 0x70 of the
-+// console layout: indexed by member, since pointers before them move that offset here.
++// TalkDirector's 28 booleans, which start at byte 0x70 of the console layout: indexed by member,
++// since pointers before them move that offset here.
 +static bool TalkDirector::* const sBranchResults[] = {
 +    &TalkDirector::mIsKinopioExplorerRescued,
 +    &TalkDirector::mIsKinopioExplorerOrganize,

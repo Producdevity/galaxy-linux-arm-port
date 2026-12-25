@@ -4,7 +4,7 @@
          /* 0x0C */ const Point* rel_table;
          /* 0x10 */ f32 mScale;
          /* 0x14 */ f32 _14;
-+        // Native: tables named by a sequence envelope command stay in big-endian sequence data.
++        // Tables named by a sequence envelope command stay big-endian.
 +        bool mBigEndianTable;
      };
  

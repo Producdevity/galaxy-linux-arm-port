@@ -67,7 +67,7 @@ u32 ARAlloc(u32 amount) {
 void ARQInit() {
     std::lock_guard<std::mutex> lock(transfer_mutex);
     require_initialized();
-    // Native transfers complete on the requesting thread; no interrupt queue is needed.
+    // Transfers complete on the requesting thread, so there is no interrupt queue.
 
 }
 void ARStartDMA(u32 direction,std::uintptr_t source,std::uintptr_t destination,u32 length) {

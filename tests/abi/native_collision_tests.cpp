@@ -26,7 +26,7 @@ void require(bool value, const char *reason) {
         throw std::runtime_error(reason);
 }
 }
-// Geometry-only tests have no scene camera; an unexpected dependency must fail.
+// Geometry-only tests have no scene camera; an unexpected use must fail.
 namespace MR {
 CollisionDirector *getCollisionDirector() { std::abort(); }
 void registerCameraCode(u32) { std::abort(); }

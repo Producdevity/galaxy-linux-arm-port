@@ -5,8 +5,8 @@
 
 namespace galaxy::assets::detail {
 
-// read() supplies only physical input bytes and throws on exhaustion.
-// The destination contains the entire requested output, including back-references.
+// read() returns input bytes and throws when they run out. The destination holds the entire
+// requested output.
 template <class Read, class Checkpoint>
 void decode_yaz0_payload(Read read, std::uint8_t* output, std::size_t output_size, Checkpoint checkpoint) {
     if (!output && output_size)
@@ -31,7 +31,7 @@ void decode_yaz0_payload(Read read, std::uint8_t* output, std::size_t output_siz
                 count = read() + 18u;
             if (distance > written)
                 throw AssetError("Yaz0 back-reference before output");
-            // Pinned JKR/FileRipper stop the final run at the requested size.
+            // JKR and FileRipper stop the final run at the requested size.
             count = std::min(count, output_size - written);
             for (std::size_t i = 0; i < count; ++i) {
                 output[written] = output[written - distance];

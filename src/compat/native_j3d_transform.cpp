@@ -12,7 +12,7 @@ void J3DPSCalcInverseTranspose(Mtx source, Mtx33 destination) {
 
 void J3DScaleNrmMtx(Mtx matrix, const Vec& scale) {
     for (unsigned row = 0; row < 3; ++row) {
-        // The PPC 3x4 routine reloads scale before each row's stores.
+        // The PowerPC 3x4 routine reloads scale before each row's stores.
         const Vec factors = scale;
         const f32 x = matrix[row][0] * factors.x;
         const f32 y = matrix[row][1] * factors.y;
@@ -35,7 +35,7 @@ void J3DScaleNrmMtx33(Mtx33 matrix, const Vec& scale) {
 }
 
 void J3DMtxProjConcat(Mtx left, Mtx right, Mtx destination) {
-    // Petari's effect matrices provide four rows despite the decayed Mtx parameter.
+    // Petari's effect matrices have four rows despite the Mtx parameter.
     for (unsigned row = 0; row < 3; ++row) {
         const f32 a = left[row][0], b = left[row][1], c = left[row][2], d = left[row][3];
         for (unsigned column = 0; column < 4; column += 2) {

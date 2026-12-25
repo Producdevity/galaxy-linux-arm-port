@@ -3,7 +3,7 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-# Port layers that build only against the Wii SDK, JSystem and nw4r (README, "Source layout").
+# Port layers that build only against the Wii SDK, JSystem and nw4r (README, "Layout").
 PLATFORM_LAYERS = ("assets", "compat", "graphics", "platform", "setup")
 SOURCE_SUFFIXES = {".c", ".cpp", ".h", ".hpp", ".inc"}
 # Galaxy's own code in Petari, and the port's game layer built on it.

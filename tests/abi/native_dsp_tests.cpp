@@ -48,8 +48,8 @@ void wait_blocks(unsigned count) {
     }
 }
 
-// Renders subframes the way the audio thread drives them; the following acknowledged command
-// orders after the frame end, so the output is complete on return.
+// Renders subframes the way the audio thread drives them; the command that follows is acknowledged
+// after the frame end, so the output is complete on return.
 void render(unsigned subframes, s16* left, s16* right) {
     const unsigned first = blocks.load();
     JASDsp::syncFrame(subframes, galaxy::platform::dsp_address(left), galaxy::platform::dsp_address(right));

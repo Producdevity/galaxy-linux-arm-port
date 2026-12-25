@@ -28,7 +28,8 @@ std::uint32_t game_window = 0;
 int image_across = 4, image_down = 3;
 SDL_FingerID game_finger = 0;
 bool game_tracked = false;
-// SDL_TouchFingerEvent gained windowID in 2.0.12; the build's headers predate it, the devices' SDL has it.
+// SDL_TouchFingerEvent gained windowID in 2.0.12; the build's headers predate it, the devices' SDL
+// has it.
 struct FingerEvent {
     Uint32 type, timestamp;
     SDL_TouchID touchId;

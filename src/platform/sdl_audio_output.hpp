@@ -2,8 +2,8 @@
 #include "platform/native_ai.hpp"
 #include "starlet/host/audio_output.hpp"
 namespace galaxy::platform {
-// The AI DMA's output: starlet::host::AudioOutput pulls the game's samples on its own clock
-// (src/host/host.md in Starlet). Create and destroy outside native critical sections.
+// starlet::host::AudioOutput pulls the game's samples on its own clock (src/host/host.md in
+// Starlet). Create and destroy outside critical sections.
 class SdlAudioOutput final : public AudioBackend {
 public:
     SdlAudioOutput() = default;

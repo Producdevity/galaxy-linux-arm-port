@@ -53,7 +53,7 @@ BcsvView::BcsvView(ByteView source) : source_(source) {
 
 std::uint32_t BcsvView::hash_name(std::string_view name) noexcept {
     std::uint32_t hash = 0;
-    // Petari JGadget hashes signed char values on the original target.
+    // Petari's JGadget hashes signed char values.
     for (unsigned char c : name) {
         if (c == 0) break;
         const auto signed_byte = c < 128 ? std::int32_t(c) : std::int32_t(c) - 256;

@@ -14,7 +14,7 @@ public:
     using std::runtime_error::runtime_error;
 };
 
-// Slices retain immutable storage. Views returned by cstring require a live slice.
+// Slices share ownership of the storage. Views returned by cstring need a live slice.
 class Bytes {
 public:
     Bytes();

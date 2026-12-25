@@ -9,7 +9,7 @@ extern "C" {
 
 int galaxy_gx_sdk_guard(void);
 void galaxy_gx_request_abort(void);
-// Runs the draw-sync callbacks the native GX still defers; owner thread only.
+// Owner thread only.
 void galaxy_gx_complete_draw_syncs(void);
 void galaxy_gx_register_framebuffer(void* data, size_t capacity);
 void galaxy_gx_clear_efb(int x, int y, int width, int height, uint8_t r, uint8_t g, uint8_t b, uint8_t a);

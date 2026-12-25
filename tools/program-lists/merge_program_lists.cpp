@@ -1,7 +1,6 @@
-// Adds the programs of program lists recorded on devices (smg/shadercache/programs.list)
-// to the shipped list. Entries are planned as the game's shader builder plans them, so
-// two entries that generate the same shaders count once and entries this build cannot
-// plan are left out. The shipped list keeps its entries and order; new ones follow.
+// Adds the programs of program lists recorded on devices (smg/shadercache/programs.list) to the
+// shipped list. Two entries that generate the same shaders count once, and entries this build
+// cannot plan are left out. The shipped list keeps its entries and order.
 // Usage: galaxy_merge_program_lists SHIPPED_LIST RECORDED_LIST...
 #include "starlet/gx/direct.hpp"
 #include "starlet/gx/gles/program_builder.hpp"
@@ -16,8 +15,8 @@
 using namespace starlet::gx;
 
 namespace {
-// The vertex and fragment sources the entry builds, or the entry itself for one of the renderer's own
-// programs; empty when it cannot be planned.
+// The sources the entry builds, or the entry itself for one of the renderer's own programs; empty
+// when it cannot be planned.
 std::string program_sources(std::vector<std::uint32_t> words) {
     if (words.size() == 4 && words[0] == internal_program_word)
         return std::string(reinterpret_cast<const char*>(words.data()), words.size() * sizeof words[0]);

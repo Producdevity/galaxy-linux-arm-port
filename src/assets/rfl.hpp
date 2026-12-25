@@ -13,6 +13,6 @@ class RflBundle {
   private:
     ByteView source_;
 };
-// Metadata and vertex scalars become native; texture pixels and primitive bytes stay canonical.
+// Metadata and vertex scalars become native; texture pixels and primitive bytes stay big-endian.
 void native_rfl_resource(ByteView, unsigned archive, void* destination, std::size_t capacity);
 }

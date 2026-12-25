@@ -45,7 +45,7 @@
  }
  
  bool CameraAnim::loadBin(u8* pFile) {
-+    // Native byte order in place, marked "ANDN"; a copy per load filled the solid scene heap.
++    // Converted in place: a copy per load filled the solid scene heap.
 +    pFile = galaxy::compat::native_camera_animation(pFile, galaxy::compat::resolve_native_resource_size(pFile));
      CanmFileHeader* pHeader = reinterpret_cast< CanmFileHeader* >(pFile);
  

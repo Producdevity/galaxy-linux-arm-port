@@ -83,8 +83,8 @@ void ownership(JKRExpHeap* heap) {
         child->freeAll();require(context.source_count()==0&&child->getTotalFreeSize()==child_before,"scene disposal releases font metadata and source leases");
     }
     child->destroy();
-    // A release that leaves a hole in the token space records it in host storage, never in
-    // the scene heap that happens to be active, which may be destroyed while it is listed.
+    // A release that leaves a hole in the token space records it in host storage, not in the active
+    // scene heap, which may be destroyed while it is listed.
     {
         auto* scene=JKRExpHeap::create(65536,heap,false);require(scene,"registry scene heap");
         std::array<std::array<u8,32>,3> blocks{};std::array<NativeSource,3> sources;

@@ -41,8 +41,8 @@ std::string read_text(const std::string& path) {
 }
 bool exists(const std::string& path) { struct stat info {}; return ::lstat(path.c_str(), &info) == 0; }
 
-// Synthetic Wii RVZ (compression NONE, 32 KiB chunks): raw disc header area with a
-// partition table, a raw partition header, and eight partition data sectors.
+// Synthetic Wii RVZ (compression NONE, 32 KiB chunks): raw disc header area with a partition table,
+// a raw partition header, and eight partition data sectors.
 struct Disc {
     static constexpr std::uint32_t partition = 0x50000, data = partition + 0x20000, sectors = 8;
     Bytes raw = Bytes(partition + 0x20000), part = Bytes(sectors * 0x7c00);

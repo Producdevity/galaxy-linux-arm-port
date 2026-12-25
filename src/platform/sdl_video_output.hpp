@@ -8,7 +8,7 @@ namespace galaxy::platform {
 class SdlVideoOutput final : public VideoBackend {
   public:
     SdlVideoOutput(SDL_Window *, starlet::gx::GlesRenderer &);
-    // Retraces require the game thread's live NativeGx binding and current GL context.
+    // Needs the game thread's NativeGx binding and the current GL context.
     void retrace(const VideoOutput &) override;
 
   private:

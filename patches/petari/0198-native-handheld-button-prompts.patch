@@ -16,7 +16,7 @@
          auto pFont = std::make_unique<nw4r::ut::ResFont>();
          void* resource = pArchive->getResource(pName);
          const s32 size = pArchive->getResSize(resource);
-+        // Native: the picture font's Wii buttons become the handheld's (platform/button_prompts.hpp).
++        // Draws the handheld's buttons over the Wii's (platform/button_prompts.hpp).
 +        if (size > 0 && !std::strcmp(pName, "/PictureFont.brfnt"))
 +            galaxy::platform::draw_button_glyphs(resource, static_cast<std::size_t>(size));
          if (size < 0 || !pFont->SetResource(resource, static_cast<std::size_t>(size))) {
@@ -31,12 +31,11 @@
  #include <JSystem/JKernel/JKRArchive.hpp>
  #include <JSystem/JKernel/JKRFileFinder.hpp>
  #include <cstdio>
-@@ -129,6 +130,12 @@ void LayoutHolder::initializeArc() {
+@@ -129,6 +130,11 @@ void LayoutHolder::initializeArc() {
      }
  
      mount(nullptr);
 +
-+    // Native: the talk icon's A button matches the handheld glyphs (platform/button_prompts.hpp).
 +    for (const char* name : {"myiconabutton00.tpl", "myiconabutton01.tpl"}) {
 +        u32 size = 0;
 +        if (void* texture = GetResource('timg', name, &size)) galaxy::platform::draw_button_texture(name, texture, size);
@@ -54,11 +53,10 @@
  #include <JSystem/JKernel/JKRArchive.hpp>
  
  #define SYSTEMMESSAGE_ARC "/Memory/SystemMessage.arc"
-@@ -15,6 +16,8 @@ struct NativeMessageData {
+@@ -15,6 +16,7 @@ struct NativeMessageData {
      std::vector<TalkNode> nodes;
      NativeMessageData(const void* message, std::size_t messageSize, const void* ids, std::size_t idsSize)
          : file(galaxy::assets::Bytes::copy(message, messageSize), galaxy::assets::Bytes::copy(ids, idsSize)) {
-+        // Native: prompts name the handheld's controls (platform/button_prompts.hpp).
 +        galaxy::platform::adapt_button_prompts(file);
          for (const auto& decoded : file.nodes()) {
              TalkNode node{};

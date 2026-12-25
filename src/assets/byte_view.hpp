@@ -6,7 +6,7 @@
 
 namespace galaxy::assets {
 
-// Nonowning: the caller keeps this entire span live and immutable for every view.
+// Nonowning: the bytes must stay live and unchanged.
 class ByteView {
 public:
     ByteView() = default;

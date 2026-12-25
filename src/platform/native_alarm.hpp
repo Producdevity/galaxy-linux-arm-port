@@ -2,10 +2,10 @@
 #include <revolution/os/OSAlarm.h>
 
 namespace galaxy::platform {
-// Bootstrap after the native clock; shutdown after alarm producers stop, outside
-// native interrupt/scheduler scopes. Alarm storage lives until cancel or stop.
-// Callbacks run serially with native scheduling disabled and null OSContext.
-// They must not block or call GLES; cancel/rearm and user-data APIs are allowed.
+// Start after the native clock; stop after alarm producers, outside interrupt and scheduler scopes.
+// Alarm storage lives until cancel or stop.
+// Callbacks run one at a time with scheduling disabled and a null OSContext. They must not block or
+// call GLES; cancel, rearm and user-data calls are allowed.
 void start_native_alarms();
 void stop_native_alarms();
 class ScopedAlarm {

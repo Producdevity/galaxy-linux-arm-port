@@ -15,7 +15,7 @@ target_include_directories(petari_headers INTERFACE
     "${PETARI_SOURCE_DIR}/libs/Runtime/include"
 )
 target_compile_features(petari_headers INTERFACE cxx_std_17)
-# Match pinned Petari configure.py; undefined region symbols select wrong branches.
+# As in Petari's configure.py; undefined region symbols select wrong branches.
 file(READ "${CMAKE_SOURCE_DIR}/third_party/petari.lock.json" petari_lock)
 string(JSON petari_region GET "${petari_lock}" region)
 if(NOT petari_region STREQUAL "RMGE01")
@@ -23,14 +23,14 @@ if(NOT petari_region STREQUAL "RMGE01")
 endif()
 target_compile_definitions(petari_headers INTERFACE
     RMGJ01=0 RMGE01=1 RMGP01=2 RMGK01=3 SHIELD=4 VERSION=RMGE01)
-# Legacy register annotations have no semantics on the native compiler.
+# Register annotations mean nothing to the native compiler.
 target_compile_options(petari_headers INTERFACE
     "$<$<COMPILE_LANG_AND_ID:C,Clang,AppleClang,GNU>:-fsigned-char>"
     "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-fsigned-char>"
     "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-Wno-register>"
 )
 
-# These are census categories, not lists of sources approved for linking.
+# Categories for the source census, not lists of linked sources.
 file(GLOB_RECURSE PETARI_GAME_SOURCES CONFIGURE_DEPENDS
     "${PETARI_SOURCE_DIR}/src/Game/*.cpp")
 file(GLOB_RECURSE PETARI_ENGINE_SOURCES CONFIGURE_DEPENDS
@@ -46,7 +46,7 @@ file(GLOB_RECURSE PETARI_COMPILER_RUNTIME_EXCLUDED_SOURCES CONFIGURE_DEPENDS
     "${PETARI_SOURCE_DIR}/src/Runtime/*"
     "${PETARI_SOURCE_DIR}/src/MetroTRK/*")
 
-# Native object coverage used by the ABI tests. Grow only with reviewed seams.
+# Built for the ABI tests.
 set(PETARI_ABI_TEST_SOURCES
     "${PETARI_SOURCE_DIR}/src/JSystem/JSupport/JSUList.cpp"
 )
@@ -78,7 +78,7 @@ add_library(petari_native_math STATIC
     "${PETARI_SOURCE_DIR}/src/JSystem/JMath/JMATrigonometric.cpp")
 target_link_libraries(petari_native_math PUBLIC petari_headers)
 target_include_directories(petari_native_math PUBLIC "${CMAKE_SOURCE_DIR}/src")
-# Native instruction replacements spell fused operations explicitly.
+# These sources spell fused operations explicitly.
 target_compile_options(petari_native_math PRIVATE
     "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-ffp-contract=off>")
 

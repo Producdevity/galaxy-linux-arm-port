@@ -23,8 +23,8 @@ bool in_game_arena(const void* pointer) noexcept {
     return false;
 }
 
-// Heap memory outside the game arenas, listed exactly: the bounds above may cover host
-// memory, and searching every heap for each host pointer freed is costly.
+// Heap memory outside the game arenas, listed exactly: the bounds above may cover host memory, and
+// searching every heap for each host pointer freed is costly.
 constexpr std::size_t outside_limit = 64;
 std::atomic<std::uintptr_t> outside_spans[outside_limit][2];
 std::atomic<std::size_t> outside_count{0};
@@ -187,8 +187,8 @@ void release_owned_allocation(void* pointer) noexcept {
             heap->free(pointer);
             return;
         }
-        // Like JKRHeap::free: arena memory no live heap owns went with its heap
-        // during teardown. Heap bounds are conservative and may cover host memory.
+        // Like JKRHeap::free: arena memory no live heap owns went with its heap during teardown.
+        // Heap bounds may cover host memory.
         if (in_game_arena(pointer)) return;
     }
     std::free(pointer);

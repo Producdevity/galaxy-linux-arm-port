@@ -35,7 +35,6 @@ foreach(target IN LISTS petari_native_targets)
 endforeach()
 list(REMOVE_DUPLICATES petari_native_game_sources)
 
-# These compile targets retain unresolved platform services for the executable.
 # Game logic advances every retrace; frames draw at most every GALAXY_RENDER_INTERVAL-th retrace.
 set(GALAXY_RENDER_INTERVAL 1 CACHE STRING "Minimum retraces per rendered frame (1 or 2)")
 if(NOT GALAXY_RENDER_INTERVAL MATCHES "^[12]$")

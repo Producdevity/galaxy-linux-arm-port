@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 using CommandPool = JASTaskThread::ThreadMemPool;
-// Fixture boundaries: scheduling tests use the real task producer/consumer and pool.
+// The scheduling tests use the real task producer, consumer and pool.
 CommandPool* JASKernel::sCommandHeap;
 CommandPool* JASKernel::getCommandHeap() { return sCommandHeap; }
 void JASCalc::bcopy(const void* source, void* destination, u32 size) { std::memcpy(destination, source, size); }

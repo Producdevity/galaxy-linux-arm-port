@@ -13,6 +13,6 @@ class AudioResourceScope {
     assets::ByteView bytes_;
     const AudioResourceScope *previous_;
 };
-// A pointer must belong to a live BAA dispatch span or an exact native resource.
+// The pointer must belong to a live BAA dispatch span or a native resource.
 assets::ByteView audio_resource_view(const void *);
 } // namespace galaxy::compat

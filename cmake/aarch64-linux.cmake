@@ -10,8 +10,7 @@ set(CMAKE_C_COMPILER "${GALAXY_CLANG}")
 set(CMAKE_CXX_COMPILER "${GALAXY_CLANGXX}")
 set(CMAKE_C_COMPILER_TARGET aarch64-linux-gnu)
 set(CMAKE_CXX_COMPILER_TARGET aarch64-linux-gnu)
-# Handheld targets are Cortex-A53: tune for the in-order core and apply its
-# multiply-accumulate (835769) and ADRP (843419) erratum workarounds.
+# The -mfix flags work around Cortex-A53 errata 835769 (multiply-accumulate) and 843419 (ADRP).
 set(galaxy_cpu_flags "-mcpu=cortex-a53 -mfix-cortex-a53-835769")
 set(CMAKE_C_FLAGS_INIT "--no-default-config --gcc-toolchain=${GALAXY_SYSROOT}/usr ${galaxy_cpu_flags}")
 set(CMAKE_CXX_FLAGS_INIT "--no-default-config --gcc-toolchain=${GALAXY_SYSROOT}/usr ${galaxy_cpu_flags}")

@@ -186,7 +186,8 @@ InstrumentBankMetadata read_ibnk(ByteView bytes) {
             list = chunk;
             has_list = true;
         }
-        // Petari limits chunk starts by mSize; original final LIST payloads can extend it.
+        // Petari limits chunk starts by mSize; the payload of an original final LIST can extend
+        // past it.
         at = (at + 8 + std::size_t(n) + 3) & ~std::size_t(3);
     }
     if (!has_env || !has_osc || !has_list)

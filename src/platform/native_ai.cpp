@@ -1,5 +1,5 @@
-// The AI DMA is starlet::ai's model. Galaxy binds it: the SDK passes host pointers, and the DMA
-// callback runs on the output thread under the interrupt gate, as a console interrupt would.
+// Binds starlet::ai's model of the AI DMA: the SDK passes host pointers, and the DMA callback runs
+// on the output thread under the interrupt gate.
 #define STARLET_SDK_TYPES_ONLY
 #include "starlet/ai/platform.hpp"
 #undef STARLET_SDK_TYPES_ONLY
@@ -70,7 +70,7 @@ void open_output(unsigned rate, starlet::host::AudioPull source, void* context) 
     galaxy::compat::HostAllocationScope host;
     model_pull = source;
     model_context = context;
-    // SdlAudioOutput requires a non-null context; pull reads the model's from model_context.
+    // SdlAudioOutput requires a non-null context.
     backend().configure(rate, pull, &model_context);
 }
 void close_output() {

@@ -16,8 +16,8 @@
  
 -    if (stopSound) {
 -        MR::stopAllSound(0);
-+    // The console ran this worker only while the main thread idled. Stopping sounds here
-+    // would race the main thread's audio update, which reads the BGM stream handles.
++    // The console ran this worker only while the main thread idled. Stopping sounds here would race
++    // the main thread's audio update, which reads the BGM stream handles.
 +    if (stopSound && MR::startFunctionAsyncExecuteOnMainThread(
 +                         MR::Functor(this, &GameSystemSceneController::stopAllSoundOnMainThread), "StopAllSound")) {
 +        MR::waitForEndFunctionAsyncExecute("StopAllSound");

@@ -23,7 +23,7 @@ diff --git a/libs/RVL_SDK/include/revolution/os/OSFastCast.h b/libs/RVL_SDK/incl
 +}
 +#endif
  
-+// Native helpers implement the fixed, zero-scale GQR2-5 configuration directly.
++// GQR2-5 hold the SDK's fixed, zero-scale integer formats.
  static inline void OSInitFastCast(void) {
  #ifdef __MWERKS__
      asm

@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 namespace { JKRExpHeap* stationed_heap; }
-// Fixture bootstrap bindings; executor, functor templates, heap and OS code are real.
+// Test bindings; executor, functor templates, heap and OS code are real.
 namespace MR {
 JKRHeap* getCurrentHeap() { return JKRHeap::getCurrentHeap(); }
 JKRExpHeap* getStationedHeapNapa() { return stationed_heap; }

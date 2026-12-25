@@ -11,7 +11,7 @@
      mSpkRes = MR::receiveArchive(AudSpeakerWrap::getResName());
      mJaiRemixSeqRes = MR::receiveArchive(sJaiRemixArc);
 -}
-+    // JAU assigns all remaining parent audio storage to its section heap.
++    // JAU gives all remaining parent audio storage to its section heap.
 +    for (auto* archive : {mJaiChordRes, mJaiMeRes, mJaiRemixSeqRes})
 +        if (archive) galaxy::compat::materialize_archive_resources(*archive);
 +}

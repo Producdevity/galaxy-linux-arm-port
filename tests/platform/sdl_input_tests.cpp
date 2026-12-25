@@ -68,8 +68,8 @@ void verify_kpad_pointer(int index,SDL_Joystick* joystick,SetButton set_button,S
 }
 
 }
-// Mirrors WPadHVSwing: a swing while the latest acceleration is at least 1 g away
-// from the sample 20 before it, checked once per frame; Mario spins on its rising edge.
+// As WPadHVSwing: a swing while the latest acceleration is at least 1 g away from the sample 20
+// before it, checked once per frame; Mario spins on its rising edge.
 void verify_kpad_spin(int index,SDL_Joystick* joystick,SetButton set_button,SetAxis set_axis){
     for(int i=0;i<SDL_CONTROLLER_BUTTON_MAX;++i)set_button(joystick,i,0);
     for(int i=0;i<SDL_CONTROLLER_AXIS_MAX;++i)set_axis(joystick,i,0);
@@ -107,7 +107,7 @@ void verify_kpad_spin(int index,SDL_Joystick* joystick,SetButton set_button,SetA
     root->destroy();require(galaxy::compat::reset_heap_arena_configuration(),"spin fixture teardown");work_heap=nullptr;
 }
 int main() {
-    // The production backend supports SDL 2.0.9; this fixture needs the runtime's newer virtual-device API.
+    // The port runs on SDL 2.0.9; this test needs a newer virtual-device API.
     const auto attach = reinterpret_cast<int (*)(SDL_JoystickType,int,int,int)>(dlsym(RTLD_DEFAULT,"SDL_JoystickAttachVirtual"));
     const auto detach = reinterpret_cast<int (*)(int)>(dlsym(RTLD_DEFAULT,"SDL_JoystickDetachVirtual"));
     const auto set_button = reinterpret_cast<int (*)(SDL_Joystick*,int,Uint8)>(dlsym(RTLD_DEFAULT,"SDL_JoystickSetVirtualButton"));
@@ -243,7 +243,8 @@ int main() {
         release_all();
     }
     {
-        // A one-stick handheld whose ANALOG_STICKS says two: its mapping leaves the right stick unbound.
+        // A one-stick handheld whose ANALOG_STICKS says two: its mapping leaves the right stick
+        // unbound.
         char guid[33]; SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joystick),guid,sizeof guid);
         std::string buttons=std::string(guid)+",one stick,";
         for(int i=0;i<SDL_CONTROLLER_BUTTON_MAX;++i)

@@ -242,7 +242,7 @@ void automatic_su_state() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
     std::array<std::uint8_t,32> image{}; auto source=context.register_source(image.data(),image.size(),SourceEncoding::canonical_big_endian);
     GXTexObj object; GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_REPEAT,GX_CLAMP,GX_FALSE);
-    // Fixture seeds only the TEV routing cache; its SDK setters belong to the next stage.
+    // Fills the TEV routing cache directly, without its SDK setters.
     __GXData->genMode=0; __GXData->texmapId[0]=0; __GXData->tevTcEnab=1; __GXData->tref[0]=2<<3;
     __GXData->suTs0[2]|=1u<<17; __GXData->suTs1[2]|=1u<<17;
     GXLoadTexObj(&object,GX_TEXMAP0); GXFlush();
@@ -296,8 +296,8 @@ void boundaries() {
     },callback==throw_callback?NativeError::processing_exception:NativeError::reentrant_call);
     run([](NativeGx& context,Sink&){ std::array<u8,32> image{};auto source=context.register_source(image.data(),image.size(),SourceEncoding::canonical_big_endian);
         GXTexObj object;GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);GXSetTexRegionCallback(nullptr);GXLoadTexObj(&object,GX_TEXMAP0); },NativeError::invalid_source);
-    // A token past the 24-bit BP image address: a live 512 MiB source, an address reservation
-    // that is never read, puts the next registration beyond it.
+    // A token past the 24-bit BP image address: a live 512 MiB source, an address reservation that
+    // is never read, puts the next registration beyond it.
     {
         constexpr std::size_t span=0x20000000;
         void* reservation=mmap(nullptr,span,PROT_NONE,MAP_PRIVATE|MAP_ANON,-1,0);

@@ -128,7 +128,7 @@ diff --git a/src/JSystem/JKernel/JKRSolidHeap.cpp b/src/JSystem/JKernel/JKRSolid
 -static void reportFreeBlock(void* ptr) {
 -    JUTWarningConsole_f("free: cannot free memory block (%08x)\n", ptr);
 +void JKRSolidHeap::do_free(void*) {
-+    // The game reclaims solid allocations in groups with freeTail/freeAll.
++    // The game frees solid allocations in groups with freeTail/freeAll.
  }
  
  void JKRSolidHeap::do_freeAll(void) {

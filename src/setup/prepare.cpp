@@ -19,7 +19,8 @@ void carve_embedded(disc::DiscImage& image, const SupportedDisc& contract, const
     const auto directory = work + "/embedded";
     if (::mkdir(directory.c_str(), 0755)) throw disc::DiscError("cannot create " + directory + ": " + std::strerror(errno));
     for (const auto& span : contract.spans) {
-        // Seven text and eleven data sections: file offsets at 0x00, load addresses at 0x48, sizes at 0x90.
+        // Seven text and eleven data sections: file offsets at 0x00, load addresses at 0x48, sizes
+        // at 0x90.
         const std::uint8_t* found = nullptr;
         for (unsigned s = 0; s < 18; ++s) {
             const auto offset = be32(dol.data() + s * 4), address = be32(dol.data() + 0x48 + s * 4), size = be32(dol.data() + 0x90 + s * 4);

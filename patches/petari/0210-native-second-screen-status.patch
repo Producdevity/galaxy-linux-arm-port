@@ -13,13 +13,13 @@ diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
  #include <JSystem/J3DGraphBase/J3DSys.hpp>
  
  namespace {
-@@ -56,6 +60,124 @@
+@@ -56,6 +60,125 @@
          return pScene->isExecScenarioOpeningCamera() || pScene->isExecScenarioStarter() || pScene->isExecStageClearDemo() ||
                 MR::isDemoActive();
      }
 +
-+    // Native: the pause menu's figures for a second screen, computed as
-+    // PauseMenu::appear and PauseMenu::updateStarPane do.
++    // The pause menu's figures for a second screen, computed as PauseMenu::appear and
++    // PauseMenu::updateStarPane do.
 +    u32 sSecondScreenFrame = 0;
 +
 +    void copySecondScreenText(char16_t* pDst, u32 units, const PetariChar16* pSrc) {
@@ -101,8 +101,9 @@ diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
 +
 +        status.star_frame = isInvalidAstroDome ? 0.0f : normalNum + extraStarCount - 1;
 +
-+        // The star select's rows (ScenarioSelectLayout::calcDisplayScenarioNum): normal missions up to the
-+        // first without its star, the hidden ones already found, and the mission being played.
++        // The star select's rows (ScenarioSelectLayout::calcDisplayScenarioNum): normal missions up
++        // to the first without its star, the hidden ones already found, and the mission being
++        // played.
 +        s32 currentNo = MR::getCurrentScenarioNo();
 +        bool isNormalOpen = true;
 +
@@ -138,11 +139,11 @@ diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
  };  // namespace
  
  namespace NrvGameScene {
-@@ -179,6 +301,11 @@
+@@ -179,6 +302,11 @@
          galaxy::platform::note_cutscene_frame();
      }
  
-+    // Native: four logic frames apart, so a counter on the second screen trails by under 70 ms.
++    // Four logic frames apart, so a counter on the second screen trails by under 70 ms.
 +    if (galaxy::platform::second_screen::wanted() && (++::sSecondScreenFrame & 3) == 0) {
 +        ::publishSecondScreenStatus();
 +    }

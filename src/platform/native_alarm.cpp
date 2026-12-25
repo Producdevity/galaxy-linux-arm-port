@@ -125,7 +125,7 @@ void* run(void*) {
                 try { handler(alarm, nullptr); }
                 catch (...) { fail("exception escaped alarm callback"); }
                 if (OSEnableScheduler() != 1) fail("callback left unbalanced scheduler scope");
-                // No access to the borrowed alarm after its callback returns.
+                // The callback may free its alarm, so nothing touches it from here.
             }
         }
         lock.lock();

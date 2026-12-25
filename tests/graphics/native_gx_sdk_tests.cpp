@@ -210,7 +210,7 @@ void recording_without_save_and_signed_writers() {
     GXSetVtxAttrFmt(GX_VTXFMT0,GX_VA_TEX0,GX_TEX_ST,GX_S16,0);
     GXSetVtxDesc(GX_VA_CLR0,GX_DIRECT);
     GXSetVtxAttrFmt(GX_VTXFMT0,GX_VA_CLR0,GX_CLR_RGBA,GX_RGBA8,0);
-    // Observe the writer bytes independently of vertex-order interpretation.
+    // Checks the written bytes, whatever the vertex order means.
     native_gx_c_signed_writers();
     const auto size=GXEndDisplayList();
     require(size==64,"signed writer recording has wrong size");
@@ -389,7 +389,7 @@ void source_palette_reload_and_binding() {
     {
       NativeGxBinding binding(context); direct(); native_gx_c_draw(1);
       native_gx_c_bp(0x64000000u|(region.token()>>5)); native_gx_c_bp(0x65000400);
-      // TLUT loads read memory when decoded, like the GPU's own FIFO processing.
+      // TLUT loads read memory when decoded, as the GPU does.
       require(context.finish(),"first TLUT load decoded");
       const State saved=context.state(); std::uint64_t before=0,after=0;
       require(saved.palette_generation(0,32,before),"first palette generation absent");
@@ -471,7 +471,8 @@ void native_address_index() {
           if(!consistent)break;
       }
       require(consistent&&context.source_count()==0,"the chunk table keeps lookups exact through growth and scattered releases"); }
-    // Regions far apart, regions sharing an index chunk, and writes inside one region or across two.
+    // Regions far apart, regions sharing an index chunk, and writes inside one region or across
+    // two.
     { Sink sink;NativeGx context(sink);NativeGxBinding binding(context);
       std::vector<std::uint8_t> span((32u<<20)+8192);
       auto* first=span.data()+((4096-(reinterpret_cast<std::uintptr_t>(span.data())&4095))&4095);

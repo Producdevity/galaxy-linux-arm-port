@@ -3,9 +3,8 @@
 
 namespace galaxy::platform {
 namespace {
-// Shares of the interval's retraces a cycle's averaged cost may use. Below a whole
-// interval, late frames catch up within it; shortening needs slack for frame-to-frame
-// variation in the shorter one.
+// Shares of the interval's retraces a cycle's averaged cost may use. Late frames catch up within an
+// interval; shortening needs slack for variation between frames.
 constexpr double stay_share = 1.0, shorten_share = 0.9;
 constexpr unsigned initial_headroom = 60, longest_headroom = 480;
 }
@@ -61,8 +60,8 @@ void RenderPacer::end_frame(std::uint64_t busy_ns) noexcept {
     pending_ = false;
     auto& average = drawing_ ? drawn_ns_ : logic_ns_;
     auto& measured = drawing_ ? drawn_measured_ : logic_measured_;
-    // One stall (a load, a shader build) raises an average by at most an eighth of itself;
-    // a lasting change still reaches it within a few frames.
+    // Limits how much one stall (a load, a shader build) raises an average; a lasting change still
+    // reaches it within a few frames.
     double busy = std::min(static_cast<double>(busy_ns), max_interval * retrace_ns_);
     if (measured) busy = std::min(busy, std::max(2 * average, retrace_ns_));
     average = measured ? average + (busy - average) / 8 : busy;

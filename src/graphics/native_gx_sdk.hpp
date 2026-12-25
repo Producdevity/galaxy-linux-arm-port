@@ -17,7 +17,6 @@
 #include <memory>
 
 namespace galaxy::gx {
-// The Starlet GX core types this bridge's interface is written in.
 using starlet::gx::ByteView;
 using starlet::gx::CommandSink;
 using starlet::gx::DisplayCopyBackend;
@@ -36,12 +35,12 @@ using starlet::gx::State;
 using starlet::gx::Status;
 using starlet::gx::TextureCopyBackend;
 
-// Safe from a native alarm callback; the GX owner observes it at completion.
+// Safe from an alarm callback; the GX owner observes it at completion.
 void request_gpu_abort() noexcept;
 
 
-// canonical_big_endian: original GX bytes. native_*: homogeneous native-endian storage,
-// serialized to big-endian words when read. Overlapping registrations are rejected.
+// canonical_big_endian: original GX bytes. native_*: native-endian storage of one type, converted
+// to big-endian when read. Overlapping registrations are rejected.
 enum class SourceEncoding { canonical_big_endian, native_u16, native_u32, native_f32 };
 enum class NativeError {
     none, invalid_source, overlapping_source, source_limit, token_exhausted,
@@ -53,7 +52,7 @@ struct NativeLimits {
     std::size_t max_sources = 16384;
     std::size_t max_source_bytes = 128 * 1024 * 1024;
     std::size_t max_recording_bytes = 16 * 1024 * 1024;
-    // Exclusive end; configurable downward for exhaustion tests. Released ranges are reused.
+    // Exclusive end; tests lower it. Released ranges are reused.
     std::uint32_t token_end = 0x40000000;
     Limits decoder;
 };
@@ -77,23 +76,23 @@ private:
     std::uint32_t token_ = 0;
 };
 
-// Register on the bound GX owner; the returned lease must expire before its bytes.
+// Call on the bound GX owner; the returned lease must expire before its bytes.
 NativeSource register_bound_source(const void*, std::size_t, SourceEncoding);
 NativeSource register_bound_texture_storage(void*, std::size_t);
 std::shared_ptr<const NativeSource> share_bound_source(const void*, std::size_t, SourceEncoding);
 FramebufferView bound_framebuffer(const void*);
-// The bound context's host bloom (NativeGx::begin_bloom); available only with a backend.
+// Available only with a backend (NativeGx::begin_bloom).
 bool bound_bloom_available();
 bool bound_bloom_open();
 void begin_bound_bloom();
 void end_bound_bloom(const EfbBloom&);
-// The bound context's in-place alpha fill (NativeGx::fill_by_alpha).
+// NativeGx::fill_by_alpha on the bound context.
 bool bound_fills_by_alpha();
 void fill_bound_by_alpha(const EfbAlphaFill&);
 
 class NativeGx final : public MemoryReader {
 public:
-    // Borrowed sink and optional GPU backends outlive this context.
+    // The borrowed sink and optional GPU backends must outlive this context.
     explicit NativeGx(CommandSink& sink, NativeLimits limits = {}, GpuCompletionBackend* completion = nullptr,
                       EfbClearBackend* clear = nullptr, DisplayCopyBackend* copy = nullptr, TextureCopyBackend* texture_copy = nullptr,
                       EfbPeekBackend* peek = nullptr);
@@ -101,8 +100,8 @@ public:
     NativeGx(const NativeGx&) = delete;
     NativeGx& operator=(const NativeGx&) = delete;
 
-    // Borrowed, stable allocation-scoped registrations. Owner retains the memory.
-    // Overlapping ranges are rejected, including differing views of one struct.
+    // The caller keeps the memory. Overlapping ranges are rejected, including differing views of
+    // one struct.
     NativeSource register_source(const void* source, std::size_t bytes, SourceEncoding encoding);
     NativeSource register_texture_storage(void*, std::size_t);
     // Shares a live registration with the same base and encoding whose extent covers the request.
@@ -118,15 +117,15 @@ public:
     const State& state() const;
     bool finish();
     void clear_efb(int, int, int, int, std::array<std::uint8_t,4>);
-    // Startup XFB storage remains live through context destruction. At most three buffers.
+    // At most three XFBs, which stay live until the context is destroyed.
     void register_framebuffer(void*, std::size_t);
     FramebufferView framebuffer(const void*) const;
     void copy_display(void*, bool clear);
     void copy_texture(void*, bool clear);
     void peek_depth(std::uint16_t, std::uint16_t, std::uint32_t*);
     void peek_color(std::uint16_t, std::uint16_t, std::uint32_t*);
-    // Host bloom (efb_bloom.hpp), ordered after the commands submitted before each
-    // call. The backend outlives this context; set it before first use, owner thread.
+    // Host bloom (efb_bloom.hpp), ordered after the commands submitted before each call. The
+    // backend outlives this context; set it before first use, owner thread.
     void set_bloom_backend(EfbBloomBackend*);
     bool bloom_available() const;
     bool bloom_open() const;
@@ -141,20 +140,20 @@ public:
     void wait_until_gpu_idle();
     void signal_draw_sync(std::uint16_t token);
     void signal_draw_done();
-    // Waits for the GPU, then runs every deferred draw-sync callback, as the console had
-    // by the end of the frame that issued them. Scene teardown needs this.
+    // Waits for the GPU, then runs every deferred draw-sync callback, as the console had by the end
+    // of the frame that issued them. Scene teardown needs this.
     void complete_draw_syncs();
     std::size_t source_count() const;
     std::size_t source_bytes() const;
 
-    // SDK bridge operations; use the actual patched SDK headers at call sites.
+    // For the SDK bridge.
     bool enter_sdk() noexcept;
     bool begin_resource_callback() noexcept;
     bool end_resource_callback() noexcept;
     std::uint32_t canonical_address(const void* source, std::size_t bytes) noexcept;
     void* canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept;
-    // Real GX reads whatever memory it is given. The game sometimes loads a texture object whose
-    // source it has just freed, so players' builds report the first such call and skip it.
+    // The game sometimes loads a texture object whose source it has just freed, which real GX reads
+    // anyway. Players' builds report the first such call and skip it.
     void forgive_bad_sources() noexcept;
     void write(ByteView bytes) noexcept;
     // write() for the hot SDK paths: appends to the open staging or recording window.
@@ -163,8 +162,9 @@ public:
         write({data, size});
     }
     std::uint32_t array_address(unsigned attribute, const void* source) noexcept;
-    // Records canonical bytes without executing them; end_list pads to 32 bytes and returns the size,
-    // or returns 0 and fails the context on overflow. Nested calls need live canonical registrations.
+    // Records canonical bytes without executing them; end_list pads to 32 bytes and returns the
+    // size, or returns 0 and fails the context on overflow. Nested calls need live canonical
+    // registrations.
     void begin_list(void* destination, std::size_t capacity) noexcept;
     std::uint32_t end_list() noexcept;
     void call_list(const void* source, std::size_t bytes) noexcept;
@@ -177,24 +177,22 @@ public:
     std::array<std::uint16_t, 5> poke_registers() const;
     void set_poke_register(unsigned, std::uint16_t);
 
-    // Worker mode, owner thread only. start runs first on the new decode thread
-    // (make the GL context current there); stop runs last on it. Afterwards every
-    // decode and backend call happens on that thread in submission order; SDK
-    // calls only stage FIFO bytes. Completion waits, EFB reads and source
-    // releases drain it. Stop before destroying backends or unbinding.
+    // Worker mode, owner thread only. start runs first on the new decode thread (make the GL
+    // context current there), stop last. In between, every decode and backend call happens on that
+    // thread in submission order. Completion waits, EFB reads and source releases drain it. Stop
+    // before destroying backends or unbinding.
     void start_worker(std::function<void()> start, std::function<void()> stop);
     void stop_worker();
-    // Runs call on the decode thread after everything submitted so far. Construct
-    // the callable under HostAllocationScope; it must not allocate from game heaps.
+    // Runs call on the decode thread after everything submitted so far. Construct the callable
+    // under HostAllocationScope; it must not allocate from game heaps.
     void post(std::function<void()> call);
-    // post and wait for it; exceptions from call are rethrown here.
+    // Exceptions from call are rethrown here.
     void run_sync(const std::function<void()>& call);
     // Waits until the decode thread has processed everything submitted so far.
     void drain();
 private:
     friend class NativeGxBinding;
-    // Owner-thread write window into the stage or the recording buffer, open only
-    // while plain writes need no checks; see open_window.
+    // Owner-thread write window into the stage or the recording buffer; see open_window.
     std::uint8_t* window_ = nullptr;
     std::size_t window_room_ = 0;
     bool window_recording_ = false;
@@ -205,25 +203,24 @@ private:
     struct Job;
     void push_job(Job&&);
     void run_job(Job&) noexcept;
-    // Reports unregistered writable ranges to the texture-copy backend, queued to
-    // the worker unless here is set (already on the decode thread).
+    // Reports unregistered writable ranges to the texture-copy backend; here: already on the decode
+    // thread.
     void release_writable(bool here = false);
-    // Runs a backend operation inline, or on the worker (waiting when wait is set).
+    // Runs a backend operation inline or on the worker.
     void backend(std::function<void()> call, bool wait);
-    // Runs draw-sync callbacks deferred against EFB snapshots, in token order:
-    // those from earlier frames, or all of them.
+    // Runs draw-sync callbacks deferred against EFB snapshots, in token order: those from earlier
+    // frames, or all of them.
     void run_deferred_syncs(bool all = false);
-    // Checks an SDK peek and reads the EFB depth or colour for it; the caller
-    // publishes the value to output.
+    // Checks an SDK peek and reads the EFB depth or colour for it; the caller publishes the value
+    // to output.
     std::uint32_t peek_efb(std::uint16_t x, std::uint16_t y, const std::uint32_t* output, bool color);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
 
-// Exactly one binding in the process. SDK calls, source registration and callbacks
-// stay on its thread. A worker may retire a lease before freeing its backing bytes.
-// Unbound SDK writers are programming errors and terminate.
-// Destroy the binding before its NativeGx. Call finish at submission boundaries.
+// One binding per process. SDK calls, source registration and callbacks stay on its thread; a
+// worker may retire a lease before freeing its bytes. SDK writes without a binding terminate.
+// Destroy the binding before its NativeGx.
 class NativeGxBinding {
 public:
     explicit NativeGxBinding(NativeGx& context);

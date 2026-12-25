@@ -15,7 +15,7 @@ inline void inherited_state() {
     GXLoadPosMtxImm(identity,GX_PNMTX0); GXLoadNrmMtxImm(identity,GX_PNMTX0);
     GXLoadTexMtxImm(identity,GX_IDENTITY,GX_MTX3x4); GXLoadTexMtxImm(identity,GX_PTIDENTITY,GX_MTX3x4);
     GXSetCurrentMtx(GX_PNMTX0); GXSetProjection(projection,GX_ORTHOGRAPHIC);
-    // GXInit.c revision setup enables the post-transform bank; this fixture has no hardware GXInit.
+    // GXInit enables the post-transform bank on the console.
     GX_WRITE_XF_REG(0x1012,1,0);
     GXSetViewport(0,0,640,456,0,1); GXSetScissor(0,0,640,456); GXSetScissorBoxOffset(0,0);
     GXSetCullMode(GX_CULL_NONE); GXSetClipMode(GX_CLIP_ENABLE);
@@ -31,7 +31,7 @@ inline void print(nw4r::ut::CharWriter& writer,nw4r::ut::CharCode code,unsigned 
     writer.SetCursor(100,120,-.5f); writer.SetScale(1.25f,.75f); writer.SetupGX(); writer.Print(code);
 }
 
-// The caller retains bytes, an active binding, and a native font heap for this object's lifetime.
+// The bytes, an active binding and a native font heap must outlive this object.
 class Font {
 public:
     Font(galaxy::gx::NativeGx& context, void* bytes, std::size_t size) : context_(context), parsed_({bytes,size}) {

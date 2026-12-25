@@ -26,7 +26,7 @@ struct Image {
     const unsigned char* pixels;
 };
 
-// The embedded glyphs are 8-bit PAM images made by tools/make-button-glyphs.py.
+// 8-bit PAM images made by tools/make-button-glyphs.py.
 Image image(const char* name) {
     std::size_t size = 0;
     const auto* data = galaxy::platform::button_glyph_file(name, size);
@@ -45,7 +45,8 @@ std::uint32_t be32(const unsigned char* p) { return std::uint32_t(be16(p)) << 16
 
 unsigned scale(unsigned value, unsigned max) { return (value * max + 127) / 255; }
 
-// GX RGB5A3: opaque texels keep five bits per channel, translucent ones three alpha bits and four per channel.
+// GX RGB5A3: opaque texels keep five bits per channel, translucent ones three alpha bits and four
+// per channel.
 std::uint16_t rgb5a3(const unsigned char* rgba) {
     const unsigned alpha = scale(rgba[3], 7);
     if (alpha == 7)
@@ -82,7 +83,7 @@ struct Font {
     }
 };
 
-// Cells of the original RMGE01 picture font: 34x35 RGB5A3 cells, three by three on 128x128 sheets.
+// RMGE01's picture font: 34x35 RGB5A3 cells, three by three on 128x128 sheets.
 constexpr unsigned cell_width = 34, cell_height = 35, sheet_side = 128, cells_per_row = 3, sheet_cells = 9;
 
 void draw_cell(unsigned char* sheet, unsigned cell, const Image& glyph) {
@@ -136,8 +137,8 @@ constexpr PetariChar16 tag_start = 0x1a, picture_tag = 0x0603;
 // Picture-font tag types are the glyph's code minus '0'.
 enum : PetariChar16 { remote = 0x03, spin = 0x05, pointer = 0x06, stick = 0x0f, minus = 0x17, plus = 0x18 };
 
-// The text read so far, without tags (colour tags often wrap a verb). Lower-case ASCII, line
-// breaks as spaces, and a picture-font glyph as one non-letter.
+// The text read so far, without tags (colour tags often wrap a verb): lower-case ASCII, line breaks
+// as spaces, a picture-font glyph as one non-letter.
 struct Recent {
     static constexpr unsigned capacity = 16;
     PetariChar16 letters[capacity] = {};
@@ -153,7 +154,7 @@ struct Recent {
         letters[count] = c >= 'A' && c <= 'Z' ? PetariChar16(c + 32) : c == '\n' ? PetariChar16(' ') : c;
         positions[count++] = at;
     }
-    // The text ends with this phrase, starting at a word boundary.
+    // Starting at a word boundary.
     bool ends(const char* phrase) const {
         const unsigned length = unsigned(std::strlen(phrase));
         if (length > count) return false;
@@ -163,8 +164,8 @@ struct Recent {
     }
 };
 
-// "Shake [Remote]" becomes "Press [X]", the button that spins. The words are rewritten in place,
-// so each pair has the same length and its spaces in the same places.
+// "Shake [Remote]" becomes "Press [X]", the button that spins. The words are rewritten in place, so
+// each pair has the same length and its spaces in the same places.
 constexpr struct { const char* from; const char* to; } shake_phrases[] = {
     {"shake ", "press "}, {"agita ", "pulsa "}, {"agitas ", "pulsas "}, {"secoue la ", "presse le "},
     {"secouez la ", "pressez le "}, {"secouer la ", "presser le "}, {"secouant la ", "pressant le "},
@@ -192,7 +193,7 @@ PetariChar16 remote_control(PetariChar16* text, const Recent& recent) {
     return remote;
 }
 
-// The units of a leading "[-] or [+]" up to the plus button's tag, or zero.
+// The length of a leading "[-] or [+]" up to the plus button's tag, or zero.
 std::size_t minus_or_plus(const PetariChar16* text, std::size_t units) {
     static const PetariChar16 minus_tag[] = {tag_start, picture_tag, minus}, plus_tag[] = {tag_start, picture_tag, plus};
     if (units < 3 || !std::equal(minus_tag, minus_tag + 3, text)) return 0;
@@ -238,8 +239,8 @@ std::u16string encode(std::u16string_view text) {
     return out;
 }
 
-// The tilt lessons open by holding the Remote still in its basic position. With the stick, that
-// position is the stick at rest, and patch 0189 passes the step without any input.
+// The tilt lessons open by holding the Remote still. With the stick that is the stick at rest, and
+// patch 0189 passes the step without any input.
 constexpr struct {
     const char* identifier;
     const char16_t* original;

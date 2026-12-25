@@ -4,8 +4,8 @@
 
 namespace galaxy::platform {
 
-// Bootstrap/shutdown require quiescent callers. The mounted filesystem outlives
-// this service and all DVD handles. No game heap is captured by the I/O worker.
+// Start and stop without callers active. The filesystem must outlive this service and all DVD
+// handles.
 void start_native_dvd(DiscFilesystem& filesystem);
 void stop_native_dvd();
 

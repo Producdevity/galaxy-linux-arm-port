@@ -120,8 +120,8 @@ void messages() {
     check(adapted("Appuie sur #G ou #H") == words("Appuie sur #H"));
 }
 
-// A picture font shaped like RMGE01's: six 128x128 RGB5A3 sheets of 34x35 cells, codes
-// 0x20, 0x30-0x5a and 0x61-0x66 mapped by table.
+// A picture font shaped like RMGE01's: six 128x128 RGB5A3 sheets of 34x35 cells, codes 0x20,
+// 0x30-0x5a and 0x61-0x66 mapped by table.
 constexpr std::size_t sheets_at = 96, sheet_bytes = 128 * 128 * 2, cmap_at = sheets_at + 6 * sheet_bytes;
 std::vector<std::uint8_t> font(unsigned format = 5) {
     std::vector<std::uint8_t> b(cmap_at + 164);
@@ -246,7 +246,6 @@ void textures() {
     const auto other_copy = other;
     galaxy::platform::draw_button_texture("myabuttonplate.tpl", other.data(), other.size());
     check(other == other_copy);
-    // The talk icon shows the jump button.
     auto standard = tpl(48);
     galaxy::platform::draw_button_texture("myiconabutton00.tpl", standard.data(), standard.size());
     for (unsigned button = 1; button < galaxy::platform::pad_button_count; ++button) {

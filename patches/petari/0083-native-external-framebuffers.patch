@@ -21,7 +21,7 @@
  #include "JSystem/JUtility/JUTDirectPrint.hpp"
 +
 +namespace {
-+// XFB memory keeps canonical YUYV bytes on native little-endian targets.
++// XFB memory holds big-endian YUYV bytes.
 +void storeXfbPixel(u16* pointer, u16 value) {
 +    u8* bytes = reinterpret_cast<u8*>(pointer);
 +    bytes[0] = value >> 8;

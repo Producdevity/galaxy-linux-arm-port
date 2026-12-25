@@ -139,7 +139,7 @@ std::vector<std::uint32_t> Kcl::native_words() const {
         for (unsigned i = 4; i < 16; i += 2)
             half(at + i, source_.be16(at + i));
     }
-    // Wii leaf lists can overlap node words; native u16 and u32 views must be separate.
+    // Wii leaf lists can overlap node words, so the native u16 and u32 views are separate.
     for (auto at = offsets[3]; at + 1 < source_.size(); at += 2)
         half(mirror + at - offsets[3], source_.be16(at));
     for (auto at : nodes_) {

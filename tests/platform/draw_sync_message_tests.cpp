@@ -114,7 +114,7 @@ void session() {
     require(DrawSyncManager::sInstance == nullptr && callback.load() == nullptr, "destructor removes callback and singleton");
     require(recorded.size() == beginning + 4 && !recorded.back().enable && recorded.back().caller == main_thread,
             "destructor disables breakpoint before stop and joined return");
-    // Petari's destructor leaves these allocations owned; reclaim only after its join returns.
+    // Petari's destructor does not free these; it has joined the thread that used them.
     delete[] array;
     delete fifo;
     delete[] messages;

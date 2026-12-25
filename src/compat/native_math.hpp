@@ -4,8 +4,8 @@
 
 namespace galaxy::compat {
 
-// A portable f32 approximation within Gekko's documented reciprocal-sqrt bound.
-// This does not reproduce hardware estimate bits or PowerPC FPSCR state.
+// Within Gekko's documented error bound for the reciprocal square root, but not equal to its
+// estimate bits.
 float reciprocal_sqrt(float value);
 
 // Result bits of fctiwz with invalid-operation exceptions disabled.

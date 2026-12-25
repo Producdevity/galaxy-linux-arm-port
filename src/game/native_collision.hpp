@@ -3,6 +3,6 @@
 class JKRHeap;
 struct KCLFile;
 namespace galaxy::compat {
-// Native collision geometry follows the selected resource heap's lifetime.
+// The result lives as long as the heap.
 KCLFile *load_native_collision(assets::ByteView, JKRHeap *);
 }

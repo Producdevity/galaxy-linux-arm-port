@@ -1,13 +1,12 @@
 diff --git a/src/Game/Screen/BloomEffect.cpp b/src/Game/Screen/BloomEffect.cpp
 --- a/src/Game/Screen/BloomEffect.cpp
 +++ b/src/Game/Screen/BloomEffect.cpp
-@@ -43,6 +43,41 @@
+@@ -43,6 +43,40 @@
      };
      static const u32 sL1RoundPoints = 6;
      static const u32 sL2RoundPoints = 12;
 +
-+    // Host bloom replacing the passes' EFB copies and draws; then the GX state the
-+    // passes leave behind, in the order they leave it.
++    // Host bloom, then the GX state the passes leave behind, in their order.
 +    void nativePostDraw(const BloomEffect& rEffect) {
 +        starlet::gx::EfbBloom bloom;
 +        bloom.threshold = rEffect._20;
@@ -43,7 +42,7 @@ diff --git a/src/Game/Screen/BloomEffect.cpp b/src/Game/Screen/BloomEffect.cpp
      // static const f32 sBloomIntensity = _;
      // static const f32 sMaskThreshold = _;
      // static const ... sBlurType = _;
-@@ -110,18 +145,28 @@
+@@ -110,18 +144,28 @@
          return;
      }
  

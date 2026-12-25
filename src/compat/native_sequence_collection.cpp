@@ -57,7 +57,7 @@ bool collection_sequence(const JAUSeqCollection& collection, int group, int wave
     if (static_cast<unsigned>(wave) >= bytes.be32(table)) return false;
     const auto offset = bytes.be32(std::size_t(table)+4+std::size_t(wave)*4);
     bytes.check(offset,1);
-    // BMS jumps remain relative to the canonical collection base.
+    // BMS jumps stay relative to the original collection base.
     output->set(bytes.data(),offset);
     return true;
 }

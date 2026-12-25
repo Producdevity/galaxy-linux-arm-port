@@ -26,9 +26,9 @@ diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.h
 +    TVec2f mBackDownPos;
 +};
 +
-+// Native: the port's options screen, opened from a third pause menu button. It is a second instance
-+// of the pause menu's layout: its lower button is the Options button, and the open screen shows the
-+// setting in the title band with the star icons as a five-step slider.
++// The options screen, opened from a third pause menu button. It is a second instance of the pause
++// menu's layout: its lower button is the Options button, and the open screen shows the setting in
++// the title band with the star icons as a five-step slider.
 +class PauseMenuOptions : public LayoutActor {
 +public:
 +    PauseMenuOptions();
@@ -144,7 +144,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      _24 = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
      _24->_22 = false;
  
-+    // Native: the two buttons move up to make room for the Options button below them.
++    // The two buttons move up to make room for the Options button below them.
 +    MR::createAndAddPaneCtrl(this, "BackUp", 1);
 +    MR::setFollowPos(&mBackUpPos, this, "BackUp");
 +    MR::setFollowTypeAdd(this, "BackUp");
@@ -454,12 +454,11 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 diff --git a/src/Game/Screen/StarPointerTarget.cpp b/src/Game/Screen/StarPointerTarget.cpp
 --- a/src/Game/Screen/StarPointerTarget.cpp
 +++ b/src/Game/Screen/StarPointerTarget.cpp
-@@ -58,6 +58,39 @@
+@@ -58,6 +58,38 @@
      return false;
  }
  
-+// Native: the port's Star Bit assists. Like isPointing, without the depth limit and with the
-+// screen radius scaled.
++// Like isPointing, without the depth limit and with the screen radius scaled.
 +bool StarPointerTarget::isPointingScaled(const TVec2f& rPointerPos, f32 radiusMargin, f32 scale) const {
 +    TVec3f worldPos, viewPos;
 +    calcPosition(&worldPos);
@@ -537,13 +536,12 @@ diff --git a/src/Game/Util/StarPointerUtil.cpp b/src/Game/Util/StarPointerUtil.c
      bool checkPointingWithoutCheckZ(StarPointerTargetInfo* pTargetInfo, const TVec3f& rOffset, const TVec2f& rPointerPos, f32 zMargin,
                                      f32 radiusMargin) {
          return checkPointingTarget(pTargetInfo, rOffset, rPointerPos, ::hPointColRayLength, radiusMargin);
-@@ -363,6 +375,27 @@
+@@ -363,6 +375,26 @@
          return false;
      }
  
-+    // Native: the port's Star Bit reach (platform/native_system.hpp). Levels 2 to 4 widen the
-+    // target's screen radius at any depth; level 5 takes any target on screen. All keep the
-+    // conditions under which the pointer can point at all.
++    // The Star Bit reach option (platform/native_system.hpp). Levels 2 to 4 widen the target's
++    // screen radius at any depth; level 5 takes any target on screen.
 +    bool isStarPointerPointingStarPieceAssist(const LiveActor* pActor) {
 +        static const f32 sRadiusScales[] = {1.5f, 2.0f, 3.0f};
 +        s32 level = galaxy::platform::star_bit_reach();

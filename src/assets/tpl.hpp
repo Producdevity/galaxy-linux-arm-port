@@ -7,7 +7,7 @@ struct TplTexture {
     std::uint32_t format = 0, palette_format = 0;
     ByteView image, palette;
 };
-// Metadata only. All views borrow the immutable physical TPL resource.
+// Views borrow the TPL file.
 class Tpl {
 public:
     explicit Tpl(ByteView resource);

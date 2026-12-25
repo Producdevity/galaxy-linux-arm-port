@@ -12,21 +12,19 @@
      }
  
      int getStatus() const {
-+        // Native: TList::seqMain stops a track before unlinking it, under this lock.
++        // TList::seqMain stops a track before unlinking it, under this lock.
 +        JASCriticalSection lock;
          return mStatus;
      }
  
 --- a/src/JSystem/JAudio2/JASTrack.cpp
 +++ b/src/JSystem/JAudio2/JASTrack.cpp
-@@ -788,6 +788,11 @@
+@@ -788,6 +788,9 @@
  }
  
  void JASTrack::TList::seqMain() {
-+    // Native: on the console the main thread never ran while the audio thread walked this
-+    // list. Here they run in parallel, so the walk holds the lock that startSeq and getStatus
-+    // take: a sound sees its track stopped only after it is unlinked, and is not restarted
-+    // or freed and reused while still in the list.
++    // The audio thread walks this list in parallel with the main thread, so the walk holds the lock
++    // that startSeq and getStatus take: a sound sees its track stopped only after it is unlinked.
 +    JASCriticalSection lock;
      iterator iter, next;
      for (iter = mTracks.begin(); iter != mTracks.end(); iter = next) {

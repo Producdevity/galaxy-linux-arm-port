@@ -81,8 +81,8 @@ f32 PSVECSquareDistance(const Vec* a, const Vec* b) {
 namespace {
 f32 refined_reciprocal_sqrt(f32 squared) {
     const f32 estimate = __frsqrte(squared);
-    // Below the normal range the estimate's square overflows a float. Gekko keeps these
-    // magnitudes finite; without this a Star Ball at rest (momentum near 5e-20) turns NaN.
+    // Below the normal range the estimate's square overflows a float. Gekko keeps these magnitudes
+    // finite; without this a Star Ball at rest (momentum near 5e-20) turns NaN.
     if (squared < std::numeric_limits<f32>::min()) {
         const double wide = estimate;
         return static_cast<f32>(wide * 0.5 * (3.0 - wide * wide * squared));

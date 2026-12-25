@@ -1,4 +1,4 @@
-# The original src/Game/System/FileRipper.cpp is replaced, not linked.
+# Replaces the original src/Game/System/FileRipper.cpp.
 add_library(petari_native_file_ripper STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/game/native_file_ripper.cpp")
 target_link_libraries(petari_native_file_ripper PUBLIC petari_native_archive petari_headers)
 if(BUILD_TESTING)

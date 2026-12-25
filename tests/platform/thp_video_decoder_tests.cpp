@@ -74,8 +74,8 @@ void bounds() {
         for (auto value : p)
             check(value == 0xa9, "failed frame must not publish output");
 }
-// Synthetic frames in THP's JPEG variant: baseline segments, 4:2:0 sampling, and entropy
-// data without byte stuffing, where a restart interval only realigns to a byte.
+// Synthetic frames in THP's JPEG variant: baseline segments, 4:2:0 sampling, and entropy data
+// without byte stuffing, where a restart interval only realigns to a byte.
 constexpr std::array<std::uint8_t, 64> natural_order{
     0,  1,  8,  16, 9,  2,  3,  10, 17, 24, 32, 25, 18, 11, 4,  5,  12, 19, 26, 33, 40, 48,
     41, 34, 27, 20, 13, 6,  7,  14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23,
@@ -94,8 +94,8 @@ struct Table {
 };
 const std::vector<std::uint8_t> dc_symbols{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
 const std::vector<std::uint8_t> ac_symbols{0x00, 0xf0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x31, 0x32};
-// Luma codes fit the decoder's lookup table, alone or with their value bits; chroma
-// codes are too long for it.
+// Luma codes fit the decoder's lookup table, alone or with their value bits; chroma codes are too
+// long for it.
 const std::array<Table, 2> dc_tables{{{4, dc_symbols}, {10, dc_symbols}}};
 const std::array<Table, 2> ac_tables{{{4, ac_symbols}, {12, ac_symbols}}};
 
@@ -272,8 +272,8 @@ void synthetic() {
     decode_frame(flat, flat_out);
     expect(flat, flat_out, 0);
 
-    // Every run/size path: values resolved with their code, values read after it, long
-    // codes, zero runs of 16 and a coefficient in the last position.
+    // Every run/size path: values resolved with their code, values read after it, long codes, zero
+    // runs of 16 and a coefficient in the last position.
     Frame detail{16, 16};
     for (int i = 0; i < 6; ++i)
         detail.blocks.push_back(detailed(i * 11 - 30, i % 2 ? 1 : -1));
@@ -339,7 +339,7 @@ void movie(const char *name, const char *dump, JKRExpHeap *heap) {
         compat::HeapAllocationScope game(heap);
         decoder = std::make_unique<platform::ThpVideoDecoder>();
     }
-    // The decoder itself is game-owned; its persistent codec state must stay outside that arena.
+    // The game owns the decoder; the codec state must stay outside its arena.
     for (unsigned frame = 0; frame < 5; ++frame) {
         std::vector<std::uint8_t> packet(size);
         file.seekg(offset);

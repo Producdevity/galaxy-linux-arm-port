@@ -1,5 +1,4 @@
-// THP metadata and audio come from starlet::thp. Its header goes first, types only: Petari's
-// declares the SDK's THP calls with its own types.
+// Types only and first: Petari declares the SDK's THP calls with its own types.
 #define STARLET_SDK_TYPES_ONLY
 #include "starlet/thp/thp.hpp"
 #undef STARLET_SDK_TYPES_ONLY

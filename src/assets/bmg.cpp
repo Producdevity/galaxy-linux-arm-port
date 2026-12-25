@@ -108,7 +108,7 @@ BmgFile::BmgFile(Bytes source, Bytes identifiers) {
             require(node == 0xffff || node < node_count, "BMG branch target outside FLW1");
             branches_.push_back(node);
         }
-        // The following branch bytes are unused by the pinned callers, and remain opaque.
+        // The game does not use the branch bytes that follow.
         labels.check(0, 16);
         const auto label_count = labels.be16(8);
         require(labels.u8(10) == 8, "unsupported BMG FLI1 record size");

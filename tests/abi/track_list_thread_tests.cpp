@@ -12,7 +12,7 @@ void require(bool ok, const char* why) { if (!ok) { std::fprintf(stderr, "track 
 constexpr unsigned track_count = 4;
 constexpr unsigned restarts = 20000;
 alignas(JASTrack) unsigned char storage[track_count][sizeof(JASTrack)];
-u8 sequence[32] = {0xff};  // cmdFinish: the sequence ends on its first tick.
+u8 sequence[32] = {0xff};  // cmdFinish: the sequence ends on its first tick
 
 JASTrack* track(unsigned i) { return std::launder(reinterpret_cast<JASTrack*>(storage[i])); }
 void start(JASTrack* t) { t->setSeqData(sequence, 0); t->startSeq(); }
@@ -24,7 +24,8 @@ int main() {
     for (unsigned i = 0; i < track_count; ++i) start(::new (storage[i]) JASTrack);
     std::atomic<bool> done{false};
     std::thread audio([&] { while (!done.load(std::memory_order_relaxed)) JASTrack::sTrackList.seqMain(); });
-    // Since the last restart: the audio thread hardly lets go of the lock here, so a busy host is slow.
+    // Since the last restart: the audio thread hardly lets go of the lock here, so a busy host is
+    // slow.
     auto progress = std::chrono::steady_clock::now();
     for (unsigned n = 0; n < restarts;) {
         require(std::chrono::steady_clock::now() - progress < std::chrono::seconds(20),

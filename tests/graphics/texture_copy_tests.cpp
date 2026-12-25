@@ -185,8 +185,8 @@ void sdk() {
     require(context.error()==NativeError::processing_exception,"driver failure latches GX context");
 }
 }
-// Each output channel is (above*w0 + row*w1 + below*w2) >> 6, kept to nine bits and
-// saturated; alpha is the row's own. Outer rows clamp to the rectangle or the EFB edge.
+// Each output channel is (above*w0 + row*w1 + below*w2) >> 6, kept to nine bits and saturated;
+// alpha is the row's own. Outer rows clamp to the rectangle or the EFB edge.
 void vertical_filter() {
     for (const bool top : {false, true}) for (const bool bottom : {false, true})
     for (const auto weights : {std::array<int,3>{{32,32,0}}, std::array<int,3>{{16,32,16}}, std::array<int,3>{{63,126,126}}}) {

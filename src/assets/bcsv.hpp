@@ -44,7 +44,7 @@ private:
     std::vector<BcsvField> fields_;
 };
 
-// Retains ownership of the source; BcsvView instead borrows an immutable span.
+// Owns the source; BcsvView borrows it.
 class BcsvTable : public BcsvView {
 public:
     explicit BcsvTable(Bytes source);

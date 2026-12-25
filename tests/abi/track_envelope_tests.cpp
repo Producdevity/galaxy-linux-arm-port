@@ -27,7 +27,8 @@ int main() {
     require(track->mOscParam[0].mScale == 1.0f && track->mOscParam[0]._14 == 0.0f && track->mOscParam[0].mTable == track->mOscPoint &&
             !track->mOscParam[0].mBigEndianTable, "simple ADSR restores the whole default volume envelope");
 
-    // Linear ramps to 0.5 over 10 ticks and to 1.0 over 20, then hold, as sequence bytes and as a native table.
+    // Linear ramps to 0.5 over 10 ticks and to 1.0 over 20, then hold, as sequence bytes and as a
+    // native table.
     const std::array<JASOscillator::Point, 3> points{{{0, 10, 0x4000}, {0, 20, 0x7fff}, {0xe, 0, 0}}};
     std::array<u8, 64> sequence{};
     for (std::size_t i = 0; i < points.size(); ++i) {

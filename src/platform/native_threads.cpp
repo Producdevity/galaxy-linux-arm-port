@@ -65,9 +65,9 @@ struct Kernel {
     std::unordered_map<OSThread*, State, std::hash<OSThread*>, std::equal_to<OSThread*>,
                        HostAllocator<std::pair<OSThread* const, State>>> threads;
     std::uint64_t tick_frequency = 0;
-    // Threads in OSLockMutex's contended path. An unlock that sees none skips the gate: a
-    // waiter counts itself before its last try, so that try sees the unlock or the unlocker
-    // sees the waiter.
+    // Threads in OSLockMutex's contended path. An unlock that sees none skips the gate: a waiter
+    // counts itself before its last try, so that try sees the unlock or the unlocker sees the
+    // waiter.
     std::atomic<unsigned> mutex_waiters{0};
 };
 Kernel& kernel() {
@@ -123,7 +123,7 @@ State current() {
     }
     return local.current;
 }
-// Registering a host thread needs the gate; finding an already registered one does not.
+// Registering a host thread needs the gate; finding a registered one does not.
 ThreadState& self() {
     if (!local.current) { Gate guard; current(); }
     return *local.current;
@@ -450,8 +450,8 @@ extern "C" void OSWakeupThread(OSThreadQueue* queue) {
         state->changed.notify_all();
     }
 }
-// Ready guest threads already run in parallel, so a yield is only a safe point.
-// A host yield handed the core to unrelated busy processes for whole time slices.
+// Ready guest threads already run in parallel, so a yield is only a safe point. A host yield handed
+// the core to unrelated processes for whole time slices.
 extern "C" void OSYieldThread() {
     Gate guard;
     if (local.scheduler_depth) return;
@@ -460,7 +460,7 @@ extern "C" void OSYieldThread() {
 extern "C" BOOL OSSetThreadPriority(OSThread* record, OSPriority priority) {
     if (priority < 0 || priority > 31) return FALSE;
     Gate guard;
-    // Host scheduling cannot provide the console's privileged priority/preemption contract.
+    // Host scheduling cannot provide the console's strict priorities.
     return record->base == priority;
 }
 extern "C" OSPriority OSGetThreadPriority(OSThread* record) { Gate guard; return record->base; }

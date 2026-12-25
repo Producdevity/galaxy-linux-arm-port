@@ -53,7 +53,7 @@ void basic_and_reuse() {
     for (int delay : {0, -100, 10000}) {
         const auto expected = counter.count.load() + 1;
         OSSetAlarm(&alarm, delay, count_callback);
-        // Hold no external lock while waiting for an interrupt callback.
+        // Hold no lock while waiting for an interrupt callback.
         wait_for([&] { return counter.count.load() >= expected; }, "one-shot completion");
         OSCancelAlarm(&alarm);
     }

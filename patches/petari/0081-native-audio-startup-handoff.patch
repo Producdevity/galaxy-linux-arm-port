@@ -20,7 +20,7 @@
      JKRHeap* pCurrentHeap = JKRGetSystemHeap();
      pAudioThread->setCurrentHeap(pCurrentHeap);
      pAudioThread->resume();
-+    // Native threads do not inherit the console's priority-based startup ordering.
++    // The console's thread priorities gave this startup order.
 +    OSReceiveMessage(&pAudioThread->mNativeStartupQueue, nullptr, OS_MESSAGE_BLOCK);
  }
  

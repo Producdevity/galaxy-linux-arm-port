@@ -21,15 +21,14 @@ if(BUILD_TESTING)
     add_test(NAME petari_track_list_threads COMMAND petari_track_list_thread_test)
     set_tests_properties(petari_track_list_threads PROPERTIES TIMEOUT 60)
     if(APPLE AND SDL_INPUT_LIBRARY)
-        # The game objects link Homebrew's sdl2-compat, which loads SDL3 from its own directory.
+        # Homebrew's SDL2 is sdl2-compat, which loads SDL3 from its own directory.
         get_filename_component(galaxy_sdl_library_dir "${SDL_INPUT_LIBRARY}" DIRECTORY)
         set_tests_properties(petari_track_envelope petari_track_list_threads PROPERTIES
             ENVIRONMENT "DYLD_FALLBACK_LIBRARY_PATH=${galaxy_sdl_library_dir}")
     endif()
 endif()
-# The game itself: firmware SDL video, input and audio over the GLES renderer.
 if(GALAXY_GLES AND GALAXY_SDL_AUDIO AND GALAXY_SDL_INPUT)
-    # The release version and commit, rewritten on every build so log.txt names the exact source.
+    # Rewritten on every build so log.txt names the exact source.
     add_custom_target(galaxy_version_source
         COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" "-DVERSION=${PROJECT_VERSION}"
             "-DOUTPUT=${CMAKE_BINARY_DIR}/galaxy_version.cpp" -P "${CMAKE_CURRENT_LIST_DIR}/WriteVersion.cmake"
