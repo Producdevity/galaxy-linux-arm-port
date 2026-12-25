@@ -1,0 +1,21 @@
+--- a/src/Game/Camera/CameraSubjective.cpp
++++ b/src/Game/Camera/CameraSubjective.cpp
+@@ -3,6 +3,7 @@
+ #include "Game/Camera/CameraTargetObj.hpp"
+ #include "Game/Util/GamePadUtil.hpp"
+ #include "Game/Util/MathUtil.hpp"
++#include "platform/player_options.hpp"
+ 
+ void CameraSubjective_FORCE_MATCH_SDATA2() {
+     (void)1.0f;
+@@ -69,7 +70,9 @@
+         stick.y = -1.0f;
+     }
+ 
+-    stick.y *= -1.0f;
++    if (!galaxy::platform::player_options::aim_invert_y) {
++        stick.y *= -1.0f;
++    }
+ 
+     accel.x -= stick.x;
+     accel.y -= stick.y;

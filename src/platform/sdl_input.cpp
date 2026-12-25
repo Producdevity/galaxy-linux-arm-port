@@ -2,6 +2,7 @@
 #include "platform/cutscene_skip.hpp"
 #include "platform/native_system.hpp"
 #include "platform/overlay.hpp"
+#include "platform/player_options.hpp"
 #include "platform/second_screen_status.hpp"
 #include "starlet/host/controllers.hpp"
 #include <SDL.h>
@@ -58,7 +59,7 @@ struct SdlInput::Impl {
     float pointer_x = 0, pointer_y = 0, sensor_height = 0;
     Shake shake;
     ControlMap controls;
-    bool spin_held = false, swap_left;
+    bool spin_held = false, camera_stick_held = false, swap_left;
     std::uint64_t home_until = 0;
     // Second-screen touch.
     std::uint32_t touch_downs = 0, touch_taps = 0;
@@ -115,16 +116,26 @@ void SdlInput::poll(std::uint64_t time) {
     if (state.swap_left) std::swap(left_trigger, left_shoulder);
     const bool right_trigger = pad.right_trigger > 16000;
     const auto left = starlet::host::read_stick(pad.left_x, pad.left_y, stick_response);
-    const auto right = starlet::host::read_stick(pad.right_x, pad.right_y, stick_response);
+    auto right = starlet::host::read_stick(pad.right_x, pad.right_y, stick_response);
     float x = left.x, y = left.y;
     const int dx = int(button(pad, Input::dpad_right)) - int(button(pad, Input::dpad_left));
     const int dy = int(button(pad, Input::dpad_up)) - int(button(pad, Input::dpad_down));
-    float aim_x = right.x, aim_y = right.y;
     const unsigned sticks = state.usable_sticks;
     // Screens that stop Mario (patch 0200) aim with the left stick too, which then moves only the
     // pointer; without a right stick their D-pad aims as well.
     const bool menu = menu_pointer();
     const bool menu_dpad_aims = menu && sticks < 2;
+    if (player_options::right_stick == player_options::right_stick_camera && sticks == 2 && !menu && !right_trigger) {
+        // Lets go below the point that presses, so a stick resting there presses once.
+        const float pressed = state.camera_stick_held ? .35f : .5f;
+        const float turn = player_options::camera_invert_x ? -right.x : right.x;
+        if (std::abs(turn) >= std::abs(right.y)) {
+            if (std::abs(turn) > pressed) raw.button |= turn < 0 ? WPAD_BUTTON_LEFT : WPAD_BUTTON_RIGHT;
+        } else if (std::abs(right.y) > pressed) raw.button |= right.y < 0 ? WPAD_BUTTON_DOWN : WPAD_BUTTON_UP;
+        state.camera_stick_held = std::max(std::abs(turn), std::abs(right.y)) > pressed;
+        right = {};
+    } else state.camera_stick_held = false;
+    float aim_x = right.x, aim_y = right.y;
     // Without any stick the D-pad moves Mario, and the left trigger turns it into the camera.
     const bool dpad_moves = sticks == 0 && !right_trigger && !left_trigger && !menu_dpad_aims;
     // The triggers also modify the D-pad, so their controls act only without it, and the right

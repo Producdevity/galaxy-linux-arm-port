@@ -35,7 +35,7 @@ the game's shaders behind a progress bar; sharing
 | L2 | Slow pointer |
 | Start | + |
 | Select | Center the pointer; hold to speed up or skip a cutscene |
-| Guide (Menu) | Settings menu and performance overlay; its Game page has the HOME menu |
+| Guide (Menu) | Settings menu and performance overlay; its Game page has the HOME menu and the options below |
 | Left stick | Nunchuk stick |
 | Right stick, or R2 + D-Pad | Pointer |
 | D-Pad | Remote D-Pad (camera) |
@@ -49,6 +49,12 @@ moves the pointer. The Star Ball and the Ray steer with the stick.
 To remap, edit `smg/saves/options.txt` (created on the first start) and remove the
 `#` in front of a line, for example `jump=b` and `star_bit=a`. To exchange R1 with
 R2 or L1 with L2, add `swap_r=1` or `swap_l=1` to `smg/saves/settings.txt`.
+
+The settings menu's Game page also has:
+
+- **Right stick**: Pointer, or Camera to turn the camera with it. Hold R2 to move the pointer.
+- **Invert camera X**: the right stick turns the camera the other way.
+- **Invert aiming Y**: the left stick looks the other way up and down in first person.
 
 ## Display and options
 

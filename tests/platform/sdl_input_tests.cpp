@@ -1,6 +1,7 @@
 #include "platform/sdl_input.hpp"
 #include "platform/cutscene_skip.hpp"
 #include "platform/native_system.hpp"
+#include "platform/player_options.hpp"
 #include "compat/native_heap.hpp"
 #include <JSystem/JKernel/JKRExpHeap.hpp>
 #include <revolution/kpad.h>
@@ -179,6 +180,23 @@ int main() {
         require(faster < fast && slower < 0 && slower > fast,"Pointer Speed scales the pointer");
         galaxy::platform::set_pointer_speed(3);
         release_all();
+        namespace options = galaxy::platform::player_options;
+        const auto centre_x = [&] { set_button(joystick,SDL_CONTROLLER_BUTTON_BACK,1); sample(); release_all(); return int(sample().obj[0].x); }();
+        options::right_stick = options::right_stick_camera;
+        set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); raw = sample();
+        require(raw.button == WPAD_BUTTON_RIGHT && raw.obj[0].x == centre_x,"the camera stick presses the D-pad and leaves the pointer");
+        options::camera_invert_x = true; raw = sample();
+        require(raw.button == WPAD_BUTTON_LEFT,"Invert camera X"); options::camera_invert_x = false;
+        set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,12000); raw = sample();
+        require(raw.button == 0,"a slight camera stick presses nothing");
+        set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,0); set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTY,-32768); raw = sample();
+        require(raw.button == WPAD_BUTTON_UP,"camera stick up");
+        release_all(); set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); set_axis(joystick,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767); raw = sample();
+        require(raw.button == WPAD_BUTTON_B && raw.obj[0].x < centre_x,"the right trigger gives the camera stick the pointer");
+        release_all(); galaxy::platform::set_menu_pointer(true);
+        set_axis(joystick,SDL_CONTROLLER_AXIS_RIGHTX,32767); raw = sample();
+        require(raw.button == 0,"the camera stick aims on menu screens");
+        galaxy::platform::set_menu_pointer(false); options::right_stick = options::right_stick_pointer; release_all();
         bool backwards=false; try { input.poll(0); } catch(const std::invalid_argument&) { backwards=true; } require(backwards,"time validation");
     }
     {

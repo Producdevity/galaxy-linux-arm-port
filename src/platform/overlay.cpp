@@ -1,5 +1,6 @@
 #include "platform/overlay.hpp"
 #ifdef PORT_HAS_OVERLAY
+#include "platform/player_options.hpp"
 #include "platform/second_screen_status.hpp"
 #include "platform/second_screen_view.hpp"
 #include <SDL.h>
@@ -39,6 +40,32 @@ struct FingerEvent {
 constexpr std::uint64_t status_lifetime_ns = 1000000000;
 
 void* resolve(const char* name, void*) { return SDL_GL_GetProcAddress(name); }
+
+spo_result store_choice(spo_id, std::int32_t value, void* target) {
+    static_cast<std::atomic<int>*>(target)->store(value);
+    return SPO_OK;
+}
+spo_result store_toggle(spo_id, std::int32_t value, void* target) {
+    static_cast<std::atomic<bool>*>(target)->store(value != 0);
+    return SPO_OK;
+}
+
+void add_option(spo_id page, const char* key, const char* label, const char* help, void* target,
+                const char* const* choices = nullptr, std::uint32_t choice_count = 0) {
+    spo_option_desc option = {};
+    option.struct_size = sizeof option;
+    option.page = page;
+    option.type = choices ? SPO_CHOICE : SPO_TOGGLE;
+    option.key = key;
+    option.label = label;
+    option.help = help;
+    option.choices = choices;
+    option.choice_count = choice_count;
+    option.on_change = choices ? store_choice : store_toggle;
+    option.user = target;
+    spo_id id = 0;
+    if (spo_register_option(&option, &id) != SPO_OK) std::printf("Overlay: option %s not registered\n", key);
+}
 
 void ask_for_home(spo_id, void*) { home_requested.store(true); }
 
@@ -124,6 +151,13 @@ void init(const char* version) {
         home.on_action = ask_for_home;
         spo_id id = 0;
         if (spo_register_option(&home, &id) != SPO_OK) std::printf("Overlay: HOME menu action not registered\n");
+        static const char* const right_stick_roles[] = {"Pointer", "Camera"};
+        add_option(page, "right_stick", "Right stick", "Camera: turns the camera; hold R2 to move the pointer with it",
+                   &player_options::right_stick, right_stick_roles, 2);
+        add_option(page, "camera_invert_x", "Invert camera X", "The right stick turns the camera the other way (Right stick: Camera)",
+                   &player_options::camera_invert_x);
+        add_option(page, "aim_invert_y", "Invert aiming Y", "Left stick up/down looks the other way in first person",
+                   &player_options::aim_invert_y);
     }
     running = true;
     std::printf("Overlay: %s, settings in %s\n", spo_version(), config_path.c_str());
