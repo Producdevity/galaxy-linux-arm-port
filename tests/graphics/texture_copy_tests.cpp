@@ -166,7 +166,8 @@ void sdk() {
     GXSetTexCopyDst(8,8,GX_TF_Z16,GX_FALSE);GXCopyTex(output.data()+32,GX_FALSE);
     require(backend.last.depth && backend.last.format==11,"actual SDK Z16 copy is a depth RG8 copy");
     GXSetTexCopyDst(8,8,GX_CTF_Z4,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"Z4 depth copy unsupported");
-    GXSetTexCopyDst(8,8,GX_TF_IA8,GX_FALSE);rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"unsupported conversion rejected");
+    GXSetTexCopyDst(8,8,GX_TF_IA8,GX_FALSE);GXCopyTex(output.data()+32,GX_FALSE);
+    require(backend.last.luminance && backend.last.format==3,"actual SDK IA8 copy is an intensity copy");
     GXSetTexCopyDst(8,8,GX_TF_RGB5A3,GX_FALSE);
     const u8 game[7]{32,0,32,0,0,0,0};GXSetCopyFilter(GX_FALSE,nullptr,GX_TRUE,game);
     GXCopyTex(output.data()+32,GX_FALSE);
@@ -177,7 +178,7 @@ void sdk() {
     GXSetTexCopyDst(8,8,GX_TF_Z8,GX_FALSE);GXCopyTex(output.data()+32,GX_FALSE);
     require(backend.last.depth && backend.last.filtered(),"filtered depth copy reaches the backend");
     GXSetCopyFilter(GX_FALSE,nullptr,GX_FALSE,nullptr);GXSetTexCopyDst(8,8,GX_TF_RGB5A3,GX_FALSE);
-    require(backend.calls==12 && context.error()==NativeError::none,"validation has no copy side effects");
+    require(backend.calls==13 && context.error()==NativeError::none,"validation has no copy side effects");
     lease.reset();rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"expired destination rejected");
     lease=context.register_texture_storage(output.data()+32,256);require(bool(lease),"lease replacement");
     backend.fail=true;rejects([&]{GXCopyTex(output.data()+32,GX_FALSE);},"backend error propagates");
