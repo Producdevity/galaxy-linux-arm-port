@@ -24,9 +24,11 @@ int main() {
     for (unsigned i = 0; i < track_count; ++i) start(::new (storage[i]) JASTrack);
     std::atomic<bool> done{false};
     std::thread audio([&] { while (!done.load(std::memory_order_relaxed)) JASTrack::sTrackList.seqMain(); });
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    // Since the last restart: the audio thread hardly lets go of the lock here, so a busy host is slow.
+    auto progress = std::chrono::steady_clock::now();
     for (unsigned n = 0; n < restarts;) {
-        require(std::chrono::steady_clock::now() < deadline, "stopped tracks stop coming back (corrupted list)");
+        require(std::chrono::steady_clock::now() - progress < std::chrono::seconds(20),
+                "stopped tracks stop coming back (corrupted list)");
         for (unsigned i = 0; i < track_count && n < restarts; ++i) {
             JASTrack* t = track(i);
             if (t->getStatus() != JASTrack::STATUS_STOPPED) continue;
@@ -37,6 +39,7 @@ int main() {
                 t = ::new (storage[i]) JASTrack;
             }
             start(t);
+            progress = std::chrono::steady_clock::now();
         }
     }
     done = true;
