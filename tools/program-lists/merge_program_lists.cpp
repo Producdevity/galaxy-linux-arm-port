@@ -4,6 +4,7 @@
 // plan are left out. The shipped list keeps its entries and order; new ones follow.
 // Usage: galaxy_merge_program_lists SHIPPED_LIST RECORDED_LIST...
 #include "starlet/gx/direct.hpp"
+#include "starlet/gx/gles/program_builder.hpp"
 #include "starlet/gx/gles/program_list.hpp"
 
 #include <cstdio>
@@ -15,8 +16,11 @@
 using namespace starlet::gx;
 
 namespace {
-// The vertex and fragment sources the entry builds; empty when it cannot be planned.
+// The vertex and fragment sources the entry builds, or the entry itself for one of the renderer's own
+// programs; empty when it cannot be planned.
 std::string program_sources(std::vector<std::uint32_t> words) {
+    if (words.size() == 4 && words[0] == internal_program_word)
+        return std::string(reinterpret_cast<const char*>(words.data()), words.size() * sizeof words[0]);
     std::uint32_t options = 0;
     if (words.size() == 103 && words[101] == batched_program_word && words[102] && !(words[102] & ~batched_options_mask)) {
         options = words.back();
