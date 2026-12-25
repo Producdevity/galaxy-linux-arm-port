@@ -1,21 +1,17 @@
 # Updating Petari
 
-The submodule is an unmodified upstream checkout. Compatibility changes are
-ordered Git patches listed in `patches/petari/series`; new platform code lives
-outside that tree. Never edit the generated source as a durable change.
+`third_party/petari` is an unmodified upstream checkout. Changes to it are Git patches in the order of
+`patches/petari/series`. New platform code goes in `src/`. The build generates the patched sources, so
+edits there are lost.
 
-To update, move the submodule and `third_party/petari.lock.json` to the same
-commit, then rebase the patches against the new source. Review every conflict and
-any changed data or platform contract. Preparation checks patch preimages and
-does not use whitespace relaxation, rejected hunks or a PowerPC object fallback.
-The normal build uses the pinned revision and fetches nothing.
+1. Move the submodule and `third_party/petari.lock.json` to the same commit.
+2. Rebase the patches against the new source. The build applies them without fuzz or whitespace
+   relaxation. Review every conflict and any changed data or platform behaviour.
+3. Compare the generated code of the functions the patches touch. Upstream commits titled "cleanup" can
+   change behaviour.
+4. Run the host tests, then play the title screen, a galaxy and the Comet Observatory on a handheld.
+5. Commit the submodule, the lock file and the rebased patches together.
 
-Upstream commit titles such as "cleanup" can still change behaviour, so compare
-the generated code of the functions the patches touch, run the host tests, and
-play through the title screen, a galaxy and the Comet Observatory on a handheld.
-Commit the pin, lock and rebased patches together.
-
-Preparation writes Petari's Shift-JIS narrow strings as octal escapes in the
-generated sources. The original build uses sjiswrap; without it, UTF-8 host
-strings miss the game's table entries. Unicode-prefixed literals and comments
-stay unchanged.
+`tools/prepare_petari.py` writes Petari's Shift-JIS narrow strings as octal escapes in the generated
+sources. The original build uses sjiswrap; UTF-8 strings would not match the game's table entries.
+Unicode-prefixed literals and comments stay unchanged.
