@@ -136,7 +136,7 @@ void startup(std::vector<unsigned char>& data) {
     }
     galaxy::platform::stop_native_nand(); galaxy::platform::stop_native_alarms();
     char path[128];
-    for (const auto* sub : {"data","tmp"}) { std::snprintf(path,sizeof(path),"%s/%s",root,sub); require(!rmdir(path),"owned fixture subdir cleanup"); }
+    for (const auto* sub : {"data","tmp/sys","tmp"}) { std::snprintf(path,sizeof(path),"%s/%s",root,sub); require(!rmdir(path),"owned fixture subdir cleanup"); }
     require(!rmdir(root), "owned fixture cleanup");
 }
 }
