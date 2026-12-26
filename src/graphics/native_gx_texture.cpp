@@ -61,7 +61,7 @@ int galaxy_gx_texture_load(const GXTexObj* object, const GXTexRegion* region, GX
     const bool mipmaps = filter != 0 && filter != 4;
     const auto levels = static_cast<u8>((((object->mode1 >> 8) & 255) + 15) / 16 + 1);
     const auto bytes = GXGetTexBufferSize(width, height, object->fmt, mipmaps, levels);
-    return galaxy_gx_texture_pointer((object->image3 & 0xffffff) << 5, bytes) != nullptr;
+    return galaxy_gx_texture_readable((object->image3 & 0xffffff) << 5, bytes, width, height, object->fmt);
 }
 GXTexRegion* galaxy_gx_texture_region(const GXTexObj* object, GXTexMapID id) {
     const auto callback = __GXData->texRegionCallback;

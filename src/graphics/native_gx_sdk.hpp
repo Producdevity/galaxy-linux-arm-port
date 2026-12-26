@@ -55,6 +55,7 @@ struct NativeLimits {
     std::uint32_t token_end = 0x40000000;
     Limits decoder;
 };
+struct TextureShape { unsigned width, height, format; };
 struct SourceRegistry;
 
 class NativeSource {
@@ -145,9 +146,9 @@ public:
     bool begin_resource_callback() noexcept;
     bool end_resource_callback() noexcept;
     std::uint32_t canonical_address(const void* source, std::size_t bytes) noexcept;
-    void* canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept;
+    void* canonical_pointer(std::uint32_t token, std::size_t bytes, const TextureShape* texture = nullptr) noexcept;
     // The game sometimes loads a texture object whose source it has just freed, which real GX reads
-    // anyway. Players' builds report the first such call and skip it.
+    // anyway. Players' builds report each object and texture once and skip the call.
     void forgive_bad_sources() noexcept;
     void write(ByteView bytes) noexcept;
     void put(const std::uint8_t* data, std::size_t size) noexcept {
@@ -160,7 +161,7 @@ public:
     void begin_list(void* destination, std::size_t capacity) noexcept;
     std::uint32_t end_list() noexcept;
     void call_list(const void* source, std::size_t bytes) noexcept;
-    void fail(NativeError error) noexcept;
+    void fail(NativeError error, const TextureShape* texture = nullptr) noexcept;
     bool recording() const;
     bool retain_startup_source(const void*, std::size_t);
     void note_cpu_write(const void* data, std::size_t bytes);

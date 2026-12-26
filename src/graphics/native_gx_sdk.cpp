@@ -1,4 +1,5 @@
 #include "graphics/native_gx_sdk.hpp"
+#include "graphics/executing_object.hpp"
 #include "platform/cpu_write_report.hpp"
 #include "compat/native_heap.hpp"
 #include "graphics/native_gx_writer.h"
@@ -780,22 +781,40 @@ void report_failure(const char* message) noexcept {
     std::fprintf(stderr, "GX command stream failed: %s\n", message);
     report_stack();
 }
-void report_ignored(NativeError error) noexcept {
-    static std::atomic<unsigned> reported{0};
-    const unsigned bit = 1u << unsigned(error);
-    if (reported.fetch_or(bit) & bit) return;
-    std::fprintf(stderr, "GX: ignored %s\n", error_name(error));
+void report_ignored(NativeError error, const TextureShape* texture) noexcept {
+    struct Case {
+        NativeError error;
+        const char *object, *model;
+        TextureShape texture;
+        bool operator==(const Case& other) const {
+            return error == other.error && object == other.object && model == other.model &&
+                   texture.width == other.texture.width && texture.height == other.texture.height &&
+                   texture.format == other.texture.format;
+        }
+    };
+    static std::mutex mutex;
+    static std::array<Case, 32> cases;
+    static std::size_t count = 0;
+    const auto& running = executing_object;
+    const Case found{error, running.object ? running.type(running.object).name() : "none",
+                     running.model ? running.model : "none", texture ? *texture : TextureShape{}};
+    std::lock_guard<std::mutex> lock(mutex);
+    const auto end = cases.begin() + count;
+    if (count == cases.size() || std::find(cases.begin(), end, found) != end) return;
+    cases[count++] = found;
+    std::fprintf(stderr, "GX: ignored %s: object %s, model %s, texture %ux%u format %u\n", error_name(error),
+                 found.object, found.model, found.texture.width, found.texture.height, found.texture.format);
     report_stack();
 }
 } // namespace
-void NativeGx::fail(NativeError error) noexcept {
+void NativeGx::fail(NativeError error, const TextureShape* texture) noexcept {
     // Earlier staged commands fail first, as they would have when written.
     if (this->error() == NativeError::none && !impl_->dispatching && !impl_->threaded &&
         std::this_thread::get_id() == impl_->thread) submit_staged();
     if (this->error() != NativeError::none) return;
     if (impl_->forgiving && (error == NativeError::invalid_source || error == NativeError::missing_source ||
                              error == NativeError::wrong_encoding)) {
-        report_ignored(error);
+        report_ignored(error, texture);
         return;
     }
     auto none = NativeError::none;
@@ -1081,17 +1100,17 @@ std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes)
     fail(NativeError::missing_source);
     return 0;
 }
-void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes) noexcept {
+void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes, const TextureShape* texture) noexcept {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return nullptr;
     if (impl_->dispatching && std::this_thread::get_id() == impl_->thread) { fail(NativeError::reentrant_call); return nullptr; }
     auto found = impl_->registry->regions.upper_bound(token);
-    if (found == impl_->registry->regions.begin()) { fail(NativeError::missing_source); return nullptr; }
+    if (found == impl_->registry->regions.begin()) { fail(NativeError::missing_source, texture); return nullptr; }
     --found;
     const auto offset = std::size_t{token - found->first};
     const auto& region = found->second;
-    if (region.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return nullptr; }
-    if (offset >= region.size || bytes > region.size - offset) { fail(NativeError::missing_source); return nullptr; }
+    if (region.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding, texture); return nullptr; }
+    if (offset >= region.size || bytes > region.size - offset) { fail(NativeError::missing_source, texture); return nullptr; }
     return const_cast<std::uint8_t*>(region.data + offset);
 }
 
@@ -1548,6 +1567,10 @@ int galaxy_gx_texture_check(int condition) {
 }
 u32 galaxy_gx_texture_address(const void* source, u32 bytes) { return object_context().canonical_address(source, bytes); }
 void* galaxy_gx_texture_pointer(u32 token, u32 bytes) { return object_context().canonical_pointer(token, bytes); }
+int galaxy_gx_texture_readable(u32 token, u32 bytes, u16 width, u16 height, u32 format) {
+    const galaxy::gx::TextureShape texture{width, height, format};
+    return object_context().canonical_pointer(token, bytes, &texture) != nullptr;
+}
 void galaxy_gx_write_u8(std::uint8_t value) { current().put(&value, 1); }
 void galaxy_gx_write_u16(std::uint16_t value) {
     const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};

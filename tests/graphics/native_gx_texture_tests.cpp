@@ -1,4 +1,5 @@
 #include "graphics/native_gx_sdk.hpp"
+#include "graphics/executing_object.hpp"
 #include "starlet/gx/texture.hpp"
 #include <revolution/gx.h>
 #include <revolution/gx/GXTypes.h>
@@ -6,14 +7,17 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 #include <sys/mman.h>
+#include <unistd.h>
 
 using namespace galaxy::gx;
 
@@ -248,6 +252,14 @@ void automatic_su_state() {
     GXSetTexCoordScaleManually(GX_TEXCOORD2,GX_FALSE,0,0); GXLoadTexObj(&object,GX_TEXMAP0); GXFlush();
     require(context.finish() && (context.state().bp(0x34)&65535)==7,"disabling manual scale failed");
 }
+std::string stderr_during(const std::function<void()>& run) {
+    std::fflush(stderr);
+    std::FILE* file=std::tmpfile(); const int saved=dup(2); require(file&&saved>=0&&dup2(fileno(file),2)==2,"stderr redirection");
+    run(); std::fflush(stderr); dup2(saved,2); close(saved);
+    std::string text(static_cast<std::size_t>(std::ftell(file)),'\0');
+    std::rewind(file); text.resize(std::fread(text.data(),1,text.size(),file)); std::fclose(file);
+    return text;
+}
 void boundaries() {
     auto run=[](auto operation,NativeError expected) {
         Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
@@ -257,8 +269,16 @@ void boundaries() {
       std::array<u8,160> image{}; GXTexObj object;
       auto source=context.register_source(image.data(),160,SourceEncoding::canonical_big_endian);
       GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);
-      source.reset();GXLoadTexObj(&object,GX_TEXMAP0);
-      require(context.error()==NativeError::none&&sink.words.empty(),"forgiving context skips a stale texture load"); }
+      source.reset();
+      struct Drawer { virtual ~Drawer()=default; } drawer;
+      galaxy::executing_object.set(&drawer); galaxy::executing_object.model="StaleModel";
+      const auto log=stderr_during([&]{ GXLoadTexObj(&object,GX_TEXMAP0); GXLoadTexObj(&object,GX_TEXMAP0); });
+      galaxy::executing_object={};
+      require(context.error()==NativeError::none&&sink.words.empty(),"forgiving context skips a stale texture load");
+      const auto line=log.find("GX: ignored missing source: object ");
+      require(line!=std::string::npos&&log.find("Drawer",line)!=std::string::npos&&
+              log.find("model StaleModel, texture 8x4 format 1\n",line)!=std::string::npos&&
+              log.find("GX: ignored",line+1)==std::string::npos,"stale texture is reported once with its object and model"); }
     run([](NativeGx&,Sink&){ std::array<u8,32> image{}; GXTexObj object; GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE); },NativeError::missing_source);
     for (unsigned kind=0; kind<4; ++kind) run([kind](NativeGx& context,Sink& sink){
         std::array<u8,160> image{}; GXTexObj object;

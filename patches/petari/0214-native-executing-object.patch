@@ -1,0 +1,42 @@
+--- a/src/Game/NameObj/NameObjCategoryList.cpp
++++ b/src/Game/NameObj/NameObjCategoryList.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/executing_object.hpp"
+ #include "Game/NameObj/NameObjCategoryList.hpp"
+ #include <algorithm>
+ 
+@@ -37,8 +38,10 @@
+     }
+ 
+     for (NameObj** pNameObj = pCategoryInfo->mNameObjArr.begin(); pNameObj != pCategoryInfo->mNameObjArr.end(); pNameObj++) {
++        galaxy::executing_object.set(*pNameObj);
+         (*mDelegator)(*pNameObj);
+     }
++    galaxy::executing_object.object = nullptr;
+ }
+ 
+ void NameObjCategoryList::incrementCheck(NameObj*, int index) {
+--- a/src/Game/System/DrawBufferExecuter.cpp
++++ b/src/Game/System/DrawBufferExecuter.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/executing_object.hpp"
+ #include "compat/petari_functional.hpp"
+ #include "Game/System/DrawBufferExecuter.hpp"
+ #include "Game/LiveActor/LiveActor.hpp"
+@@ -52,12 +53,16 @@
+     if (mLightType != -1) {
+         MR::loadLight(mLightType);
+     }
++    galaxy::executing_object.model = mName;
+     mDrawBuffer->drawOpa();
++    galaxy::executing_object.model = nullptr;
+ }
+ 
+ void DrawBufferExecuter::drawXlu() const {
+     if (mLightType != -1) {
+         MR::loadLight(mLightType);
+     }
++    galaxy::executing_object.model = mName;
+     mDrawBuffer->drawXlu();
++    galaxy::executing_object.model = nullptr;
+ }
