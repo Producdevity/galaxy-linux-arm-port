@@ -1,5 +1,4 @@
-// Keeps starlet::thp's decoder state off the game's heaps and reports failures as asset errors, as
-// the patched player expects.
+// Keeps starlet::thp's decoder state off the game's heaps.
 #define STARLET_SDK_TYPES_ONLY
 #include "starlet/thp/thp.hpp"
 #undef STARLET_SDK_TYPES_ONLY

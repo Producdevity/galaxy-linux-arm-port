@@ -4,7 +4,7 @@
      galaxy::compat::load_native_jpac(data,size,*this);
  }
  
-+// The native loader orders resources by user index, so this is the first match.
++// The native loader orders resources by user index.
  JPAResource* JPAResourceManager::getResource(u16 usrIdx) const {
 -    for (u16 i = 0; i < mResNum; i++)
 -        if (mpResArr[i]->getUsrIdx() == usrIdx)

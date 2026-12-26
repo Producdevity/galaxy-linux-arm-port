@@ -9,7 +9,7 @@ diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.h
  class SysInfoWindow;
  
  class PauseMenu : public LayoutActor {
-@@ -46,35 +47,7 @@
+@@ -46,32 +47,7 @@
      /* 0x4C */ TVec2f mStarPieceNumPos;
      /* 0x54 */ bool _54;
      PauseMenuOptions* mOptions;
@@ -18,9 +18,6 @@ diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.h
      TVec2f mBackDownPos;
  };
 -
--// The options screen, opened from a third pause menu button. It is a second instance of the pause
--// menu's layout: its lower button is the Options button, and the open screen shows the setting in
--// the title band with the star icons as a five-step slider.
 -class PauseMenuOptions : public LayoutActor {
 -public:
 -    PauseMenuOptions();
@@ -50,7 +47,7 @@ diff --git a/include/Game/Screen/PauseMenuOptions.hpp b/include/Game/Screen/Paus
 new file mode 100644
 --- /dev/null
 +++ b/include/Game/Screen/PauseMenuOptions.hpp
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,73 @@
 +#pragma once
 +
 +#include "Game/Screen/LayoutActor.hpp"
@@ -58,24 +55,19 @@ new file mode 100644
 +
 +class ButtonPaneController;
 +
-+// The pause menu's layout has room for two buttons. Its menus stack more of the same pill buttons,
-+// scaled down to fit between the title band and the counters.
++// The pause menu's layout has room for two buttons, so these are scaled down.
 +namespace PauseMenuPillLayout {
-+    // From the title band's lower edge to the counter band's upper edge, or to the screen's lower
-+    // edge while the counter band is put away.
++    // The lower edge applies while the counter band is put away.
 +    const f32 cTop = 77.0f;
 +    const f32 cBottom = -123.0f;
 +    const f32 cBottomWithoutCounters = -213.0f;
 +    const f32 cScale = 0.8f;
 +
-+    // The centre of the index-th of count equal slots from top to bottom.
 +    f32 getCenter(s32 index, s32 count, f32 top, f32 bottom);
-+    // The follow offset, in screen units with y down, that moves a pane at paneY to y, in a parent
-+    // at parentY scaled by scale.
++    // In screen units with y down.
 +    f32 getFollowOffsetY(f32 parentY, f32 paneY, f32 scale, f32 y);
 +};  // namespace PauseMenuPillLayout
 +
-+// One pill button, the upper button of the comet retry layout. Its owner updates and selects it.
 +class PauseMenuPill : public LayoutActor {
 +public:
 +    PauseMenuPill();
@@ -89,9 +81,6 @@ new file mode 100644
 +    TVec2f mOffset;
 +};
 +
-+// The options screen, opened from the pause menu. The list page offers each setting as a pill. A
-+// slider opens a page that shows its name and current step in the title band, with star icons below
-+// as five steps.
 +class PauseMenuOptions : public LayoutActor {
 +public:
 +    enum Item {
@@ -155,7 +144,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  
  namespace {
      const s32 cBackSequenceFadeFrame = 90;
-@@ -31,84 +28,24 @@
+@@ -31,84 +28,21 @@
          return MR::isStageBeginPrologueEvent() || MR::isStageAstroLocation();
      }
  
@@ -237,8 +226,6 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 -    }
 -    const f32 cOptionStarPointRadius = 24.0f;
 -    const u8 cOptionStarOffAlpha = 70;
-+    // The layout's button panel and its two buttons' places in it, scaled down so that the Options
-+    // button fits below them.
 +    const f32 cBackButtonY = 12.0f;
 +    const f32 cBackUpY = 12.0f;
 +    const f32 cBackDownY = -85.0f;
@@ -248,7 +235,6 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 +        return PauseMenuPillLayout::getCenter(index, cButtonCount, PauseMenuPillLayout::cTop, PauseMenuPillLayout::cBottom);
 +    }
 +
-+    // The options screen replaces everything but the background and the buttons.
 +    void startPaneAnimForOptions(LayoutActor* pActor, const char* pAnimName) {
 +        MR::startPaneAnim(pActor, "PicStagebase", pAnimName, 0);
 +        MR::startPaneAnim(pActor, "PicStagebase1", pAnimName, 0);
@@ -258,7 +244,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  };  // namespace
  
  namespace NrvPauseMenu {
-@@ -121,15 +58,9 @@
+@@ -121,15 +55,9 @@
      NEW_NERVE(PauseMenuNrvOptions, PauseMenu, Options);
  };  // namespace NrvPauseMenu
  
@@ -275,11 +261,10 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  }
  
  void PauseMenu::init(const JMapInfoIter& rIter) {
-@@ -162,13 +93,19 @@
+@@ -162,12 +90,19 @@
      _24 = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
      _24->_22 = false;
  
--    // The two buttons move up to make room for the Options button below them.
 +    MR::setPaneScale(this, PauseMenuPillLayout::cScale, PauseMenuPillLayout::cScale, "BackButton");
      MR::createAndAddPaneCtrl(this, "BackUp", 1);
 +    mBackUpPos.y = PauseMenuPillLayout::getFollowOffsetY(cBackButtonY, cBackUpY, PauseMenuPillLayout::cScale, ::getButtonCenter(0));
@@ -296,7 +281,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      mOptions = new PauseMenuOptions();
      mOptions->initWithoutIter();
  
-@@ -239,8 +176,8 @@
+@@ -239,8 +174,8 @@
          _38->appear();
      }
  
@@ -307,7 +292,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
      LayoutActor::appear();
  
-@@ -267,6 +204,7 @@
+@@ -267,6 +202,7 @@
  
  void PauseMenu::draw() const {
      LayoutActor::draw();
@@ -315,7 +300,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      mOptions->draw();
  
      if (mLuigiLetter != nullptr) {
-@@ -276,7 +214,7 @@
+@@ -276,7 +212,7 @@
  
  void PauseMenu::kill() {
      LayoutActor::kill();
@@ -324,7 +309,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  
      if (_54) {
          MR::activateDefaultGameLayout();
-@@ -297,7 +235,7 @@
+@@ -297,7 +233,7 @@
          _38->update();
      }
  
@@ -333,7 +318,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      mStageTitleOffset.y = 39.0f;
  }
  
-@@ -369,12 +307,12 @@
+@@ -369,12 +305,12 @@
          _38->forceToWait();
      }
  
@@ -348,7 +333,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  
      if (isPointingTrigger) {
          MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
-@@ -383,13 +321,13 @@
+@@ -383,13 +319,13 @@
      bool isLetterHidden;
  
      if (_20->trySelect() || (_24 != nullptr && _24->trySelect()) || (!(isLetterHidden = (_38 == nullptr || _38->isHidden())) && _38->trySelect()) ||
@@ -364,7 +349,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  
      if (isAnimStopped && (MR::testCorePadTriggerPlus(0) || MR::testCorePadTriggerMinus(0))) {
          MR::startSystemSE("SE_SY_PAUSE_OFF");
-@@ -421,13 +359,13 @@
+@@ -421,13 +357,13 @@
                  setNerve(GET_NERVE(PauseMenu, PauseMenuNrvConfirm));
              }
          }
@@ -381,7 +366,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
              setNerve(GET_NERVE(PauseMenu, PauseMenuNrvOptions));
          }
      } else {
-@@ -461,10 +399,10 @@
+@@ -461,10 +397,10 @@
              _38->disappear();
          }
  
@@ -394,7 +379,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
          bool b = _38 == nullptr || _38->isHidden();
  
          if (b) {
-@@ -526,8 +464,7 @@
+@@ -526,8 +462,7 @@
  
  void PauseMenu::exeOptions() {
      if (MR::isFirstStep(this)) {
@@ -404,7 +389,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
          _20->disappear();
  
          if (_24 != nullptr) {
-@@ -538,12 +475,12 @@
+@@ -538,12 +473,12 @@
              _38->disappear();
          }
  
@@ -421,7 +406,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
          _20->appear();
  
          if (_24 != nullptr) {
-@@ -554,199 +491,7 @@
+@@ -554,198 +489,7 @@
              _38->appear();
          }
  
@@ -487,7 +472,6 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 -    MR::startPaneAnim(this, "PicStagebase", "Appear", 0);
 -    MR::startPaneAnim(this, "Stars", "Appear", 0);
 -    mBackButton->appear();
--    // The Options button stays, as the language button, a row above Back.
 -    mOpenButtonPos.y = -40.0f;
 -    mBackButtonPos.y = 125.0f;
 -    mOpenButton->forceToWait();
@@ -626,7 +610,7 @@ diff --git a/src/Game/Screen/PauseMenuOptions.cpp b/src/Game/Screen/PauseMenuOpt
 new file mode 100644
 --- /dev/null
 +++ b/src/Game/Screen/PauseMenuOptions.cpp
-@@ -0,0 +1,507 @@
+@@ -0,0 +1,502 @@
 +#include "Game/Screen/PauseMenuOptions.hpp"
 +#include "Game/LiveActor/Nerve.hpp"
 +#include "Game/Screen/ButtonPaneController.hpp"
@@ -640,12 +624,11 @@ new file mode 100644
 +#include "platform/native_system.hpp"
 +
 +namespace {
-+    // The retry layout's button panel, and its upper button's place in the panel.
 +    const f32 cPillPanelY = 0.0f;
 +    const f32 cPillButtonY = 48.0f;
 +
-+    // A text box only has room for its layout's default text, ten characters on the retry layout's
-+    // buttons. Room for the longest text at init means setting a text never allocates.
++    // A text box only has room for its layout's default text. Room for the longest text at init
++    // means setting a text never allocates.
 +    const u32 cTextLength = 64;
 +
 +    class TextBoxRecursiveReserve : public TextBoxRecursiveOperation {
@@ -661,8 +644,6 @@ new file mode 100644
 +        u32 mLength;
 +    };
 +
-+    // The star row's pane, and the stars' place in it once the "Star" animation lines up five of
-+    // them.
 +    const f32 cStarsPaneY = 145.0f;
 +    const f32 cStarY = -3.0f;
 +    const f32 cStarsScale = 1.6f;
@@ -670,8 +651,6 @@ new file mode 100644
 +    const u8 cStarOffAlpha = 70;
 +    const s32 cLevelCount = 5;
 +
-+    // The pause menu moves the galaxy name by this much to centre it when there is no scenario
-+    // name.
 +    const f32 cTitleOffsetWithoutSubtitle = 39.0f;
 +
 +    const char* cStarNames[cLevelCount] = {"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD", "ShaStarE"};

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # Renders the handheld button glyphs in src/platform/button_glyphs from Kenney's Input Prompts
-# (CC0, https://kenney.nl/assets/input-prompts) vector icons, drawn like the game's own
-# picture-font buttons. Needs ImageMagick 7.
+# (CC0, https://kenney.nl/assets/input-prompts). Needs ImageMagick 7.
 # Usage: tools/make-button-glyphs.py KENNEY_INPUT_PROMPTS_DIR OUTPUT_DIR
 import subprocess
 import sys
@@ -79,7 +78,6 @@ def shape(icon, canvas, box):
 
 def render(icon, canvas, box, rim, symbol, shadow=False):
     width, height, art = shape(icon, canvas, box)
-    # Holes: empty pixels the outside flood fill does not reach.
     holes = filtered(width, height, art, '-threshold', '50%', '-negate', '-fill', 'black',
                      '-draw', 'color 0,0 floodfill')
     holes = filtered(width, height, holes, '-morphology', 'Dilate', 'Disk:2')
@@ -96,14 +94,13 @@ def render(icon, canvas, box, rim, symbol, shadow=False):
     for i in range(width * height):
         o, b, c = outline[i] / 255, body[i] / 255, core[i] / 255
         s = (1 - art[i] / 255) * holes[i] / 255
-        # The game's buttons are lit from the upper right and shade towards the lower left.
         toward = ((cx - i % width) + (i // width - cy)) / (radius * 1.4142)
         gloss = min(1.0, max(0.0, (toward - 0.15) / 0.85)) ** 2 * 0.8
         c = min(c, 1 - gloss)
         colour = [r + (255 - r) * c for r in rim]
         colour = [v + (t - v) * s for v, t in zip(colour, symbol)]
         alpha = o
-        rgb = [v * b for v in colour]  # black outline under the body
+        rgb = [v * b for v in colour]
         if shadow and alpha < 1:
             x, y = i % width, i // width
             if x >= offset and y >= offset:

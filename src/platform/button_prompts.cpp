@@ -26,7 +26,6 @@ struct Image {
     const unsigned char* pixels;
 };
 
-// 8-bit PAM images made by tools/make-button-glyphs.py.
 Image image(const char* name) {
     std::size_t size = 0;
     const auto* data = galaxy::platform::button_glyph_file(name, size);
@@ -62,7 +61,6 @@ struct Font {
 
     bool section(std::size_t at, std::size_t bytes_needed) const { return at <= size && bytes_needed <= size - at; }
 
-    // The glyph index ResFontBase maps the code to, or -1.
     long glyph(std::uint16_t code) const {
         for (std::size_t i = 0; i < cmap_count; ++i) {
             const auto* map = bytes + cmaps[i];
@@ -137,8 +135,6 @@ constexpr PetariChar16 tag_start = 0x1a, picture_tag = 0x0603;
 // Picture-font tag types are the glyph's code minus '0'.
 enum : PetariChar16 { remote = 0x03, spin = 0x05, pointer = 0x06, stick = 0x0f, minus = 0x17, plus = 0x18 };
 
-// The text read so far, without tags (colour tags often wrap a verb): lower-case ASCII, line breaks
-// as spaces, a picture-font glyph as one non-letter.
 struct Recent {
     static constexpr unsigned capacity = 16;
     PetariChar16 letters[capacity] = {};
@@ -154,7 +150,6 @@ struct Recent {
         letters[count] = c >= 'A' && c <= 'Z' ? PetariChar16(c + 32) : c == '\n' ? PetariChar16(' ') : c;
         positions[count++] = at;
     }
-    // Starting at a word boundary.
     bool ends(const char* phrase) const {
         const unsigned length = unsigned(std::strlen(phrase));
         if (length > count) return false;
@@ -164,8 +159,7 @@ struct Recent {
     }
 };
 
-// "Shake [Remote]" becomes "Press [X]", the button that spins. The words are rewritten in place, so
-// each pair has the same length and its spaces in the same places.
+// Rewritten in place, so each pair has the same length and its spaces in the same places.
 constexpr struct { const char* from; const char* to; } shake_phrases[] = {
     {"shake ", "press "}, {"agita ", "pulsa "}, {"agitas ", "pulsas "}, {"secoue la ", "presse le "},
     {"secouez la ", "pressez le "}, {"secouer la ", "presser le "}, {"secouant la ", "pressant le "},
@@ -193,7 +187,6 @@ PetariChar16 remote_control(PetariChar16* text, const Recent& recent) {
     return remote;
 }
 
-// The length of a leading "[-] or [+]" up to the plus button's tag, or zero.
 std::size_t minus_or_plus(const PetariChar16* text, std::size_t units) {
     static const PetariChar16 minus_tag[] = {tag_start, picture_tag, minus}, plus_tag[] = {tag_start, picture_tag, plus};
     if (units < 3 || !std::equal(minus_tag, minus_tag + 3, text)) return 0;
@@ -211,7 +204,6 @@ void adapt(PetariChar16* text, std::size_t units) {
             ++i;
             continue;
         }
-        // "[-] or [+]" keeps only the plus button.
         const std::size_t removed = minus_or_plus(text + i, units - i);
         if (removed) {
             std::memmove(text + i, text + i + removed, (units + 1 - i - removed) * sizeof(PetariChar16));

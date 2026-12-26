@@ -9,8 +9,8 @@
          return;
      }
  
-+    // Only a frame that may draw next needs these view matrices. Actors overriding
-+    // calcViewAndEntry, such as Mario with per-tick buffer swaps, still run every frame.
++    // Actors overriding calcViewAndEntry, such as Mario with per-tick buffer swaps, still run every
++    // frame.
 +    if (!galaxy::platform::main_render_pacer().prepare_next_frame()) {
 +        return;
 +    }
@@ -25,12 +25,11 @@
  #include "Game/LiveActor/ModelManager.hpp"
  #include "Game/Animation/BckCtrl.hpp"
  #include "Game/Animation/BpkPlayer.hpp"
-@@ -52,7 +53,10 @@
+@@ -52,7 +53,9 @@
  
  void ModelManager::calcAnim() {
      calc();
 -    updateDL(true);
-+    // Material display lists only matter to the next drawn frame.
 +    if (galaxy::platform::main_render_pacer().prepare_next_frame()) {
 +        updateDL(true);
 +    }

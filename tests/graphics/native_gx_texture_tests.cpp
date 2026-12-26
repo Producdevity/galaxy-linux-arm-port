@@ -98,7 +98,6 @@ void abi_copies_and_getters() {
             "load mutated const texture or region");
     require(context.finish() && sink.words.size() == 48, "map loads failed or emitted extra commands");
 }
-// Scene setup builds texture objects on a loading thread, as WarpPod does for its JUTTextures.
 void loading_thread_objects() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
     std::array<std::uint8_t, 64> image{}; int user = 7;
@@ -114,13 +113,11 @@ void loading_thread_objects() {
             native_gx_c_texture_user(&object) == &user, "loading-thread texture object resolves its image");
     GXLoadTexObjPreLoaded(&object, &region, GX_TEXMAP0);
     require(context.finish() && context.state().bp(0x94) == (source.token() + 32) / 32, "owner loads a loading-thread object");
-    // Scene initialization allocates render-target texture storage on its loading thread.
     alignas(32) std::array<std::uint8_t, 64> target{};
     NativeSource storage;
     std::thread([&] { storage = register_bound_texture_storage(target.data(), target.size()); }).join();
     require(storage && context.error() == NativeError::none && context.canonical_address(target.data(), 32) == storage.token(),
             "loading-thread texture storage registers on the owner's context");
-    // Objects created there (fur layers, flags) register their vertex data the same way.
     std::array<float, 8> positions{};
     NativeSource vertices;
     std::thread([&] { vertices = register_bound_source(positions.data(), sizeof positions, SourceEncoding::native_f32); }).join();
@@ -184,7 +181,6 @@ void formats_and_snapshots() {
     std::array<std::uint8_t,32> image{}; image.fill(0x31);
     auto source = context.register_source(image.data(),image.size(),SourceEncoding::canonical_big_endian);
     GXTexObj object; GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);
-    // Draws read texture memory when decoded, as the GPU does; decode before rewriting it.
     GXLoadTexObj(&object,GX_TEXMAP0); point(); require(context.finish(), "first draw decoded"); image.fill(0x82); point();
     require(context.finish() && sink.textures.size() == 2 && sink.textures[0]->levels()[0].rgba[0] == 0x31 &&
             sink.textures[1]->levels()[0].rgba[0] == 0x82, "draw snapshots did not own same-frame texture bytes");
@@ -242,7 +238,6 @@ void automatic_su_state() {
     Sink sink; NativeGx context(sink); NativeGxBinding binding(context);
     std::array<std::uint8_t,32> image{}; auto source=context.register_source(image.data(),image.size(),SourceEncoding::canonical_big_endian);
     GXTexObj object; GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_REPEAT,GX_CLAMP,GX_FALSE);
-    // Fills the TEV routing cache directly, without its SDK setters.
     __GXData->genMode=0; __GXData->texmapId[0]=0; __GXData->tevTcEnab=1; __GXData->tref[0]=2<<3;
     __GXData->suTs0[2]|=1u<<17; __GXData->suTs1[2]|=1u<<17;
     GXLoadTexObj(&object,GX_TEXMAP0); GXFlush();
@@ -296,8 +291,8 @@ void boundaries() {
     },callback==throw_callback?NativeError::processing_exception:NativeError::reentrant_call);
     run([](NativeGx& context,Sink&){ std::array<u8,32> image{};auto source=context.register_source(image.data(),image.size(),SourceEncoding::canonical_big_endian);
         GXTexObj object;GXInitTexObj(&object,image.data(),8,4,GX_TF_I8,GX_CLAMP,GX_CLAMP,GX_FALSE);GXSetTexRegionCallback(nullptr);GXLoadTexObj(&object,GX_TEXMAP0); },NativeError::invalid_source);
-    // A token past the 24-bit BP image address: a live 512 MiB source, an address reservation that
-    // is never read, puts the next registration beyond it.
+    // A token past the 24-bit BP image address: the 512 MiB source is an address reservation that
+    // is never read.
     {
         constexpr std::size_t span=0x20000000;
         void* reservation=mmap(nullptr,span,PROT_NONE,MAP_PRIVATE|MAP_ANON,-1,0);

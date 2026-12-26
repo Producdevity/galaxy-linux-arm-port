@@ -1,5 +1,4 @@
-// Binds starlet::ai's model of the AI DMA: the SDK passes host pointers, and the DMA callback runs
-// on the output thread under the interrupt gate.
+// The DMA callback runs on the output thread under the interrupt gate.
 #define STARLET_SDK_TYPES_ONLY
 #include "starlet/ai/platform.hpp"
 #undef STARLET_SDK_TYPES_ONLY
@@ -79,7 +78,6 @@ void close_output() {
     backend().close();
 }
 starlet::host::AudioStats output_stats() { return {}; }
-// SdlAudioOutput logs a missing device itself.
 std::string output_device_error() { return {}; }
 }
 

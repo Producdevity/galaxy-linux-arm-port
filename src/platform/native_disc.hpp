@@ -24,7 +24,6 @@ private:
     std::uint32_t length_ = 0;
 };
 
-// Reads extracted files. The table owns metadata; open files own descriptors.
 class DiscFilesystem {
 public:
     DiscFilesystem(const assets::Bytes& fst, const char* extracted_files);

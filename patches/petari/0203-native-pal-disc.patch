@@ -108,12 +108,11 @@ diff --git a/src/Game/System/Language.cpp b/src/Game/System/Language.cpp
  
  #if (VERSION == RMGJ01)
  #define SCLanguage2GameLanguageTableIndex 0
-@@ -141,7 +142,8 @@ u32 MR::getDecidedLanguageFromIPL() {
+@@ -141,7 +142,7 @@ u32 MR::getDecidedLanguageFromIPL() {
          }
      }
  
 -    return ::cSCLanguage2GameLanguageTable[SCLanguage2GameLanguageTableIndex][i];
-+    // The two discs' language folders differ.
 +    return ::cSCLanguage2GameLanguageTable[galaxy::platform::european_disc() ? 2 : SCLanguage2GameLanguageTableIndex][i];
  }
  

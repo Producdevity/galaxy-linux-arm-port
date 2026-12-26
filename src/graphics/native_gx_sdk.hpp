@@ -39,8 +39,7 @@ using starlet::gx::TextureCopyBackend;
 void request_gpu_abort() noexcept;
 
 
-// canonical_big_endian: original GX bytes. native_*: native-endian storage of one type, converted
-// to big-endian when read. Overlapping registrations are rejected.
+// canonical_big_endian: original GX bytes. native_*: converted to big-endian when read.
 enum class SourceEncoding { canonical_big_endian, native_u16, native_u32, native_f32 };
 enum class NativeError {
     none, invalid_source, overlapping_source, source_limit, token_exhausted,
@@ -52,7 +51,7 @@ struct NativeLimits {
     std::size_t max_sources = 16384;
     std::size_t max_source_bytes = 128 * 1024 * 1024;
     std::size_t max_recording_bytes = 16 * 1024 * 1024;
-    // Exclusive end; tests lower it. Released ranges are reused.
+    // Exclusive end; tests lower it.
     std::uint32_t token_end = 0x40000000;
     Limits decoder;
 };
@@ -86,7 +85,6 @@ bool bound_bloom_available();
 bool bound_bloom_open();
 void begin_bound_bloom();
 void end_bound_bloom(const EfbBloom&);
-// NativeGx::fill_by_alpha on the bound context.
 bool bound_fills_by_alpha();
 void fill_bound_by_alpha(const EfbAlphaFill&);
 
@@ -100,11 +98,9 @@ public:
     NativeGx(const NativeGx&) = delete;
     NativeGx& operator=(const NativeGx&) = delete;
 
-    // The caller keeps the memory. Overlapping ranges are rejected, including differing views of
-    // one struct.
+    // The caller keeps the memory. Overlapping ranges are rejected.
     NativeSource register_source(const void* source, std::size_t bytes, SourceEncoding encoding);
     NativeSource register_texture_storage(void*, std::size_t);
-    // Shares a live registration with the same base and encoding whose extent covers the request.
     std::shared_ptr<const NativeSource> share_source(const void*, std::size_t, SourceEncoding);
     bool copy(std::uint32_t address, std::uint8_t* output, std::size_t bytes) override;
     ByteView view(std::uint32_t address, std::size_t bytes) override;
@@ -131,7 +127,6 @@ public:
     bool bloom_open() const;
     void begin_bloom();
     void end_bloom(const EfbBloom&);
-    // In-place alpha fill (efb_alpha_fill.hpp), ordered and owned as the host bloom.
     void set_alpha_fill_backend(EfbAlphaFillBackend*);
     bool fills_by_alpha() const;
     void fill_by_alpha(const EfbAlphaFill&);
@@ -146,7 +141,6 @@ public:
     std::size_t source_count() const;
     std::size_t source_bytes() const;
 
-    // For the SDK bridge.
     bool enter_sdk() noexcept;
     bool begin_resource_callback() noexcept;
     bool end_resource_callback() noexcept;
@@ -156,22 +150,19 @@ public:
     // anyway. Players' builds report the first such call and skip it.
     void forgive_bad_sources() noexcept;
     void write(ByteView bytes) noexcept;
-    // write() for the hot SDK paths: appends to the open staging or recording window.
     void put(const std::uint8_t* data, std::size_t size) noexcept {
         if (size <= window_room_) { std::memcpy(window_, data, size); window_ += size; window_room_ -= size; return; }
         write({data, size});
     }
     std::uint32_t array_address(unsigned attribute, const void* source) noexcept;
-    // Records canonical bytes without executing them; end_list pads to 32 bytes and returns the
-    // size, or returns 0 and fails the context on overflow. Nested calls need live canonical
-    // registrations.
+    // end_list pads to 32 bytes and returns the size, or returns 0 and fails the context on
+    // overflow. Nested calls need live canonical registrations.
     void begin_list(void* destination, std::size_t capacity) noexcept;
     std::uint32_t end_list() noexcept;
     void call_list(const void* source, std::size_t bytes) noexcept;
     void fail(NativeError error) noexcept;
     bool recording() const;
     bool retain_startup_source(const void*, std::size_t);
-    // The CPU wrote [data, data+bytes): advances the generation of overlapping sources.
     void note_cpu_write(const void* data, std::size_t bytes);
     GXFifoObj* initialize_startup_fifo(void*, std::uint32_t);
     std::array<std::uint16_t, 5> poke_registers() const;
@@ -186,33 +177,24 @@ public:
     // Runs call on the decode thread after everything submitted so far. Construct the callable
     // under HostAllocationScope; it must not allocate from game heaps.
     void post(std::function<void()> call);
-    // Exceptions from call are rethrown here.
     void run_sync(const std::function<void()>& call);
-    // Waits until the decode thread has processed everything submitted so far.
     void drain();
 private:
     friend class NativeGxBinding;
-    // Owner-thread write window into the stage or the recording buffer; see open_window.
     std::uint8_t* window_ = nullptr;
     std::size_t window_room_ = 0;
     bool window_recording_ = false;
     void open_window() noexcept;
     void close_window() noexcept;
-    // Decodes the staged FIFO bytes, or queues them to the worker.
     void submit_staged() noexcept;
     struct Job;
     void push_job(Job&&);
     void run_job(Job&) noexcept;
-    // Reports unregistered writable ranges to the texture-copy backend; here: already on the decode
-    // thread.
     void release_writable(bool here = false);
-    // Runs a backend operation inline or on the worker.
     void backend(std::function<void()> call, bool wait);
     // Runs draw-sync callbacks deferred against EFB snapshots, in token order: those from earlier
     // frames, or all of them.
     void run_deferred_syncs(bool all = false);
-    // Checks an SDK peek and reads the EFB depth or colour for it; the caller publishes the value
-    // to output.
     std::uint32_t peek_efb(std::uint16_t x, std::uint16_t y, const std::uint32_t* output, bool color);
     struct Impl;
     std::unique_ptr<Impl> impl_;

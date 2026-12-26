@@ -17,7 +17,7 @@ diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.h
  
      /* 0x20 */ ButtonPaneController* _20;
      /* 0x24 */ ButtonPaneController* _24;
-@@ -43,4 +45,34 @@
+@@ -43,4 +45,31 @@
      /* 0x44 */ TVec2f mCoinNumPos;
      /* 0x4C */ TVec2f mStarPieceNumPos;
      /* 0x54 */ bool _54;
@@ -26,9 +26,6 @@ diff --git a/include/Game/Screen/PauseMenu.hpp b/include/Game/Screen/PauseMenu.h
 +    TVec2f mBackDownPos;
 +};
 +
-+// The options screen, opened from a third pause menu button. It is a second instance of the pause
-+// menu's layout: its lower button is the Options button, and the open screen shows the setting in
-+// the title band with the star icons as a five-step slider.
 +class PauseMenuOptions : public LayoutActor {
 +public:
 +    PauseMenuOptions();
@@ -140,11 +137,10 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  }
  
  void PauseMenu::init(const JMapInfoIter& rIter) {
-@@ -72,6 +95,16 @@
+@@ -72,6 +95,15 @@
      _24 = new ButtonPaneController(this, "NBackDown", "BoxButton2", 0, true);
      _24->_22 = false;
  
-+    // The two buttons move up to make room for the Options button below them.
 +    MR::createAndAddPaneCtrl(this, "BackUp", 1);
 +    MR::setFollowPos(&mBackUpPos, this, "BackUp");
 +    MR::setFollowTypeAdd(this, "BackUp");
@@ -157,7 +153,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      MR::setTextBoxGameMessageRecursive(this, "NBackDown", ::isInvalidBackAstroDome() ? "PauseMenu_ButtonEndGame" : "PauseMenu_ButtonBackAstroDome");
  
      if (MR::isEqualStageName("AstroDome")) {
-@@ -139,6 +172,8 @@
+@@ -139,6 +171,8 @@
          _38->appear();
      }
  
@@ -166,7 +162,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
      LayoutActor::appear();
  
-@@ -165,6 +200,7 @@
+@@ -165,6 +199,7 @@
  
  void PauseMenu::draw() const {
      LayoutActor::draw();
@@ -174,7 +170,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  
      if (mLuigiLetter != nullptr) {
          mLuigiLetter->draw();
-@@ -173,6 +209,7 @@
+@@ -173,6 +208,7 @@
  
  void PauseMenu::kill() {
      LayoutActor::kill();
@@ -182,7 +178,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  
      if (_54) {
          MR::activateDefaultGameLayout();
-@@ -193,6 +230,7 @@
+@@ -193,6 +229,7 @@
          _38->update();
      }
  
@@ -190,7 +186,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      mStageTitleOffset.y = 39.0f;
  }
  
-@@ -263,11 +301,13 @@
+@@ -263,11 +300,13 @@
      if (!b) {
          _38->forceToWait();
      }
@@ -205,7 +201,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  
      if (isPointingTrigger) {
          MR::startSystemSE("SE_SY_SELECT_PAUSE_ITEM");
-@@ -275,13 +315,14 @@
+@@ -275,13 +314,14 @@
  
      bool isLetterHidden;
  
@@ -222,7 +218,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
  
      if (isAnimStopped && (MR::testCorePadTriggerPlus(0) || MR::testCorePadTriggerMinus(0))) {
          MR::startSystemSE("SE_SY_PAUSE_OFF");
-@@ -313,6 +354,15 @@
+@@ -313,6 +353,15 @@
                  setNerve(GET_NERVE(PauseMenu, PauseMenuNrvConfirm));
              }
          }
@@ -238,7 +234,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
      } else {
          bool isLetterHidden = _38 == nullptr || _38->isHidden();
  
-@@ -343,9 +393,11 @@
+@@ -343,9 +392,11 @@
          if (!b) {
              _38->disappear();
          }
@@ -251,7 +247,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
          bool b = _38 == nullptr || _38->isHidden();
  
          if (b) {
-@@ -404,3 +456,199 @@
+@@ -404,3 +455,199 @@
          setNerve(GET_NERVE(PauseMenu, PauseMenuNrvSelecting));
      }
  }
@@ -454,11 +450,10 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 diff --git a/src/Game/Screen/StarPointerTarget.cpp b/src/Game/Screen/StarPointerTarget.cpp
 --- a/src/Game/Screen/StarPointerTarget.cpp
 +++ b/src/Game/Screen/StarPointerTarget.cpp
-@@ -58,6 +58,38 @@
+@@ -58,6 +58,37 @@
      return false;
  }
  
-+// Like isPointing, without the depth limit and with the screen radius scaled.
 +bool StarPointerTarget::isPointingScaled(const TVec2f& rPointerPos, f32 radiusMargin, f32 scale) const {
 +    TVec3f worldPos, viewPos;
 +    calcPosition(&worldPos);
@@ -536,12 +531,10 @@ diff --git a/src/Game/Util/StarPointerUtil.cpp b/src/Game/Util/StarPointerUtil.c
      bool checkPointingWithoutCheckZ(StarPointerTargetInfo* pTargetInfo, const TVec3f& rOffset, const TVec2f& rPointerPos, f32 zMargin,
                                      f32 radiusMargin) {
          return checkPointingTarget(pTargetInfo, rOffset, rPointerPos, ::hPointColRayLength, radiusMargin);
-@@ -363,6 +375,26 @@
+@@ -363,6 +375,24 @@
          return false;
      }
  
-+    // The Star Bit reach option (platform/native_system.hpp). Levels 2 to 4 widen the target's
-+    // screen radius at any depth; level 5 takes any target on screen.
 +    bool isStarPointerPointingStarPieceAssist(const LiveActor* pActor) {
 +        static const f32 sRadiusScales[] = {1.5f, 2.0f, 3.0f};
 +        s32 level = galaxy::platform::star_bit_reach();

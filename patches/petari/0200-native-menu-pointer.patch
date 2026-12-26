@@ -12,7 +12,7 @@
  
  void StarPointerOnOffController::update() {
      updateMode();
-+    // These screens stop Mario, so handhelds without a right stick can aim with what moves him.
++    // These screens stop Mario, so his stick can aim.
 +    galaxy::platform::set_menu_pointer(mMode == StarPointerMode_SaveLoad ||
 +        (mMode >= StarPointerMode_Title && mMode <= StarPointerMode_PictureBook) ||
 +        mMode == StarPointerMode_SphereSelectorOnReaction || mMode == StarPointerMode_SphereSelectorFinger ||

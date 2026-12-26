@@ -26,8 +26,8 @@
 +    : mScenarioStorage(nullptr), mNumScenarios(0), mGalaxyName(nullptr), mNumStorage(0) {
      s32 numScenarios = rAccessor.getScenarioNum();
 -    mScenarioStorage = new SpinDriverPathStorageScenario[rAccessor.getScenarioNum()];
-+    // getScenarioStorage indexes by scenario number, but the count skips hidden stars, so a star
-+    // after a hidden one (Battlerock's sixth) indexed past the array. Saves keep the visible count.
++    // The entry count skips hidden stars, but getScenarioStorage indexes by scenario number. Saves
++    // keep the visible count.
 +    const s32 numEntries = rAccessor.mScenarioData->mScenarioData->getNumEntries();
 +    mNumStorage = numEntries > numScenarios ? numEntries : numScenarios;
 +    mScenarioStorage = new SpinDriverPathStorageScenario[mNumStorage];

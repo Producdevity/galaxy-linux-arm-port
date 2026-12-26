@@ -62,20 +62,19 @@ diff --git a/src/Game/Scene/GameScene.cpp b/src/Game/Scene/GameScene.cpp
 diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePlayingSequence.cpp
 --- a/src/Game/Screen/MoviePlayingSequence.cpp
 +++ b/src/Game/Screen/MoviePlayingSequence.cpp
-@@ -15,8 +15,12 @@
+@@ -15,8 +15,11 @@
  #include "Game/Util/SoundUtil.hpp"
  #include "Game/Util/StarPointerUtil.hpp"
  #include "Game/Util/StringUtil.hpp"
 +#include "platform/cutscene_skip.hpp"
  
  namespace {
-+    // How long the skip button is held before a movie skips.
 +    const s32 cSkipHoldFrames = 30;
 +
      /// @brief A type of screen transition.
      enum WipeType {
          WipeType_None,
-@@ -225,7 +229,7 @@
+@@ -225,7 +228,7 @@
      }
  };  // namespace
  
@@ -84,7 +83,7 @@ diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePla
      mPadRumbler = new DemoPadRumbler(getMovieName(MovieType(movieType)));
  
      MR::createSceneObj(SceneObj_MoviePlayerSimple);
-@@ -249,6 +253,7 @@
+@@ -249,6 +252,7 @@
  
  void MoviePlayingSequence::appear() {
      LayoutActor::appear();
@@ -92,7 +91,7 @@ diff --git a/src/Game/Screen/MoviePlayingSequence.cpp b/src/Game/Screen/MoviePla
      setNerve(GET_NERVE(MoviePlayingSequence, HostTypePlayWait));
  }
  
-@@ -366,20 +371,31 @@
+@@ -366,20 +370,31 @@
          return false;
      }
  
@@ -182,11 +181,10 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
  
      void waitForTick(u32 tickDuration, u16 retraceCount) {
          if (tickDuration) {
-@@ -516,6 +524,14 @@
+@@ -516,6 +524,13 @@
              if (frameStart) {
                  renderPacer().end_frame(static_cast< u64 >(OSTicksToMicroseconds(OSGetTime() - frameStart)) * 1000);
              }
-+            // Each plan serves one frame.
 +            static bool fastForwarded = false;
 +            if (sFastForwardNext) {
 +                sFastForwardNext = false;
@@ -197,14 +195,12 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
              while ((s32)(VIGetRetraceCount() - nextCount) < 0) {
                  VIWaitForRetrace();
                  while (OSReceiveMessage(queue, &message, OS_MESSAGE_NOBLOCK)) {
-@@ -524,13 +540,15 @@
+@@ -524,12 +539,13 @@
              frameStart = OSGetTime();
              const s32 late = static_cast< s32 >(VIGetRetraceCount() - nextCount);
-             // Less than a retrace behind counts as on time, so one slow frame uses the next frames'
-             // slack instead of costing a drawn frame.
+             // Less than a retrace behind counts as on time.
 -            sFrameOnTime = late == 0;
 -            if (late > catchUpLimit) {
-+            // Time spent fast-forwarding is not caught up: the schedule restarts.
 +            sFrameOnTime = late == 0 || fastForwarded;
 +            if (late > catchUpLimit || fastForwarded) {
                  nextCount = VIGetRetraceCount() + count;
@@ -215,11 +211,10 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
          }
      }
  
-@@ -538,6 +556,15 @@
+@@ -538,6 +554,14 @@
          return sFrameOnTime;
      }
  
-+    // A fast-forwarded frame runs logic only, outside the pacer's cadence.
 +    void planFastForwardFrame() {
 +        sFastForwardNext = galaxy::platform::plan_fast_forward_frame();
 +

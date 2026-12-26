@@ -82,7 +82,6 @@ constexpr std::array<std::uint8_t, 64> natural_order{
     30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
 unsigned quantizer(unsigned component, unsigned k) { return k ? (component ? 3 + k % 4 : 2 + k % 5) : 8; }
 
-// Every code in a table has the same length, so a symbol's code is its index.
 struct Table {
     unsigned length;
     std::vector<std::uint8_t> symbols;
@@ -94,8 +93,6 @@ struct Table {
 };
 const std::vector<std::uint8_t> dc_symbols{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
 const std::vector<std::uint8_t> ac_symbols{0x00, 0xf0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x31, 0x32};
-// Luma codes fit the decoder's lookup table, alone or with their value bits; chroma codes are too
-// long for it.
 const std::array<Table, 2> dc_tables{{{4, dc_symbols}, {10, dc_symbols}}};
 const std::array<Table, 2> ac_tables{{{4, ac_symbols}, {12, ac_symbols}}};
 
@@ -264,7 +261,6 @@ Block detailed(int dc, int scale) {
 }
 
 void synthetic() {
-    // Flat blocks take the DC-only path; their samples are exact, including clamping.
     Frame flat{32, 16};
     for (int i = 0; i < 12; ++i)
         flat.blocks.push_back({i * 37 % 300 - 150, {}});
@@ -272,8 +268,6 @@ void synthetic() {
     decode_frame(flat, flat_out);
     expect(flat, flat_out, 0);
 
-    // Every run/size path: values resolved with their code, values read after it, long codes, zero
-    // runs of 16 and a coefficient in the last position.
     Frame detail{16, 16};
     for (int i = 0; i < 6; ++i)
         detail.blocks.push_back(detailed(i * 11 - 30, i % 2 ? 1 : -1));
@@ -281,7 +275,6 @@ void synthetic() {
     decode_frame(detail, detail_out);
     expect(detail, detail_out, 1);
 
-    // Restarts realign after every third MCU and reset the DC predictions.
     Frame restart{32, 32, 3};
     for (int i = 0; i < 24; ++i)
         restart.blocks.push_back(i % 3 ? detailed(i * 5 - 60, 1) : Block{i - 12, {}});
@@ -289,7 +282,6 @@ void synthetic() {
     decode_frame(restart, restart_out);
     expect(restart, restart_out, 1);
 
-    // An 8-line frame still codes a whole MCU row; only its visible rows are published.
     Frame short_frame{16, 8};
     for (int i = 0; i < 6; ++i)
         short_frame.blocks.push_back(detailed(40 - i * 13, 1));
@@ -339,7 +331,6 @@ void movie(const char *name, const char *dump, JKRExpHeap *heap) {
         compat::HeapAllocationScope game(heap);
         decoder = std::make_unique<platform::ThpVideoDecoder>();
     }
-    // The game owns the decoder; the codec state must stay outside its arena.
     for (unsigned frame = 0; frame < 5; ++frame) {
         std::vector<std::uint8_t> packet(size);
         file.seekg(offset);

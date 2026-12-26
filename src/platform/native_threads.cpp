@@ -65,9 +65,8 @@ struct Kernel {
     std::unordered_map<OSThread*, State, std::hash<OSThread*>, std::equal_to<OSThread*>,
                        HostAllocator<std::pair<OSThread* const, State>>> threads;
     std::uint64_t tick_frequency = 0;
-    // Threads in OSLockMutex's contended path. An unlock that sees none skips the gate: a waiter
-    // counts itself before its last try, so that try sees the unlock or the unlocker sees the
-    // waiter.
+    // An unlock that sees none skips the gate: a waiter counts itself before its last try, so that
+    // try sees the unlock or the unlocker sees the waiter.
     std::atomic<unsigned> mutex_waiters{0};
 };
 Kernel& kernel() {

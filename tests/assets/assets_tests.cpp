@@ -70,7 +70,7 @@ Buffer archive_fixture() {
         const auto at = 0x60 + 20 * i;
         put16(data, at, flags == 2 ? 0xffff : i); put16(data, at + 2, hash);
         put32(data, at + 4, (flags << 24) | name); put32(data, at + 8, offset); put32(data, at + 12, size);
-        put32(data, at + 16, 0xdeadbeef); // the disk's cache slot must never become a native pointer
+        put32(data, at + 16, 0xdeadbeef);
     };
     entry(0, 46, 5, 2, 0, 16); entry(1, 184, 7, 2, 0xffffffff, 16);
     entry(2, 36707, 10, 0x11, 0, 4); entry(3, 1484, 20, 2, 1, 16);

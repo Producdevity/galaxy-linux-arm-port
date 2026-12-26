@@ -8,7 +8,6 @@
 
 namespace {
 void require(bool ok, const char* why) { if (!ok) { std::fprintf(stderr, "game byte order: %s\n", why); std::abort(); } }
-// The two low bits are unnamed padding, as on the console.
 template <class T> unsigned char raw(const T& value) { unsigned char byte; std::memcpy(&byte, &value, 1); return byte & 0xfc; }
 }
 

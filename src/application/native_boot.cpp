@@ -40,8 +40,8 @@ struct Owner {
     }
     ~Owner() { std::lock_guard<std::mutex> lock(owner_mutex); owned = false; }
 };
-// Anonymous mappings start zeroed and take memory only as pages are touched, so the unused part of
-// the console-sized arenas costs nothing.
+// Anonymous mappings take memory only as pages are touched, so the unused part of the arenas costs
+// nothing.
 struct Arena {
     void* data = nullptr;
     std::size_t size;

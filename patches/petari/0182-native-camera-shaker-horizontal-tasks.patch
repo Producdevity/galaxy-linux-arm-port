@@ -7,7 +7,7 @@
 -    // Should be i < NR_HORIZONTAL_TASKS
 -    for (u32 i = 0; i < NR_VERTICAL_TASKS; i++) {
 +    // The console wrote extra tasks past these three-element arrays, where createInfinityTask
-+    // overwrote them. In C++ that is undefined, and a compiler may make the loop endless.
++    // overwrote them. That is undefined in C++; the compiler may make the loop endless.
 +    for (u32 i = 0; i < NR_HORIZONTAL_TASKS; i++) {
          CameraShakePatternSingly* singly = new CameraShakePatternSingly(cSinglyIntensity[i]);
  

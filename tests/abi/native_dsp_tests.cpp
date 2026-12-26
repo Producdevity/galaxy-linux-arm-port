@@ -28,7 +28,6 @@ void require(bool ok, const char* why) {
 
 std::atomic<unsigned> blocks{0};
 
-// As JASAudioThread::DSPCallback, on the DSP interrupt thread.
 void callback(void*) {
     while (DSPCheckMailFromDSP() == 0) {
     }
@@ -48,8 +47,8 @@ void wait_blocks(unsigned count) {
     }
 }
 
-// Renders subframes the way the audio thread drives them; the command that follows is acknowledged
-// after the frame end, so the output is complete on return.
+// The command that follows is acknowledged after the frame end, so the output is complete on
+// return.
 void render(unsigned subframes, s16* left, s16* right) {
     const unsigned first = blocks.load();
     JASDsp::syncFrame(subframes, galaxy::platform::dsp_address(left), galaxy::platform::dsp_address(right));

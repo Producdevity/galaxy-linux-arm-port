@@ -10,7 +10,6 @@ import struct
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-# Region: whether tools/assets holds a per-file manifest of its disc.
 REGIONS = {"RMGE01": True, "RMGP01": False}
 # Symbol: (Petari's binary name, installed name). Installed names predate Petari's renames.
 ASSETS = {

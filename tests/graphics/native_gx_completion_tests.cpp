@@ -178,7 +178,6 @@ int main() {
         GXBegin(GX_POINTS,GX_VTXFMT0,1);GXPosition3f32(0,0,0);GXEnd();GXSetDrawSync(19);
         require(events==std::vector<unsigned>{1,2,0x10013},"token callback follows draw and real completion backend");
         GXDrawDone();GXSetDrawDone();GXPixModeSync();GXTexModeSync();
-        // Pixel/texture mode syncs order GPU work only; they never wait for completion.
         require(events==std::vector<unsigned>{1,2,0x10013,2,0x20000,2,0x20000},"ordered done and synchronization boundaries");
         require(GXSetDrawSyncCallback(nullptr)==sync&&GXSetDrawDoneCallback(nullptr)==done,"callback replacement returns previous");
         GXFifoObj fifo{};require(GXGetCPUFifo(&fifo)==GX_FALSE,"no invented hardware FIFO pointers");

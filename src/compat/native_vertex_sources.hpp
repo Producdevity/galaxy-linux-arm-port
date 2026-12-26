@@ -11,8 +11,8 @@
 #pragma push_macro("gx")
 #undef gx
 namespace galaxy::compat {
-// Registers vertex data the game fills with GX until the current game heap is disposed. Data shared
-// by several owners, such as a static table, stays registered while any holds it.
+// Registers vertex data until the current game heap is disposed. Shared data stays registered while
+// any owner holds it.
 inline void retain_vertex_source(const void* data, std::size_t bytes, galaxy::gx::SourceEncoding encoding) {
     struct Retained : JKRDisposer {
         std::shared_ptr<const galaxy::gx::NativeSource> source;

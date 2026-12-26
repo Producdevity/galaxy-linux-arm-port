@@ -1,5 +1,3 @@
-// Starlet's THP ADPCM decoder against Petari's THPAudioDecode, on random records of every length:
-// the samples must be identical.
 #define STARLET_SDK_TYPES_ONLY
 #include "starlet/thp/thp.hpp"
 #undef STARLET_SDK_TYPES_ONLY
@@ -17,7 +15,6 @@ std::int16_t be16(const std::uint8_t* p) {
     std::memcpy(&value, &word, 2);
     return value;
 }
-// The record's big-endian header rebuilt natively for the SDK decoder.
 unsigned petari(const std::vector<std::uint8_t>& record, unsigned right, unsigned samples, std::int16_t* out, bool planar) {
     const std::size_t encoded = (std::size_t(samples) + 13) / 14 * 8;
     struct Packet {

@@ -1,10 +1,9 @@
 --- a/include/Game/System/MainLoopFramework.hpp
 +++ b/include/Game/System/MainLoopFramework.hpp
-@@ -48,6 +48,8 @@
+@@ -48,6 +48,7 @@
      void beginRender();
      void endRender();
      void endFrame();
-+    // Waits for the last drawn frame's GPU work if endFrame left it running.
 +    void completeDrawDone();
      void waitBlanking(int);
      void setTickRateFromFrame(u16);
@@ -20,8 +19,7 @@
      void handleGXAbortAlarm(OSAlarm*, OSContext*);
  };  // namespace
  
-@@ -276,6 +278,7 @@
-     // A late frame runs logic only, so game speed holds.
+@@ -276,5 +278,6 @@
      mDoRenderFrame = ::renderPacer().begin_frame(::frameOnTime());
      if (mDoRenderFrame) {
 +        completeDrawDone();

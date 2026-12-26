@@ -40,7 +40,7 @@
      _A25 = 0;
 -    _1D8 = new (0x20) FBO[MR::getFrameBufferWidth()];
 -    _1DC = new (0x20) FBO[MR::getFrameBufferWidth()];
-+    // GX copies EFB strips into these, so they are registered texture storage.
++    // GX copies EFB strips into these.
 +    for (u32 i = 0; i < 2; i++) {
 +        mNativeRasterBuffers[i] = galaxy::compat::create_native_texture_storage(sizeof(FBO) * MR::getFrameBufferWidth(), this);
 +        mRasterBuffers[i] = reinterpret_cast< FBO* >(galaxy::compat::native_texture_header(mNativeRasterBuffers[i]) + 1);
@@ -63,7 +63,7 @@
  
  void MarioActor::initScreenBox() {
 -    _B44 = new (32) u8[0x20000];
-+    // GX copies the EFB box behind Mario into this, so it is registered texture storage.
++    // GX copies the EFB box behind Mario into this.
 +    mNativeScreenBox = galaxy::compat::create_native_texture_storage(0x20000, this);
 +    _B44 = galaxy::compat::native_texture_header(mNativeScreenBox) + 1;
      _B28 = 0.0f;

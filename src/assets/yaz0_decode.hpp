@@ -5,8 +5,7 @@
 
 namespace galaxy::assets::detail {
 
-// read() returns input bytes and throws when they run out. The destination holds the entire
-// requested output.
+// read() throws when the input runs out. The destination holds the entire requested output.
 template <class Read, class Checkpoint>
 void decode_yaz0_payload(Read read, std::uint8_t* output, std::size_t output_size, Checkpoint checkpoint) {
     if (!output && output_size)

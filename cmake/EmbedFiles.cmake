@@ -1,6 +1,5 @@
-# Writes OUTPUT, a C++ source holding each DIRECTORY/*.pam file as an array, and
-# NAMESPACE::FUNCTION(name, size), which returns a file by its basename. Unchanged text keeps the
-# file's timestamp.
+# Writes OUTPUT, a C++ source with each DIRECTORY/*.pam file as an array and a lookup function,
+# NAMESPACE::FUNCTION(name, size). Unchanged text keeps the file's timestamp.
 file(GLOB files "${DIRECTORY}/*.pam")
 list(SORT files)
 set(arrays "")

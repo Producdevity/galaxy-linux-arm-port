@@ -16,7 +16,6 @@ class VideoBackend {
 public:
     virtual ~VideoBackend() = default;
     virtual std::uint64_t monotonic_ns();
-    // Returns at the deadline, or earlier once retrace idle work is signalled.
     virtual void wait_until_ns(std::uint64_t deadline);
     virtual void retrace(const VideoOutput&) = 0;
 };
@@ -27,6 +26,6 @@ void pump_native_video();
 // Owner-thread work that VIWaitForRetrace runs before sleeping; returns whether it ran anything.
 using RetraceIdleWork = bool (*)();
 void set_retrace_idle_work(RetraceIdleWork);
-// Wakes a retrace wait so newly queued idle work runs before the deadline. Any thread.
+// Any thread.
 void signal_retrace_idle_work();
 }

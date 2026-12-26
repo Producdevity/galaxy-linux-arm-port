@@ -68,8 +68,7 @@ void verify_kpad_pointer(int index,SDL_Joystick* joystick,SetButton set_button,S
 }
 
 }
-// As WPadHVSwing: a swing while the latest acceleration is at least 1 g away from the sample 20
-// before it, checked once per frame; Mario spins on its rising edge.
+// As WPadHVSwing: at least 1 g away from the sample 20 before it; Mario spins on its rising edge.
 void verify_kpad_spin(int index,SDL_Joystick* joystick,SetButton set_button,SetAxis set_axis){
     for(int i=0;i<SDL_CONTROLLER_BUTTON_MAX;++i)set_button(joystick,i,0);
     for(int i=0;i<SDL_CONTROLLER_AXIS_MAX;++i)set_axis(joystick,i,0);
@@ -81,7 +80,7 @@ void verify_kpad_spin(int index,SDL_Joystick* joystick,SetButton set_button,SetA
     {
         TimedInput input(2);galaxy::platform::NativeInputBinding binding(input);
         WPADRegisterAllocator(input_allocate,input_release);KPADInit();
-        KPADSetAccParam(0,0,.15f);  // WPadAcceleration's smoothing
+        KPADSetAccParam(0,0,.15f);
         std::array<KPADStatus,120> output{};KPADRead(0,output.data(),120);
         std::vector<Vec> history;unsigned swings=0;bool swinging=false;
         auto frame=[&]{
@@ -215,7 +214,6 @@ int main() {
         release_all();
     }
     {
-        // options.txt: jump=b, star_bit=a, spin=y, camera=l2, crouch=r1.
         auto controls = galaxy::platform::ControlMap::defaults();
         controls.buttons = {1u << 1, 1u << 0, 1u << 3, 1u << 6, 1u << 5};
         galaxy::platform::SdlInput input(2, controls);
@@ -243,8 +241,6 @@ int main() {
         release_all();
     }
     {
-        // A one-stick handheld whose ANALOG_STICKS says two: its mapping leaves the right stick
-        // unbound.
         char guid[33]; SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joystick),guid,sizeof guid);
         std::string buttons=std::string(guid)+",one stick,";
         for(int i=0;i<SDL_CONTROLLER_BUTTON_MAX;++i)

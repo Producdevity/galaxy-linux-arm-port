@@ -160,7 +160,6 @@ void matrix_sources() {
         delete a;require(context.source_count()==10,"shared fallback remains until last owner");
         delete b;require(context.source_count()==8,"last fallback owner releases leases");
         {
-            // Mario's models bind one model's extra matrix buffers with smaller matrix counts.
             J3DModelData single;single.getJointTree().mDrawMtxData.mEntryNum=1;
             auto* storage=new (0x20) Mtx[64];
             for(unsigned row=0;row<3;++row)for(unsigned col=0;col<4;++col)storage[1][row][col]=row*4+col+.5f;

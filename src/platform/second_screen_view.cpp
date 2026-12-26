@@ -278,7 +278,6 @@ GLuint compile(GLenum type, const char* source) {
 }
 }
 
-// The textures of a J3D model's TEX1 block, in order.
 std::vector<GLuint> model_textures(const Bytes& model) {
     const ByteView b(model);
     for (std::size_t at = 0x20; at + 8 <= b.size(); at += b.be32(at + 4)) {
@@ -302,7 +301,6 @@ std::vector<GLuint> model_textures(const Bytes& model) {
 
 struct View::Impl {
     Bytes layout_bytes, appear_bytes, star_bytes;
-    // The star select's sky (ObjectData/ScenarioSelectSky): a star field and a nebula band.
     std::vector<GLuint> sky;
     Brlyt layout;
     Brlan appear, stars;
@@ -341,7 +339,6 @@ struct View::Impl {
             if (!node.text.empty() && node.text.back() == 0) node.text.pop_back();
             by_name.emplace(pane.name, i);
             const bool root = std::find(std::begin(drawn_roots), std::end(drawn_roots), pane.name) != std::end(drawn_roots);
-            // The per-language scenario boxes duplicate ShaScenario and TxtScenario.
             const bool language = (pane.name.rfind("ShaScenario", 0) == 0 || pane.name.rfind("TxtScenario", 0) == 0) &&
                                   pane.name.size() > 11;
             drawn[i] = !language && (root || (pane.parent && drawn[*pane.parent]));
@@ -486,7 +483,6 @@ struct View::Impl {
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
 
-    // The pane's rectangle in its own space, y up, placed by its base position.
     static std::array<std::array<float, 2>, 4> rectangle(const LayoutPane& pane, const Node& node, float& left, float& top) {
         left = -node.size[0] * float(pane.base_position % 3) / 2;
         top = node.size[1] * float(pane.base_position / 3) / 2;
@@ -604,8 +600,6 @@ struct View::Impl {
         }
     }
 
-    // In screen space: the model's base colour, the star field at one texel per pixel, the nebula
-    // band across the middle.
     void draw_sky(unsigned width, unsigned height) {
         glUniform2f(scale_at, 1, 1);
         constexpr std::array<float, 4> one{1, 1, 1, 1}, none{0, 0, 0, 0}, base{4 / 255.f, 12 / 255.f, 16 / 255.f, 1};
@@ -626,8 +620,6 @@ struct View::Impl {
              {haze, haze, haze, haze}, sky[1], none, one);
     }
 
-    // The star select's missions as rows between the plates: the pause menu's star (gold when
-    // owned) and the name. The mission being played is at full strength, the others dimmed.
     void draw_missions(const std::vector<Node>& nodes, const Status& status) {
         const auto sha_star = by_name.find("ShaStarA"), pic_star = by_name.find("PicStarA");
         const auto sha_text = by_name.find("ShaScenario"), txt_text = by_name.find("TxtScenario");
@@ -642,8 +634,6 @@ struct View::Impl {
             const float y = first - step * float(row);
             const float alpha = row == status.mission_current ? 1 : 0.55f;
             const Affine star = local(Node{{-200, y, 0}, {}, {0.8f * scale, 0.8f * scale}});
-            // The menu's empty star is a dark shadow that the sky hides; a faint gold star stands
-            // in.
             const bool owned = (status.mission_owned >> row & 1) != 0;
             if (owned) picture(layout.panes[sha_star->second], nodes[sha_star->second], star, 1);
             picture(layout.panes[pic_star->second], nodes[pic_star->second], star * local(nodes[pic_star->second]),

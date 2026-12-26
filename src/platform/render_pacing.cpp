@@ -21,7 +21,6 @@ void RenderPacer::set_min_interval(unsigned min_interval) noexcept {
 bool RenderPacer::begin_frame(bool on_time) noexcept {
     frame_thread_.store(std::this_thread::get_id(), std::memory_order_relaxed);
     if (planned_logic_) {
-        // The cadence frame after this one is prepared by this frame, not the one before.
         planned_logic_ = unprepared_ = drawing_ = pending_ = false;
         return false;
     }
@@ -50,7 +49,6 @@ RenderPacer& main_render_pacer() noexcept {
 }
 
 bool RenderPacer::fits(unsigned interval, double share) const noexcept {
-    // Before any logic-only frame is measured, a drawn frame bounds its cost.
     const double logic = logic_measured_ ? logic_ns_ : drawn_ns_;
     return drawn_ns_ + (interval - 1) * logic <= interval * retrace_ns_ * share;
 }
@@ -69,7 +67,6 @@ void RenderPacer::end_frame(std::uint64_t busy_ns) noexcept {
     if (!drawn_measured_) return;
     if (since_shortened_ != ~0u) ++since_shortened_;
 
-    // Lengthening one step a frame measures the logic-only frames each step adds.
     if (!fits(interval_, stay_share)) {
         if (interval_ == max_interval) { headroom_frames_ = 0; return; }
         ++interval_;

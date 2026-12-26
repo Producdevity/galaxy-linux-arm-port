@@ -28,7 +28,6 @@ if(BUILD_TESTING)
     endif()
 endif()
 if(GALAXY_GLES AND GALAXY_SDL_AUDIO AND GALAXY_SDL_INPUT)
-    # Rewritten on every build so log.txt names the exact source.
     add_custom_target(galaxy_version_source
         COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" "-DVERSION=${PROJECT_VERSION}"
             "-DOUTPUT=${CMAKE_BINARY_DIR}/galaxy_version.cpp" -P "${CMAKE_CURRENT_LIST_DIR}/WriteVersion.cmake"

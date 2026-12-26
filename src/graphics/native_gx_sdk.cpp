@@ -61,9 +61,8 @@ bool pointer_range(const void* source, std::size_t bytes) {
 }
 // GX addresses are 32-byte aligned.
 std::uint64_t reserved_tokens(std::size_t bytes) { return (std::uint64_t{bytes} + 31) & ~std::uint64_t{31}; }
-// Recursive ticket lock for the source registry. The owner and decode threads take it for short
-// lookups on every draw, where a sleeping mutex cost futex calls and yielding let other processes
-// take the core. Waiters spin in arrival order and sleep only after a long wait.
+// Recursive ticket lock. The owner and decode threads take it on every draw, where a sleeping mutex
+// cost futex calls and yielding let other processes take the core.
 class RegistryMutex {
 public:
     void lock() {
@@ -168,9 +167,8 @@ struct SourceRegistry {
     };
     using Regions = std::map<std::uint32_t, Region>;
     Regions regions;
-    // Regions by 4 KiB chunk of an address space, each chunk's list sorted by start. A region is
-    // listed in every chunk it covers, so each of a frame's thousands of lookups searches one short
-    // list.
+    // Regions by 4 KiB chunk, each chunk's list sorted by start; a region is listed in every chunk
+    // it covers.
     class ChunkIndex {
     public:
         struct Entry { std::uintptr_t begin; std::size_t bytes; Regions::iterator region; };
@@ -201,8 +199,7 @@ struct SourceRegistry {
             const auto& entry = *std::prev(next);
             return key - entry.begin < entry.bytes ? &entry : nullptr;
         }
-        // Visits each region overlapping [begin, begin + bytes) once, lowest first, until visit
-        // returns true; an empty range overlaps only a region strictly containing begin.
+        // An empty range overlaps only a region strictly containing begin.
         template <class Visit> bool overlapping(std::uintptr_t begin, std::size_t bytes, Visit&& visit) const {
             const auto first = begin >> shift, last = (begin + std::max<std::size_t>(bytes, 1) - 1) >> shift;
             for (auto chunk = first; chunk <= last; ++chunk) {
@@ -231,7 +228,6 @@ struct SourceRegistry {
         const auto* found = by_pointer.containing(pointer);
         return found ? found->region : regions.end();
     }
-    // The last region starting at or below a GX address.
     Regions::iterator at_address(std::uint32_t address) {
         if (const auto* found = by_token.containing(address)) return found->region;
         auto found = regions.upper_bound(address);
@@ -244,17 +240,13 @@ struct SourceRegistry {
     }
     std::size_t bytes = 0;
     std::uint64_t next = 32;
-    // Released token ranges, coalesced, by start and by size; registrations take the smallest that
-    // fits before advancing `next`.
     std::map<std::uint64_t, std::uint64_t> free_by_start;
     std::multimap<std::uint64_t, std::uint64_t> free_by_size;
     // Never reused, so a cache keyed by a token or pointer cannot mistake a new source for an old
     // one.
     std::uint64_t generations = 0;
-    // Counts region removals; regions never change once added, so a lookup cached under an
-    // unchanged value is still exact. The id tells registries apart.
+    // Regions never change once added, so a lookup cached under an unchanged value is still exact.
     std::atomic<std::uint64_t> removals{0};
-    // Counts region additions: memory outside every region stays outside while it is unchanged.
     std::atomic<std::uint64_t> additions{0};
     const std::uint64_t id = next_id();
     static std::uint64_t next_id() { static std::atomic<std::uint64_t> next{1}; return next.fetch_add(1); }
@@ -343,11 +335,9 @@ void NativeSource::reset() noexcept {
             const auto pointer = reinterpret_cast<std::uintptr_t>(found->second.data);
             if (found->second.writable) {
                 // The tokens return to the free list only once the renderer has been told, so it
-                // cannot release a resident copy made through a reused token. A lost notice only
-                // delays freeing that copy's texture and keeps the range reserved.
+                // cannot release a resident copy made through a reused token.
                 try { registry->released_writable.emplace_back(found->first, found->second.size); } catch (...) {}
             } else {
-                // A failed allocation only keeps the range reserved.
                 try { registry->release_tokens(found->first, reserved_tokens(found->second.size)); } catch (...) {}
             }
             registry->shared.erase(pointer);
@@ -362,7 +352,6 @@ void NativeSource::reset() noexcept {
     registry_.reset();
 }
 
-// Staged bytes in order; lists names [offset, offset + size) ranges called as display lists.
 struct NativeGx::Job {
     std::vector<std::uint8_t> bytes;
     std::vector<std::pair<std::size_t, std::size_t>> lists;
@@ -421,7 +410,6 @@ struct NativeGx::Impl {
     // pending.
     std::vector<std::uint8_t> staged;
     std::size_t staged_used = 0;
-    // Worker mode: staged ranges holding copies of unregistered display lists.
     std::vector<std::pair<std::size_t, std::size_t>> staged_lists;
     std::uint8_t* recording = nullptr;
     std::size_t capacity = 0;
@@ -445,9 +433,9 @@ struct NativeGx::Impl {
     std::vector<std::vector<std::uint8_t>> spare;
     std::uint64_t submitted = 0, completed = 0;
     std::thread::id decode_thread = std::this_thread::get_id();
-    std::uint64_t frame = 0; // Display copies so far.
+    std::uint64_t frame = 0;
     bool running_syncs = false;
-    int sync_snapshot = -1; // Snapshot of the draw-sync callback running now.
+    int sync_snapshot = -1;
     std::thread::id thread = std::this_thread::get_id();
     Impl(NativeGx& memory, CommandSink& sink, NativeLimits value, GpuCompletionBackend* gpu)
         : limits(value), completion(gpu), forward(memory, sink), decoder(memory, forward, value.decoder) {
@@ -481,7 +469,6 @@ void NativeGx::clear_efb(int x, int y, int width, int height, std::array<std::ui
         });
         return;
     }
-    // Inline rejections throw before the backend is touched.
     const auto plan = plan_efb_clear(impl_->decoder.state(), x, y, width, height, color);
     backend([&] { impl_->clear->clear_efb(plan); }, false);
 }
@@ -548,7 +535,6 @@ void NativeGx::peek_depth(std::uint16_t x, std::uint16_t y, std::uint32_t* outpu
 }
 void NativeGx::peek_color(std::uint16_t x, std::uint16_t y, std::uint32_t* output) {
     const auto value = peek_efb(x, y, output, true);
-    // The stored alpha, or a constant 0x00 or 0xff.
     switch (impl_->poke[4] & 3) {
     case GX_READ_00: *output = value & 0x00ffffff; break;
     case GX_READ_FF: *output = value | 0xff000000; break;
@@ -636,7 +622,6 @@ void NativeGx::copy_texture(void* destination, bool clear) {
         {sdk_data.cpTexSrc,sdk_data.cpTexSize,sdk_data.cpTexStride,sdk_data.cpTex,sdk_data.cpTexZ != 0},clear);
     if (texture_copy_bytes(plan) > capacity)
         throw std::invalid_argument("texture copy exceeds registered storage");
-    // Rejects source changes from inside the backend call.
     ++impl_->registry->reading;
     try { backend([&] { copy(plan); }, false); } catch (...) { --impl_->registry->reading; throw; }
     --impl_->registry->reading;
@@ -690,9 +675,8 @@ void NativeGx::wait_until_gpu_idle() {
     galaxy::compat::HostAllocationScope platform_allocations;
     GXFlush();
     if (!finish()) throw std::runtime_error("native GX command stream failed before completion");
-    // The watchdog guards against hung GPU work. In worker mode queued decoding and shader builds
-    // also delay this wait; completing it proves progress, and real GPU stalls still fail through
-    // the backend's bounded fence waits.
+    // The watchdog guards against hung GPU work. In worker mode decoding and shader builds also
+    // delay this wait; completing it proves progress.
     if (impl_->threaded) abort_requested.store(false, std::memory_order_release);
     if (abort_requested.exchange(false, std::memory_order_acq_rel)) {
         fail(NativeError::processing_exception);
@@ -712,8 +696,7 @@ void NativeGx::run_deferred_syncs(bool all) {
     auto& syncs = impl_->deferred_syncs;
     std::size_t count = 0;
     // Worker mode runs GL work about a frame behind, so callbacks wait another frame, and a few
-    // more while their snapshot is still queued for the GPU, so the decode thread does not wait for
-    // it.
+    // more while their snapshot is queued for the GPU.
     const std::uint64_t delay = impl_->threaded ? 2 : 1;
     while (count < syncs.size() && (all || syncs[count].frame + delay <= impl_->frame)) {
         const int snapshot = *syncs[count].snapshot;
@@ -760,7 +743,6 @@ void NativeGx::signal_draw_sync(std::uint16_t token) {
         auto take = [this, snapshot] { *snapshot = impl_->peek->snapshot_efb(); };
         backend(take, false);
         if (!impl_->threaded && *snapshot < 0) {
-            // Every snapshot is still pending: deliver them now, then retry once.
             run_deferred_syncs(true);
             backend(take, false);
         }
@@ -792,7 +774,6 @@ void report_stack() noexcept {
     void* frames[16];
     backtrace_symbols_fd(frames, backtrace(frames, 16), 2);
 }
-// The first failure's cause, for player logs: later errors only report the latched state.
 void report_failure(const char* message) noexcept {
     static std::atomic<bool> reported{false};
     if (reported.exchange(true)) return;
@@ -1084,7 +1065,6 @@ bool NativeGx::end_resource_callback() noexcept {
 }
 std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes) noexcept {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    // As in the reentrancy check above: loading threads only need a healthy context.
     if (std::this_thread::get_id() == impl_->thread ? !enter_sdk() : error() != NativeError::none) return 0;
     if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
@@ -1152,7 +1132,7 @@ void NativeGx::write(ByteView bytes) noexcept {
     auto& used = impl_->staged_used;
     if (staged.size() - used < bytes.size) {
         submit_staged();
-        close_window(); // Reopened by submit_staged.
+        close_window();
         if (impl_->error != NativeError::none) return;
         if (staged.size() - used < bytes.size) {
             galaxy::compat::HostAllocationScope platform_allocations;
@@ -1166,7 +1146,6 @@ void NativeGx::write(ByteView bytes) noexcept {
 void NativeGx::push_job(Job&& job) {
     {
         std::unique_lock<std::mutex> lock(impl_->jobs_mutex);
-        // Bounds the queued work and memory.
         impl_->jobs_done.wait(lock, [&] { return impl_->jobs.size() < 256 || impl_->stopping; });
         impl_->jobs.push_back(std::move(job));
         ++impl_->submitted;
@@ -1185,7 +1164,6 @@ void NativeGx::submit_staged() noexcept {
             Job job;
             job.lists.swap(impl_->staged_lists);
             if (used < (16u << 10)) {
-                // Small submissions copy out, keeping the full stage for further writes.
                 job.bytes.assign(staged.begin(), staged.begin() + static_cast<std::ptrdiff_t>(used));
             } else {
                 std::vector<std::uint8_t> next;
@@ -1341,13 +1319,11 @@ bool NativeGx::finish() {
 }
 
 namespace {
-// The region each attribute last resolved to, per thread: J3D binds the same arrays draw after
-// draw, and this skips the registry lock and lookup.
+// Per thread: J3D binds the same arrays draw after draw, and this skips the registry lock and
+// lookup.
 struct ArrayHit { std::uint64_t registry = 0, removals = 0; std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0, unit = 1; };
 thread_local std::array<ArrayHit, 16> array_hits;
-// Display lists last called at each 32-byte slot, with their region or, outside every region, their
-// own range: models call the same lists frame after frame. Worker mode only, where the lookup is
-// the lock's only purpose.
+// Worker mode only, where the lookup is the lock's only purpose.
 struct ListHit { std::uint64_t registry = 0, stamp = 0; std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0; bool registered = false; };
 thread_local std::array<ListHit, 1024> list_hits;
 } // namespace
@@ -1444,7 +1420,6 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
             bytes > impl_->limits.decoder.max_display_list_bytes) {
             fail(NativeError::invalid_source); return;
         }
-        // Regions never overlap, so one containing the whole list is the only candidate.
         auto found = bytes ? registry.containing(pointer) : registry.regions.end();
         if (found == registry.regions.end()) found = registry.native_overlap(pointer, bytes);
         if (found != registry.regions.end()) {
@@ -1649,8 +1624,7 @@ GXDrawDoneCallback GXSetDrawDoneCallback(GXDrawDoneCallback callback) { return c
 void GXSetDrawSync(u16 token) { sdk_data.bpSentNot = GX_FALSE; current().signal_draw_sync(token); }
 void GXSetDrawDone() { current().signal_draw_done(); }
 void GXDrawDone() { current().signal_draw_done(); }
-// GPU-side pipeline syncs: the CPU never waits for them, and this decoder already applies copies
-// and mode changes in FIFO order.
+// GPU-side pipeline syncs: the CPU never waits for them.
 void GXPixModeSync() { sdk_data.bpSentNot = GX_FALSE; if (!current().recording()) current().finish(); }
 void GXTexModeSync() { sdk_data.bpSentNot = GX_FALSE; if (!current().recording()) current().finish(); }
 GXBool GXGetCPUFifo(GXFifoObj*) { return GX_FALSE; }

@@ -19,19 +19,18 @@
      void waitDrawDoneAndSetAlarm();
  
      void handleGXAbortAlarm(OSAlarm*, OSContext*);
-@@ -263,9 +268,8 @@
+@@ -263,9 +268,7 @@
          }
      }
  
 -    if ((mDoRenderFrame = ++mRenderCounter >= mRenderInterval)) {
 -        mRenderCounter = 0;
 -    }
-+    // A late frame runs logic only, so game speed holds.
 +    mDoRenderFrame = ::renderPacer().begin_frame(::frameOnTime());
      if (mDoRenderFrame) {
          clearEfb(mClearColor);
          preGX();
-@@ -442,6 +446,8 @@
+@@ -442,6 +445,8 @@
  }
  
  namespace {
@@ -40,12 +39,11 @@
      void waitForTick(u32 tickDuration, u16 retraceCount) {
          if (tickDuration) {
              static s64 nextTime;
-@@ -466,18 +472,49 @@
+@@ -466,18 +471,47 @@
              }
  
              u32 count = retraceCount ? retraceCount : 1;
-+            // Late frames keep the retrace schedule; the frames that follow start at once and skip
-+            // drawing. Beyond the limit (loading stalls) the schedule restarts.
++            // Beyond the limit (loading stalls) the schedule restarts.
 +            const s32 catchUpLimit = 4;
 +            static OSTime frameStart;
 +            OSMessageQueue* queue = JUTVideo::getManager()->getMessageQueue();
@@ -71,8 +69,7 @@
 +            }
 +            frameStart = OSGetTime();
 +            const s32 late = static_cast< s32 >(VIGetRetraceCount() - nextCount);
-+            // Less than a retrace behind counts as on time, so one slow frame uses the next frames'
-+            // slack instead of costing a drawn frame.
++            // Less than a retrace behind counts as on time.
 +            sFrameOnTime = late == 0;
 +            if (late > catchUpLimit) {
 +                nextCount = VIGetRetraceCount() + count;

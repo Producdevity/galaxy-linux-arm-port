@@ -28,7 +28,6 @@ public:
 // Call before starting timed waits, with the same frequency used by OSGetTime.
 bool configure_thread_tick_frequency(std::uint64_t ticks_per_second) noexcept;
 
-// Whether this thread owns an interrupt or scheduler scope.
 bool thread_in_critical_section() noexcept;
 
 // Cancellation and suspension point for long native loops.

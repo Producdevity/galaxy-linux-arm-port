@@ -85,7 +85,7 @@ diff --git a/src/Game/System/FunctionAsyncExecutor.cpp b/src/Game/System/Functio
      OSInitMessageQueue(&mQueue, &mMessage, 1);
  }
  
-@@ -66,7 +69,28 @@ void FunctionAsyncExecutorOnMainThread::update() {
+@@ -66,7 +69,27 @@ void FunctionAsyncExecutorOnMainThread::update() {
          --mPending;
          mExecuting = true;
      }
@@ -93,7 +93,6 @@ diff --git a/src/Game/System/FunctionAsyncExecutor.cpp b/src/Game/System/Functio
 +    run(static_cast<FunctionAsyncExecInfo*>(message));
 +}
 +
-+// Runs the queue head while the owner waits for a retrace, if it was submitted for idle time.
 +bool FunctionAsyncExecutorOnMainThread::updateIdle() {
 +    if (OSGetCurrentThread() != mThread) return false;
 +    OSMessage message;
@@ -115,7 +114,7 @@ diff --git a/src/Game/System/FunctionAsyncExecutor.cpp b/src/Game/System/Functio
      try {
          if (info->mSubmitHeap) {
              galaxy::compat::HeapAllocationScope allocation(info->mSubmitHeap);
-@@ -91,6 +115,8 @@ FunctionAsyncExecutor::FunctionAsyncExecutor()
+@@ -91,6 +114,8 @@ FunctionAsyncExecutor::FunctionAsyncExecutor()
      }
      mMainThreadExec = new (mHeap, 0) FunctionAsyncExecutorOnMainThread(OSGetCurrentThread());
      if (!mMainThreadExec) fail("main dispatcher allocation failed");
@@ -124,7 +123,7 @@ diff --git a/src/Game/System/FunctionAsyncExecutor.cpp b/src/Game/System/Functio
  }
  
  FunctionAsyncExecutor::~FunctionAsyncExecutor() {
-@@ -104,6 +130,10 @@ FunctionAsyncExecutor::~FunctionAsyncExecutor() {
+@@ -104,6 +129,10 @@ FunctionAsyncExecutor::~FunctionAsyncExecutor() {
      mHolders.clear();
      for (auto& task : mTasks) task.reset();
      for (auto* thread : mThreads) delete thread;
@@ -135,7 +134,7 @@ diff --git a/src/Game/System/FunctionAsyncExecutor.cpp b/src/Game/System/Functio
      delete mMainThreadExec;
      mHeap->destroy();
  }
-@@ -139,23 +169,27 @@ void FunctionAsyncExecutor::start(const MR::FunctorBase& function, int priority,
+@@ -139,23 +168,27 @@ void FunctionAsyncExecutor::start(const MR::FunctorBase& function, int priority,
          fail("reserved background queue is unexpectedly full");
  }
  

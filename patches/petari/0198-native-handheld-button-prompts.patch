@@ -12,11 +12,10 @@
  #include <memory>
  #include <stdexcept>
  #include <nw4r/ut/ResFont.h>
-@@ -54,6 +56,9 @@ namespace {
+@@ -54,6 +56,8 @@ namespace {
          auto pFont = std::make_unique<nw4r::ut::ResFont>();
          void* resource = pArchive->getResource(pName);
          const s32 size = pArchive->getResSize(resource);
-+        // Draws the handheld's buttons over the Wii's (platform/button_prompts.hpp).
 +        if (size > 0 && !std::strcmp(pName, "/PictureFont.brfnt"))
 +            galaxy::platform::draw_button_glyphs(resource, static_cast<std::size_t>(size));
          if (size < 0 || !pFont->SetResource(resource, static_cast<std::size_t>(size))) {

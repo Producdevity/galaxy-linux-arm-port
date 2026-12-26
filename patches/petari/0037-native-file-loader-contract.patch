@@ -15,7 +15,7 @@ diff --git a/include/Game/System/FileLoader.hpp b/include/Game/System/FileLoader
      void removeHolderIfIsEqualHeap(JKRHeap*);
      void removeFile(const char*);
      bool isNeedToLoad(const char*) const;
-+    // The result stays valid only while no request is added or cleared.
++    // Valid only while no request is added or cleared.
      const RequestFileInfo* getRequestFileInfoConst(const char*) const;
 -    RequestFileInfo* addRequest(const char*);
  

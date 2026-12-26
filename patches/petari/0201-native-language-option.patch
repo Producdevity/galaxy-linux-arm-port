@@ -94,11 +94,10 @@
  
      MR::startPaneAnim(this, "Stars", "Star", 1);
      MR::setPaneAnimFrameAndStop(this, "Stars", ARRAY_SIZEU(cOptionStarNames) - 1, 1);
-@@ -549,9 +573,20 @@
+@@ -549,9 +573,19 @@
      MR::startPaneAnim(this, "PicStagebase", "Appear", 0);
      MR::startPaneAnim(this, "Stars", "Appear", 0);
      mBackButton->appear();
-+    // The Options button stays, as the language button, a row above Back.
 +    mOpenButtonPos.y = -40.0f;
 +    mBackButtonPos.y = 125.0f;
 +    mOpenButton->forceToWait();
@@ -115,7 +114,7 @@
  bool PauseMenuOptions::isClosed() const {
      return isNerve(GET_NERVE(PauseMenuOptions, PauseMenuOptionsNrvClosed));
  }
-@@ -561,9 +593,13 @@
+@@ -561,9 +592,13 @@
          MR::setPaneAlpha(this, cOptionStarPicNames[i], i < mLevel ? 255 : cOptionStarOffAlpha);
      }
  
@@ -130,7 +129,7 @@
  s32 PauseMenuOptions::findPointedStar() const {
      if (!MR::isStarPointerInScreen(WPAD_CHAN0)) {
          return -1;
-@@ -599,11 +635,27 @@
+@@ -599,11 +634,27 @@
          return;
      }
  
@@ -160,7 +159,7 @@
          return;
      }
  
-@@ -649,6 +701,7 @@
+@@ -649,6 +700,7 @@
      }
  
      if (MR::isPaneAnimStopped(this, "PicStagebase", 0) && mBackButton->isHidden()) {

@@ -23,7 +23,6 @@ std::string config_path;
 std::unique_ptr<second_screen::View> screen_view;
 std::uint32_t touch_finger = 0;
 bool touch_tracked = false;
-// Touch on the game window, mapped into the game image (letterboxed or pillarboxed).
 std::uint32_t game_window = 0;
 int image_across = 4, image_down = 3;
 SDL_FingerID game_finger = 0;
@@ -37,7 +36,6 @@ struct FingerEvent {
     float x, y, dx, dy, pressure;
     Uint32 windowID;
 };
-// A status nobody republished for a second belongs to a scene that has ended.
 constexpr std::uint64_t status_lifetime_ns = 1000000000;
 
 void* resolve(const char* name, void*) { return SDL_GL_GetProcAddress(name); }
@@ -70,7 +68,6 @@ void add_option(spo_id page, const char* key, const char* label, const char* hel
 
 void ask_for_home(spo_id, void*) { home_requested.store(true); }
 
-// The port's folder holds the executable, and the launcher starts in it too.
 std::string game_directory() {
     char path[4096];
     const auto size = readlink("/proc/self/exe", path, sizeof path - 1);

@@ -6,7 +6,6 @@ namespace {
 void require(bool value, const char* what) {
     if (!value) { std::fprintf(stderr, "cutscene skip: %s\n", what); std::abort(); }
 }
-// How many of count frames start at once; each runs a cutscene when cutscene is set.
 unsigned fast_frames(unsigned count, bool cutscene) {
     unsigned fast = 0;
     for (unsigned i = 0; i < count; ++i) {

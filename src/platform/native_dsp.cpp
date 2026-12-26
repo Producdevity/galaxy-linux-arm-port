@@ -1,11 +1,8 @@
-// Starlet's model of the game's JAudio2 microcode (starlet::dsp) behind the SDK's DSP calls.
-// JAudio's own driver talks to it through the mailbox; its interrupt handler runs on a thread of
-// its own under the interrupt gate.
+// The DSP interrupt handler runs on a thread of its own under the interrupt gate.
 //
 // The DSP's physical addresses: the primary arena from 0, the secondary arena (its first part is
 // the alternate ARAM with the wave data), then the JAudio tables. DMA converts between the
-// microcode's big-endian words and the native layout: wave data is big-endian as loaded, voices and
-// effect lines are native structures.
+// microcode's big-endian words and the native layout.
 //
 // Development: GALAXY_DSP_RECORD=FILE records what the CPU hands the model, for Starlet's
 // tools/dsp_replay; GALAXY_DSP_STATS=1 logs the model's CPU time every 10 s.
@@ -58,7 +55,6 @@ constexpr u16 kBootControl = 0x0950;
 constexpr std::uint32_t kResetLoad = 0x01000000;
 constexpr std::uint32_t kSpanAlign = 0x100000;
 
-// Word layouts of game memory as the DSP's DMA sees it.
 enum class Layout {
     BigEndian,      // bytes as the console holds them
     Native16,       // native 16-bit words; voices and effect lines by their structures
@@ -183,7 +179,6 @@ public:
         }
         return false;
     }
-    // Wave data the model reads in place: only big-endian memory.
     static std::uint8_t* direct(std::uint32_t address, std::uint32_t bytes) {
         const Span* span = address_map.find(address, bytes);
         if (!span || span->layout != Layout::BigEndian) return nullptr;
@@ -197,7 +192,6 @@ private:
         VoiceWords(std::uint32_t address, const Span& span)
             : host_(reinterpret_cast<std::uint8_t*>(span.host)), offset_(address - span.dsp), address_(address),
               base_(address_map.to_dsp(JASDsp::CH_BUF)) {}
-        // f(i, host byte address of word i), for i in [0, count).
         template <class F> void each(std::uint32_t count, F f) const {
             constexpr std::uint32_t kWords = sizeof(JASDsp::TChannel) / 2;
             std::uint32_t i = 0;
@@ -273,10 +267,8 @@ public:
     }
 
 private:
-    // Big-endian, as the DSP's DMA reads it.
     const std::uint8_t* fill(std::uint32_t address, std::uint32_t bytes, DmaData data) {
         std::uint8_t* out = shadow_.data() + address;
-        // Byte runs of any length and alignment.
         if (const std::uint8_t* wave = data == DmaData::samples ? Memory::direct(address, bytes) : nullptr) {
             std::memcpy(out, wave, bytes);
             return out;
@@ -506,7 +498,6 @@ std::uint32_t dsp_address(const void* pointer) {
 void shutdown_native_dsp() noexcept { dsp.shutdown(); }
 }
 
-// JAudio runs only its own task, so tasks never switch.
 DSPTaskInfo* __DSP_curr_task;
 DSPTaskInfo* __DSP_first_task;
 

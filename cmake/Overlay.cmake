@@ -1,5 +1,4 @@
-# The settings menu and performance overlay. Without the library or GLES headers every call
-# compiles out.
+# Without the library or GLES headers every call compiles out.
 set(SPO_DIR "${CMAKE_SOURCE_DIR}/third_party/sbc-port-overlay" CACHE PATH "sbc-port-overlay source tree")
 add_library(galaxy_overlay STATIC "${CMAKE_CURRENT_LIST_DIR}/../src/platform/overlay.cpp")
 target_include_directories(galaxy_overlay PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src")

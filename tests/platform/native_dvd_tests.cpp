@@ -16,7 +16,6 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-// No error UI is linked here; a real JKR panic fails the test.
 void JUTException::panic_f(const char*, int, const char*, ...) { std::abort(); }
 namespace {
 void require(bool value, const char* reason) {
@@ -145,7 +144,6 @@ void callback_lifetimes() {
         require(result==16&&DVDClose(file),"callback closes own handle");delete object;done->store(true);
     },2),"self-freeing callback submitted");
     until([&]{return destroyed.load();},"callback freed owner");
-    // Crossing the service gate also waits for its callback to finish.
     (void)DVDGetDriveStatus();
 }
 void cancellation_waits_for_callback() {

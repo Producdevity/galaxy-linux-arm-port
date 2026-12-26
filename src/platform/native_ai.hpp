@@ -14,7 +14,6 @@ public:
     virtual void configure(unsigned sample_rate, AudioPull, void*) = 0;
     virtual void close() noexcept = 0;
 };
-// starlet::ai plays the game's AI DMA through the bound backend.
 class NativeAiBinding {
 public:
     explicit NativeAiBinding(AudioBackend&);
@@ -26,8 +25,8 @@ struct AiStats {
     bool initialized, running;
     unsigned rate_index;
     std::uint64_t frames, completions;
-    // Transfers that found no newly programmed buffer, those that then replayed the previous one,
-    // and the total time spent waiting.
+    // waits: transfers that found no newly programmed buffer. repeats: those that then replayed the
+    // previous one.
     std::uint64_t waits, repeats, wait_us;
 };
 AiStats native_ai_stats();

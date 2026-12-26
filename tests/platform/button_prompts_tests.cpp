@@ -32,7 +32,6 @@ std::uint32_t hash(const char* s) {
     return v;
 }
 
-// One-message BMG and MessageId table in the shape BmgFile admits.
 std::vector<std::uint8_t> ids(const char* name) {
     std::vector<std::uint8_t> b(48 + std::strlen(name) + 1);
     put32(b, 0, 1);
@@ -158,7 +157,6 @@ std::vector<std::uint8_t> font(unsigned format = 5) {
     return b;
 }
 
-// Texels of a glyph's cell, read back from the tiled sheet.
 std::vector<unsigned> cell(const std::vector<std::uint8_t>& b, unsigned code) {
     const unsigned glyph = code - 0x2f, slot = glyph % 9, left = slot % 3 * 35, top = slot / 3 * 36;
     const std::size_t sheet = sheets_at + glyph / 9 * sheet_bytes;
@@ -180,7 +178,6 @@ void glyphs() {
         check(cell(b, '0') != cell(b, '1') && cell(b, 'C') != cell(b, 'H'));
         check((cell(b, '6') == cell(b, 'C')) == (sticks < 2));
         check((cell(b, '?') == cell(b, 'C')) == (sticks < 1));
-        // The one-texel gaps between cells and everything outside the sheets stay.
         for (std::size_t i = 0; i < sheets_at; ++i) check(b[i] == original[i]);
         for (std::size_t i = cmap_at; i < b.size(); ++i) check(b[i] == original[i]);
         auto again = b;
@@ -188,7 +185,6 @@ void glyphs() {
         check(again == b);
     }
     galaxy::platform::set_prompt_sticks(2);
-    // Moved controls show their first button: jump on B and R1, Star Bits on A, crouch on R2.
     auto moved = galaxy::platform::ControlMap::defaults();
     moved.buttons[unsigned(galaxy::platform::Action::jump)] = 1u << 1 | 1u << 5;
     moved.buttons[unsigned(galaxy::platform::Action::star_bit)] = 1u << 0;
@@ -269,7 +265,6 @@ std::vector<std::uint8_t> read(const char* path) {
     return {std::istreambuf_iterator<char>(in), {}};
 }
 
-// With an original message.bmg and messageid.tbl, prints each message whose prompts changed.
 void corpus(const char* bmg, const char* table) {
     const auto b = read(bmg), t = read(table);
     BmgFile original{Bytes(b), Bytes(t)}, file{Bytes(b), Bytes(t)};

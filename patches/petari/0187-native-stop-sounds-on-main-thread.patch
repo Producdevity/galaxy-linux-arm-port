@@ -10,21 +10,20 @@
      bool isFirstUpdateSceneNerveNormal() const;
 --- a/src/Game/System/GameSystemSceneController.cpp
 +++ b/src/Game/System/GameSystemSceneController.cpp
-@@ -155,8 +155,11 @@
+@@ -155,8 +155,10 @@
  
      mObjHolder->clearArray();
  
 -    if (stopSound) {
 -        MR::stopAllSound(0);
-+    // The console ran this worker only while the main thread idled. Stopping sounds here would race
-+    // the main thread's audio update, which reads the BGM stream handles.
++    // Stopping sounds on this worker would race the main thread's audio update.
 +    if (stopSound && MR::startFunctionAsyncExecuteOnMainThread(
 +                         MR::Functor(this, &GameSystemSceneController::stopAllSoundOnMainThread), "StopAllSound")) {
 +        MR::waitForEndFunctionAsyncExecute("StopAllSound");
      }
  
      GameSystemFunction::resetAllControllerRumble();
-@@ -169,6 +172,10 @@
+@@ -169,6 +171,10 @@
      }
  }
  

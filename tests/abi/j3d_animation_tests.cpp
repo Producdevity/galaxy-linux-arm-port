@@ -39,7 +39,7 @@ void fixture(JKRHeap* heap){
     }
     auto* source=heap->alloc(b.size(),32);require(source,"source allocation");std::memcpy(source,b.data(),b.size());
     auto* animation=J3DAnmLoaderDataBase::load(source);require(animation&&animation->getKind()==8&&animation->getFrameMax()==60,"real SDK loader native header");
-    heap->free(source); // the native copy must not need it
+    heap->free(source);
     J3DTransformInfo transform{};static_cast<J3DAnmTransformKey*>(animation)->getTransform(0,&transform);
     require(transform.mScale.x==1&&transform.mScale.y==2&&transform.mScale.z==3,"all original scale axes");
     require(transform.mRotation.x==10&&transform.mRotation.y==20&&transform.mRotation.z==30,"all original rotation axes");

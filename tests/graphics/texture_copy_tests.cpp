@@ -196,7 +196,6 @@ void vertical_filter() {
             p.y=y0;
             const auto [first,last]=texture_copy_filter_rows(p);
             require(first==(top||!y0?y0:y0-1) && last==(bottom||y0+3>455?y0+2:y0+3),"filter reads one row beyond each unclamped edge");
-            // Bottom-to-top rows; channel value depends on row, column and channel.
             const int count=last-first+1;std::vector<std::uint8_t> rows(std::size_t(count)*2*4);
             auto value=[&](int y,int x,int c){return std::uint8_t((y*37+x*11+c*53+200)&255);};
             for (int y=first;y<=last;++y) for (int x=0;x<2;++x) for (int c=0;c<4;++c) rows[(std::size_t(last-y)*2+x)*4+c]=value(y,x,c);
@@ -214,7 +213,6 @@ void vertical_filter() {
     std::vector<std::uint8_t> short_rows(std::size_t(3)*2*4);
     rejects([&]{filter_texture_copy(p,{short_rows.data(),short_rows.size()},5);},"missing neighbour rows rejected");
 }
-// FullScreenBlur captures its 128x64 RGB565 strip from EFB row 464, below the frame.
 void strip_copies() {
     TextureCopy p; p.x=0;p.y=464;p.width=128;p.height=64;p.format=4;p.stride=32*32;p.strip=true;
     require(texture_copy_bytes(p)==15*1024+32*32,"strip copy within rows 456..528");

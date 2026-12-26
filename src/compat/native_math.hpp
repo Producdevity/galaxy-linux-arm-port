@@ -4,8 +4,7 @@
 
 namespace galaxy::compat {
 
-// Within Gekko's documented error bound for the reciprocal square root, but not equal to its
-// estimate bits.
+// Within Gekko's documented error bound, but not equal to its estimate bits.
 float reciprocal_sqrt(float value);
 
 // Result bits of fctiwz with invalid-operation exceptions disabled.

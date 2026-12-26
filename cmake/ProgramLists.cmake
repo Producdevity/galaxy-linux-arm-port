@@ -1,4 +1,3 @@
-# Host tool that merges program lists recorded on devices into the shipped list.
 add_executable(galaxy_merge_program_lists
     "${CMAKE_CURRENT_LIST_DIR}/../tools/program-lists/merge_program_lists.cpp"
     # Only the GLES library carries the list reader, which needs no GL itself.

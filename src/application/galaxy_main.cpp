@@ -39,8 +39,7 @@ extern const char galaxy_version[];
 namespace {
 using namespace galaxy;
 
-// A fatal signal logs module offsets and the build ID, so a player's log.txt maps onto the
-// unstripped build.
+// A fatal signal logs module offsets and the build ID, which map onto the unstripped build.
 char build_id[41];
 
 void write_text(const char* text) { (void)!write(STDERR_FILENO, text, std::strlen(text)); }
@@ -104,7 +103,7 @@ __attribute__((constructor(101))) void report_fatal_signals() {
                 note = desc + ((entry->n_descsz + 3) & ~3u);
             }
         }
-        return 1;  // The executable comes first.
+        return 1;
     }, nullptr);
     void* warm[1];
     backtrace(warm, 1);  // Loads the unwinder now rather than inside the handler.
@@ -140,7 +139,6 @@ private:
 
 // Retraces run on the game thread; presentation is queued behind the frame's GX work on the decode
 // thread, and the renderer's submission thread swaps.
-// Logs new audio stutters about every ten seconds and the totals on exit.
 class AudioReport {
 public:
     explicit AudioReport(const platform::SdlAudioOutput& output) : output_(output) {}
@@ -174,7 +172,6 @@ public:
     void attach(gx::NativeGx& context) { context_ = &context; }
     void retrace(const platform::VideoOutput& output) override {
         compat::HostAllocationScope host;
-        // Leaves as the HOME menu's exit does.
         starlet::host::poll_events(platform::overlay::handle_event);
         if (starlet::host::quit_requested()) throw platform::ApplicationExit(platform::ExitReason::frontend);
         if (!context_) throw std::logic_error("retrace before the GX worker started");
@@ -246,8 +243,7 @@ struct ScreenShape {
 ScreenShape screen_shape(int width, int height, platform::DisplayChoice choice) {
     using Kind = platform::DisplayChoice::Kind;
     const ScreenShape wide{true, 832, 16, 9};
-    // The game's 16:9 setting suits screens wider than the geometric mean of 4:3 and 16:9 (5:3,
-    // 16:10, 16:9); squarer ones (1:1, 4:3, 3:2) keep 4:3.
+    // 1.54 is the geometric mean of 4:3 and 16:9.
     if (choice.kind == Kind::automatic) return std::int64_t(width) * 1000 >= std::int64_t(height) * 1540 ? wide : ScreenShape{};
     if (choice.kind == Kind::fill) choice = {Kind::ratio, width, height};
     const std::int64_t across = choice.width, down = choice.height;
@@ -266,15 +262,14 @@ std::string shipped_program_list() {
     return exe.substr(0, exe.rfind('/') + 1) + "programs.list";
 }
 
-// Builds the listed shaders the cache lacks before the game starts, behind a progress bar. Beside
-// the running game, builds stall its GL thread on Mali drivers and the audio callback falls behind.
+// Builds the shaders the cache lacks before the game starts: beside the running game, builds stall
+// its GL thread on Mali drivers and the audio callback falls behind.
 void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
     auto s = renderer.program_builder();
     while (s.running && !s.planned) {
         SDL_Delay(10);
         s = renderer.program_builder();
     }
-    // A few dozen finish in the background without a pause worth showing.
     if (s.running && s.to_build > 40) {
         std::printf("Preparing %zu shaders\n", s.to_build);
         std::fflush(stdout);
@@ -317,7 +312,6 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     SDL_GL_GetDrawableSize(display.window, &width, &height);
     platform::load_settings(saves);
     auto options = platform::load_port_options(saves, platform::swap_right_buttons());
-    // For development: the same values as display= in options.txt.
     if (const char* forced = std::getenv("GALAXY_ASPECT"); forced && !platform::parse_display(forced, options.display))
         std::printf("GALAXY_ASPECT ignored: %s\n", forced);
     const auto shape = screen_shape(width, height, options.display);
@@ -335,7 +329,6 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     limits.aspect_height = shape.down;
     limits.direct.shading = starlet::gx::DirectShading::fast;
     limits.direct.program_cache = programs;
-    // This device's own list first: what its player has already reached.
     limits.direct.program_lists = {std::string(programs) + "/programs.list", shipped_program_list()};
     starlet::gx::GlesRenderer renderer(limits);
     prepare_programs(renderer, display.window);

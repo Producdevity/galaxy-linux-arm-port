@@ -5,7 +5,6 @@
 #include <utility>
 #include <vector>
 
-// Leaves out registration in a scene; nothing here moves.
 NameObj::NameObj(const char* name) : mName(name), mFlag(), mExecutorIdx(-1) {}
 NameObj::~NameObj() {}
 void NameObj::init(const JMapInfoIter&) {}
@@ -25,6 +24,6 @@ void sortSmall(s32 count, u32* values, s32* indices) {
     }
 }
 bool normalizeOrZero(TVec3f*) {
-    std::abort(); // the tests leave the vector output null
+    std::abort();
 }
 }

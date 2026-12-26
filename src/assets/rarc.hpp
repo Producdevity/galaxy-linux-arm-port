@@ -43,7 +43,6 @@ private:
     std::vector<RarcEntry> entries_;
 };
 
-// Owning wrapper: file slices share the storage.
 class RarcArchive : public RarcView {
 public:
     explicit RarcArchive(Bytes source);

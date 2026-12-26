@@ -14,7 +14,7 @@ public:
     using std::runtime_error::runtime_error;
 };
 
-// Slices share ownership of the storage. Views returned by cstring need a live slice.
+// Views returned by cstring need a live slice.
 class Bytes {
 public:
     Bytes();

@@ -199,7 +199,6 @@ bool JKRMemArchive::open(void* data, u32 size, JKRMemBreakFlag ownership) {
                              decoded.entries().size() * sizeof(SDIFileEntry) + strings.size();
         s->source_heap = source_heap; s->owned_size = owned_size;
         mMountMode = MOUNT_MODE_MEM; _6C = ownership == JKR_MEM_BREAK_FLAG_1; _5C = 0;
-        // The source is read-only although the original public field has a mutable type.
         mFileDataStart = const_cast<u8*>(s->source + s->header.mHeaderSize + s->header.mFileDataOffset);
         return true;
     } catch (const std::exception& error) {
@@ -234,7 +233,6 @@ bool JKRMemArchive::open(s32 entry, EMountDirection direction) {
         report(error.what()); DVDClose(&file); JKRHeap::free(data, mHeap); mMountMode = MOUNT_MODE_0; return false;
     }
 }
-// Compressed members stay compressed.
 void* JKRMemArchive::fetchResource(SDIFileEntry* file, u32* size) {
     if (size) *size = 0;
     if (!valid_file(*this, file)) return nullptr;

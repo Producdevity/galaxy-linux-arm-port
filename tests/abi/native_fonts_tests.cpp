@@ -236,7 +236,6 @@ void malformed() {
                 signed_font.GetBaselinePos() == -1 && signed_font.GetCharWidth('A') == -3,
             "serialized signed metrics");
 }
-// An independent check that scans the file bytes linearly, without the native structs.
 u16 disk_index(const Buffer& data, u16 code) {
     auto at = read32(data.data() + 40);
     while (at) {

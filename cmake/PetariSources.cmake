@@ -30,7 +30,6 @@ target_compile_options(petari_headers INTERFACE
     "$<$<COMPILE_LANG_AND_ID:CXX,Clang,AppleClang,GNU>:-Wno-register>"
 )
 
-# Categories for the source census, not lists of linked sources.
 file(GLOB_RECURSE PETARI_GAME_SOURCES CONFIGURE_DEPENDS
     "${PETARI_SOURCE_DIR}/src/Game/*.cpp")
 file(GLOB_RECURSE PETARI_ENGINE_SOURCES CONFIGURE_DEPENDS
@@ -46,7 +45,6 @@ file(GLOB_RECURSE PETARI_COMPILER_RUNTIME_EXCLUDED_SOURCES CONFIGURE_DEPENDS
     "${PETARI_SOURCE_DIR}/src/Runtime/*"
     "${PETARI_SOURCE_DIR}/src/MetroTRK/*")
 
-# Built for the ABI tests.
 set(PETARI_ABI_TEST_SOURCES
     "${PETARI_SOURCE_DIR}/src/JSystem/JSupport/JSUList.cpp"
 )

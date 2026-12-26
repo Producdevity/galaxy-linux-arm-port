@@ -22,7 +22,7 @@
 +    }
 +
 +    void getCorePadStickTwistAcceleration(TVec3f* pAccel, s32 channel) {
-+        // A full stick twists the Remote 120 degrees, past level, which steers the Ray hardest.
++        // 120 degrees is past level, which steers the Ray hardest.
 +        f32 angle = MR::getSubPadStickX(channel) * MR::toRadian(120.0f);
 +        pAccel->set(MR::sin(angle), 0.0f, MR::cos(angle));
      }
@@ -30,7 +30,7 @@
      bool testCorePadButtonUp(s32 channel) {
 --- a/src/Game/Ride/SphereAccelSensorController.cpp
 +++ b/src/Game/Ride/SphereAccelSensorController.cpp
-@@ -76,55 +76,6 @@
+@@ -76,55 +76,5 @@
  }
  
  void SphereAccelSensorController::clacXY(f32* pX, f32* pY) {
@@ -85,7 +85,6 @@
 -
 -    *pX = angleXY;
 -    *pY = angleYZ;
-+    // No accelerometer: roll the ball with the Nunchuk stick, as SpherePadController does.
 +    SpherePadController::clacXY(pX, pY);
  }
 --- a/src/Game/Ride/TamakoroTutorial.cpp
@@ -96,7 +95,7 @@
  void TamakoroTutorial::control() {
 -    MR::getCorePadAcceleration(&mPadAccel, WPAD_CHAN0);
 -    MR::normalizeOrZero(&mPadAccel);
-+    // No accelerometer: the Remote counts as held upright, as the ball expects.
++    // No accelerometer: the Remote counts as held upright.
 +    mPadAccel.set(0.0f, -1.0f, 0.0f);
  }
  

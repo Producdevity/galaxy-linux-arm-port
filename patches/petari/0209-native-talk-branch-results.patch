@@ -1,12 +1,11 @@
 --- a/src/Game/NPC/TalkDirector.cpp
 +++ b/src/Game/NPC/TalkDirector.cpp
-@@ -388,7 +388,39 @@
+@@ -388,7 +388,38 @@
      return demoType;
  }
  
 -// Gets the arg-th bool of TalkDirector's booleans, which start at 0x70
-+// TalkDirector's 28 booleans, which start at byte 0x70 of the console layout: indexed by member,
-+// since pointers before them move that offset here.
++// The console layout has 28 booleans at byte 0x70; pointers before them move that offset here.
 +static bool TalkDirector::* const sBranchResults[] = {
 +    &TalkDirector::mIsKinopioExplorerRescued,
 +    &TalkDirector::mIsKinopioExplorerOrganize,
@@ -41,7 +40,7 @@
  bool TalkDirector::getBranchResult(u16 arg) {
      if (arg == 18) {
          return MR::isAnyPlayerLeftSupply();
-@@ -402,7 +434,11 @@
+@@ -402,7 +433,11 @@
          return MR::isOnLuigiHiding();
      }
  

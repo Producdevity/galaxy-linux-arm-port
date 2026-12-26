@@ -7,7 +7,6 @@
 
 namespace galaxy::platform::second_screen {
 namespace {
-// A touch that lifts within 300 ms having moved under 4% of the screen is a tap.
 constexpr std::uint64_t tap_time_ns = 300000000;
 constexpr float tap_travel = .04f;
 

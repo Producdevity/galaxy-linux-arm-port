@@ -1,6 +1,6 @@
 --- a/include/Game/Player/J3DModelX.hpp
 +++ b/include/Game/Player/J3DModelX.hpp
-@@ -38,38 +38,40 @@
+@@ -38,38 +38,39 @@
              *(u32*)this = 0;
          }
  
@@ -35,8 +35,7 @@
 -        unsigned _1C : 1;
 -        unsigned _1D : 1;
 -        unsigned _1E : 1;
-+        // Last to first: the big-endian compiler allocated _0 at the top bit, and draws test the
-+        // low bits as display-list flags.
++        // Last to first: the big-endian compiler allocated _0 at the top bit.
          unsigned _1F : 1;
 +        unsigned _1E : 1;
 +        unsigned _1D : 1;

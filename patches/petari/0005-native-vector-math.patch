@@ -85,7 +85,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
  #endif
  
  #ifdef __MWERKS__
-@@ -41,7 +46,14 @@
+@@ -41,7 +46,13 @@
      }
  
  #else
@@ -94,14 +94,13 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
 +        f32 a[3], b[3];
 +        std::memcpy(a, vec1, sizeof(a));
 +        std::memcpy(b, vec2, sizeof(b));
-+        // The original paired-single sequence reverses only Z.
 +        const f32 result[] = {a[0] - b[0], a[1] - b[1], b[2] - a[2]};
 +        std::memcpy(dst, result, sizeof(result));
 +    }
  #endif
  
  #ifdef __MWERKS__
-@@ -58,7 +70,13 @@
+@@ -58,7 +69,13 @@
      }
  
  #else
@@ -116,7 +115,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
  #endif
  
      template < typename T >
-@@ -344,7 +362,7 @@
+@@ -344,7 +361,7 @@
          }
  
  #else
@@ -125,7 +124,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
  #endif
  #ifdef __MWERKS__
          // Used inlined and non-inlined?
-@@ -365,7 +383,7 @@
+@@ -365,7 +382,7 @@
          }
  
  #else
@@ -134,7 +133,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
  #endif
  
          template < typename T >
-@@ -422,6 +440,8 @@
+@@ -422,6 +439,8 @@
              stfs b_x, 8(v_b)
              }
              ;
@@ -143,7 +142,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
  #endif
          }
  
-@@ -465,7 +485,7 @@
+@@ -465,7 +484,7 @@
          }
  
          void setTrans(MtxPtr mtx) {
@@ -152,7 +151,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
          }
  
          TVec3 operator+(const TVec3& op) const {
-@@ -640,7 +660,7 @@
+@@ -640,7 +659,7 @@
          }
  
  #else
@@ -161,7 +160,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
  #endif
          f32 dot(const TVec3& rOther) const NO_INLINE {
              // TODO: this is *never* uninlined except in the specific
-@@ -666,6 +686,8 @@
+@@ -666,6 +685,8 @@
              }
  
              return _fp1;
@@ -170,7 +169,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
  #endif
          }
  
-@@ -701,9 +723,7 @@
+@@ -701,9 +722,7 @@
              }
  
  #else
@@ -181,7 +180,7 @@ diff --git a/libs/JSystem/include/JSystem/JGeometry/TVec.hpp b/libs/JSystem/incl
  #endif
          }
  
-@@ -808,7 +828,9 @@
+@@ -808,7 +827,9 @@
              return sqdist;
          };
  #else

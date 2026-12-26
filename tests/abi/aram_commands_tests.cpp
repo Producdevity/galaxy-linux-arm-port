@@ -22,7 +22,6 @@ void transfer(JKRAMCommand& command,int direction,uintptr_t source,uintptr_t des
     JKRAramPiece::startDMA(&command);
 }
 void yaz(){
-    // 16-byte header, one literal group then an overlapping three-byte reference.
     const std::array<u8,22> input{'Y','a','z','0',0,0,0,6,0,0,0,0,0,0,0,0,0xe0,'A','B','C',0x10,2};
     auto* allocated=static_cast<u8*>(JKRHeap::sRootHeap->alloc(input.size(),32));
     require(allocated,"compressed source allocation");std::memcpy(allocated,input.data(),input.size());

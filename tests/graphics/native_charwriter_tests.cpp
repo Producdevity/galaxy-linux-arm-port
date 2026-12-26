@@ -83,8 +83,8 @@ void ownership(JKRExpHeap* heap) {
         child->freeAll();require(context.source_count()==0&&child->getTotalFreeSize()==child_before,"scene disposal releases font metadata and source leases");
     }
     child->destroy();
-    // A release that leaves a hole in the token space records it in host storage, not in the active
-    // scene heap, which may be destroyed while it is listed.
+    // The hole goes to host storage, not the active scene heap, which may be destroyed while it is
+    // listed.
     {
         auto* scene=JKRExpHeap::create(65536,heap,false);require(scene,"registry scene heap");
         std::array<std::array<u8,32>,3> blocks{};std::array<NativeSource,3> sources;
@@ -96,7 +96,6 @@ void ownership(JKRExpHeap* heap) {
         auto again=context.register_source(blocks[1].data(),blocks[1].size(),SourceEncoding::canonical_big_endian);
         require(again&&again.token()==token&&context.error()==NativeError::none,"released range not reused after its scene heap");
     }
-    // Host-filled vertex arrays stay registered until the heap that was current disposes them.
     {
         static const std::array<float,8> table{0,0,1,0,0,1,1,1};
         std::array<std::int16_t,6> normals{};

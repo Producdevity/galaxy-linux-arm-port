@@ -20,7 +20,6 @@ static_assert(sizeof(NANDCommandBlock) == sizeof(sdk::NANDCommandBlock) &&
               offsetof(NANDCommandBlock, userData) == offsetof(sdk::NANDCommandBlock, userData), "Petari's NANDCommandBlock matches Starlet's");
 static_assert(sizeof(NANDBanner) == sizeof(sdk::NANDBanner) && offsetof(NANDBanner, comment) == offsetof(sdk::NANDBanner, comment),
               "Petari's NANDBanner matches Starlet's");
-// Petari's NAND constants are macros, so they are compared through Starlet's types.
 static_assert(sizeof(sdk::NANDFileInfo::origPath) == NAND_MAX_PATH, "Petari's NAND_MAX_PATH matches Starlet's");
 
 // Completions are interrupts on the console; the game's callbacks expect them disabled.

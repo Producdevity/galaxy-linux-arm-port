@@ -40,13 +40,12 @@
                                                pParam1);
  }
  
-@@ -112,8 +112,10 @@
+@@ -112,8 +112,9 @@
  
      CreateResourceHolderArgs args = CreateResourceHolderArgs();
  
 -    (*pParam3)(archivePath, &args);
 -    MR::waitForEndFunctionAsyncExecute(archivePath);
-+    // On the main thread the creation runs inline and leaves nothing to wait for.
 +    if ((*pParam3)(archivePath, &args)) {
 +        MR::waitForEndFunctionAsyncExecute(archivePath);
 +    }

@@ -21,7 +21,7 @@
      JSUListIterator< JKRDisposer > iterator;
  
 +    // Creation order, as on the console: an owner such as MoviePlayerSimple destroys the child heap
-+    // it created after itself. Children that are not disposers here (external storage) go last.
++    // it created after itself.
      while (list.getFirst() != list.getEnd()) {
          iterator = list.getFirst();
          iterator->~JKRDisposer();

@@ -32,7 +32,6 @@ enum PetariTextFormatError {
 int petari_text_format(PetariChar16* destination, size_t capacity, const PetariChar16* format, ...);
 int petari_text_vformat(PetariChar16* destination, size_t capacity, const PetariChar16* format, va_list arguments);
 
-// Use these where a failure would otherwise become a buffer offset.
 int petari_text_format_checked(PetariChar16* destination, size_t capacity, const PetariChar16* format, ...);
 int petari_text_vformat_checked(PetariChar16* destination, size_t capacity, const PetariChar16* format, va_list arguments);
 

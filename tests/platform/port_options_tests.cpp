@@ -47,7 +47,6 @@ int main() {
     require(mkdtemp(directory), "temporary directory");
     const std::string path = std::string(directory) + "/options.txt";
 
-    // A missing file gets a template that changes nothing, and is read back the same.
     auto options = load_port_options(directory, false);
     require(options.controls == standard && options.display.kind == DisplayChoice::Kind::automatic, "missing file defaults");
     const auto written = read(path);

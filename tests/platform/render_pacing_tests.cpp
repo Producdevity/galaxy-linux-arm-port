@@ -10,8 +10,7 @@ void require(bool value, const char* why) {
     if (!value) { std::fprintf(stderr, "render pacing: %s\n", why); std::abort(); }
 }
 constexpr std::uint64_t ms = 1000000;
-// Runs frames that start on time and cost what is given; returns the drawn ('D') and logic-only
-// ('-') pattern.
+// Returns the drawn ('D') and logic-only ('-') pattern.
 std::string run(RenderPacer& pacer, unsigned frames, std::uint64_t drawn, std::uint64_t logic) {
     std::string pattern;
     for (unsigned i = 0; i < frames; ++i) {
@@ -103,8 +102,6 @@ int main() {
                 "preparation resumes for the frame before the next draw");
     }
     {
-        // Cheap frames shorten the interval from 2 to 1; a frame after a skipped preparation never
-        // draws, including the first one after the shortening.
         RenderPacer pacer;
         run(pacer, 8, 20 * ms, 8 * ms);
         bool unprepared = false, shortened = false;

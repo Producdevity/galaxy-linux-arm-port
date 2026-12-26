@@ -20,7 +20,6 @@ bool inverse_linear(const Mtx source, Mtx result) {
     result[2][1] = std::fma(b, g, -(a * h));
     result[2][2] = std::fma(a, e, -(b * d));
     const f32 determinant = std::fma(g, result[0][2], std::fma(d, result[0][1], a * result[0][0]));
-    // Only an exactly zero determinant fails; a nonzero one can still yield a nonfinite inverse.
     if (determinant == 0.0f) return false;
     const f32 reciprocal = 1.0f / determinant;
     for (unsigned row = 0; row < 3; ++row) {

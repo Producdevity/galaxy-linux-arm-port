@@ -41,8 +41,7 @@ std::string read_text(const std::string& path) {
 }
 bool exists(const std::string& path) { struct stat info {}; return ::lstat(path.c_str(), &info) == 0; }
 
-// Synthetic Wii RVZ (compression NONE, 32 KiB chunks): raw disc header area with a partition table,
-// a raw partition header, and eight partition data sectors.
+// Synthetic Wii RVZ (compression NONE, 32 KiB chunks).
 struct Disc {
     static constexpr std::uint32_t partition = 0x50000, data = partition + 0x20000, sectors = 8;
     Bytes raw = Bytes(partition + 0x20000), part = Bytes(sectors * 0x7c00);
@@ -59,7 +58,6 @@ struct Disc {
         // main.dol: one section of 0x40 bytes at 0x80004000.
         put32(part, 0x2440, 0x100); put32(part, 0x2440 + 0x48, 0x80004000); put32(part, 0x2440 + 0x90, 0x40);
         for (unsigned i = 0; i < 0x40; ++i) part[0x2540 + i] = static_cast<std::uint8_t>(i + 1);
-        // Root, "Data" directory holding b.arc, then a.bin and c.bin at the root.
         const char names[] = "Data\0b.arc\0a.bin\0c.bin";
         const std::uint32_t entries = 5, table = entries * 12;
         Bytes fst(table + sizeof names);
@@ -97,7 +95,7 @@ struct Disc {
         };
         for (std::uint32_t g = 0; g < raw_groups; ++g) group(Bytes(raw.begin() + g * 0x8000, raw.begin() + (g + 1) * 0x8000));
         for (std::uint32_t s = 0; s < sectors; ++s) {
-            Bytes bytes = {0, 0, 0, 0}; // empty exception list, padded to 4 bytes
+            Bytes bytes = {0, 0, 0, 0};
             bytes.insert(bytes.end(), part.begin() + s * 0x7c00, part.begin() + (s + 1) * 0x7c00);
             group(bytes);
         }

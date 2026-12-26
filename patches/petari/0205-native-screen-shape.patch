@@ -34,11 +34,10 @@
      } else {
 --- a/src/Game/Screen/MoviePlayerSimple.cpp
 +++ b/src/Game/Screen/MoviePlayerSimple.cpp
-@@ -74,17 +74,27 @@ void MoviePlayerSimple::draw() const {
+@@ -74,17 +74,26 @@ void MoviePlayerSimple::draw() const {
  
          MR::fillScreen(fillColor);
      } else {
-+        // Screens narrower than 16:9 letterbox the 16:9 movies, which 4:3 cropped on the Wii.
 +        const bool letterbox = !MR::isScreen16Per9() || MR::getScreenWidth() != 832;
 +        if (letterbox) {
 +            GXColor black;

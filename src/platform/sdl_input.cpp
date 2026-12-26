@@ -18,19 +18,16 @@ using starlet::host::Input;
 // An axial dead zone of 8000, rescaled to 1 at 32768; the Nunchuk range is applied below.
 constexpr starlet::host::StickResponse stick_response{starlet::host::StickResponse::Shape::axial, 8000, true, 32768.f, false, 71};
 bool button(const starlet::host::Gamepad& pad, Input input) { return (pad.buttons & starlet::host::bit(input)) != 0; }
-// Pointer Speed 1 to 5 in the pause menu; 3 keeps the port's own speed.
 constexpr float pointer_speed_scales[pointer_speed_levels]{.5f, .7f, 1.f, 1.4f, 2.f};
 // Handhelds print the Nintendo layout: A on the right, B below, X above and Y on the left.
 constexpr Input labelled_a = Input::east, labelled_b = Input::south, labelled_x = Input::north, labelled_y = Input::west;
-// A face-button press stands in for shaking the Remote. The game reads a swing when the
-// acceleration moves at least 1 g from its value 100 ms earlier, so a press steps 1.5 g sideways,
-// holds past that window, then eases back too slowly to read as a second swing. Presses alternate
-// direction, so one made during the ease-back still steps by more than 1 g.
-// ease-back still steps by more than 1 g.
+// The game reads a swing when the acceleration moves at least 1 g from its value 100 ms earlier, so
+// a press steps 1.5 g sideways, holds past that window, then eases back too slowly to read as a
+// second swing. Presses alternate direction, so one made during the ease-back still steps by more
+// than 1 g.
 class Shake {
 public:
     void press(std::uint64_t time) { previous_ = current_; current_ = {time, -current_.sign, true}; }
-    // In g, at any sample time up to the latest observation.
     float acceleration(std::uint64_t time) const { return (time >= current_.start ? current_ : previous_).at(time); }
 private:
     struct Gesture {
@@ -60,7 +57,6 @@ struct SdlInput::Impl {
     ControlMap controls;
     bool spin_held = false, camera_stick_held = false, swap_left;
     std::uint64_t home_until = 0;
-    // Second-screen touch.
     std::uint32_t touch_downs = 0, touch_taps = 0;
     bool touch_press_pending = false, touch_a_held = false;
     std::uint64_t touch_a_until = 0, touch_b_until = 0;
@@ -95,8 +91,7 @@ void SdlInput::poll(std::uint64_t time) {
     raw = {}; raw.dev = WPAD_DEV_NOT_FOUND; raw.err = WPAD_ERR_NO_CONTROLLER;
     auto& state = *impl_; state.update();
 #ifdef PORT_HAS_OVERLAY
-    // The overlay owns Guide, and the game reads neutral input while its menu is open or draining
-    // held buttons. The menu's HOME action presses HOME once the menu has closed.
+    // The game reads neutral input while the overlay's menu is open or draining held buttons.
     constexpr std::uint64_t home_hold = 100000000;
     const bool captured = overlay::captured();
     if (captured) { const bool connected = state.pad.connected; state.pad = {}; state.pad.connected = connected; }
@@ -120,12 +115,10 @@ void SdlInput::poll(std::uint64_t time) {
     const int dx = int(button(pad, Input::dpad_right)) - int(button(pad, Input::dpad_left));
     const int dy = int(button(pad, Input::dpad_up)) - int(button(pad, Input::dpad_down));
     const unsigned sticks = state.usable_sticks;
-    // Screens that stop Mario (patch 0200) aim with the left stick too, which then moves only the
-    // pointer; without a right stick their D-pad aims as well.
+    // Screens that stop Mario (patch 0200) aim with the left stick too.
     const bool menu = menu_pointer();
     const bool menu_dpad_aims = menu && sticks < 2;
     if (player_options::right_stick == player_options::right_stick_camera && sticks == 2 && !menu && !right_trigger) {
-        // Lets go below the point that presses, so a stick resting there presses once.
         const float pressed = state.camera_stick_held ? .35f : .5f;
         const float turn = player_options::camera_invert_x ? -right.x : right.x;
         if (std::abs(turn) >= std::abs(right.y)) {
@@ -135,7 +128,6 @@ void SdlInput::poll(std::uint64_t time) {
         right = {};
     } else state.camera_stick_held = false;
     float aim_x = right.x, aim_y = right.y;
-    // Without any stick the D-pad moves Mario, and the left trigger turns it into the camera.
     const bool dpad_moves = sticks == 0 && !right_trigger && !left_trigger && !menu_dpad_aims;
     // The triggers also modify the D-pad, so their controls act only without it, and the right
     // trigger's only with a right stick.
@@ -176,10 +168,8 @@ void SdlInput::poll(std::uint64_t time) {
     const float speed = (sticks > 0 && left_trigger ? .6f : 1.5f) * pointer_speed_scales[pointer_speed() - 1];
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * speed, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * speed, -1.f, 1.f);
-    // A finger on the second screen places the pointer where it touches the game screen, and the
-    // pointer stays there. On pointer screens the touch presses A after touch_settle, because the
-    // game's buttons ignore A until the pointer has hovered them for a few frames. In play a short
-    // tap fires a Star Bit.
+    // On pointer screens the touch presses A after touch_settle, because the game's buttons ignore
+    // A until the pointer has hovered them for a few frames.
     constexpr std::uint64_t touch_hold = 50000000, touch_settle = 150000000;
     const auto finger = second_screen::wanted() ? second_screen::touch_state() : second_screen::Touch{};
     const bool new_touch = finger.downs != state.touch_downs;
@@ -204,7 +194,6 @@ void SdlInput::poll(std::uint64_t time) {
     }
     if (state.touch_a_held) raw.button |= WPAD_BUTTON_A;
     if (time < state.touch_b_until) raw.button |= WPAD_BUTTON_B;
-    // Select recentres the pointer; held during a cutscene it fast-forwards or skips it.
     const bool select = button(pad, Input::back);
     if (select) state.pointer_x = state.pointer_y = 0;
     set_cutscene_skip_held(select);

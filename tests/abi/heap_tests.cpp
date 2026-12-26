@@ -140,7 +140,6 @@ struct Disposer : JKRDisposer {
         if (recursive) { void* p = mHeap->alloc(16, 8); require(p, "recursive allocation in disposer"); mHeap->free(p); }
     }
 };
-// Owns a child heap created after itself, as MoviePlayerSimple does.
 struct HeapOwner : JKRDisposer {
     JKRExpHeap* heap;
     explicit HeapOwner(JKRHeap* parent) : heap(JKRExpHeap::create(4096, parent, false)) {}
