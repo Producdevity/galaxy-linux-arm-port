@@ -1,0 +1,73 @@
+--- a/src/Game/NameObj/NameObjCategoryList.cpp
++++ b/src/Game/NameObj/NameObjCategoryList.cpp
+@@ -1,3 +1,4 @@
++#include "platform/prefetch.hpp"
+ #include "graphics/executing_object.hpp"
+ #include "Game/NameObj/NameObjCategoryList.hpp"
+ #include <algorithm>
+@@ -38,6 +39,11 @@
+     }
+ 
+     for (NameObj** pNameObj = pCategoryInfo->mNameObjArr.begin(); pNameObj != pCategoryInfo->mNameObjArr.end(); pNameObj++) {
++        const s32 index = pNameObj - pCategoryInfo->mNameObjArr.begin();
++        NameObj* pNext = pCategoryInfo->mNameObjArr.begin()[galaxy::ahead(index, pCategoryInfo->mNameObjArr.size(), 2)];
++        galaxy::prefetch(pNext);
++        galaxy::prefetch(pNext, 64);
++        galaxy::prefetch(pNext, 128);
+         galaxy::executing_object.set(*pNameObj);
+         (*mDelegator)(*pNameObj);
+     }
+--- a/src/Game/LiveActor/EffectKeeper.cpp
++++ b/src/Game/LiveActor/EffectKeeper.cpp
+@@ -1,3 +1,4 @@
++#include "platform/prefetch.hpp"
+ #include "compat/petari_functional.hpp"
+ #include "Game/LiveActor/EffectKeeper.hpp"
+ #include "Game/Effect/AutoEffectInfo.hpp"
+@@ -215,6 +216,9 @@
+     _20->updateBefore();
+ 
+     for (MultiEmitter* const* it = _C.begin(); it != _C.end(); it++) {
++        const s32 index = it - _C.begin();
++        galaxy::prefetch(_C.begin()[galaxy::ahead(index, _C.size(), 3)], offsetof(MultiEmitter, _24));
++        galaxy::prefetch(_C.begin()[galaxy::ahead(index, _C.size(), 1)]->_24);
+         syncEffectBck(*it);
+     }
+ 
+--- a/src/Game/LiveActor/ClippingActorHolder.cpp
++++ b/src/Game/LiveActor/ClippingActorHolder.cpp
+@@ -1,3 +1,4 @@
++#include "platform/prefetch.hpp"
+ #include "Game/LiveActor/ClippingActorHolder.hpp"
+ #include "Game/LiveActor/ClippingActorInfo.hpp"
+ #include "Game/LiveActor/ClippingGroupHolder.hpp"
+@@ -22,6 +23,12 @@
+     mViewGroupCtrl->update();
+ 
+     for (s32 i = 0; i < _10->_4; i++) {
++        const ClippingActorInfo* pLater = _10->mClippingActorList[galaxy::ahead(i, _10->_4, 6)];
++        galaxy::prefetch(pLater);
++        galaxy::prefetch(pLater, offsetof(ClippingActorInfo, _14));
++        const ClippingActorInfo* pNext = _10->mClippingActorList[galaxy::ahead(i, _10->_4, 3)];
++        galaxy::prefetch(pNext->mActor, offsetof(LiveActor, mFlag));
++        galaxy::prefetch(pNext->_4);
+         _10->mClippingActorList[i]->judgeClipping();
+     }
+ }
+--- a/src/JSystem/JParticle/JPAResource.cpp
++++ b/src/JSystem/JParticle/JPAResource.cpp
+@@ -1,3 +1,4 @@
++#include "platform/prefetch.hpp"
+ #define JPA_LIST_DEFER_INLINE
+ #define JPA_FIELD_BLOCK_DEFER_INLINE
+ #include "JSystem/JParticle/JPAResource.hpp"
+@@ -732,6 +733,9 @@
+         JPANode< JPABaseParticle >* next;
+         while (node != emtr->mAlivePtclBase.getEnd()) {
+             next = node->getNext();
++            galaxy::prefetch(next);
++            galaxy::prefetch(next, 64);
++            galaxy::prefetch(next, 128);
+             if (node->getObject()->calc_p(work)) {
+                 emtr->mpPtclPool->push_front(emtr->mAlivePtclBase.erase(node));
+             }
