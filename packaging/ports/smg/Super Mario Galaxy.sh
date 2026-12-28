@@ -39,6 +39,6 @@ mkdir -p saves shadercache
 
 $GPTOKEYB2 "galaxy.${DEVICE_ARCH}" &
 pm_platform_helper "$GAMEDIR/galaxy.${DEVICE_ARCH}"
-./galaxy.${DEVICE_ARCH} gamedata embedded saves shadercache
+"./galaxy.${DEVICE_ARCH}" gamedata embedded saves shadercache
 
 pm_finish
