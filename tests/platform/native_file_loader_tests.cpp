@@ -68,13 +68,11 @@ void put16(Buffer& b, std::size_t at, u16 value) {
     b.at(at + 1) = value;
 }
 void put32(Buffer& b, std::size_t at, u32 value) {
-    for (unsigned i = 0; i < 4; ++i)
-        b.at(at + i) = value >> (24 - 8 * i);
+    for (unsigned i = 0; i < 4; ++i) b.at(at + i) = value >> (24 - 8 * i);
 }
 u16 hash(const std::string& s) {
     u16 value = 0;
-    for (signed char c : s)
-        value = 3 * value + c;
+    for (signed char c : s) value = 3 * value + c;
     return value;
 }
 Buffer archive(const char* name, const Buffer& contents) {
@@ -134,8 +132,7 @@ struct Fixture {
                  {"bad.arc", {0, 1, 2, 3}},
                  {"gone", {3, 2, 1}},
                  {"secondary.arc", archive("child.yaz", yaz(child))}};
-        for (unsigned i = 0; i < 390; ++i)
-            files.push_back({"file" + std::to_string(i), Buffer{u8(i), u8(i >> 8), 42}});
+        for (unsigned i = 0; i < 390; ++i) files.push_back({"file" + std::to_string(i), Buffer{u8(i), u8(i >> 8), 42}});
         fst.resize((files.size() + 1) * 12);
         put32(fst, 0, 0x01000000);
         put32(fst, 8, files.size() + 1);
@@ -153,8 +150,7 @@ struct Fixture {
         fst.insert(fst.end(), names.begin(), names.end());
     }
     ~Fixture() {
-        for (const auto& file : files)
-            unlink((directory + "/" + file.first).c_str());
+        for (const auto& file : files) unlink((directory + "/" + file.first).c_str());
         rmdir(directory.c_str());
     }
 };
@@ -167,10 +163,8 @@ void basic_and_waiters(JKRExpHeap* heap) {
         FileLoader loader;
         OSSuspendThread(loader.mLoaderThread->mThread);
         std::array<std::thread, 8> producers;
-        for (auto& t : producers)
-            t = std::thread([&] { load(loader, "/RaW", heap); });
-        for (auto& t : producers)
-            t.join();
+        for (auto& t : producers) t = std::thread([&] { load(loader, "/RaW", heap); });
+        for (auto& t : producers) t.join();
         require(loader.mRequestedFileCount == 1 && loader.mFileHolder->mEntries.size() == 1,
                 "atomic duplicate reservation");
         require(loader.isLoaded("/raw"), "pending successful reservation remains loaded");
@@ -185,8 +179,7 @@ void basic_and_waiters(JKRExpHeap* heap) {
             });
         until([&] { return ready == 8; }, "all completion waiters enter");
         OSResumeThread(loader.mLoaderThread->mThread);
-        for (auto& t : waiters)
-            t.join();
+        for (auto& t : waiters) t.join();
         require(completed == 8, "completion broadcasts to every entry waiter");
         auto* bytes = static_cast<u8*>(loader.receiveFile("/RAW"));
         require(bytes && bytes[0] == 1 && bytes[4] == 9 && entry->mContextSize == 5,
@@ -194,8 +187,7 @@ void basic_and_waiters(JKRExpHeap* heap) {
         require(loader.getRequestFileInfoConst("/raw")->_88 == 2, "request done precedes entry wake");
         for (auto& t : waiters)
             t = std::thread([&] { require(loader.receiveFile("/raw") == bytes, "multiple loader receivers"); });
-        for (auto& t : waiters)
-            t.join();
+        for (auto& t : waiters) t.join();
         loader.clearRequestFileInfo(false);
         require(loader.mRequestedFileCount == 0 && loader.receiveFile("/raw") == bytes,
                 "clear keeps completed resource available");
@@ -236,15 +228,13 @@ void ordering_and_capacity(JKRExpHeap* heap) {
         q.msgCount = 320;
         q.firstIndex = 0;
         loader.removeHolderIfIsEqualHeap(heap);
-        for (unsigned i = 0; i < 320; ++i)
-            load(loader, ("/file" + std::to_string(i)).c_str(), heap);
+        for (unsigned i = 0; i < 320; ++i) load(loader, ("/file" + std::to_string(i)).c_str(), heap);
         rejects([&] { load(loader, "/file320", heap); }, "request capacity rejects before publication");
         require(loader.mRequestedFileCount == 320 && loader.mFileHolder->mEntries.size() == 320,
                 "request overflow has no entry leak");
         OSResumeThread(loader.mLoaderThread->mThread);
         loader.clearRequestFileInfo(false);
-        for (unsigned i = 320; i < 384; ++i)
-            load(loader, ("/file" + std::to_string(i)).c_str(), heap);
+        for (unsigned i = 320; i < 384; ++i) load(loader, ("/file" + std::to_string(i)).c_str(), heap);
         loader.clearRequestFileInfo(false);
         rejects([&] { load(loader, "/file384", heap); }, "file holder capacity bounded");
         require(loader.mRequestedFileCount == 0 && loader.mFileHolder->mEntries.size() == 384,
@@ -417,8 +407,7 @@ void allocation_failures(Fixture& fixture, JKRExpHeap* heap) {
         FileHolder files;
         ArchiveHolder archives;
         std::vector<void*> allocations;
-        while (void* p = tiny->alloc(32, 8))
-            allocations.push_back(p);
+        while (void* p = tiny->alloc(32, 8)) allocations.push_back(p);
         rejects([&] { files.add("/raw", tiny, nullptr); }, "null file entry placement allocation rejected");
         rejects([&] { archives.createAndAdd(fixture.child.data(), fixture.child.size(), tiny, "/exhausted.arc"); },
                 "null archive entry placement allocation rejected");
@@ -429,16 +418,14 @@ void allocation_failures(Fixture& fixture, JKRExpHeap* heap) {
             "null archive object placement allocation rejected");
         require(!files.mEntries.size() && !archives.mEntries.size(),
                 "allocation refusal never publishes a null holder entry");
-        for (void* p : allocations)
-            tiny->free(p);
+        for (void* p : allocations) tiny->free(p);
     }
     require(tiny->getTotalFreeSize() == free, "holder allocation failure restores heap");
     tiny->destroy();
     bool record_failure_tested = false;
     for (unsigned capacity = 512; capacity < 8192 && !record_failure_tested; capacity += 64) {
         auto* partial = JKRExpHeap::create(capacity, heap, false);
-        if (!partial)
-            continue;
+        if (!partial) continue;
         const auto initial = partial->getTotalFreeSize();
         void* stack = partial->alloc(256, 32);
         void* record = stack ? partial->alloc(sizeof(OSThread), 32) : nullptr;
@@ -449,10 +436,8 @@ void allocation_failures(Fixture& fixture, JKRExpHeap* heap) {
             require(partial->getTotalFreeSize() == initial, "record failure rolls back the already allocated stack");
             record_failure_tested = true;
         } else {
-            if (record)
-                partial->free(record);
-            if (stack)
-                partial->free(stack);
+            if (record) partial->free(record);
+            if (stack) partial->free(stack);
         }
         partial->destroy();
     }
@@ -538,8 +523,7 @@ void corpus(int argc, char** argv, JKRExpHeap* heap) {
     const auto before = heap->getTotalFreeSize();
     {
         FileLoader loader;
-        for (int i = 4; i < argc; ++i)
-            loader.requestMountArchive(argv[i], heap, false);
+        for (int i = 4; i < argc; ++i) loader.requestMountArchive(argv[i], heap, false);
         loader.receiveAllRequestedFile();
         for (int i = 4; i < argc; ++i) {
             auto* actual = loader.receiveArchive(argv[i]);
@@ -552,8 +536,7 @@ void corpus(int argc, char** argv, JKRExpHeap* heap) {
                     "original logical extent recorded");
             unsigned members = 0;
             for (std::size_t n = 0; n < expected.entries().size(); ++n) {
-                if (expected.entries()[n].is_directory())
-                    continue;
+                if (expected.entries()[n].is_directory()) continue;
                 auto bytes = expected.file(n);
                 void* resource = actual->getIdxResource(n);
                 require(resource && actual->getResSize(resource) == static_cast<s32>(bytes.size()) &&
@@ -576,8 +559,7 @@ int main(int argc, char** argv) {
     stationed_heap = JKRExpHeap::createRoot(arena.size(), false);
     require(stationed_heap, "root heap");
     JKRFileLoader::initializeVolumeList();
-    if (argc >= 5 && !std::strcmp(argv[1], "--corpus"))
-        corpus(argc, argv, stationed_heap);
+    if (argc >= 5 && !std::strcmp(argv[1], "--corpus")) corpus(argc, argv, stationed_heap);
     else {
         require(argc == 1, "usage: loader test [--corpus FST FILES /archives...]");
         Fixture fixture;

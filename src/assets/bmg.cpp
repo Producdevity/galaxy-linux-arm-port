@@ -7,13 +7,11 @@
 namespace galaxy::assets {
 namespace {
 void require(bool condition, const char* message) {
-    if (!condition)
-        throw AssetError(message);
+    if (!condition) throw AssetError(message);
 }
 void zeroes(const Bytes& bytes, std::size_t begin, std::size_t end) {
     bytes.check(begin, end - begin);
-    for (auto i = begin; i < end; ++i)
-        require(bytes.u8(i) == 0, "unsupported BMG reserved data");
+    for (auto i = begin; i < end; ++i) require(bytes.u8(i) == 0, "unsupported BMG reserved data");
 }
 } // namespace
 
@@ -37,16 +35,13 @@ BmgFile::BmgFile(Bytes source, Bytes identifiers) {
             require(i == 3 && size - available < 32, "BMG section exceeds physical resource");
         }
         auto block = source.subview(offset, std::min(size, available));
-        if (i == 0)
-            info = block;
+        if (i == 0) info = block;
         if (i == 1) {
             data = block;
             data_end = offset + size;
         }
-        if (i == 2)
-            flow = block;
-        if (i == 3)
-            labels = block;
+        if (i == 2) flow = block;
+        if (i == 3) labels = block;
         offset = checked_add(offset, size);
     }
     require(source.be32(8) == data_end || source.be32(8) == offset, "unsupported BMG declared file size");
@@ -61,13 +56,11 @@ BmgFile::BmgFile(Bytes source, Bytes identifiers) {
     zeroes(info, info_end, info.size());
     require(data.size() >= 10 && data.size() % 2 == 0, "invalid BMG DAT1 shape");
     text_.reserve((data.size() - 8) / 2);
-    for (std::size_t at = 8; at < data.size(); at += 2)
-        text_.push_back(data.be16(at));
+    for (std::size_t at = 8; at < data.size(); at += 2) text_.push_back(data.be16(at));
     for (std::size_t i = 0; i < message_count; ++i) {
         const auto at = 16 + 12 * i;
         BmgMessage message{info.be32(at), info.be16(at + 4), {}, 0};
-        for (std::size_t j = 0; j < 6; ++j)
-            message.attributes[j] = info.u8(at + 6 + j);
+        for (std::size_t j = 0; j < 6; ++j) message.attributes[j] = info.u8(at + 6 + j);
         require(message.byte_offset % 2 == 0 && message.byte_offset / 2 < text_.size(),
                 "BMG message offset outside DAT1");
         const auto unit = message.byte_offset / 2;
@@ -133,13 +126,11 @@ BmgFile::BmgFile(Bytes source, Bytes identifiers) {
 }
 
 const PetariChar16* BmgFile::text(std::size_t index) const {
-    if (index >= messages_.size())
-        throw AssetError("BMG message index outside INF1");
+    if (index >= messages_.size()) throw AssetError("BMG message index outside INF1");
     return text_.data() + messages_[index].byte_offset / 2;
 }
 void BmgFile::edit_text(std::size_t index, const std::function<void(PetariChar16*, std::size_t)>& edit) {
-    if (index >= messages_.size())
-        throw AssetError("BMG message index outside INF1");
+    if (index >= messages_.size()) throw AssetError("BMG message index outside INF1");
     auto& message = messages_[index];
     auto* text = text_.data() + message.byte_offset / 2;
     edit(text, message.units);

@@ -8,17 +8,18 @@ struct AstHeader {
     bool loop;
     std::uint32_t rate, samples, loop_start, loop_end, block_bytes;
 };
-struct AstRead {std::uint32_t offset, size;};
+struct AstRead {
+    std::uint32_t offset, size;
+};
 struct AstBlock {
     std::uint32_t channel_bytes, zero_tail_bytes;
-    std::array<std::array<std::int16_t,2>,6> history{};
+    std::array<std::array<std::int16_t, 2>, 6> history{};
 };
 AstHeader decode_ast_header(ByteView, std::uint32_t file_bytes);
-void validate_ast_buffers(const AstHeader&, std::uint32_t block_bytes,
-                          std::uint32_t max_channels, std::uint32_t aram_bytes);
-AstRead plan_ast_read(std::uint32_t file_bytes, std::uint32_t block_bytes,
-                     std::uint32_t channels, std::uint32_t index,
-                     std::uint32_t last, std::size_t capacity);
+void validate_ast_buffers(const AstHeader&, std::uint32_t block_bytes, std::uint32_t max_channels,
+                          std::uint32_t aram_bytes);
+AstRead plan_ast_read(std::uint32_t file_bytes, std::uint32_t block_bytes, std::uint32_t channels, std::uint32_t index,
+                      std::uint32_t last, std::size_t capacity);
 // zero_tail_bytes is how much of a short final block the caller must zero.
 AstBlock decode_ast_block(ByteView, std::uint32_t channels, std::uint32_t block_bytes, bool final = false);
 } // namespace galaxy::assets

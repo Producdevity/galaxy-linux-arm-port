@@ -33,7 +33,8 @@ int petari_text_format(PetariChar16* destination, size_t capacity, const PetariC
 int petari_text_vformat(PetariChar16* destination, size_t capacity, const PetariChar16* format, va_list arguments);
 
 int petari_text_format_checked(PetariChar16* destination, size_t capacity, const PetariChar16* format, ...);
-int petari_text_vformat_checked(PetariChar16* destination, size_t capacity, const PetariChar16* format, va_list arguments);
+int petari_text_vformat_checked(PetariChar16* destination, size_t capacity, const PetariChar16* format,
+                                va_list arguments);
 
 #ifdef __cplusplus
 }

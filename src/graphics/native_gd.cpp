@@ -4,7 +4,9 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace { thread_local GDLObj* current_list = nullptr; }
+namespace {
+thread_local GDLObj* current_list = nullptr;
+}
 
 extern "C" {
 GDLObj** galaxy_gd_current() { return &current_list; }
@@ -20,8 +22,9 @@ void galaxy_gd_check(u32 size) {
     const auto start = reinterpret_cast<std::uintptr_t>(list->start);
     const auto current = reinterpret_cast<std::uintptr_t>(list->ptr);
     const auto end = reinterpret_cast<std::uintptr_t>(list->top);
-    if (list->length > UINTPTR_MAX - start || end != start + list->length ||
-        current < start || current > end || size > end - current) GDOverflowed();
+    if (list->length > UINTPTR_MAX - start || end != start + list->length || current < start || current > end ||
+        size > end - current)
+        GDOverflowed();
 }
 
 void GDInitGDLObj(GDLObj* list, void* start, u32 length) {

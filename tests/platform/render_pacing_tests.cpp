@@ -7,7 +7,10 @@
 using galaxy::platform::RenderPacer;
 namespace {
 void require(bool value, const char* why) {
-    if (!value) { std::fprintf(stderr, "render pacing: %s\n", why); std::abort(); }
+    if (!value) {
+        std::fprintf(stderr, "render pacing: %s\n", why);
+        std::abort();
+    }
 }
 constexpr std::uint64_t ms = 1000000;
 // Returns the drawn ('D') and logic-only ('-') pattern.
@@ -42,8 +45,9 @@ int main() {
         require(pacer.interval() == RenderPacer::max_interval, "costs beyond every interval keep the longest");
         const auto steady = run(pacer, 40, 31 * ms, 13 * ms);
         require(steady.find("DD") == std::string::npos && steady.find("D-D") == std::string::npos &&
-                steady.find("D--D") == std::string::npos && steady.find("D----") == std::string::npos &&
-                steady.find("D---D") != std::string::npos, "the longest interval draws one frame in four");
+                    steady.find("D--D") == std::string::npos && steady.find("D----") == std::string::npos &&
+                    steady.find("D---D") != std::string::npos,
+                "the longest interval draws one frame in four");
     }
     {
         RenderPacer pacer;
@@ -64,12 +68,18 @@ int main() {
         RenderPacer pacer;
         run(pacer, 8, 20 * ms, 8 * ms);
         unsigned frames = 0;
-        while (pacer.interval() == 2 && frames < 1000) { run(pacer, 1, 12 * ms, 4 * ms); ++frames; }
+        while (pacer.interval() == 2 && frames < 1000) {
+            run(pacer, 1, 12 * ms, 4 * ms);
+            ++frames;
+        }
         require(pacer.interval() == 1 && frames >= 60 && frames < 120, "headroom shortens the interval after a second");
         run(pacer, 8, 20 * ms, 8 * ms);
         require(pacer.interval() == 2, "a shortening that no longer fits is undone");
         frames = 0;
-        while (pacer.interval() == 2 && frames < 1000) { run(pacer, 1, 12 * ms, 4 * ms); ++frames; }
+        while (pacer.interval() == 2 && frames < 1000) {
+            run(pacer, 1, 12 * ms, 4 * ms);
+            ++frames;
+        }
         require(pacer.interval() == 1 && frames >= 120, "an undone shortening waits longer the next time");
     }
     {
@@ -97,7 +107,8 @@ int main() {
     {
         RenderPacer pacer(2);
         require(!pacer.begin_frame(true) && pacer.prepare_next_frame(), "the frame before a draw is prepared");
-        require(pacer.begin_frame(true) && !pacer.prepare_next_frame(), "a drawn frame at interval 2 skips preparation");
+        require(pacer.begin_frame(true) && !pacer.prepare_next_frame(),
+                "a drawn frame at interval 2 skips preparation");
         require(!pacer.begin_frame(true) && pacer.prepare_next_frame() && pacer.begin_frame(true),
                 "preparation resumes for the frame before the next draw");
     }

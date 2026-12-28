@@ -9,7 +9,7 @@ constexpr std::size_t max_path = 4096;
 unsigned char lower(unsigned char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; }
 bool same(std::string_view a, std::string_view b) {
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(),
-        [](unsigned char x, unsigned char y) { return lower(x) == lower(y); });
+                                              [](unsigned char x, unsigned char y) { return lower(x) == lower(y); });
 }
 U8Layout header(ByteView source) {
     if (source.size() > u8_archive_byte_limit) throw AssetError("U8 source exceeds byte limit");
@@ -21,7 +21,8 @@ U8Layout header(ByteView source) {
 }
 }
 U8View::U8View(ByteView source, U8Layout layout) : source_(source), layout_(layout) {
-    if (source.size() > u8_archive_byte_limit || layout.fst_offset < 32 || !layout.entry_count || layout.entry_count > max_entries)
+    if (source.size() > u8_archive_byte_limit || layout.fst_offset < 32 || !layout.entry_count ||
+        layout.entry_count > max_entries)
         throw AssetError("invalid U8 layout bounds");
     source.check(layout.fst_offset, layout.fst_size);
     const auto strings = checked_add(layout.fst_offset, checked_multiply(layout.entry_count, 12));
@@ -43,8 +44,7 @@ U8View::U8View(ByteView source) : U8View(source, header(source)) {
         if (!depth) throw AssetError("invalid U8 directory nesting");
         const auto record = entry(i);
         const auto filename = name(i);
-        if (filename.empty() || filename.find('/') != std::string_view::npos)
-            throw AssetError("invalid U8 filename");
+        if (filename.empty() || filename.find('/') != std::string_view::npos) throw AssetError("invalid U8 filename");
         if (record.directory) {
             if (record.parent_or_offset != parents[depth - 1] || record.next_or_length <= i ||
                 record.next_or_length > entry(parents[depth - 1]).next_or_length || depth == max_depth)
@@ -77,7 +77,11 @@ std::optional<std::uint32_t> U8View::resolve(std::string_view path, std::uint32_
     if (!entry(cwd).directory || path.size() > max_path || path.find('\0') != std::string_view::npos)
         throw AssetError("invalid U8 lookup path or current directory");
     while (!path.empty()) {
-        if (path.front() == '/') { cwd = 0; path.remove_prefix(1); continue; }
+        if (path.front() == '/') {
+            cwd = 0;
+            path.remove_prefix(1);
+            continue;
+        }
         const auto slash = path.find('/');
         const auto part = path.substr(0, slash);
         if (part == "..") cwd = entry(cwd).parent_or_offset;
@@ -87,7 +91,10 @@ std::optional<std::uint32_t> U8View::resolve(std::string_view path, std::uint32_
             for (auto i = cwd + 1; i < end;) {
                 const auto child = entry(i);
                 const auto filename = name(i);
-                if (filename != "." && (slash == std::string_view::npos || child.directory) && same(part, filename)) { found = i; break; }
+                if (filename != "." && (slash == std::string_view::npos || child.directory) && same(part, filename)) {
+                    found = i;
+                    break;
+                }
                 const auto next = filename == "." ? i + 1 : child.directory ? child.next_or_length : i + 1;
                 if (next <= i || next > end) throw AssetError("invalid U8 sibling progression");
                 i = next;

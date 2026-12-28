@@ -8,21 +8,19 @@
 using namespace galaxy::gx;
 using namespace starlet::gx;
 namespace {
-void check(bool ok, const char *why) {
-    if (!ok)
-        throw std::runtime_error(why);
+void check(bool ok, const char* why) {
+    if (!ok) throw std::runtime_error(why);
 }
 struct Sink : CommandSink {
     TextureCache cache;
     std::shared_ptr<const DrawPacket> packet;
-    bool draw(const State &s, const Draw &d, MemoryReader &memory) override {
+    bool draw(const State& s, const Draw& d, MemoryReader& memory) override {
         auto result = capture_draw(s, d, memory, {}, TextureCmprModel::gx_candidate_v1, &cache);
-        if (!result)
-            throw std::runtime_error(result.status.message);
+        if (!result) throw std::runtime_error(result.status.message);
         packet = result.packet;
         return true;
     }
-    bool bp_write(const State &, std::uint8_t, std::uint32_t) override { return true; }
+    bool bp_write(const State&, std::uint8_t, std::uint32_t) override { return true; }
     bool invalidate_vertices() override { return true; }
 };
 } // namespace
@@ -59,15 +57,14 @@ int main() {
             check(sink.packet && sink.packet->texture_mask == 7 && sink.packet->vertices->indices().size() == 6,
                   "primary four-stage YUV movie quad");
             for (unsigned map = 0; map < 3; ++map) {
-                const auto &levels = sink.packet->textures[map]->levels();
+                const auto& levels = sink.packet->textures[map]->levels();
                 check(levels.size() == 1, "movie has one mip");
                 const auto expected = map == 0 ? 31 + frame : map == 1 ? 71 : 129;
                 for (auto pixel : levels[0].rgba)
                     check(pixel == expected, "movie plane sample bytes and current-frame cache");
             }
             auto plan = plan_gles_draw(*sink.packet);
-            if (!plan)
-                throw std::runtime_error(plan.status.message);
+            if (!plan) throw std::runtime_error(plan.status.message);
             check(context.source_count() == 3, "repeated frames must reuse source registrations");
         }
         ys.reset();
@@ -76,7 +73,7 @@ int main() {
         check(!context.source_count(), "movie leases retire before pixels");
         check(sink.packet->textures[0]->levels()[0].rgba[0] == 34, "captured movie frame owns its pixels");
         std::puts("primary THP YUV draw and stable mutable plane contracts passed");
-    } catch (const std::exception &e) {
+    } catch (const std::exception& e) {
         std::fprintf(stderr, "THP draw: %s\n", e.what());
         return 1;
     }

@@ -20,15 +20,21 @@ public:
         if (offset > size_ || count > size_ - offset) throw AssetError("byte view outside resource");
     }
     ByteView subview(std::size_t offset, std::size_t count) const {
-        check(offset, count); return ByteView(offset ? data_ + offset : data_, count);
+        check(offset, count);
+        return ByteView(offset ? data_ + offset : data_, count);
     }
-    std::uint8_t u8(std::size_t at) const { check(at, 1); return data_[at]; }
+    std::uint8_t u8(std::size_t at) const {
+        check(at, 1);
+        return data_[at];
+    }
     std::uint16_t be16(std::size_t at) const {
-        check(at, 2); return (std::uint16_t(data_[at]) << 8) | data_[at + 1];
+        check(at, 2);
+        return (std::uint16_t(data_[at]) << 8) | data_[at + 1];
     }
     std::uint32_t be32(std::size_t at) const {
-        check(at, 4); return (std::uint32_t(data_[at]) << 24) | (std::uint32_t(data_[at+1]) << 16) |
-                           (std::uint32_t(data_[at+2]) << 8) | data_[at+3];
+        check(at, 4);
+        return (std::uint32_t(data_[at]) << 24) | (std::uint32_t(data_[at + 1]) << 16) |
+               (std::uint32_t(data_[at + 2]) << 8) | data_[at + 3];
     }
     float be_float(std::size_t at) const {
         static_assert(sizeof(float) == 4 && std::numeric_limits<float>::is_iec559);
@@ -45,6 +51,7 @@ public:
         if (!end) throw AssetError("unterminated byte view string");
         return {begin, static_cast<std::size_t>(end - begin)};
     }
+
 private:
     const std::uint8_t* data_ = nullptr;
     std::size_t size_ = 0;

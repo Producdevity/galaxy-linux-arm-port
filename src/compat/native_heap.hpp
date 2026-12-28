@@ -29,6 +29,7 @@ public:
     ~HeapAllocationScope();
     HeapAllocationScope(const HeapAllocationScope&) = delete;
     HeapAllocationScope& operator=(const HeapAllocationScope&) = delete;
+
 private:
     JKRHeap* previous_heap_;
     bool previous_enabled_;
@@ -41,6 +42,7 @@ public:
     ~HostAllocationScope();
     HostAllocationScope(const HostAllocationScope&) = delete;
     HostAllocationScope& operator=(const HostAllocationScope&) = delete;
+
 private:
     bool previous_;
 };

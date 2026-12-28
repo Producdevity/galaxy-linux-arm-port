@@ -29,7 +29,7 @@ struct BrfntGlyphs {
 
 // Borrows the sheet bytes.
 class BrfntView {
-  public:
+public:
     explicit BrfntView(ByteView resource);
     std::uint8_t font_type, encoding, height, width, ascent;
     std::int8_t linefeed;

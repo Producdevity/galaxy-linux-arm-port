@@ -21,17 +21,16 @@
 namespace {
 using Buffer = std::vector<u8>;
 using galaxy::assets::ByteView;
-void require(bool ok, const char *why) {
+void require(bool ok, const char* why) {
     if (!ok) {
         std::fprintf(stderr, "WSYS: %s\n", why);
         std::abort();
     }
 }
-void put(Buffer &b, std::size_t at, u32 v) {
-    for (unsigned i = 0; i < 4; ++i)
-        b.at(at + i) = v >> (24 - i * 8);
+void put(Buffer& b, std::size_t at, u32 v) {
+    for (unsigned i = 0; i < 4; ++i) b.at(at + i) = v >> (24 - i * 8);
 }
-std::size_t block(Buffer &b, std::size_t size) {
+std::size_t block(Buffer& b, std::size_t size) {
     auto at = b.size();
     b.resize(at + size);
     return at;
@@ -47,8 +46,7 @@ Buffer fixture(unsigned groups = 1) {
     put(b, wbct, 0x57424354);
     put(b, wbct + 8, groups);
     for (unsigned g = 0; g < groups; ++g) {
-        auto arc = block(b, 0x78), scene = block(b, 16), ctrl = block(b, 12), wave = block(b, 0x24),
-             id = block(b, 4);
+        auto arc = block(b, 0x78), scene = block(b, 16), ctrl = block(b, 12), wave = block(b, 0x24), id = block(b, 4);
         put(b, winf + 8 + 4 * g, arc);
         put(b, wbct + 12 + 4 * g, scene);
         std::memcpy(b.data() + arc, "missing.aw", 11);
@@ -77,11 +75,11 @@ Buffer fixture(unsigned groups = 1) {
     put(b, 4, b.size());
     return b;
 }
-template <class F> void rejected(F fn, const char *reason) {
+template <class F> void rejected(F fn, const char* reason) {
     bool caught = false;
     try {
         fn();
-    } catch (const galaxy::assets::AssetError &) {
+    } catch (const galaxy::assets::AssetError&) {
         caught = true;
     }
     require(caught, reason);
@@ -90,23 +88,21 @@ void metadata() {
     auto bytes = fixture(2);
     auto decoded = galaxy::assets::read_wsys(ByteView(bytes.data(), bytes.size()));
     require(decoded.groups.size() == 2 && decoded.table_size == 6, "groups and sparse IDs");
-    auto &w = decoded.groups[0].waves[0];
+    auto& w = decoded.groups[0].waves[0];
     require(w.id == 2 && w.format == 3 && w.base_key == 60 && w.rate == 22050 && w.start == 0x12345678 &&
-                w.length == 32 && w.loop && w.loop_start == -1 && w.loop_end == 0x1020304 &&
-                w.samples == 0x11223344 && w.last == -32767 && w.penultimate == 32766,
+                w.length == 32 && w.loop && w.loop_start == -1 && w.loop_end == 0x1020304 && w.samples == 0x11223344 &&
+                w.last == -32767 && w.penultimate == 32766,
             "canonical big-endian integers, signed history, float and loop flag");
     for (std::size_t n = 0; n < bytes.size(); ++n)
         rejected([&] { galaxy::assets::read_wsys(ByteView(bytes.data(), n)); }, "truncated declared source");
     for (auto at : {0u, 16u, 20u}) {
         auto bad = bytes;
         put(bad, at, 0xffffffff);
-        rejected([&] { galaxy::assets::read_wsys(ByteView(bad.data(), bad.size())); },
-                 "invalid tag/root offsets");
+        rejected([&] { galaxy::assets::read_wsys(ByteView(bad.data(), bad.size())); }, "invalid tag/root offsets");
     }
     const auto view = ByteView(bytes.data(), bytes.size());
-    const auto winf = view.be32(16), wbct = view.be32(20), arc = view.be32(winf + 8),
-               scene = view.be32(wbct + 12), ctrl = view.be32(scene + 12), wave = view.be32(arc + 0x74),
-               id = view.be32(ctrl + 8);
+    const auto winf = view.be32(16), wbct = view.be32(20), arc = view.be32(winf + 8), scene = view.be32(wbct + 12),
+               ctrl = view.be32(scene + 12), wave = view.be32(arc + 0x74), id = view.be32(ctrl + 8);
     for (auto [at, value] : std::initializer_list<std::pair<std::size_t, u32>>{{wbct + 8, 33},
                                                                                {winf + 4, 1},
                                                                                {ctrl + 4, 65536},
@@ -117,14 +113,12 @@ void metadata() {
                                                                                {ctrl + 8, 0}}) {
         auto bad = bytes;
         put(bad, at, value);
-        rejected([&] { galaxy::assets::read_wsys(ByteView(bad.data(), bad.size())); },
-                 "malformed bounded metadata");
+        rejected([&] { galaxy::assets::read_wsys(ByteView(bad.data(), bad.size())); }, "malformed bounded metadata");
     }
     auto bad = bytes;
     std::memset(bad.data() + arc, 'x', 0x70);
-    rejected([&] { galaxy::assets::read_wsys(ByteView(bad.data(), bad.size())); },
-             "unterminated archive filename");
-    rejected([] { galaxy::compat::audio_resource_view(reinterpret_cast<void *>(1)); },
+    rejected([&] { galaxy::assets::read_wsys(ByteView(bad.data(), bad.size())); }, "unterminated archive filename");
+    rejected([] { galaxy::compat::audio_resource_view(reinterpret_cast<void*>(1)); },
              "unknown source never dereferenced");
     {
         galaxy::compat::AudioResourceScope outer(view);
@@ -139,38 +133,38 @@ void metadata() {
     }
     rejected([&] { galaxy::compat::audio_resource_view(bytes.data()); }, "expired parse scope not retained");
 }
-void compare(const JASWaveInfo &a, const galaxy::assets::WaveMetadata &w) {
-    require(a.mFormat == w.format && a.mBaseKey == w.base_key && a.mSampleRate == w.rate &&
-                a.mAWStartOffs == w.start && a.mAWLength == w.length && bool(a.mLoopFlags) == w.loop &&
-                a.mSampleLoopStart == w.loop_start && a.mSampleLoopEnd == w.loop_end &&
-                a.mSampleCount == w.samples && a.mpLastSample == w.last && a.mpPenultSample == w.penultimate,
+void compare(const JASWaveInfo& a, const galaxy::assets::WaveMetadata& w) {
+    require(a.mFormat == w.format && a.mBaseKey == w.base_key && a.mSampleRate == w.rate && a.mAWStartOffs == w.start &&
+                a.mAWLength == w.length && bool(a.mLoopFlags) == w.loop && a.mSampleLoopStart == w.loop_start &&
+                a.mSampleLoopEnd == w.loop_end && a.mSampleCount == w.samples && a.mpLastSample == w.last &&
+                a.mpPenultSample == w.penultimate,
             "all primary JAS wave fields decoded");
     require(a._24 && *a._24 == 0, "real archive load flag remains not-ready");
 }
 unsigned checked_waves = 0;
-void check_bank(const void *source, JKRHeap *heap) {
+void check_bank(const void* source, JKRHeap* heap) {
     const auto data = galaxy::assets::read_wsys(galaxy::compat::audio_resource_view(source));
     std::unique_ptr<JASWaveBank> bank(JASWSParser::createWaveBank(source, heap));
     require(bank && bank->getArcCount() == data.groups.size(), "actual primary native bank factory");
     require(JASWSParser::getGroupCount(source) == data.groups.size(), "SDK group count");
     if (data.groups.size() == 1) {
-        auto *simple = dynamic_cast<JASSimpleWaveBank *>(bank.get());
+        auto* simple = dynamic_cast<JASSimpleWaveBank*>(bank.get());
         require(simple && simple->mWaveTableSize == data.table_size, "simple bank selected");
-        for (const auto &w : data.groups[0].waves) {
-            auto *handle = simple->getWaveHandle(w.id);
+        for (const auto& w : data.groups[0].waves) {
+            auto* handle = simple->getWaveHandle(w.id);
             require(handle, "wave handle");
             compare(*handle->getWaveInfo(), w);
             require(handle->getWavePtr() == 0, "unloaded wave has no ARAM pointer");
             ++checked_waves;
         }
     } else {
-        auto *basic = dynamic_cast<JASBasicWaveBank *>(bank.get());
+        auto* basic = dynamic_cast<JASBasicWaveBank*>(bank.get());
         require(basic && basic->mHandleCount == data.table_size, "multi-group basic bank selected");
         for (std::size_t g = 0; g < data.groups.size(); ++g) {
-            auto *group = basic->getWaveGroup(g);
+            auto* group = basic->getWaveGroup(g);
             require(group->getWaveCount() == data.groups[g].waves.size(), "group wave count");
             for (std::size_t i = 0; i < data.groups[g].waves.size(); ++i) {
-                auto &w = data.groups[g].waves[i];
+                auto& w = data.groups[g].waves[i];
                 require(group->getWaveID(i) == w.id, "group wave ID");
                 compare(*group->mCtrlWaveArray[i].mWaveHandle.getWaveInfo(), w);
                 ++checked_waves;
@@ -181,34 +175,34 @@ void check_bank(const void *source, JKRHeap *heap) {
         require(bank->getWaveArc(i)->getStatus() == 0, "factory does not mark archive loaded");
 }
 struct Reader : JAUAudioArcInterpreter {
-    JKRHeap *heap;
+    JKRHeap* heap;
     unsigned banks = 0;
-    explicit Reader(JKRHeap *h) : heap(h) {}
-    void readBNK(u32, const void *) override {}
-    void readBSC(const void *, u32) override {}
-    void readBST(const void *, u32) override {}
-    void readBSTN(const void *, u32) override {}
-    void readBMS(u32, const void *, u32) override {}
+    explicit Reader(JKRHeap* h) : heap(h) {}
+    void readBNK(u32, const void*) override {}
+    void readBSC(const void*, u32) override {}
+    void readBST(const void*, u32) override {}
+    void readBSTN(const void*, u32) override {}
+    void readBMS(u32, const void*, u32) override {}
     void readBMS_fromArchive(u32) override {}
     void newVoiceBank(u32, u32) override {}
     void newDynamicSeqBlock(u32) override {}
-    void readBSFT(const void *) override {}
+    void readBSFT(const void*) override {}
     void readMaxSeCategory(int, int, int) override {}
     void beginBNKList(u32, u32) override {}
     void endBNKList() override {}
-    void readWS(u32, const void *p, u32) override {
+    void readWS(u32, const void* p, u32) override {
         check_bank(p, heap);
         ++banks;
     }
 };
-void corpus(const char *path, JKRHeap *heap) {
+void corpus(const char* path, JKRHeap* heap) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     require(bool(file), "corpus open");
     auto n = file.tellg();
     require(n > 0 && n < 32 * 1024 * 1024, "corpus size");
     Buffer input(static_cast<std::size_t>(n));
     file.seekg(0);
-    require(bool(file.read(reinterpret_cast<char *>(input.data()), input.size())), "corpus read");
+    require(bool(file.read(reinterpret_cast<char*>(input.data()), input.size())), "corpus read");
     auto bytes = galaxy::assets::is_yaz0(ByteView(input.data(), input.size()))
                      ? galaxy::assets::decompress_yaz0(ByteView(input.data(), input.size()), 32 * 1024 * 1024)
                      : galaxy::assets::Bytes(std::move(input));
@@ -219,17 +213,16 @@ void corpus(const char *path, JKRHeap *heap) {
                 reader.banks, checked_waves);
 }
 } // namespace
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     galaxy::compat::HostAllocationScope host;
     JKRFileLoader::initializeVolumeList();
     metadata();
     alignas(64) static std::array<u8, 8 << 20> primary;
     alignas(64) static std::array<u8, 32 << 20> secondary;
-    require(galaxy::platform::configure_game_arenas(primary.data(), primary.size(), secondary.data(),
-                                                    secondary.size()),
+    require(galaxy::platform::configure_game_arenas(primary.data(), primary.size(), secondary.data(), secondary.size()),
             "game arenas");
     galaxy::platform::create_game_root_heaps();
-    auto *root = JKRHeap::sRootHeap;
+    auto* root = JKRHeap::sRootHeap;
     JASKernel::sSystemHeap = root;
     char tmp[] = "/tmp/galaxy-wsys-XXXXXX";
     require(mkdtemp(tmp), "empty disc directory");
@@ -247,10 +240,8 @@ int main(int argc, char **argv) {
                 require(!JASWSParser::createSimpleWaveBank(bytes.data(), root),
                         "simple factory rejects multiple groups");
         }
-        if (argc == 3 && !std::strcmp(argv[1], "--corpus"))
-            corpus(argv[2], root);
-        else
-            require(argc == 1, "usage: native_wsys_test [--corpus SMR.szs]");
+        if (argc == 3 && !std::strcmp(argv[1], "--corpus")) corpus(argv[2], root);
+        else require(argc == 1, "usage: native_wsys_test [--corpus SMR.szs]");
         galaxy::platform::stop_native_dvd();
     }
     require(!rmdir(tmp), "fixture removal");

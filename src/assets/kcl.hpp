@@ -6,7 +6,7 @@
 namespace galaxy::assets {
 // Borrows the input while parsing.
 class Kcl {
-  public:
+public:
     explicit Kcl(ByteView);
     std::vector<std::uint32_t> native_words() const;
     std::array<std::size_t, 4> offsets{};
@@ -16,7 +16,7 @@ class Kcl {
     std::array<std::uint32_t, 3> masks{};
     std::array<std::int32_t, 3> shifts{};
 
-  private:
+private:
     ByteView source_;
     std::vector<std::size_t> nodes_;
 };

@@ -3,7 +3,9 @@
 #include "platform/port_options.hpp"
 #include <cstddef>
 
-namespace galaxy::assets { class BmgFile; }
+namespace galaxy::assets {
+class BmgFile;
+}
 
 namespace galaxy::platform {
 

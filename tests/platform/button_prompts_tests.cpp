@@ -111,7 +111,9 @@ void messages() {
     check(adapted("^1Secoue ^0la^1 ^0#3") == words("^1Presse ^0le^1 ^0#5"));
     check(adapted("en ^1secouant^0 ^1la^0 #3.") == words("en ^1pressant^0 ^1le^0 #5."));
     check(adapted("Apunta con tu #3,") == words("Apunta con tu #6,"));
-    check(adapted("Pointez l'\xe9" "cran avec la #3.") == words("Pointez l'\xe9" "cran avec la #6."));
+    check(adapted("Pointez l'\xe9"
+                  "cran avec la #3.") == words("Pointez l'\xe9"
+                                               "cran avec la #6."));
     check(adapted("^1Inclina ^0#3") == words("^1Inclina ^0#?"));
     check(adapted("^1Incline^0 la #3") == words("^1Incline^0 la #?"));
     check(adapted("La connexion avec la #3") == words("La connexion avec la #3"));
@@ -151,7 +153,10 @@ std::vector<std::uint8_t> font(unsigned format = 5) {
     put16(b, cmap_at + 10, 0x66);
     put16(b, cmap_at + 12, 1);
     for (unsigned code = 0x20; code <= 0x66; ++code) {
-        const unsigned glyph = code == 0x20 ? 0 : code >= 0x30 && code <= 0x5a ? code - 0x2f : code >= 0x61 ? code - 0x61 + 44 : 0xffff;
+        const unsigned glyph = code == 0x20                   ? 0
+                               : code >= 0x30 && code <= 0x5a ? code - 0x2f
+                               : code >= 0x61                 ? code - 0x61 + 44
+                                                              : 0xffff;
         put16(b, cmap_at + 20 + 2 * (code - 0x20), glyph);
     }
     return b;
@@ -251,7 +256,8 @@ void textures() {
         for (unsigned side : {48u, 40u}) {
             auto b = tpl(side);
             const auto original = b;
-            galaxy::platform::draw_button_texture(side == 48 ? "myiconabutton00.tpl" : "myiconabutton01.tpl", b.data(), b.size());
+            galaxy::platform::draw_button_texture(side == 48 ? "myiconabutton00.tpl" : "myiconabutton01.tpl", b.data(),
+                                                  b.size());
             check(b != original);
             if (side == 48) check(b != standard);
         }
@@ -280,7 +286,8 @@ void corpus(const char* bmg, const char* table) {
             for (std::size_t k = 0; text[k];) {
                 if (text[k] == 0x1a) {
                     const auto type = text[k + 2];
-                    if ((text[k + 1] & 0xff) == 3) *out += std::string("[") + (type < 0x20 && names[type] ? names[type] : "?") + "]";
+                    if ((text[k + 1] & 0xff) == 3)
+                        *out += std::string("[") + (type < 0x20 && names[type] ? names[type] : "?") + "]";
                     k += (text[k + 1] >> 8) / 2;
                     continue;
                 }

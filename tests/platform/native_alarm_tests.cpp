@@ -16,16 +16,21 @@
 namespace {
 using namespace std::chrono_literals;
 void require(bool condition, const char* reason) {
-    if (!condition) { std::fprintf(stderr, "Alarm check failed: %s\n", reason); std::abort(); }
+    if (!condition) {
+        std::fprintf(stderr, "Alarm check failed: %s\n", reason);
+        std::abort();
+    }
 }
-template<class Predicate> void wait_for(Predicate done, const char* reason) {
+template <class Predicate> void wait_for(Predicate done, const char* reason) {
     const auto end = std::chrono::steady_clock::now() + 5s;
     while (!done()) {
         require(std::chrono::steady_clock::now() < end, reason);
         std::this_thread::sleep_for(100us);
     }
 }
-struct Counter { std::atomic<unsigned> count{0}; };
+struct Counter {
+    std::atomic<unsigned> count{0};
+};
 void count_callback(OSAlarm* alarm, OSContext* context) {
     require(context == nullptr, "native callback does not fabricate a PPC context");
     require(galaxy::platform::thread_in_critical_section(), "callback serializes native interrupt scopes");
@@ -39,7 +44,9 @@ void scoped_unwind() {
     try {
         galaxy::platform::ScopedAlarm alarm(OSMillisecondsToTicks(50), scoped_callback);
         throw 17;
-    } catch (int value) { caught = value == 17; }
+    } catch (int value) {
+        caught = value == 17;
+    }
     std::this_thread::sleep_for(60ms);
     require(caught && scoped_fired.load() == 0, "exception unwinding cancels borrowed stack alarm");
 }
@@ -64,7 +71,10 @@ void basic_and_reuse() {
     std::this_thread::sleep_for(60ms);
     require(counter.count == count, "cancel suppresses future callback and is idempotent");
 }
-struct Rearm { std::atomic<unsigned> count{0}; unsigned replacement = 93; };
+struct Rearm {
+    std::atomic<unsigned> count{0};
+    unsigned replacement = 93;
+};
 void rearm_callback(OSAlarm* alarm, OSContext*) {
     auto* data = static_cast<Rearm*>(OSGetAlarmUserData(alarm));
     const auto count = ++data->count;
@@ -76,7 +86,8 @@ void rearm_callback(OSAlarm* alarm, OSContext*) {
 void callback_rearm() {
     Rearm data;
     OSAlarm alarm{};
-    OSCreateAlarm(&alarm); OSSetAlarmUserData(&alarm, &data);
+    OSCreateAlarm(&alarm);
+    OSSetAlarmUserData(&alarm, &data);
     OSSetAlarm(&alarm, 0, rearm_callback);
     wait_for([&] { return data.count == 4; }, "RFL-style callback rearm");
     OSCancelAlarm(&alarm);
@@ -87,7 +98,10 @@ struct Order {
     unsigned used = 0;
     std::atomic<bool> complete{false};
 };
-struct Ordered { Order* order; unsigned id; };
+struct Ordered {
+    Order* order;
+    unsigned id;
+};
 void ordered_callback(OSAlarm* alarm, OSContext*) {
     auto* item = static_cast<Ordered*>(OSGetAlarmUserData(alarm));
     auto& order = *item->order;
@@ -103,7 +117,8 @@ void equal_deadline_order() {
     const auto enabled = OSDisableInterrupts();
     const auto start = OSGetTime() + OSMillisecondsToTicks(200);
     for (unsigned i = 0; i < alarms.size(); ++i) {
-        OSCreateAlarm(&alarms[i]); data[i] = {&order, i};
+        OSCreateAlarm(&alarms[i]);
+        data[i] = {&order, i};
         OSSetAlarmUserData(&alarms[i], &data[i]);
         OSSetPeriodicAlarm(&alarms[i], start, OSMillisecondsToTicks(10), ordered_callback);
     }
@@ -112,7 +127,7 @@ void equal_deadline_order() {
     OSRestoreInterrupts(enabled);
     wait_for([&] { return order.complete.load(); }, "equal-deadline order completion");
     for (auto& alarm : alarms) OSCancelAlarm(&alarm);
-    require(order.seen == std::array<unsigned,4>{0,2,3,1}, "equal deadline preserves insertion order after rearm");
+    require(order.seen == std::array<unsigned, 4>{0, 2, 3, 1}, "equal deadline preserves insertion order after rearm");
 }
 struct QueueChange {
     OSAlarm first{}, canceled{}, inserted{};
@@ -135,7 +150,8 @@ void callback_changes_queue() {
     const auto enabled = OSDisableInterrupts();
     const auto start = OSGetTime() + OSMillisecondsToTicks(200);
     for (auto* alarm : {&data.first, &data.canceled, &data.inserted}) {
-        OSCreateAlarm(alarm); OSSetAlarmUserData(alarm, &data);
+        OSCreateAlarm(alarm);
+        OSSetAlarmUserData(alarm, &data);
     }
     OSSetPeriodicAlarm(&data.first, start, OSMillisecondsToTicks(10), change_queue_callback);
     OSSetPeriodicAlarm(&data.canceled, start, OSMillisecondsToTicks(10), never_called);
@@ -158,17 +174,23 @@ void periodic_callback(OSAlarm* alarm, OSContext*) {
     data->observed[i] = OSGetTime();
     require((alarm->fire - data->start) % data->period == 0, "periodic deadline stays aligned to original start");
     if (i == 0) std::this_thread::sleep_for(45ms);
-    if (i == 2) { OSCancelAlarm(alarm); data->complete = true; }
+    if (i == 2) {
+        OSCancelAlarm(alarm);
+        data->complete = true;
+    }
 }
 void periodic_skip() {
-    OSAlarm alarm{}; Periodic data;
+    OSAlarm alarm{};
+    Periodic data;
     data.period = OSMillisecondsToTicks(5);
     data.start = OSGetTime() + data.period;
-    OSCreateAlarm(&alarm); OSSetAlarmUserData(&alarm, &data);
+    OSCreateAlarm(&alarm);
+    OSSetAlarmUserData(&alarm, &data);
     OSSetPeriodicAlarm(&alarm, data.start, data.period, periodic_callback);
     wait_for([&] { return data.complete.load(); }, "periodic callback completion");
     OSCancelAlarm(&alarm);
-    require(data.fires[1] - data.fires[0] >= data.period * 7, "overrun skips missed periods instead of replaying each tick");
+    require(data.fires[1] - data.fires[0] >= data.period * 7,
+            "overrun skips missed periods instead of replaying each tick");
     require(data.fires[2] > data.fires[1], "subsequent period advances");
 }
 struct Latch {
@@ -183,7 +205,8 @@ void held_callback(OSAlarm* alarm, OSContext*) {
 void cancellation_quiescence() {
     Latch latch;
     auto alarm = std::make_unique<OSAlarm>();
-    OSCreateAlarm(alarm.get()); OSSetAlarmUserData(alarm.get(), &latch);
+    OSCreateAlarm(alarm.get());
+    OSSetAlarmUserData(alarm.get(), &latch);
     OSSetAlarm(alarm.get(), 0, held_callback);
     wait_for([&] { return latch.entered.load(); }, "callback entered before cancellation");
     std::atomic<bool> attempted{false}, canceled{false};
@@ -204,18 +227,22 @@ void cancellation_quiescence() {
         const auto enabled = OSDisableInterrupts();
         OSDisableScheduler();
         auto pending = std::make_unique<OSAlarm>();
-        OSCreateAlarm(pending.get()); OSSetAlarmUserData(pending.get(), &counter);
+        OSCreateAlarm(pending.get());
+        OSSetAlarmUserData(pending.get(), &counter);
         OSSetAlarm(pending.get(), 0, count_callback);
         OSCancelAlarm(pending.get());
         pending.reset();
-        OSEnableScheduler(); OSRestoreInterrupts(enabled);
+        OSEnableScheduler();
+        OSRestoreInterrupts(enabled);
     }
     std::this_thread::sleep_for(10ms);
     require(counter.count == 0, "canceled stack-style alarms never fire after storage destruction");
 }
 void shutdown_quiescence() {
-    Latch latch; OSAlarm alarm{};
-    OSCreateAlarm(&alarm); OSSetAlarmUserData(&alarm, &latch);
+    Latch latch;
+    OSAlarm alarm{};
+    OSCreateAlarm(&alarm);
+    OSSetAlarmUserData(&alarm, &latch);
     OSSetAlarm(&alarm, 0, held_callback);
     wait_for([&] { return latch.entered.load(); }, "shutdown fixture callback entered");
     std::atomic<bool> attempted{false}, stopped{false};
@@ -228,12 +255,15 @@ void shutdown_quiescence() {
     wait_for([&] { return attempted.load(); }, "stopper attempted");
     std::this_thread::sleep_for(10ms);
     require(!stopped, "shutdown cannot return during callback");
-    latch.release = true; stopper.join();
+    latch.release = true;
+    stopper.join();
     galaxy::platform::start_native_alarms();
 }
 void shutdown_and_restart() {
-    Counter counter; OSAlarm alarm{};
-    OSCreateAlarm(&alarm); OSSetAlarmUserData(&alarm, &counter);
+    Counter counter;
+    OSAlarm alarm{};
+    OSCreateAlarm(&alarm);
+    OSSetAlarmUserData(&alarm, &counter);
     OSSetAlarm(&alarm, OSMillisecondsToTicks(20), count_callback);
     galaxy::platform::stop_native_alarms();
     require(alarm.handler == nullptr, "shutdown clears outstanding callback");
@@ -248,14 +278,19 @@ void shutdown_and_restart() {
 void empty(OSAlarm*, OSContext*) {}
 void stop_from_callback(OSAlarm*, OSContext*) { galaxy::platform::stop_native_alarms(); }
 void death_case(unsigned which) {
-    const pid_t child = fork(); require(child >= 0, "fork negative contract");
+    const pid_t child = fork();
+    require(child >= 0, "fork negative contract");
     if (!child) {
         galaxy::platform::start_native_alarms();
-        OSAlarm alarm{}; OSCreateAlarm(&alarm);
+        OSAlarm alarm{};
+        OSCreateAlarm(&alarm);
         if (which == 0) OSSetPeriodicAlarm(&alarm, OSGetTime(), 0, empty);
         if (which == 1) OSSetAlarm(&alarm, 1, nullptr);
         if (which == 2) OSSetAlarm(&alarm, INT64_MAX, empty);
-        if (which == 3) { OSDisableScheduler(); galaxy::platform::stop_native_alarms(); }
+        if (which == 3) {
+            OSDisableScheduler();
+            galaxy::platform::stop_native_alarms();
+        }
         if (which == 4) {
             OSSetAlarm(&alarm, 0, stop_from_callback);
             std::this_thread::sleep_for(2s);
@@ -264,7 +299,8 @@ void death_case(unsigned which) {
             std::array<OSAlarm, 129> alarms{};
             const auto enabled = OSDisableInterrupts();
             for (auto& entry : alarms) {
-                OSCreateAlarm(&entry); OSSetAlarm(&entry, OSMillisecondsToTicks(10000), empty);
+                OSCreateAlarm(&entry);
+                OSSetAlarm(&entry, OSMillisecondsToTicks(10000), empty);
             }
             OSRestoreInterrupts(enabled);
         }
@@ -274,15 +310,22 @@ void death_case(unsigned which) {
         }
         _exit(5);
     }
-    int status = 0; require(waitpid(child, &status, 0) == child, "wait negative contract");
+    int status = 0;
+    require(waitpid(child, &status, 0) == child, "wait negative contract");
     require(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT, "unsupported alarm contract fails explicitly");
 }
 }
 int main() {
     galaxy::platform::start_native_clock();
     galaxy::platform::start_native_alarms();
-    scoped_unwind(); basic_and_reuse(); callback_rearm(); equal_deadline_order(); callback_changes_queue();
-    periodic_skip(); cancellation_quiescence(); shutdown_quiescence();
+    scoped_unwind();
+    basic_and_reuse();
+    callback_rearm();
+    equal_deadline_order();
+    callback_changes_queue();
+    periodic_skip();
+    cancellation_quiescence();
+    shutdown_quiescence();
     shutdown_and_restart();
     for (unsigned i = 0; i < 7; ++i) death_case(i);
     std::puts("Native alarm ordering, periodic cadence and cancellation ownership tests passed");

@@ -21,8 +21,9 @@ float start_x = 0, start_y = 0;
 std::uint64_t start_ns = 0;
 
 std::uint64_t steady_ns() {
-    return std::uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());
+    return std::uint64_t(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count());
 }
 void notify() {
     if (const auto changed = listener.load()) changed();
@@ -41,7 +42,8 @@ bool Status::operator==(const Status& other) const noexcept {
            same(player_label, other.player_label, label_units) && same(coin_label, other.coin_label, label_units) &&
            same(piece_label, other.piece_label, label_units) && missions == other.missions &&
            mission_owned == other.mission_owned && mission_current == other.mission_current &&
-           purple_coins == other.purple_coins && same(mission_names[0], other.mission_names[0], mission_slots * name_units);
+           purple_coins == other.purple_coins &&
+           same(mission_names[0], other.mission_names[0], mission_slots * name_units);
 }
 
 bool wanted() noexcept { return listener.load() != nullptr; }
@@ -83,11 +85,15 @@ void touch(bool down, float x, float y) noexcept {
     std::lock_guard<std::mutex> guard(lock);
     if (down && !finger.down) {
         ++finger.downs;
-        start_x = x; start_y = y; start_ns = time_ns;
+        start_x = x;
+        start_y = y;
+        start_ns = time_ns;
     }
     if (!down && finger.down && time_ns - start_ns < tap_time_ns && std::hypot(x - start_x, y - start_y) < tap_travel)
         ++finger.taps;
-    finger.down = down; finger.x = x; finger.y = y;
+    finger.down = down;
+    finger.x = x;
+    finger.y = y;
 }
 
 Touch touch_state() noexcept {

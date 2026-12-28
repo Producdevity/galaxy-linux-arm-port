@@ -30,6 +30,7 @@ public:
     ByteView file(std::uint32_t index) const;
     std::optional<std::uint32_t> resolve(std::string_view path, std::uint32_t cwd = 0) const;
     std::string directory_path(std::uint32_t index) const;
+
 private:
     U8View(ByteView source, U8Layout layout);
     ByteView source_;

@@ -46,7 +46,10 @@ void settled(DrawSyncManager& manager) {
 struct TokenRecorder : DrawSyncCallback {
     unsigned calls = 0;
     u16 last = 0;
-    void drawSyncCallback(u16 token) override { ++calls; last = token; }
+    void drawSyncCallback(u16 token) override {
+        ++calls;
+        last = token;
+    }
 };
 void session() {
     const auto main_thread = std::this_thread::get_id();
@@ -63,7 +66,8 @@ void session() {
     manager->pushBreakPoint();
     require(pointer_queries == queried, "failed FIFO query does not use an uninitialized object");
     fifo_available = true;
-    for (std::uintptr_t invalid : {std::uintptr_t(0), std::uintptr_t(1), std::uintptr_t(0xffff), std::uintptr_t(0x10000)}) {
+    for (std::uintptr_t invalid :
+         {std::uintptr_t(0), std::uintptr_t(1), std::uintptr_t(0xffff), std::uintptr_t(0x10000)}) {
         next_write = reinterpret_cast<void*>(invalid);
         manager->pushBreakPoint();
         settled(*manager);
@@ -75,7 +79,8 @@ void session() {
     next_write = low;
     manager->pushBreakPoint();
     settled(*manager);
-    require(manager->mFifo->getCount() == 1 && manager->mFifo->peek(0) == low, "0x20000 is a FIFO identity rather than stop");
+    require(manager->mFifo->getCount() == 1 && manager->mFifo->peek(0) == low,
+            "0x20000 is a FIFO identity rather than stop");
     next_write = high;
     manager->pushBreakPoint();
     settled(*manager);
@@ -86,11 +91,13 @@ void session() {
     next_write = later;
     manager->pushBreakPoint();
     settled(*manager);
-    require(manager->mFifo->getCount() == 3 && snapshot().size() == beginning + 1, "third pointer is queued without replacing breakpoint");
+    require(manager->mFifo->getCount() == 3 && snapshot().size() == beginning + 1,
+            "third pointer is queued without replacing breakpoint");
     callback.load()(0);
     settled(*manager);
     recorded = snapshot();
-    require(manager->mFifo->getCount() == 2 && recorded.size() == beginning + 2 && recorded.back().enable && recorded.back().pointer == later,
+    require(manager->mFifo->getCount() == 2 && recorded.size() == beginning + 2 && recorded.back().enable &&
+                recorded.back().pointer == later,
             "zero token pops first identity and enables following breakpoint");
     TokenRecorder tokens;
     require(manager->setCallback(3, 0x6000, &tokens) == 0xa000, "high callback range includes maximum token");
@@ -111,7 +118,8 @@ void session() {
     auto* array = fifo->mArray;
     DrawSyncManager::end();
     recorded = snapshot();
-    require(DrawSyncManager::sInstance == nullptr && callback.load() == nullptr, "destructor removes callback and singleton");
+    require(DrawSyncManager::sInstance == nullptr && callback.load() == nullptr,
+            "destructor removes callback and singleton");
     require(recorded.size() == beginning + 4 && !recorded.back().enable && recorded.back().caller == main_thread,
             "destructor disables breakpoint before stop and joined return");
     // Petari's destructor does not free these; it has joined the thread that used them.
@@ -133,7 +141,10 @@ extern "C" void GXDisableBreakPt() {
     controls.push_back({false, nullptr, std::this_thread::get_id()});
 }
 extern "C" void GXFlush() { ++flushes; }
-extern "C" GXBool GXGetCPUFifo(GXFifoObj*) { ++fifo_queries; return fifo_available ? GX_TRUE : GX_FALSE; }
+extern "C" GXBool GXGetCPUFifo(GXFifoObj*) {
+    ++fifo_queries;
+    return fifo_available ? GX_TRUE : GX_FALSE;
+}
 extern "C" void GXGetFifoPtrs(const GXFifoObj*, void** read, void** write) {
     ++pointer_queries;
     *read = nullptr;
@@ -143,6 +154,8 @@ int main() {
     static_assert(sizeof(void*) == 8);
     galaxy::platform::start_native_clock();
     for (unsigned i = 0; i < 4; ++i) session();
-    require(flushes == 32 && fifo_queries == 32 && pointer_queries == 28, "actual pushBreakPoint queries and flushes recorded");
-    std::puts("DrawSync native messages: FIFO identities, token pops, pointer guards and destructor stop/join passed; GX controls recorded only");
+    require(flushes == 32 && fifo_queries == 32 && pointer_queries == 28,
+            "actual pushBreakPoint queries and flushes recorded");
+    std::puts(
+        "DrawSync native messages: FIFO identities, token pops, pointer guards and destructor stop/join passed; GX controls recorded only");
 }

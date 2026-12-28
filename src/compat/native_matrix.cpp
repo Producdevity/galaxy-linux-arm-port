@@ -48,7 +48,7 @@ u32 PSMTXInverse(const Mtx source, Mtx out) {
     if (!inverse_linear(source, result)) return 0;
     for (unsigned row = 0; row < 3; ++row) {
         result[row][3] = -std::fma(result[row][2], source[2][3],
-                                 std::fma(result[row][1], source[1][3], result[row][0] * source[0][3]));
+                                   std::fma(result[row][1], source[1][3], result[row][0] * source[0][3]));
     }
     std::memcpy(out, result, sizeof(result));
     return 1;
@@ -88,10 +88,9 @@ void PSMTXMultVecSR(const Mtx matrix, const Vec* source, Vec* out) {
 void PSMTXMultVecArraySR(const Mtx matrix, const Vec* source, Vec* out, u32 count) {
     for (u32 index = 0; index < count; ++index) {
         const Vec input = source[index];
-        const Vec result = {
-            std::fma(matrix[0][2], input.z, std::fma(matrix[0][1], input.y, matrix[0][0] * input.x)),
-            std::fma(matrix[1][2], input.z, std::fma(matrix[1][1], input.y, matrix[1][0] * input.x)),
-            std::fma(matrix[2][2], input.z, matrix[2][0] * input.x) + matrix[2][1] * input.y};
+        const Vec result = {std::fma(matrix[0][2], input.z, std::fma(matrix[0][1], input.y, matrix[0][0] * input.x)),
+                            std::fma(matrix[1][2], input.z, std::fma(matrix[1][1], input.y, matrix[1][0] * input.x)),
+                            std::fma(matrix[2][2], input.z, matrix[2][0] * input.x) + matrix[2][1] * input.y};
         out[index] = result;
     }
 }
@@ -169,8 +168,9 @@ void PSMTXQuat(Mtx out, const Quaternion* quaternion) {
     const f32 scale = (1.0f / norm) * 2.0f;
     const f32 zw = q.z * q.w, yw = q.y * q.w, xw = q.x * q.w;
     const f32 xz_yw = std::fma(q.x, q.z, yw), yz_xw = std::fma(q.y, q.z, xw);
-    const Mtx result = {{-std::fma(zz + yy, scale, -1.0f), std::fma(q.x, q.y, -zw) * scale, xz_yw * scale, 0},
-                        {std::fma(q.x, q.y, zw) * scale, -std::fma(zz + xx, scale, -1.0f), -std::fma(xw, 2.0f, -yz_xw) * scale, 0},
-                        {-std::fma(yw, 2.0f, -xz_yw) * scale, yz_xw * scale, -std::fma(xx + yy, scale, -1.0f), 0}};
+    const Mtx result = {
+        {-std::fma(zz + yy, scale, -1.0f), std::fma(q.x, q.y, -zw) * scale, xz_yw * scale, 0},
+        {std::fma(q.x, q.y, zw) * scale, -std::fma(zz + xx, scale, -1.0f), -std::fma(xw, 2.0f, -yz_xw) * scale, 0},
+        {-std::fma(yw, 2.0f, -xz_yw) * scale, yz_xw * scale, -std::fma(xx + yy, scale, -1.0f), 0}};
     std::memcpy(out, result, sizeof(result));
 }

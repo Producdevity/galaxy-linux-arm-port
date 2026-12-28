@@ -14,7 +14,8 @@ void write(unsigned char* p, unsigned at, unsigned shift, unsigned bits, unsigne
     auto word = unsigned(p[at]) << 8 | p[at + 1];
     const auto mask = ((1u << bits) - 1) << shift;
     word = (word & ~mask) | ((value << shift) & mask);
-    p[at] = word >> 8; p[at + 1] = word;
+    p[at] = word >> 8;
+    p[at + 1] = word;
 }
 }
 extern "C" void galaxy_rfl_decode_char(const void* data, RFLiCharInfo* info, int hidden) {
@@ -64,13 +65,17 @@ extern "C" void galaxy_rfl_decode_char(const void* data, RFLiCharInfo* info, int
     info->personal.color = read(p, 0, 1, 4);
     info->personal.favorite = read(p, 0, 0, 1);
     info->personal.localOnly = read(p, 32, 2, 1);
-    info->body.height = p[22]; info->body.build = p[23];
+    info->body.height = p[22];
+    info->body.build = p[23];
     std::memcpy(&info->createID, p + 24, 8);
     for (unsigned i = 0; i < 10; ++i) {
         info->personal.name[i] = read(p, 2 + i * 2, 0, 16);
         if (!hidden) info->personal.creator[i] = read(p, 54 + i * 2, 0, 16);
     }
-    if (hidden) { info->personal.bmonth = 0; info->personal.bday = 0; }
+    if (hidden) {
+        info->personal.bmonth = 0;
+        info->personal.bday = 0;
+    }
 }
 extern "C" void galaxy_rfl_encode_char(const RFLiCharInfo* info, void* data, int hidden) {
     auto* p = static_cast<unsigned char*>(data);
@@ -119,11 +124,15 @@ extern "C" void galaxy_rfl_encode_char(const RFLiCharInfo* info, void* data, int
     write(p, 0, 1, 4, info->personal.color);
     write(p, 0, 0, 1, info->personal.favorite);
     write(p, 32, 2, 1, info->personal.localOnly);
-    p[22] = info->body.height; p[23] = info->body.build;
+    p[22] = info->body.height;
+    p[23] = info->body.build;
     std::memcpy(p + 24, &info->createID, 8);
     for (unsigned i = 0; i < 10; ++i) {
         write(p, 2 + i * 2, 0, 16, info->personal.name[i]);
         if (!hidden) write(p, 54 + i * 2, 0, 16, info->personal.creator[i]);
     }
-    if (hidden) { p[0] &= 0xc0; p[1] &= 0x1f; }
+    if (hidden) {
+        p[0] &= 0xc0;
+        p[1] &= 0x1f;
+    }
 }

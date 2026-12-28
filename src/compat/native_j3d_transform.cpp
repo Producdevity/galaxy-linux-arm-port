@@ -6,8 +6,7 @@
 void J3DPSCalcInverseTranspose(Mtx source, Mtx33 destination) {
     Mtx result;
     if (!PSMTXInvXpose(source, result)) return;
-    for (unsigned row = 0; row < 3; ++row)
-        std::memcpy(destination[row], result[row], sizeof(result[row][0]) * 3);
+    for (unsigned row = 0; row < 3; ++row) std::memcpy(destination[row], result[row], sizeof(result[row][0]) * 3);
 }
 
 void J3DScaleNrmMtx(Mtx matrix, const Vec& scale) {
@@ -40,8 +39,9 @@ void J3DMtxProjConcat(Mtx left, Mtx right, Mtx destination) {
         const f32 a = left[row][0], b = left[row][1], c = left[row][2], d = left[row][3];
         for (unsigned column = 0; column < 4; column += 2) {
             const f32 x = std::fma(d, right[3][column],
-                std::fma(c, right[2][column], std::fma(b, right[1][column], a * right[0][column])));
-            const f32 y = std::fma(d, right[3][column + 1],
+                                   std::fma(c, right[2][column], std::fma(b, right[1][column], a * right[0][column])));
+            const f32 y = std::fma(
+                d, right[3][column + 1],
                 std::fma(c, right[2][column + 1], std::fma(b, right[1][column + 1], a * right[0][column + 1])));
             destination[row][column] = x;
             destination[row][column + 1] = y;

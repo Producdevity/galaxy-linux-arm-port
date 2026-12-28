@@ -14,7 +14,8 @@ struct Status {
     float star_frame = 0;
     // Message units as the game stores them, tags included.
     char16_t title[name_units]{}, scenario[name_units]{};
-    char16_t star_label[label_units]{}, player_label[label_units]{}, coin_label[label_units]{}, piece_label[label_units]{};
+    char16_t star_label[label_units]{}, player_label[label_units]{}, coin_label[label_units]{},
+        piece_label[label_units]{};
     // Bit i of mission_owned: row i has its star.
     std::uint8_t missions = 0, mission_owned = 0, mission_current = 0xff;
     // In a purple coin mission, else -1.

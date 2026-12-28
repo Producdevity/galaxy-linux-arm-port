@@ -5,14 +5,18 @@
 
 namespace {
 void require(bool ok, const char* reason) {
-    if (!ok) { std::fprintf(stderr, "audio heap: %s\n", reason); std::abort(); }
+    if (!ok) {
+        std::fprintf(stderr, "audio heap: %s\n", reason);
+        std::abort();
+    }
 }
 void native_heap() {
     alignas(32) std::array<u8, 4096> bytes;
     require(reinterpret_cast<uintptr_t>(bytes.data()) > UINT32_MAX, "high native allocation fixture");
     JASHeap root, first, second, tail, filler, reused;
     root.initRootHeap(bytes.data() + 1, bytes.size() - 1);
-    require(root.getBase() == bytes.data() + 32 && root.getSize() == bytes.size() - 32, "full-width aligned root bounds");
+    require(root.getBase() == bytes.data() + 32 && root.getSize() == bytes.size() - 32,
+            "full-width aligned root bounds");
     require(first.alloc(&root, 256) && second.alloc(&root, 256), "head allocation");
     require(first.getBase() == bytes.data() + 32 && second.getBase() == bytes.data() + 288, "native child addresses");
     require(tail.allocTail(&root, 256), "tail allocation");
@@ -20,9 +24,11 @@ void native_heap() {
     require(filler.alloc(&root, 3296), "fill head-to-tail gap");
     require(first.free() && reused.alloc(&root, 256), "reuse an interior gap when the append area is full");
     require(reused.getBase() == bytes.data() + 32, "best-fit gap retains full-width address");
-    require(reused.getBase() >= root.mBase && reused.mBase + reused.mSize <= tail.mBase, "allocation stays before tail");
+    require(reused.getBase() >= root.mBase && reused.mBase + reused.mSize <= tail.mBase,
+            "allocation stays before tail");
     require(root.free(), "recursive child release");
-    require(!second.isAllocated() && !tail.isAllocated() && !filler.isAllocated() && !reused.isAllocated(), "children released");
+    require(!second.isAllocated() && !tail.isAllocated() && !filler.isAllocated() && !reused.isAllocated(),
+            "children released");
 }
 void aram_heap() {
     JASHeap root;
@@ -53,6 +59,7 @@ void aram_heap() {
 }
 }
 int main() {
-    native_heap(); aram_heap();
+    native_heap();
+    aram_heap();
     std::puts("native JAS heap and ARAM stream identity passed; no DSP/audio playback");
 }

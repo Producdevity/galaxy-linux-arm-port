@@ -33,10 +33,8 @@ void callback(void*) {
     }
     const u32 mail = DSPReadMailFromDSP();
     require(mail >> 16 == 0xF355, "audio mail follows the sync interrupt");
-    if ((mail & 0xFF00) == 0xFF00)
-        blocks.fetch_add(1);
-    else
-        JASDsp::finishWork(mail);
+    if ((mail & 0xFF00) == 0xFF00) blocks.fetch_add(1);
+    else JASDsp::finishWork(mail);
 }
 
 void wait_blocks(unsigned count) {
@@ -82,7 +80,8 @@ int main() {
 
     static_assert(sizeof(JASDsp::TChannel) == 0x180);
     static_assert(sizeof(JASChannel::MixConfig) == 2);
-    for (auto value : std::array<std::array<u16, 4>, 4>{{{{0x150, 1, 5, 0}}, {{0x210, 2, 1, 0}}, {{0x352, 3, 5, 2}}, {{0x412, 4, 1, 2}}}}) {
+    for (auto value : std::array<std::array<u16, 4>, 4>{
+             {{{0x150, 1, 5, 0}}, {{0x210, 2, 1, 0}}, {{0x352, 3, 5, 2}}, {{0x412, 4, 1, 2}}}}) {
         JASChannel::MixConfig config;
         config.whole = value[0];
         require(config.upper() == value[1] && config.lower0() == value[2] && config.lower1() == value[3],

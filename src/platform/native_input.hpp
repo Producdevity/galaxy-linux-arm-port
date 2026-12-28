@@ -10,6 +10,7 @@ public:
     ~InputAccess();
     InputAccess(const InputAccess&) = delete;
     InputAccess& operator=(const InputAccess&) = delete;
+
 private:
     bool previous_;
 };
@@ -35,6 +36,7 @@ public:
     ~NativeInputBinding();
     NativeInputBinding(const NativeInputBinding&) = delete;
     NativeInputBinding& operator=(const NativeInputBinding&) = delete;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

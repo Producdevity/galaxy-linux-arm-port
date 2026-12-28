@@ -97,7 +97,7 @@ bool galaxy::platform::swap_right_buttons() { return ::swap_right.load(std::memo
 bool galaxy::platform::swap_left_buttons() { return ::swap_left.load(std::memory_order_relaxed); }
 void galaxy::platform::find_languages(const char* gamedata) {
     const auto present = [&](const char* folder) {
-        struct stat info {};
+        struct stat info{};
         return ::stat((std::string(gamedata) + "/files/" + folder).c_str(), &info) == 0 && S_ISDIR(info.st_mode);
     };
     const bool found_european = present(language_folders[1][0]);
@@ -108,7 +108,8 @@ void galaxy::platform::find_languages(const char* gamedata) {
     ::european.store(found_european, std::memory_order_relaxed);
     ::disc_languages.store(found, std::memory_order_relaxed);
     if (!(found >> ::language.load(std::memory_order_relaxed) & 1)) ::language.store(0, std::memory_order_relaxed);
-    if (!(found >> ::next_language.load(std::memory_order_relaxed) & 1)) ::next_language.store(0, std::memory_order_relaxed);
+    if (!(found >> ::next_language.load(std::memory_order_relaxed) & 1))
+        ::next_language.store(0, std::memory_order_relaxed);
 }
 bool galaxy::platform::european_disc() { return ::european.load(std::memory_order_relaxed); }
 galaxy::platform::Language galaxy::platform::language_after(Language value) {
@@ -122,7 +123,9 @@ const char* galaxy::platform::language_folder() {
     return language_folders[::european.load(std::memory_order_relaxed)][::language.load(std::memory_order_relaxed)];
 }
 galaxy::platform::Language galaxy::platform::language() { return Language(::language.load(std::memory_order_relaxed)); }
-galaxy::platform::Language galaxy::platform::next_language() { return Language(::next_language.load(std::memory_order_relaxed)); }
+galaxy::platform::Language galaxy::platform::next_language() {
+    return Language(::next_language.load(std::memory_order_relaxed));
+}
 void galaxy::platform::set_next_language(Language value) {
     if (::next_language.exchange(int(value), std::memory_order_relaxed) != int(value)) save_settings();
 }
@@ -132,7 +135,9 @@ u8 SCGetLanguage() {
     return languages[::language.load(std::memory_order_relaxed)];
 }
 u8 SCGetSoundMode() { return SC_SOUND_MODE_STEREO; }
-u8 SCGetAspectRatio() { return widescreen.load(std::memory_order_relaxed) ? SC_ASPECT_RATIO_16x9 : SC_ASPECT_RATIO_4x3; }
+u8 SCGetAspectRatio() {
+    return widescreen.load(std::memory_order_relaxed) ? SC_ASPECT_RATIO_16x9 : SC_ASPECT_RATIO_4x3;
+}
 u8 SCGetProgressiveMode() { return SC_PROGRESSIVE_MODE_ON; }
 u8 SCGetEuRgb60Mode() { return SC_EURGB60_MODE_OFF; }
 void DCFlushRange(void* address, u32 bytes) { cpu_wrote(address, bytes); }

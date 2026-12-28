@@ -16,7 +16,9 @@ namespace {
 std::atomic<const EmbeddedAssets*> active{nullptr};
 struct Descriptor {
     int value;
-    ~Descriptor() { if (value >= 0) close(value); }
+    ~Descriptor() {
+        if (value >= 0) close(value);
+    }
 };
 void read_asset(int directory, const char* name, void* output, std::size_t size) {
     Descriptor file{openat(directory, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)};
@@ -45,8 +47,8 @@ EmbeddedAssets::EmbeddedAssets(const char* directory) {
     const assets::BcsvView story(get(EmbeddedAsset::story_progress));
     const assets::BcsvView galaxy(get(EmbeddedAsset::galaxy_info));
     const assets::RarcView error(get(EmbeddedAsset::error_messages));
-    if (story.row_count() != 14 || story.fields().size() != 2 ||
-        galaxy.row_count() != 55 || galaxy.fields().size() != 7)
+    if (story.row_count() != 14 || story.fields().size() != 2 || galaxy.row_count() != 55 ||
+        galaxy.fields().size() != 7)
         throw assets::AssetError("embedded tables do not match the pinned game contract");
 }
 

@@ -5,7 +5,6 @@ import sys
 import tempfile
 import unittest
 
-
 BINARY = sys.argv[1]
 del sys.argv[1:]
 
@@ -29,16 +28,20 @@ class InspectTests(unittest.TestCase):
                 result = self.run_tool(mode, "auto", table, 16)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("0 rows, 0 fields", result.stdout)
-            for args in (("validate", "yaz0", yaz0, 2),
-                         ("validate", "bcsv", table, 15),
-                         ("validate", "bcsv", table, "-1"),
-                         ("validate", "bcsv", table, " -1"),
-                         ("validate", "bcsv", root / "missing", 16),
-                         ("extract", "bcsv", table, 16),
-                         ("validate", "unknown", table, 16)):
+            for args in (
+                ("validate", "yaz0", yaz0, 2),
+                ("validate", "bcsv", table, 15),
+                ("validate", "bcsv", table, "-1"),
+                ("validate", "bcsv", table, " -1"),
+                ("validate", "bcsv", root / "missing", 16),
+                ("extract", "bcsv", table, 16),
+                ("validate", "unknown", table, 16),
+            ):
                 result = self.run_tool(*args)
                 self.assertNotEqual(result.returncode, 0, args)
-            self.assertEqual(initial, {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in root.iterdir()})
+            self.assertEqual(
+                initial, {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in root.iterdir()}
+            )
             self.assertEqual(self.run_tool("inspect", "bcsv", table).returncode, 2)
 
 

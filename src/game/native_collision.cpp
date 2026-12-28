@@ -18,10 +18,10 @@ struct CollisionResource : JKRDisposer {
         HostAllocationScope temporary;
         const assets::Kcl mesh(source);
         payload = mesh.native_words();
-        auto *data = reinterpret_cast<u8 *>(payload.data());
-        header.mPos = reinterpret_cast<TVec3f *>(data + mesh.offsets[0]);
-        header.mNorms = reinterpret_cast<TVec3f *>(data + mesh.offsets[1]);
-        header.mPrisms = reinterpret_cast<KC_PrismData *>(data + mesh.offsets[2]);
+        auto* data = reinterpret_cast<u8*>(payload.data());
+        header.mPos = reinterpret_cast<TVec3f*>(data + mesh.offsets[0]);
+        header.mNorms = reinterpret_cast<TVec3f*>(data + mesh.offsets[1]);
+        header.mPrisms = reinterpret_cast<KC_PrismData*>(data + mesh.offsets[2]);
         header.mOctree = data + mesh.offsets[3];
         header.mThickness = mesh.thickness;
         header.mMin.set(mesh.minimum[0], mesh.minimum[1], mesh.minimum[2]);
@@ -35,11 +35,10 @@ struct CollisionResource : JKRDisposer {
     }
 };
 }
-KCLFile *load_native_collision(assets::ByteView source, JKRHeap *heap) {
-    if (!heap)
-        throw std::invalid_argument("collision data requires a live resource heap");
+KCLFile* load_native_collision(assets::ByteView source, JKRHeap* heap) {
+    if (!heap) throw std::invalid_argument("collision data requires a live resource heap");
     HeapAllocationScope owner(heap);
-    auto *resource = new CollisionResource(source);
+    auto* resource = new CollisionResource(source);
     return &resource->header;
 }
 }

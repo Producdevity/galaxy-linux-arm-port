@@ -12,12 +12,14 @@
 
 namespace {
 void require(bool value, const char* reason) {
-    if (!value) { std::fprintf(stderr, "audio task payload check failed: %s\n", reason); std::abort(); }
+    if (!value) {
+        std::fprintf(stderr, "audio task payload check failed: %s\n", reason);
+        std::abort();
+    }
 }
 using CommandPool = JASMemChunkPool<1024, JASThreadingModel::ObjectLevelLockable>;
 
-template <class Payload>
-Payload* copy_payload(CommandPool& pool, const Payload& producer, std::size_t bytes) {
+template <class Payload> Payload* copy_payload(CommandPool& pool, const Payload& producer, std::size_t bytes) {
     static_assert(std::is_trivially_copyable_v<Payload>);
     void* storage = pool.alloc(sizeof(Payload));
     require(storage, "native payload allocation");
@@ -46,13 +48,14 @@ void stream_payload(CommandPool& pool) {
 
 void wave_payload(CommandPool& pool) {
     alignas(JASWaveArc) unsigned char identity;
-    JASWaveArc::loadToAramCallbackParams producer{reinterpret_cast<JASWaveArc*>(&identity), -71, 0x93456780u, 0xa61c29e3u};
+    JASWaveArc::loadToAramCallbackParams producer{reinterpret_cast<JASWaveArc*>(&identity), -71, 0x93456780u,
+                                                  0xa61c29e3u};
     auto* truncated = copy_payload(pool, producer, 0x10);
     require(truncated->_C != producer._C, "console wave byte count omits native load generation");
     pool.free(truncated);
     auto* consumer = copy_payload(pool, producer, sizeof(producer));
     require(consumer->mWavArc == producer.mWavArc && consumer->mEntryNum == producer.mEntryNum &&
-            consumer->mBase == producer.mBase && consumer->_C == producer._C,
+                consumer->mBase == producer.mBase && consumer->_C == producer._C,
             "wave callback retains object identity, archive index, ARAM address and load generation");
     pool.free(consumer);
 }
@@ -63,10 +66,12 @@ void queue_storage(JKRExpHeap* root) {
     require(messages && JKRHeap::getSize(messages, root) >= static_cast<s32>(sizeof(OSMessage) * identities.size()),
             "queue storage reserves every native pointer slot");
     for (std::size_t i = 0; i < identities.size(); ++i) messages[i] = &identities[i];
-    for (std::size_t i = 0; i < identities.size(); ++i) require(messages[i] == &identities[i], "queue retains complete native pointer values");
+    for (std::size_t i = 0; i < identities.size(); ++i)
+        require(messages[i] == &identities[i], "queue retains complete native pointer values");
     JKRHeap::free(messages, root);
     const std::size_t oversized_count = static_cast<std::size_t>(INT_MAX) / sizeof(OSMessage) + 1;
-    require(!(new (root, 0) OSMessage[oversized_count]), "oversized queue allocation cannot truncate to a small u32 allocation");
+    require(!(new (root, 0) OSMessage[oversized_count]),
+            "oversized queue allocation cannot truncate to a small u32 allocation");
 }
 }
 
@@ -88,7 +93,8 @@ int main() {
         wave_payload(pool);
     }
     queue_storage(root);
-    require(root->getTotalFreeSize() == initial && root->check(), "task layout fixtures return all native backing storage");
+    require(root->getTotalFreeSize() == initial && root->check(),
+            "task layout fixtures return all native backing storage");
     JASKernel::sSystemHeap = nullptr;
     root->destroy();
     std::free(storage);

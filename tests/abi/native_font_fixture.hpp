@@ -13,8 +13,7 @@ inline void put16(Buffer& b, std::size_t p, u16 v) {
     b.at(p + 1) = v;
 }
 inline void put32(Buffer& b, std::size_t p, u32 v) {
-    for (unsigned i = 0; i < 4; ++i)
-        b.at(p + i) = v >> (24 - 8 * i);
+    for (unsigned i = 0; i < 4; ++i) b.at(p + i) = v >> (24 - 8 * i);
 }
 inline u16 read16(const u8* b) { return (u16(b[0]) << 8) | b[1]; }
 inline u32 read32(const u8* b) { return (u32(read16(b)) << 16) | read16(b + 2); }
@@ -55,8 +54,7 @@ inline Buffer fixture() {
     put16(b, 72, 8);
     put16(b, 74, 8);
     put32(b, 76, 96);
-    for (unsigned i = 96; i < 160; ++i)
-        b[i] = i;
+    for (unsigned i = 96; i < 160; ++i) b[i] = i;
     block(b, 160, "CWDH", 36);
     put16(b, 168, 0);
     put16(b, 170, 5);

@@ -5,9 +5,10 @@
 #include <exception>
 
 namespace galaxy::compat {
-namespace { thread_local const AudioResourceScope* audio_scope = nullptr; }
-AudioResourceScope::AudioResourceScope(assets::ByteView bytes)
-    : bytes_(bytes), previous_(audio_scope) {
+namespace {
+thread_local const AudioResourceScope* audio_scope = nullptr;
+}
+AudioResourceScope::AudioResourceScope(assets::ByteView bytes) : bytes_(bytes), previous_(audio_scope) {
     if (!bytes.data() || bytes.size() > native_archive_byte_limit)
         throw assets::AssetError("invalid audio resource source span");
     audio_scope = this;
@@ -37,7 +38,8 @@ bool JAUAudioArcInterpreter::parse(const void* data, std::size_t size) {
     try {
         galaxy::compat::AudioResourceScope source(galaxy::assets::ByteView(data, size));
         if (readU32_() != 0x41415f3c) return false;
-        while (readCommand_()) {}
+        while (readCommand_()) {
+        }
         return mNativeEnded;
     } catch (const galaxy::assets::AssetError&) {
         return false;

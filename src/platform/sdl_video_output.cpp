@@ -6,17 +6,15 @@
 #include <stdexcept>
 
 namespace galaxy::platform {
-SdlVideoOutput::SdlVideoOutput(SDL_Window *window, starlet::gx::GlesRenderer &renderer)
+SdlVideoOutput::SdlVideoOutput(SDL_Window* window, starlet::gx::GlesRenderer& renderer)
     : window_(window), renderer_(renderer) {
-    if (!window)
-        throw std::invalid_argument("native VI needs an SDL window");
+    if (!window) throw std::invalid_argument("native VI needs an SDL window");
 }
-void SdlVideoOutput::retrace(const VideoOutput &output) {
+void SdlVideoOutput::retrace(const VideoOutput& output) {
     galaxy::compat::HostAllocationScope host;
     SDL_Event event;
     while (SDL_PollEvent(&event))
-        if (event.type == SDL_QUIT)
-            throw std::runtime_error("native SDL window closed");
+        if (event.type == SDL_QUIT) throw std::runtime_error("native SDL window closed");
     int width = 0, height = 0;
     SDL_GL_GetDrawableSize(window_, &width, &height);
     starlet::gx::FramebufferView frame;
@@ -28,7 +26,6 @@ void SdlVideoOutput::retrace(const VideoOutput &output) {
         if (frame.width != output.mode.fbWidth || frame.height != output.mode.xfbHeight)
             throw std::runtime_error("native XFB copy extent does not match VI mode");
     }
-    if (renderer_.present_framebuffer(frame, width, height, black))
-        SDL_GL_SwapWindow(window_);
+    if (renderer_.present_framebuffer(frame, width, height, black)) SDL_GL_SwapWindow(window_);
 }
 } // namespace galaxy::platform

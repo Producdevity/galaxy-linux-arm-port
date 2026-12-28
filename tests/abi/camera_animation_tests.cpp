@@ -15,15 +15,13 @@
 using galaxy::assets::ByteView;
 using Buffer = std::vector<u8>;
 namespace {
-void check(bool ok, const char *why) {
-    if (!ok)
-        throw std::runtime_error(why);
+void check(bool ok, const char* why) {
+    if (!ok) throw std::runtime_error(why);
 }
-void put(Buffer &b, std::size_t at, u32 n) {
-    for (unsigned i = 0; i < 4; ++i)
-        b.at(at + i) = n >> ((3 - i) * 8);
+void put(Buffer& b, std::size_t at, u32 n) {
+    for (unsigned i = 0; i < 4; ++i) b.at(at + i) = n >> ((3 - i) * 8);
 }
-void floating(Buffer &b, std::size_t at, float value) {
+void floating(Buffer& b, std::size_t at, float value) {
     u32 n;
     std::memcpy(&n, &value, 4);
     put(b, at, n);
@@ -45,27 +43,23 @@ Buffer fixture(unsigned mode) {
         const auto at = 32 + c * (key ? 12 : 8), base = c * samples * stride;
         put(b, at, samples);
         put(b, at + 4, base);
-        if (key)
-            put(b, at + 8, mode - 1);
+        if (key) put(b, at + 8, mode - 1);
         for (unsigned i = 0; i < samples; ++i) {
             const auto v = 32 + info + 4 + (base + i * stride) * 4;
             if (key) {
                 floating(b, v, i * 30.f);
                 floating(b, v + 4, c * 100.f + i * 30);
                 floating(b, v + 8, 30);
-                if (stride == 4)
-                    floating(b, v + 12, 30);
-            } else
-                floating(b, v, c * 100.f + i * 10);
+                if (stride == 4) floating(b, v + 12, 30);
+            } else floating(b, v, c * 100.f + i * 10);
         }
     }
     return b;
 }
-void native_fields(ByteView source, u8 *native) {
+void native_fields(ByteView source, u8* native) {
     const auto info = source.be32(4) == 0x434b414e ? 96u : 64u;
     check(!std::memcmp(native, "ANDN", 4), "converted camera animation marked");
-    for (unsigned i = 4; i < 8; ++i)
-        check(native[i] == source.u8(i), "camera type unchanged");
+    for (unsigned i = 4; i < 8; ++i) check(native[i] == source.u8(i), "camera type unchanged");
     for (std::size_t at = 8; at < 32 + info; at += 4) {
         u32 n;
         std::memcpy(&n, native + at, 4);
@@ -79,36 +73,35 @@ void native_fields(ByteView source, u8 *native) {
         check(n == source.be32(at + i), "native camera float bits");
     }
 }
-void sample(ByteView source, u8 *native, float time, std::array<float, 8> &values) {
+void sample(ByteView source, u8* native, float time, std::array<float, 8>& values) {
     const auto offset = source.be32(28);
     CamAnmDataAccessor linear;
     KeyCamAnmDataAccessor key;
-    BaseCamAnmDataAccessor *accessor =
-        source.be32(4) == 0x434b414e ? static_cast<BaseCamAnmDataAccessor *>(&key) : &linear;
+    BaseCamAnmDataAccessor* accessor =
+        source.be32(4) == 0x434b414e ? static_cast<BaseCamAnmDataAccessor*>(&key) : &linear;
     accessor->set(native + 32, native + 32 + offset + 4);
     TVec3f pos, watch;
     accessor->getPos(&pos, time);
     accessor->getWatchPos(&watch, time);
     values = {pos.x, pos.y, pos.z, watch.x, watch.y, watch.z, accessor->getTwist(time), accessor->getFovy(time)};
-    for (auto f : values)
-        check(std::isfinite(f), "finite primary camera accessor output");
+    for (auto f : values) check(std::isfinite(f), "finite primary camera accessor output");
 }
 template <class F> void rejects(F f) {
     bool threw = false;
     try {
         f();
-    } catch (const galaxy::assets::AssetError &) {
+    } catch (const galaxy::assets::AssetError&) {
         threw = true;
     }
     check(threw, "invalid camera input must reject");
 }
-void fixtures(JKRHeap *heap) {
+void fixtures(JKRHeap* heap) {
     const auto before = heap->getTotalFreeSize();
     for (unsigned mode = 0; mode < 3; ++mode) {
         const auto b = fixture(mode);
         const ByteView source(b.data(), b.size());
         auto file = b;
-        auto *native = galaxy::compat::native_camera_animation(file.data(), file.size());
+        auto* native = galaxy::compat::native_camera_animation(file.data(), file.size());
         check(native == file.data(), "camera animation converted in place");
         native_fields(source, native);
         const auto converted = file;
@@ -133,8 +126,7 @@ void fixtures(JKRHeap *heap) {
                 throw;
             }
         };
-        for (std::size_t n = 0; n < b.size(); ++n)
-            rejects([&] { convert(b, n); });
+        for (std::size_t n = 0; n < b.size(); ++n) rejects([&] { convert(b, n); });
         auto bad = b;
         put(bad, 28, 0x60000000);
         rejects([&] { convert(bad, bad.size()); });
@@ -147,31 +139,26 @@ void fixtures(JKRHeap *heap) {
         check(heap->getTotalFreeSize() == before, "camera conversion allocates nothing from game heaps");
     }
 }
-void corpus(const char *root, JKRHeap *heap) {
+void corpus(const char* root, JKRHeap* heap) {
     unsigned archives = 0, animations = 0;
     std::size_t total = 0;
-    for (const auto &path : std::filesystem::recursive_directory_iterator(root)) {
-        if (path.path().extension() != ".arc")
-            continue;
+    for (const auto& path : std::filesystem::recursive_directory_iterator(root)) {
+        if (path.path().extension() != ".arc") continue;
         std::ifstream file(path.path(), std::ios::binary);
         Buffer raw{std::istreambuf_iterator<char>(file), {}};
         galaxy::assets::Bytes bytes(std::move(raw));
-        if (galaxy::assets::is_yaz0(bytes))
-            bytes = galaxy::assets::decompress_yaz0(bytes, 32 * 1024 * 1024);
+        if (galaxy::assets::is_yaz0(bytes)) bytes = galaxy::assets::decompress_yaz0(bytes, 32 * 1024 * 1024);
         if (bytes.size() < 4 || bytes.be32(0) != 0x52415243) continue;
         galaxy::assets::RarcArchive archive(std::move(bytes));
         ++archives;
         for (unsigned i = 0; i < archive.entries().size(); ++i) {
-            if (archive.entries()[i].is_directory())
-                continue;
+            if (archive.entries()[i].is_directory()) continue;
             auto data = archive.file(i);
-            if (data.size() < 32)
-                continue;
+            if (data.size() < 32) continue;
             const ByteView source(data);
-            if (source.be32(0) != 0x414e444f)
-                continue;
+            if (source.be32(0) != 0x414e444f) continue;
             Buffer file(source.data(), source.data() + source.size());
-            auto *native = galaxy::compat::native_camera_animation(file.data(), file.size());
+            auto* native = galaxy::compat::native_camera_animation(file.data(), file.size());
             native_fields(source, native);
             const auto frames = galaxy::compat::native_camera_animation_frames(source);
             for (float time : {0.f, (frames - 1) * .5f, float(frames - 1)}) {
@@ -187,19 +174,18 @@ void corpus(const char *root, JKRHeap *heap) {
     std::printf("CAMERA_CORPUS archives=%u animations=%u bytes=%zu\n", archives, animations, total);
 }
 } // namespace
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     try {
         alignas(64) static std::array<u8, 8 << 20> arena;
         check(galaxy::compat::configure_heap_arena(arena.data(), arena.size()), "camera test arena");
-        auto *heap = JKRExpHeap::createRoot(1, false);
+        auto* heap = JKRExpHeap::createRoot(1, false);
         check(heap, "camera test heap");
         fixtures(heap);
-        if (argc == 2)
-            corpus(argv[1], heap);
+        if (argc == 2) corpus(argv[1], heap);
         heap->destroy();
         check(galaxy::compat::reset_heap_arena_configuration(), "camera heap shutdown");
         std::puts("native camera animation contracts passed");
-    } catch (const std::exception &e) {
+    } catch (const std::exception& e) {
         std::fprintf(stderr, "camera animation: %s\n", e.what());
         return 1;
     }

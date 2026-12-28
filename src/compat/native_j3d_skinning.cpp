@@ -6,14 +6,15 @@
 
 namespace {
 void envelope_product(const Mtx world, const Mtx inverse, Mtx result) {
-    for (unsigned row = 0; row < 3; ++row) for (unsigned column = 0; column < 4; ++column) {
-        f32 value = inverse[0][column] * world[row][0];
-        value = std::fma(inverse[1][column], world[row][1], value);
-        value = std::fma(inverse[2][column], world[row][2], value);
-        // The PowerPC code multiplies the final (0,1) lane by (world.z,translation).
-        if (column >= 2) value = std::fma(column == 3 ? 1.0f : 0.0f, world[row][column], value);
-        result[row][column] = value;
-    }
+    for (unsigned row = 0; row < 3; ++row)
+        for (unsigned column = 0; column < 4; ++column) {
+            f32 value = inverse[0][column] * world[row][0];
+            value = std::fma(inverse[1][column], world[row][1], value);
+            value = std::fma(inverse[2][column], world[row][2], value);
+            // The PowerPC code multiplies the final (0,1) lane by (world.z,translation).
+            if (column >= 2) value = std::fma(column == 3 ? 1.0f : 0.0f, world[row][column], value);
+            result[row][column] = value;
+        }
 }
 }
 
@@ -45,6 +46,5 @@ void J3DMtxBuffer::calcWeightEnvelopeMtx() {
 void J3DPSMtxArrayConcat(Mtx left, Mtx source, Mtx destination, u32 count) {
     auto* inputs = reinterpret_cast<Mtx*>(source);
     auto* outputs = reinterpret_cast<Mtx*>(destination);
-    for (u32 index = 0; index < count; ++index)
-        PSMTXConcat(left, inputs[index], outputs[index]);
+    for (u32 index = 0; index < count; ++index) PSMTXConcat(left, inputs[index], outputs[index]);
 }

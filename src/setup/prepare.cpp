@@ -17,14 +17,17 @@ std::uint32_t be32(const std::uint8_t* p) {
 void carve_embedded(disc::DiscImage& image, const SupportedDisc& contract, const std::string& work) {
     const auto dol = disc::GameVolume(image).main_dol();
     const auto directory = work + "/embedded";
-    if (::mkdir(directory.c_str(), 0755)) throw disc::DiscError("cannot create " + directory + ": " + std::strerror(errno));
+    if (::mkdir(directory.c_str(), 0755))
+        throw disc::DiscError("cannot create " + directory + ": " + std::strerror(errno));
     for (const auto& span : contract.spans) {
         // Seven text and eleven data sections: file offsets at 0x00, load addresses at 0x48, sizes
         // at 0x90.
         const std::uint8_t* found = nullptr;
         for (unsigned s = 0; s < 18; ++s) {
-            const auto offset = be32(dol.data() + s * 4), address = be32(dol.data() + 0x48 + s * 4), size = be32(dol.data() + 0x90 + s * 4);
-            if (size && span.address >= address && std::uint64_t{span.address} + span.size <= std::uint64_t{address} + size) {
+            const auto offset = be32(dol.data() + s * 4), address = be32(dol.data() + 0x48 + s * 4),
+                       size = be32(dol.data() + 0x90 + s * 4);
+            if (size && span.address >= address &&
+                std::uint64_t{span.address} + span.size <= std::uint64_t{address} + size) {
                 if (found) throw disc::DiscError("ambiguous embedded asset span");
                 found = dol.data() + offset + (span.address - address);
             }
@@ -51,7 +54,8 @@ disc::SetupOptions setup_options(const SupportedDisc* discs, std::size_t count) 
     options.system_files = disc::sys_files::fst;
     options.outputs = {"embedded"};
     options.hook = [discs, count](disc::DiscImage& image, const disc::SupportedDisc& matched, const std::string& work) {
-        const auto contract = std::find_if(discs, discs + count, [&](const SupportedDisc& d) { return matched.id == d.id; });
+        const auto contract =
+            std::find_if(discs, discs + count, [&](const SupportedDisc& d) { return matched.id == d.id; });
         if (contract == discs + count) throw std::logic_error("no embedded contract for " + matched.id);
         carve_embedded(image, *contract, work);
     };

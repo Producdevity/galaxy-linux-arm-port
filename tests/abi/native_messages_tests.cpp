@@ -41,8 +41,7 @@ void put32(std::vector<std::uint8_t>& out, std::size_t at, std::uint32_t value) 
 }
 std::uint32_t hash(const char* s) {
     std::uint32_t v = 0;
-    while (*s)
-        v = v * 31 + *s++;
+    while (*s) v = v * 31 + *s++;
     return v;
 }
 std::vector<std::uint8_t> ids() {
@@ -75,12 +74,10 @@ std::vector<std::uint8_t> fixture(const std::vector<PetariChar16>& text, bool fl
     put16(b, 44, 1);
     put32(b, 48, 2);
     put16(b, 52, 0x1234);
-    for (int i = 0; i < 6; ++i)
-        b[54 + i] = i + 1;
+    for (int i = 0; i < 6; ++i) b[54 + i] = i + 1;
     std::memcpy(b.data() + 64, "DAT1", 4);
     put32(b, 68, dat_size);
-    for (std::size_t i = 0; i < text.size(); ++i)
-        put16(b, 72 + i * 2, text[i]);
+    for (std::size_t i = 0; i < text.size(); ++i) put16(b, 72 + i * 2, text[i]);
     if (flow) {
         std::memcpy(b.data() + prefix, "FLW1", 4);
         put32(b, prefix + 4, 64);
@@ -150,8 +147,7 @@ void corpus(int argc, char** argv) {
                 }
                 at += bytes / 2;
             }
-            if (decoded.nodes().empty())
-                exercise_system_textbox(text);
+            if (decoded.nodes().empty()) exercise_system_textbox(text);
             ++messages;
         }
         for (std::size_t n = 0; n < decoded.nodes().size(); ++n) {
@@ -259,6 +255,5 @@ int main(int argc, char** argv) {
     check(MR::countMessageChar(bound, &bindings) == 3 && std::memcmp(bound, before.data(), sizeof(bound)) == 0);
     bindings.clear();
     check(MR::countMessageChar(bound, &bindings) == 0);
-    if (argc > 1)
-        corpus(argc, argv);
+    if (argc > 1) corpus(argc, argv);
 }

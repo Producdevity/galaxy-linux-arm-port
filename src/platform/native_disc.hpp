@@ -17,6 +17,7 @@ public:
     // aligned transfers; that padding is zero-filled. Throws on errors, which may leave a partial
     // result.
     void read(void* output, std::size_t bytes, std::uint32_t offset) const;
+
 private:
     friend class DiscFilesystem;
     DiscFile(int fd, std::uint32_t length) : fd_(fd), length_(length) {}
@@ -32,6 +33,7 @@ public:
     DiscFilesystem& operator=(const DiscFilesystem&) = delete;
     const starlet::disc::FileTable& table() const noexcept { return table_; }
     DiscFile open(std::uint32_t entry) const;
+
 private:
     starlet::disc::FileTable table_;
     int root_fd_ = -1;

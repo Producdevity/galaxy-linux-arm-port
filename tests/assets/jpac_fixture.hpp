@@ -4,17 +4,17 @@
 #include <vector>
 namespace particle_fixture {
 using Buffer = std::vector<std::uint8_t>;
-inline void put16(Buffer &b, std::size_t p, unsigned v) {
+inline void put16(Buffer& b, std::size_t p, unsigned v) {
     b[p] = v >> 8;
     b[p + 1] = v;
 }
-inline void put32(Buffer &b, std::size_t p, std::uint32_t v) {
+inline void put32(Buffer& b, std::size_t p, std::uint32_t v) {
     b[p] = v >> 24;
     b[p + 1] = v >> 16;
     b[p + 2] = v >> 8;
     b[p + 3] = v;
 }
-inline void block(Buffer &b, std::size_t at, const char *name, unsigned size) {
+inline void block(Buffer& b, std::size_t at, const char* name, unsigned size) {
     std::memcpy(b.data() + at, name, 4);
     put32(b, at + 4, size);
 }

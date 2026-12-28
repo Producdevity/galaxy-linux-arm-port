@@ -3,8 +3,13 @@
 #include <string>
 
 namespace galaxy::assets {
-struct LayoutHermiteKey { float frame, value, slope; };
-struct LayoutStepKey { float frame; std::uint16_t value; };
+struct LayoutHermiteKey {
+    float frame, value, slope;
+};
+struct LayoutStepKey {
+    float frame;
+    std::uint16_t value;
+};
 struct LayoutAnimationTarget {
     std::uint8_t id = 0, target = 0;
     std::vector<LayoutHermiteKey> hermite;

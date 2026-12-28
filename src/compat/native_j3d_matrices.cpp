@@ -20,50 +20,54 @@ struct NativeMatrixSources {
 
 void J3DMtxBuffer::bindNativeSources(Mtx33* normal) {
     galaxy::compat::HostAllocationScope allocation;
-    if (!mNativeMatrixCount || mCurrentViewNo>=mNativeViewCount || !mpDrawMtxArr[1] || !normal)
+    if (!mNativeMatrixCount || mCurrentViewNo >= mNativeViewCount || !mpDrawMtxArr[1] || !normal)
         throw std::invalid_argument("invalid native J3D draw-matrix storage");
     auto* position = mpDrawMtxArr[1][mCurrentViewNo];
     if (!position) throw std::invalid_argument("missing native J3D position matrices");
     if (!mNativeSources) mNativeSources = std::make_shared<galaxy::compat::NativeMatrixSources>();
     auto& ranges = mNativeSources->ranges;
-    std::array<galaxy::compat::NativeMatrixSources::Range,2> added{};
-    const std::array<std::pair<const void*,std::size_t>,2> inputs{{
-        {position,std::size_t(mNativeMatrixCount)*sizeof(Mtx)},
-        {normal,std::size_t(mNativeMatrixCount)*sizeof(Mtx33)}}};
-    const auto held = [&](const std::pair<const void*,std::size_t>& input) {
-        return std::any_of(ranges.begin(),ranges.end(),
-            [&](const auto& range){return range.data==input.first && range.bytes>=input.second;});
+    std::array<galaxy::compat::NativeMatrixSources::Range, 2> added{};
+    const std::array<std::pair<const void*, std::size_t>, 2> inputs{
+        {{position, std::size_t(mNativeMatrixCount) * sizeof(Mtx)},
+         {normal, std::size_t(mNativeMatrixCount) * sizeof(Mtx33)}}};
+    const auto held = [&](const std::pair<const void*, std::size_t>& input) {
+        return std::any_of(ranges.begin(), ranges.end(),
+                           [&](const auto& range) { return range.data == input.first && range.bytes >= input.second; });
     };
     if (held(inputs[0]) && held(inputs[1])) return;
     std::size_t needed = 0;
-    for (unsigned i=0;i<inputs.size();++i) {
+    for (unsigned i = 0; i < inputs.size(); ++i) {
         const auto& input = inputs[i];
-        const auto found = std::find_if(ranges.begin(),ranges.end(),
-            [&](const auto& range){return range.data==input.first;});
-        if (found!=ranges.end() && found->bytes<input.second)
+        const auto found =
+            std::find_if(ranges.begin(), ranges.end(), [&](const auto& range) { return range.data == input.first; });
+        if (found != ranges.end() && found->bytes < input.second)
             throw std::logic_error("native J3D matrix allocation changed size");
-        if (found==ranges.end()) ++needed;
-        auto lease = galaxy::gx::share_bound_source(input.first,input.second,galaxy::gx::SourceEncoding::native_f32);
+        if (found == ranges.end()) ++needed;
+        auto lease = galaxy::gx::share_bound_source(input.first, input.second, galaxy::gx::SourceEncoding::native_f32);
         if (!lease) throw std::runtime_error("native J3D matrix registration failed");
-        added[i] = {input.first,input.second,std::move(lease)};
+        added[i] = {input.first, input.second, std::move(lease)};
     }
-    ranges.reserve(ranges.size()+needed);
+    ranges.reserve(ranges.size() + needed);
     for (auto& range : added) {
-        const auto found = std::find_if(ranges.begin(),ranges.end(),
-            [&](const auto& existing){return existing.data==range.data;});
-        if (found==ranges.end()) ranges.push_back(std::move(range));
+        const auto found = std::find_if(ranges.begin(), ranges.end(),
+                                        [&](const auto& existing) { return existing.data == range.data; });
+        if (found == ranges.end()) ranges.push_back(std::move(range));
         else found->lease = std::move(range.lease);
     }
 }
 
 void J3DMtxBuffer::reserveNativeMatrices(const void* data, std::size_t bytes) {
     galaxy::compat::HostAllocationScope allocation;
-    if (!data || !bytes || bytes%sizeof(f32)) throw std::invalid_argument("invalid native J3D matrix storage");
+    if (!data || !bytes || bytes % sizeof(f32)) throw std::invalid_argument("invalid native J3D matrix storage");
     if (!mNativeSources) mNativeSources = std::make_shared<galaxy::compat::NativeMatrixSources>();
-    auto lease = galaxy::gx::share_bound_source(data,bytes,galaxy::gx::SourceEncoding::native_f32);
+    auto lease = galaxy::gx::share_bound_source(data, bytes, galaxy::gx::SourceEncoding::native_f32);
     if (!lease) throw std::runtime_error("native J3D matrix reservation failed");
     auto& ranges = mNativeSources->ranges;
-    const auto found = std::find_if(ranges.begin(),ranges.end(),[&](const auto& range){return range.data==data;});
-    if (found==ranges.end()) ranges.push_back({data,bytes,std::move(lease)});
-    else { found->bytes = std::max(found->bytes,bytes); found->lease = std::move(lease); }
+    const auto found =
+        std::find_if(ranges.begin(), ranges.end(), [&](const auto& range) { return range.data == data; });
+    if (found == ranges.end()) ranges.push_back({data, bytes, std::move(lease)});
+    else {
+        found->bytes = std::max(found->bytes, bytes);
+        found->lease = std::move(lease);
+    }
 }

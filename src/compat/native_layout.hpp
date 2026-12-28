@@ -6,20 +6,23 @@
 #include <JSystem/JKernel/JKRDisposer.hpp>
 #include <nw4r/lyt/resources.h>
 
-namespace nw4r::lyt { class ResourceAccessor; }
+namespace nw4r::lyt {
+class ResourceAccessor;
+}
 namespace galaxy::compat {
 class NativeLayoutSources final : public JKRDisposer {
 public:
     NativeLayoutSources();
     ~NativeLayoutSources() override;
     void retain(const std::vector<assets::ByteView>&);
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
 std::unique_ptr<NativeLayoutSources> create_native_layout_sources(const void* owner);
 void retain_native_layout_sources(std::unique_ptr<NativeLayoutSources>&, const void* owner,
-                                 const std::vector<assets::ByteView>&);
+                                  const std::vector<assets::ByteView>&);
 struct NativeLayoutData {
     NativeLayoutData(const void*, std::size_t, nw4r::lyt::ResourceAccessor&);
     assets::Brlyt definition;

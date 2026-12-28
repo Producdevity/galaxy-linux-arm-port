@@ -17,17 +17,14 @@ Layout inspect(assets::ByteView source) {
         !source.be32(24))
         throw assets::AssetError("invalid canonical camera-animation header");
     const auto type = source.be32(4);
-    if (type != 0x43414e4d && type != 0x434b414e)
-        throw assets::AssetError("unsupported camera-animation type");
+    if (type != 0x43414e4d && type != 0x434b414e) throw assets::AssetError("unsupported camera-animation type");
     Layout layout{type == 0x434b414e, type == 0x434b414e ? 96u : 64u, 0, 0, source.be32(24)};
     const auto offset = source.be32(28);
-    if (offset < layout.info_bytes)
-        throw assets::AssetError("camera values overlap component records");
+    if (offset < layout.info_bytes) throw assets::AssetError("camera values overlap component records");
     source.check(32, offset);
     layout.value_word = 32 + std::size_t(offset);
     const auto bytes = source.be32(layout.value_word);
-    if (!bytes || bytes % 4)
-        throw assets::AssetError("invalid camera float-table size");
+    if (!bytes || bytes % 4) throw assets::AssetError("invalid camera float-table size");
     source.check(layout.value_word + 4, bytes);
     layout.values = bytes / 4;
     const auto record = layout.key ? 12u : 8u;
@@ -42,8 +39,7 @@ Layout inspect(assets::ByteView source) {
             for (unsigned key = 1; key < count; ++key) {
                 const auto current =
                     source.be_float(layout.value_word + 4 + (std::size_t(first) + std::size_t(key) * stride) * 4);
-                if (!(current > previous))
-                    throw assets::AssetError("camera key times are not strictly increasing");
+                if (!(current > previous)) throw assets::AssetError("camera key times are not strictly increasing");
                 previous = current;
             }
         }
@@ -65,24 +61,20 @@ std::uint32_t native_camera_animation_frames(assets::ByteView source) {
     }
     return inspect(source).frames;
 }
-std::uint8_t *native_camera_animation(std::uint8_t *file, std::size_t size) {
+std::uint8_t* native_camera_animation(std::uint8_t* file, std::size_t size) {
     HostAllocationScope host;
     const assets::ByteView source(file, size);
     source.check(0, 4);
-    if (!std::memcmp(file, native_magic, 4))
-        return file;
+    if (!std::memcmp(file, native_magic, 4)) return file;
     const auto layout = inspect(source);
     const auto convert = [&](std::size_t at) {
         const auto value = source.be32(at);
         std::memcpy(file + at, &value, 4);
     };
-    for (unsigned at = 8; at < 32; at += 4)
-        convert(at);
-    for (std::size_t at = 32; at < 32 + layout.info_bytes; at += 4)
-        convert(at);
+    for (unsigned at = 8; at < 32; at += 4) convert(at);
+    for (std::size_t at = 32; at < 32 + layout.info_bytes; at += 4) convert(at);
     convert(layout.value_word);
-    for (std::size_t i = 0; i < layout.values; ++i)
-        convert(layout.value_word + 4 + i * 4);
+    for (std::size_t i = 0; i < layout.values; ++i) convert(layout.value_word + 4 + i * 4);
     std::memcpy(file, native_magic, 4);
     return file;
 }

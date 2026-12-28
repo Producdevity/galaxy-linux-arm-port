@@ -48,7 +48,8 @@ void write_hex(std::uintptr_t value) {
     char digits[17];
     int n = 16;
     digits[n] = 0;
-    do digits[--n] = "0123456789abcdef"[value & 15]; while (value >>= 4);
+    do digits[--n] = "0123456789abcdef"[value & 15];
+    while (value >>= 4);
     write_text(digits + n);
 }
 
@@ -88,25 +89,28 @@ void fatal_signal(int signal, siginfo_t* info, void* context) {
 
 // Before the executable's other static constructors, so a crash in them is reported too.
 __attribute__((constructor(101))) void report_fatal_signals() {
-    dl_iterate_phdr([](dl_phdr_info* module, std::size_t, void*) {
-        for (int i = 0; i < module->dlpi_phnum; ++i) {
-            const auto& header = module->dlpi_phdr[i];
-            if (header.p_type != PT_NOTE) continue;
-            auto* note = reinterpret_cast<const unsigned char*>(module->dlpi_addr + header.p_vaddr);
-            const auto* end = note + header.p_memsz;
-            while (note + sizeof(ElfW(Nhdr)) <= end) {
-                const auto* entry = reinterpret_cast<const ElfW(Nhdr)*>(note);
-                const auto* desc = note + sizeof(*entry) + ((entry->n_namesz + 3) & ~3u);
-                if (entry->n_type == NT_GNU_BUILD_ID && entry->n_namesz == 4 && !std::memcmp(note + sizeof(*entry), "GNU", 4))
-                    for (unsigned j = 0; j < entry->n_descsz && j < 20; ++j)
-                        std::snprintf(build_id + 2 * j, 3, "%02x", desc[j]);
-                note = desc + ((entry->n_descsz + 3) & ~3u);
+    dl_iterate_phdr(
+        [](dl_phdr_info* module, std::size_t, void*) {
+            for (int i = 0; i < module->dlpi_phnum; ++i) {
+                const auto& header = module->dlpi_phdr[i];
+                if (header.p_type != PT_NOTE) continue;
+                auto* note = reinterpret_cast<const unsigned char*>(module->dlpi_addr + header.p_vaddr);
+                const auto* end = note + header.p_memsz;
+                while (note + sizeof(ElfW(Nhdr)) <= end) {
+                    const auto* entry = reinterpret_cast<const ElfW(Nhdr)*>(note);
+                    const auto* desc = note + sizeof(*entry) + ((entry->n_namesz + 3) & ~3u);
+                    if (entry->n_type == NT_GNU_BUILD_ID && entry->n_namesz == 4 &&
+                        !std::memcmp(note + sizeof(*entry), "GNU", 4))
+                        for (unsigned j = 0; j < entry->n_descsz && j < 20; ++j)
+                            std::snprintf(build_id + 2 * j, 3, "%02x", desc[j]);
+                    note = desc + ((entry->n_descsz + 3) & ~3u);
+                }
             }
-        }
-        return 1;
-    }, nullptr);
+            return 1;
+        },
+        nullptr);
     void* warm[1];
-    backtrace(warm, 1);  // Loads the unwinder now rather than inside the handler.
+    backtrace(warm, 1); // Loads the unwinder now rather than inside the handler.
     static char alternate[65536];
     stack_t stack{};
     stack.ss_sp = alternate;
@@ -121,7 +125,8 @@ __attribute__((constructor(101))) void report_fatal_signals() {
 class DrawSink final : public starlet::gx::CommandSink {
 public:
     explicit DrawSink(starlet::gx::GlesRenderer& renderer) : renderer_(renderer) {}
-    bool draw(const starlet::gx::State& state, const starlet::gx::Draw& draw, starlet::gx::MemoryReader& memory) override {
+    bool draw(const starlet::gx::State& state, const starlet::gx::Draw& draw,
+              starlet::gx::MemoryReader& memory) override {
         compat::HostAllocationScope host;
         renderer_.draw_direct(state, draw, memory, starlet::gx::TextureCmprModel::gx_candidate_v1);
         return true;
@@ -133,6 +138,7 @@ public:
     }
     bool bp_write(const starlet::gx::State&, std::uint8_t, std::uint32_t) override { return false; }
     bool invalidate_vertices() override { return true; }
+
 private:
     starlet::gx::GlesRenderer& renderer_;
 };
@@ -146,6 +152,7 @@ public:
     void retrace() {
         if (++retraces_ % 600 == 0) report(false);
     }
+
 private:
     void report(bool final) {
         const auto ai = platform::native_ai_stats();
@@ -186,6 +193,7 @@ public:
             renderer_.present_framebuffer(frame, width, height, black);
         });
     }
+
 private:
     SDL_Window* window_;
     starlet::gx::GlesRenderer& renderer_;
@@ -217,6 +225,7 @@ struct Display {
     ~Display() { release(); }
     Display(const Display&) = delete;
     Display& operator=(const Display&) = delete;
+
 private:
     void release() noexcept {
         if (gl) SDL_GL_DeleteContext(gl);
@@ -244,7 +253,8 @@ ScreenShape screen_shape(int width, int height, platform::DisplayChoice choice) 
     using Kind = platform::DisplayChoice::Kind;
     const ScreenShape wide{true, 832, 16, 9};
     // 1.54 is the geometric mean of 4:3 and 16:9.
-    if (choice.kind == Kind::automatic) return std::int64_t(width) * 1000 >= std::int64_t(height) * 1540 ? wide : ScreenShape{};
+    if (choice.kind == Kind::automatic)
+        return std::int64_t(width) * 1000 >= std::int64_t(height) * 1540 ? wide : ScreenShape{};
     if (choice.kind == Kind::fill) choice = {Kind::ratio, width, height};
     const std::int64_t across = choice.width, down = choice.height;
     if (across * 9 >= down * 16) return wide;
@@ -315,7 +325,8 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     if (const char* forced = std::getenv("GALAXY_ASPECT"); forced && !platform::parse_display(forced, options.display))
         std::printf("GALAXY_ASPECT ignored: %s\n", forced);
     const auto shape = screen_shape(width, height, options.display);
-    if (shape.units == 608 || shape.units == 832) std::printf("Display: %dx%d, %s\n", width, height, shape.widescreen ? "16:9" : "4:3");
+    if (shape.units == 608 || shape.units == 832)
+        std::printf("Display: %dx%d, %s\n", width, height, shape.widescreen ? "16:9" : "4:3");
     else std::printf("Display: %dx%d, widescreen narrowed to %d:456\n", width, height, shape.units);
     std::printf("Controls: %s\n", platform::describe(options.controls).c_str());
     platform::set_widescreen(shape.widescreen);
@@ -374,7 +385,10 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
         starlet::gx::GlesRenderer& renderer;
         const Display& display;
         ~Worker() {
-            try { context.stop_worker(); } catch (...) {}
+            try {
+                context.stop_worker();
+            } catch (...) {
+            }
             SDL_GL_MakeCurrent(display.window, display.gl);
             renderer.adopt_thread();
             platform::overlay::shutdown();

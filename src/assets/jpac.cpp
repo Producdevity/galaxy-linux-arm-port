@@ -13,24 +13,21 @@ constexpr std::uint32_t tag(char a, char b, char c, char d) {
 constexpr auto bem = tag('B', 'E', 'M', '1'), bsp = tag('B', 'S', 'P', '1'), esp = tag('E', 'S', 'P', '1'),
                ssp = tag('S', 'S', 'P', '1'), etx = tag('E', 'T', 'X', '1'), fld = tag('F', 'L', 'D', '1'),
                kfa = tag('K', 'F', 'A', '1'), tdb = tag('T', 'D', 'B', '1'), tex = tag('T', 'E', 'X', '1');
-void require(bool value, const char *reason) {
-    if (!value)
-        throw AssetError(reason);
+void require(bool value, const char* reason) {
+    if (!value) throw AssetError(reason);
 }
 int signed16(ByteView b, std::size_t at) {
     const auto v = b.be16(at);
     return v < 32768 ? int(v) : int(v) - 65536;
 }
-template <class Word, class Half> void scalars(const JpacBlock &block, Word word, Half half) {
+template <class Word, class Half> void scalars(const JpacBlock& block, Word word, Half half) {
     const auto b = block.source;
     word(4);
     auto words = [&](unsigned begin, unsigned end) {
-        for (auto at = begin; at < end; at += 4)
-            word(at);
+        for (auto at = begin; at < end; at += 4) word(at);
     };
     auto halves = [&](unsigned begin, unsigned end) {
-        for (auto at = begin; at < end; at += 2)
-            half(at);
+        for (auto at = begin; at < end; at += 2) half(at);
     };
     switch (block.kind) {
     case bem:
@@ -45,12 +42,10 @@ template <class Word, class Half> void scalars(const JpacBlock &block, Word word
         word(20);
         half(24);
         half(36);
-        if (b.be32(8) & 0x01000000)
-            words(0x34, 0x5c);
+        if (b.be32(8) & 0x01000000) words(0x34, 0x5c);
         for (auto entry : {std::array<unsigned, 3>{12, 34, 2}, std::array<unsigned, 3>{14, 35, 8}})
             if (b.u8(33) & entry[2])
-                for (unsigned i = 0; i < b.u8(entry[1]); ++i)
-                    half(b.be16(entry[0]) + i * 6);
+                for (unsigned i = 0; i < b.u8(entry[1]); ++i) half(b.be16(entry[0]) + i * 6);
         break;
     case esp:
         words(8, 0x28);
@@ -65,20 +60,11 @@ template <class Word, class Half> void scalars(const JpacBlock &block, Word word
         half(0x42);
         half(0x46);
         break;
-    case etx:
-        words(8, 0x24);
-        break;
-    case fld:
-        words(8, 0x40);
-        break;
-    case kfa:
-        words(12, 12 + unsigned(b.u8(9)) * 16);
-        break;
-    case tdb:
-        halves(8, 8 + unsigned(b.be32(4) - 8) / 2 * 2);
-        break;
-    default:
-        throw AssetError("unsupported JPAC block");
+    case etx: words(8, 0x24); break;
+    case fld: words(8, 0x40); break;
+    case kfa: words(12, 12 + unsigned(b.u8(9)) * 16); break;
+    case tdb: halves(8, 8 + unsigned(b.be32(4) - 8) / 2 * 2); break;
+    default: throw AssetError("unsupported JPAC block");
     }
 }
 void check_shape(std::uint32_t flags) { require((flags & 15) <= 10, "invalid JPAC particle shape"); }
@@ -94,11 +80,9 @@ void validate(JpacBlock block) {
         const auto flags = b.be32(8);
         check_shape(flags);
         const auto blend = b.be16(24);
-        require((blend & 3) < 3 && ((blend >> 2) & 15) < 10 && ((blend >> 6) & 15) < 10 &&
-                    ((flags >> 15) & 7) < 6,
+        require((blend & 3) < 3 && ((blend >> 2) & 15) < 10 && ((blend >> 6) & 15) < 10 && ((flags >> 15) & 7) < 6,
                 "invalid JPAC blend/TEV selector");
-        if (flags & 0x01000000)
-            b.check(0x34, 0x28);
+        if (flags & 0x01000000) b.check(0x34, 0x28);
         if (b.u8(30) & 1) {
             require(b.u8(31) && ((b.u8(30) >> 2) & 7) <= 4, "invalid JPAC texture animation");
             b.check(0x34 + ((flags & 0x01000000) ? 0x28 : 0), b.u8(31));
@@ -120,16 +104,12 @@ void validate(JpacBlock block) {
             }
         break;
     }
-    case esp:
-        b.check(0, 0x60);
-        break;
+    case esp: b.check(0, 0x60); break;
     case ssp:
         b.check(0, 0x48);
         check_shape(b.be32(8));
         break;
-    case etx:
-        b.check(0, 0x28);
-        break;
+    case etx: b.check(0, 0x28); break;
     case fld:
         b.check(0, 0x44);
         require((b.be32(8) & 15) <= 8, "invalid JPAC field type");
@@ -150,24 +130,21 @@ void validate(JpacBlock block) {
         }
         break;
     }
-    case tdb:
-        break;
-    default:
-        throw AssetError("unsupported JPAC block");
+    case tdb: break;
+    default: throw AssetError("unsupported JPAC block");
     }
 }
-void texture_indices(const JpacResource &resource, std::size_t total) {
-    const JpacBlock *table = nullptr;
-    for (const auto &b : resource.blocks)
-        if (b.kind == tdb)
-            table = &b;
+void texture_indices(const JpacResource& resource, std::size_t total) {
+    const JpacBlock* table = nullptr;
+    for (const auto& b : resource.blocks)
+        if (b.kind == tdb) table = &b;
     require(!resource.textures || table, "missing JPAC texture table");
     if (table) {
         table->source.check(8, std::size_t(resource.textures) * 2);
         for (unsigned i = 0; i < resource.textures; ++i)
             require(table->source.be16(8 + i * 2) < total, "JPAC texture index outside archive");
     }
-    for (const auto &block : resource.blocks) {
+    for (const auto& block : resource.blocks) {
         const auto b = block.source;
         auto index = [&](unsigned value) {
             require(value < resource.textures, "JPAC local texture index outside table");
@@ -176,25 +153,20 @@ void texture_indices(const JpacResource &resource, std::size_t total) {
             index(b.u8(32));
             if (b.u8(30) & 1) {
                 const auto start = 0x34 + ((b.be32(8) & 0x01000000) ? 0x28 : 0);
-                for (unsigned i = 0; i < b.u8(31); ++i)
-                    index(b.u8(start + i));
+                for (unsigned i = 0; i < b.u8(31); ++i) index(b.u8(start + i));
             }
         }
-        if (block.kind == ssp)
-            index(b.u8(0x45));
+        if (block.kind == ssp) index(b.u8(0x45));
         if (block.kind == etx) {
-            if (b.be32(8) & 1)
-                index(b.u8(0x25));
-            if (b.be32(8) & 0x100)
-                index(b.u8(0x26));
+            if (b.be32(8) & 1) index(b.u8(0x25));
+            if (b.be32(8) & 0x100) index(b.u8(0x26));
         }
     }
 }
 }
 Jpac::Jpac(ByteView b) {
     b.check(0, 16);
-    require(b.size() <= 32u * 1024u * 1024u && !std::memcmp(b.data(), "JPAC2-10", 8),
-            "unsupported JPAC archive");
+    require(b.size() <= 32u * 1024u * 1024u && !std::memcmp(b.data(), "JPAC2-10", 8), "unsupported JPAC archive");
     const auto resource_count = b.be16(8), texture_count = b.be16(10);
     const std::size_t texture_start = b.be32(12);
     require(resource_count && texture_start >= 16 && texture_start <= b.size() && texture_start % 4 == 0,
@@ -218,23 +190,17 @@ Jpac::Jpac(ByteView b) {
         for (unsigned j = 0; j < count; ++j) {
             require(offset <= texture_start && texture_start - offset >= 8, "truncated JPAC block");
             const auto kind = b.be32(offset), size = b.be32(offset + 4);
-            require(size >= 8 && size % 4 == 0 && size <= texture_start - offset,
-                    "invalid JPAC block extent");
+            require(size >= 8 && size % 4 == 0 && size <= texture_start - offset, "invalid JPAC block extent");
             JpacBlock block{kind, b.subview(offset, size)};
             validate(block);
-            if (kind == fld)
-                ++fields;
-            else if (kind == kfa)
-                ++keys;
-            else
-                require(singletons.insert(kind).second, "duplicate JPAC singleton block");
-            if (kind == tdb)
-                require(size >= 8 + std::size_t(resource.textures) * 2, "truncated JPAC texture table");
+            if (kind == fld) ++fields;
+            else if (kind == kfa) ++keys;
+            else require(singletons.insert(kind).second, "duplicate JPAC singleton block");
+            if (kind == tdb) require(size >= 8 + std::size_t(resource.textures) * 2, "truncated JPAC texture table");
             resource.blocks.push_back(block);
             offset += size;
         }
-        require(fields == resource.fields && keys == resource.keys && singletons.count(bem) &&
-                    singletons.count(bsp),
+        require(fields == resource.fields && keys == resource.keys && singletons.count(bem) && singletons.count(bsp),
                 "inconsistent JPAC resource blocks");
         texture_indices(resource, texture_count);
         resources.push_back(std::move(resource));
@@ -247,10 +213,9 @@ Jpac::Jpac(ByteView b) {
         const auto size = b.be32(offset + 4);
         require(size >= 64 && size % 4 == 0, "invalid JPAC texture size");
         auto source = b.subview(offset, size);
-        const auto *name = reinterpret_cast<const char *>(source.data() + 12);
+        const auto* name = reinterpret_cast<const char*>(source.data() + 12);
         std::size_t length = 0;
-        while (length < 20 && name[length])
-            ++length;
+        while (length < 20 && name[length]) ++length;
         require(length, "empty JPAC texture name");
         textures.push_back({source, {name, length}});
         offset += size;
@@ -260,7 +225,7 @@ Jpac::Jpac(ByteView b) {
 std::vector<std::uint32_t> JpacBlock::native_words() const {
     std::vector<std::uint32_t> output((source.size() + 3) / 4);
     std::memcpy(output.data(), source.data(), source.size());
-    auto *data = reinterpret_cast<std::uint8_t *>(output.data());
+    auto* data = reinterpret_cast<std::uint8_t*>(output.data());
     scalars(
         *this,
         [&](std::size_t at) {

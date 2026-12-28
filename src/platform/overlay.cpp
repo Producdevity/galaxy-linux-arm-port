@@ -84,7 +84,10 @@ void draw_screen(const spo_screen_info* info, void*) {
 
 // Runs inside spo_handle_sdl_event, under the lock. The first finger down drives the pointer.
 void touch_screen(std::uint32_t finger, std::uint32_t phase, float x, float y, void*) {
-    if (phase == SPO_TOUCH_DOWN && !touch_tracked) { touch_tracked = true; touch_finger = finger; }
+    if (phase == SPO_TOUCH_DOWN && !touch_tracked) {
+        touch_tracked = true;
+        touch_finger = finger;
+    }
     if (!touch_tracked || finger != touch_finger) return;
     if (phase == SPO_TOUCH_UP) touch_tracked = false;
     second_screen::touch(phase != SPO_TOUCH_UP, std::clamp(x, 0.f, 1.f), std::clamp(y, 0.f, 1.f));
@@ -97,8 +100,10 @@ void touch_game(const FingerEvent& event) {
     int width = 0, height = 0;
     if (window) SDL_GetWindowSize(window, &width, &height);
     if (width <= 0 || height <= 0) return;
-    const float w = float(std::min<long>(width, long(height) * image_across / image_down)), h = w * float(image_down) / float(image_across);
-    const float x = (event.x * float(width) - (float(width) - w) / 2) / w, y = (event.y * float(height) - (float(height) - h) / 2) / h;
+    const float w = float(std::min<long>(width, long(height) * image_across / image_down)),
+                h = w * float(image_down) / float(image_across);
+    const float x = (event.x * float(width) - (float(width) - w) / 2) / w,
+                y = (event.y * float(height) - (float(height) - h) / 2) / h;
     if (event.type == SDL_FINGERDOWN && !game_tracked) {
         if (x < 0 || x > 1 || y < 0 || y > 1 || spo_input_captured()) return;
         game_tracked = true;
@@ -152,7 +157,8 @@ void init(const char* version) {
         static const char* const right_stick_roles[] = {"Pointer", "Camera"};
         add_option(page, "right_stick", "Right stick", "Camera: turns the camera; hold R2 to move the pointer with it",
                    &player_options::right_stick, right_stick_roles, 2);
-        add_option(page, "camera_invert_x", "Invert camera X", "The right stick turns the camera the other way (Right stick: Camera)",
+        add_option(page, "camera_invert_x", "Invert camera X",
+                   "The right stick turns the camera the other way (Right stick: Camera)",
                    &player_options::camera_invert_x);
         add_option(page, "aim_invert_y", "Invert aiming Y", "Left stick up/down looks the other way in first person",
                    &player_options::aim_invert_y);
@@ -169,7 +175,8 @@ void open_second_screen(const char* gamedata, int across, int down) {
     SDL_version version;
     SDL_GetVersion(&version);
     SDL_Window* window = SDL_GL_GetCurrentWindow();
-    if (window && SDL_VERSIONNUM(version.major, version.minor, version.patch) >= SDL_VERSIONNUM(2, 0, 12)) game_window = SDL_GetWindowID(window);
+    if (window && SDL_VERSIONNUM(version.major, version.minor, version.patch) >= SDL_VERSIONNUM(2, 0, 12))
+        game_window = SDL_GetWindowID(window);
     screen_view = std::make_unique<second_screen::View>(gamedata);
     spo_screen_desc desc = {};
     desc.struct_size = sizeof desc;
@@ -220,7 +227,8 @@ void shutdown() {
     if (!running) return;
     running = false;
     second_screen::open(nullptr);
-    if (spo_config_dirty() && spo_config_save() != SPO_OK) std::printf("Overlay: cannot save %s\n", config_path.c_str());
+    if (spo_config_dirty() && spo_config_save() != SPO_OK)
+        std::printf("Overlay: cannot save %s\n", config_path.c_str());
     spo_shutdown();
     screen_view.reset();
 }

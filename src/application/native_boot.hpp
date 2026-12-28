@@ -8,10 +8,12 @@ namespace galaxy::application {
 // backend must outlive this object.
 class NativeBoot {
 public:
-    NativeBoot(const char* extracted_disc, const char* embedded, platform::VideoBackend&, const char* save_directory = nullptr);
+    NativeBoot(const char* extracted_disc, const char* embedded, platform::VideoBackend&,
+               const char* save_directory = nullptr);
     ~NativeBoot();
     NativeBoot(const NativeBoot&) = delete;
     NativeBoot& operator=(const NativeBoot&) = delete;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

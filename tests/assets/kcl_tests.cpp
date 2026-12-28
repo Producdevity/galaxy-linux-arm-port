@@ -11,15 +11,14 @@
 using namespace galaxy::assets;
 namespace {
 using collision_fixture::Buffer;
-void require(bool value, const char *reason) {
-    if (!value)
-        throw std::runtime_error(reason);
+void require(bool value, const char* reason) {
+    if (!value) throw std::runtime_error(reason);
 }
-void reject(const Buffer &b) {
+void reject(const Buffer& b) {
     bool rejected = false;
     try {
         Kcl parsed({b.data(), b.size()});
-    } catch (const AssetError &) {
+    } catch (const AssetError&) {
         rejected = true;
     }
     require(rejected, "malformed KCL accepted");
@@ -30,7 +29,7 @@ void synthetic() {
     Kcl mesh({b.data(), b.size()});
     require(mesh.positions == 1 && mesh.normals == 4 && mesh.triangles == 1, "KCL table dimensions");
     auto native = mesh.native_words();
-    const auto *bytes = reinterpret_cast<const unsigned char *>(native.data());
+    const auto* bytes = reinterpret_cast<const unsigned char*>(native.data());
     float n;
     std::uint16_t index;
     std::memcpy(&n, bytes + 104, 4);
@@ -43,7 +42,7 @@ void synthetic() {
     collision_fixture::put32(b, 132, 0x80000000u);
     Kcl empty({b.data(), b.size()});
     native = empty.native_words();
-    bytes = reinterpret_cast<const unsigned char *>(native.data());
+    bytes = reinterpret_cast<const unsigned char*>(native.data());
     leaf = native[132 / 4] & 0x7fffffffu;
     std::memcpy(&prism, bytes + 132 + leaf + 2, 2);
     require(prism == 0, "overlapping empty leaf remains empty");
@@ -56,47 +55,27 @@ void synthetic() {
     for (unsigned failure = 0; failure < 9; ++failure) {
         b = original;
         switch (failure) {
-        case 0:
-            collision_fixture::put32(b, 0, UINT32_MAX);
-            break;
-        case 1:
-            collision_fixture::put32(b, 8, 101);
-            break;
-        case 2:
-            collision_fixture::put16(b, 120, 1);
-            break;
-        case 3:
-            collision_fixture::put16(b, 122, 4);
-            break;
-        case 4:
-            collision_fixture::put32(b, 132, 0);
-            break;
-        case 5:
-            collision_fixture::put32(b, 132, 0x80000005);
-            break;
-        case 6:
-            collision_fixture::put16(b, 138, 2);
-            break;
-        case 7:
-            collision_fixture::put32(b, 44, 32);
-            break;
-        case 8:
-            collision_fixture::put32(b, 56, 0x7fc00000);
-            break;
+        case 0: collision_fixture::put32(b, 0, UINT32_MAX); break;
+        case 1: collision_fixture::put32(b, 8, 101); break;
+        case 2: collision_fixture::put16(b, 120, 1); break;
+        case 3: collision_fixture::put16(b, 122, 4); break;
+        case 4: collision_fixture::put32(b, 132, 0); break;
+        case 5: collision_fixture::put32(b, 132, 0x80000005); break;
+        case 6: collision_fixture::put16(b, 138, 2); break;
+        case 7: collision_fixture::put32(b, 44, 32); break;
+        case 8: collision_fixture::put32(b, 56, 0x7fc00000); break;
         }
         reject(b);
     }
 }
-void corpus(const char *folder) {
+void corpus(const char* folder) {
     std::size_t count = 0, triangles = 0, source = 0, native = 0;
-    for (const auto &file : std::filesystem::directory_iterator(folder)) {
-        if (file.path().extension() != ".arc")
-            continue;
+    for (const auto& file : std::filesystem::directory_iterator(folder)) {
+        if (file.path().extension() != ".arc") continue;
         std::ifstream in(file.path(), std::ios::binary);
         Buffer raw(std::istreambuf_iterator<char>(in), {});
         Bytes bytes(std::move(raw));
-        if (is_yaz0(bytes))
-            bytes = decompress_yaz0(bytes, 32 * 1024 * 1024);
+        if (is_yaz0(bytes)) bytes = decompress_yaz0(bytes, 32 * 1024 * 1024);
         RarcArchive archive(std::move(bytes));
         for (std::size_t i = 0; i < archive.entries().size(); ++i) {
             if (archive.entries()[i].is_directory() ||
@@ -110,9 +89,9 @@ void corpus(const char *folder) {
                 source += b.size();
                 native += words.size() * 4;
                 triangles += mesh.triangles;
-            } catch (const AssetError &e) {
-                throw AssetError(file.path().filename().string() + "/" + std::string(archive.entry_name(i)) +
-                                 ": " + e.what());
+            } catch (const AssetError& e) {
+                throw AssetError(file.path().filename().string() + "/" + std::string(archive.entry_name(i)) + ": " +
+                                 e.what());
             }
             require(!std::memcmp(b.data(), original.data(), b.size()), "KCL original changed");
             ++count;
@@ -123,15 +102,13 @@ void corpus(const char *folder) {
               << " native_bytes=" << native << '\n';
 }
 }
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     try {
         synthetic();
-        if (argc == 2)
-            corpus(argv[1]);
-        else
-            require(argc == 1, "usage: kcl_tests [ObjectData]");
+        if (argc == 2) corpus(argv[1]);
+        else require(argc == 1, "usage: kcl_tests [ObjectData]");
         std::cout << "KCL tests passed\n";
-    } catch (const std::exception &e) {
+    } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';
         return 1;
     }

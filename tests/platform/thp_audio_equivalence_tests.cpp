@@ -15,7 +15,8 @@ std::int16_t be16(const std::uint8_t* p) {
     std::memcpy(&value, &word, 2);
     return value;
 }
-unsigned petari(const std::vector<std::uint8_t>& record, unsigned right, unsigned samples, std::int16_t* out, bool planar) {
+unsigned petari(const std::vector<std::uint8_t>& record, unsigned right, unsigned samples, std::int16_t* out,
+                bool planar) {
     const std::size_t encoded = (std::size_t(samples) + 13) / 14 * 8;
     struct Packet {
         THPAudioRecordHeader header{};
@@ -48,16 +49,19 @@ int main() {
         const unsigned right = stereo ? unsigned(encoded + (random() % 3) * 8) : 0;
         std::vector<std::uint8_t> record(80 + (stereo ? right + encoded : encoded));
         for (auto& byte : record) byte = std::uint8_t(random());
-        auto put32 = [&](unsigned at, std::uint32_t v) { for (unsigned i = 0; i < 4; ++i) record[at + i] = std::uint8_t(v >> (24 - 8 * i)); };
+        auto put32 = [&](unsigned at, std::uint32_t v) {
+            for (unsigned i = 0; i < 4; ++i) record[at + i] = std::uint8_t(v >> (24 - 8 * i));
+        };
         put32(0, right);
         put32(4, samples);
         for (const bool planar : {false, true}) {
             std::vector<std::int16_t> expected(samples * 2, 0x1111), actual(samples * 2, 0x1111);
             const auto old_count = petari(record, right, samples, expected.data(), planar);
-            const auto new_count = starlet::thp::decode_audio(record.data(), record.size(), actual.data(), actual.size(),
-                                                              starlet::thp::audio_sample_limit, planar);
+            const auto new_count = starlet::thp::decode_audio(record.data(), record.size(), actual.data(),
+                                                              actual.size(), starlet::thp::audio_sample_limit, planar);
             if (old_count != new_count || expected != actual) {
-                std::fprintf(stderr, "THP audio differs: samples=%u stereo=%d planar=%d\n", samples, int(stereo), int(planar));
+                std::fprintf(stderr, "THP audio differs: samples=%u stereo=%d planar=%d\n", samples, int(stereo),
+                             int(planar));
                 return 1;
             }
             ++records;

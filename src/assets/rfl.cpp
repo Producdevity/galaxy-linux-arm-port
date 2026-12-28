@@ -3,8 +3,12 @@
 
 namespace galaxy::assets {
 namespace {
-void require(bool value, const char* why) { if (!value) throw AssetError(why); }
-template<class T> void store(std::uint8_t* bytes, std::size_t at, T value) { std::memcpy(bytes + at, &value, sizeof(value)); }
+void require(bool value, const char* why) {
+    if (!value) throw AssetError(why);
+}
+template <class T> void store(std::uint8_t* bytes, std::size_t at, T value) {
+    std::memcpy(bytes + at, &value, sizeof(value));
+}
 }
 RflBundle::RflBundle(ByteView source) : source_(source) {
     source.check(0, 76);
@@ -45,7 +49,9 @@ void native_rfl_resource(ByteView source, unsigned archive, void* destination, s
     require(archive < 18, "invalid RFL archive");
     auto* output = static_cast<std::uint8_t*>(destination);
     std::memcpy(output, source.data(), source.size());
-    constexpr std::uint32_t magic[18] = {0x62657264,0,0,0x66616365,0,0x66726864,0x676c6173,0,0x68616972,0x6d61736b,0,0,0,0x6e6f7365,0x6e736c6e,0,0x6361705f,0};
+    constexpr std::uint32_t magic[18] = {0x62657264, 0,          0,          0x66616365, 0,          0x66726864,
+                                         0x676c6173, 0,          0x68616972, 0x6d61736b, 0,          0,
+                                         0,          0x6e6f7365, 0x6e736c6e, 0,          0x6361705f, 0};
     if (magic[archive]) {
         require(source.be32(0) == magic[archive], "invalid RFL shape tag");
         std::size_t at = 4;
@@ -57,12 +63,17 @@ void native_rfl_resource(ByteView source, unsigned archive, void* destination, s
             }
         }
         const auto positions = source.be16(at);
-        store(output, at, positions); at += 2;
+        store(output, at, positions);
+        at += 2;
         if (!positions) return;
         std::array<unsigned, 3> counts{positions, 0, 0};
         const bool texcoords = archive != 0 && archive != 5 && archive != 8 && archive != 13;
         for (unsigned component = 0; component < (texcoords ? 3u : 2u); ++component) {
-            if (component) { counts[component] = source.be16(at); store(output, at, std::uint16_t(counts[component])); at += 2; }
+            if (component) {
+                counts[component] = source.be16(at);
+                store(output, at, std::uint16_t(counts[component]));
+                at += 2;
+            }
             const auto scalars = counts[component] * (component == 2 ? 2u : 3u);
             source.check(at, scalars * 2);
             for (unsigned i = 0; i < scalars; ++i, at += 2) store(output, at, source.be16(at));
@@ -79,7 +90,8 @@ void native_rfl_resource(ByteView source, unsigned archive, void* destination, s
         source.check(0, 32);
         const auto format = source.u8(0);
         const auto width = source.be16(2), height = source.be16(4);
-        require(width && height && width <= 1024 && height <= 1024 && (format == 0 || format == 2 || format == 5), "unsupported RFL texture");
+        require(width && height && width <= 1024 && height <= 1024 && (format == 0 || format == 2 || format == 5),
+                "unsupported RFL texture");
         require(!source.u8(8) && !source.u8(16), "unsupported indexed or mipmapped RFL texture");
         const auto tile_width = format == 5 ? 4u : 8u;
         const auto tile_height = format == 0 ? 8u : 4u;
@@ -87,8 +99,8 @@ void native_rfl_resource(ByteView source, unsigned archive, void* destination, s
         const auto image = source.be32(28);
         require(image >= 32, "RFL image overlaps header");
         source.check(image, bytes);
-        for (const auto at : {2,4,10,26}) store(output, at, source.be16(at));
-        for (const auto at : {12,28}) store(output, at, source.be32(at));
+        for (const auto at : {2, 4, 10, 26}) store(output, at, source.be16(at));
+        for (const auto at : {12, 28}) store(output, at, source.be32(at));
     }
 }
 }

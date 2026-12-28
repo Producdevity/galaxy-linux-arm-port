@@ -26,7 +26,12 @@ if [ ! -f gamedata/.prepared ]; then
   export PATCHER_TIME="5 to 15 minutes"
   $ESUDO chmod +x "$PATCHER_FILE"
   source "$controlfolder/utils/patcher.txt"
-  [ -f gamedata/.prepared ] || { pm_message "Game setup did not finish. See smg/setup.log."; sleep 5; pm_finish; exit 1; }
+  [ -f gamedata/.prepared ] || {
+    pm_message "Game setup did not finish. See smg/setup.log."
+    sleep 5
+    pm_finish
+    exit 1
+  }
 fi
 
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"

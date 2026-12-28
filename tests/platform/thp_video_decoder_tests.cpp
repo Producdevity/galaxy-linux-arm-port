@@ -12,9 +12,8 @@
 #include <vector>
 using namespace galaxy;
 namespace {
-void check(bool ok, const char *why) {
-    if (!ok)
-        throw std::runtime_error(why);
+void check(bool ok, const char* why) {
+    if (!ok) throw std::runtime_error(why);
 }
 struct Planes {
     std::array<std::vector<std::uint8_t>, 3> storage;
@@ -27,23 +26,22 @@ struct Planes {
         }
     }
     void canaries() const {
-        for (const auto &p : storage)
-            for (unsigned i = 0; i < 32; ++i)
-                check(p[i] == 0xa9 && p[p.size() - 1 - i] == 0xa9, "THP plane bounds");
+        for (const auto& p : storage)
+            for (unsigned i = 0; i < 32; ++i) check(p[i] == 0xa9 && p[p.size() - 1 - i] == 0xa9, "THP plane bounds");
     }
 };
 template <class F> void rejects(F fn) {
     bool threw = false;
     try {
         fn();
-    } catch (const assets::AssetError &) {
+    } catch (const assets::AssetError&) {
         threw = true;
     }
     check(threw, "invalid THP input must reject");
 }
-std::uint64_t digest(const Planes &planes) {
+std::uint64_t digest(const Planes& planes) {
     std::uint64_t h = 14695981039346656037ull;
-    for (const auto &p : planes.planes)
+    for (const auto& p : planes.planes)
         for (std::size_t i = 0; i < p.size; ++i) {
             h ^= p.data[i];
             h *= 1099511628211ull;
@@ -70,16 +68,15 @@ void bounds() {
     rejects([&] { decode({invalid.data(), invalid.size()}, 16, 8, out.planes); });
     decoder.reset();
     out.canaries();
-    for (const auto &p : out.storage)
-        for (auto value : p)
-            check(value == 0xa9, "failed frame must not publish output");
+    for (const auto& p : out.storage)
+        for (auto value : p) check(value == 0xa9, "failed frame must not publish output");
 }
 // Synthetic frames in THP's JPEG variant: baseline segments, 4:2:0 sampling, and entropy data
 // without byte stuffing, where a restart interval only realigns to a byte.
-constexpr std::array<std::uint8_t, 64> natural_order{
-    0,  1,  8,  16, 9,  2,  3,  10, 17, 24, 32, 25, 18, 11, 4,  5,  12, 19, 26, 33, 40, 48,
-    41, 34, 27, 20, 13, 6,  7,  14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23,
-    30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
+constexpr std::array<std::uint8_t, 64> natural_order{0,  1,  8,  16, 9,  2,  3,  10, 17, 24, 32, 25, 18, 11, 4,  5,
+                                                     12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6,  7,  14, 21, 28,
+                                                     35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+                                                     58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
 unsigned quantizer(unsigned component, unsigned k) { return k ? (component ? 3 + k % 4 : 2 + k % 5) : 8; }
 
 struct Table {
@@ -97,7 +94,7 @@ const std::array<Table, 2> dc_tables{{{4, dc_symbols}, {10, dc_symbols}}};
 const std::array<Table, 2> ac_tables{{{4, ac_symbols}, {12, ac_symbols}}};
 
 class BitWriter {
-  public:
+public:
     void put(unsigned value, unsigned count) {
         while (count--) {
             byte_ = std::uint8_t(byte_ << 1 | (value >> count & 1));
@@ -108,20 +105,18 @@ class BitWriter {
         }
     }
     void align() {
-        while (used_)
-            put(1, 1);
+        while (used_) put(1, 1);
     }
     std::vector<std::uint8_t> bytes;
 
-  private:
+private:
     std::uint8_t byte_ = 0;
     unsigned used_ = 0;
 };
 
-void put_value(BitWriter &bits, const Table &table, unsigned run, int value) {
+void put_value(BitWriter& bits, const Table& table, unsigned run, int value) {
     unsigned size = 0;
-    for (auto magnitude = unsigned(std::abs(value)); magnitude; magnitude >>= 1)
-        ++size;
+    for (auto magnitude = unsigned(std::abs(value)); magnitude; magnitude >>= 1) ++size;
     bits.put(table.code(run << 4 | size), table.length);
     bits.put(unsigned(value < 0 ? value + (1 << size) - 1 : value), size);
 }
@@ -137,25 +132,24 @@ struct Frame {
     bool chroma_tables = true;
 };
 
-void segment(std::vector<std::uint8_t> &out, std::uint8_t marker, const std::vector<std::uint8_t> &body) {
+void segment(std::vector<std::uint8_t>& out, std::uint8_t marker, const std::vector<std::uint8_t>& body) {
     const auto length = body.size() + 2;
     out.insert(out.end(), {0xff, marker, std::uint8_t(length >> 8), std::uint8_t(length)});
     out.insert(out.end(), body.begin(), body.end());
 }
 
-std::vector<std::uint8_t> encode(const Frame &frame) {
+std::vector<std::uint8_t> encode(const Frame& frame) {
     std::vector<std::uint8_t> out{0xff, 0xff, 0xd8};
     segment(out, 0xe0, {'T', 'H', 'P'});
     std::vector<std::uint8_t> body;
     for (unsigned id = 0; id < 2; ++id) {
         body.push_back(std::uint8_t(id));
-        for (unsigned k = 0; k < 64; ++k)
-            body.push_back(std::uint8_t(quantizer(id, k)));
+        for (unsigned k = 0; k < 64; ++k) body.push_back(std::uint8_t(quantizer(id, k)));
     }
     segment(out, 0xdb, body);
     for (unsigned id = 0; id < (frame.chroma_tables ? 2u : 1u); ++id)
         for (unsigned kind = 0; kind < 2; ++kind) {
-            const auto &table = kind ? ac_tables[id] : dc_tables[id];
+            const auto& table = kind ? ac_tables[id] : dc_tables[id];
             body = {std::uint8_t(kind << 4 | id)};
             for (unsigned length = 1; length <= 16; ++length)
                 body.push_back(std::uint8_t(length == table.length ? table.symbols.size() : 0));
@@ -164,10 +158,9 @@ std::vector<std::uint8_t> encode(const Frame &frame) {
         }
     const auto w = frame.width, h = frame.height;
     segment(out, frame.frame_marker,
-            {8, std::uint8_t(h >> 8), std::uint8_t(h), std::uint8_t(w >> 8), std::uint8_t(w), 3, 1, 0x22, 0, 2, 0x11,
-             1, 3, 0x11, 1});
-    if (frame.restart)
-        segment(out, 0xdd, {std::uint8_t(frame.restart >> 8), std::uint8_t(frame.restart)});
+            {8, std::uint8_t(h >> 8), std::uint8_t(h), std::uint8_t(w >> 8), std::uint8_t(w), 3, 1, 0x22, 0, 2, 0x11, 1,
+             3, 0x11, 1});
+    if (frame.restart) segment(out, 0xdd, {std::uint8_t(frame.restart >> 8), std::uint8_t(frame.restart)});
     segment(out, 0xda, {3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0});
     const unsigned mcus = w / 16 * ((h + 15) / 16);
     check(frame.blocks.size() == mcus * 6, "test frame block count");
@@ -176,19 +169,17 @@ std::vector<std::uint8_t> encode(const Frame &frame) {
     for (unsigned m = 0; m < mcus; ++m) {
         for (unsigned b = 0; b < 6; ++b) {
             const unsigned component = b < 4 ? 0 : b - 3, tables = component != 0;
-            const auto &block = frame.blocks[m * 6 + b];
+            const auto& block = frame.blocks[m * 6 + b];
             put_value(bits, dc_tables[tables], 0, block.dc - prediction[component]);
             prediction[component] = block.dc;
             unsigned last = 0;
-            for (const auto &[k, value] : block.ac) {
+            for (const auto& [k, value] : block.ac) {
                 unsigned run = k - last - 1;
-                for (; run > 15; run -= 16)
-                    bits.put(ac_tables[tables].code(0xf0), ac_tables[tables].length);
+                for (; run > 15; run -= 16) bits.put(ac_tables[tables].code(0xf0), ac_tables[tables].length);
                 put_value(bits, ac_tables[tables], run, value);
                 last = k;
             }
-            if (last < 63)
-                bits.put(ac_tables[tables].code(0x00), ac_tables[tables].length);
+            if (last < 63) bits.put(ac_tables[tables].code(0x00), ac_tables[tables].length);
         }
         if (frame.restart && (m + 1) % frame.restart == 0) {
             bits.align();
@@ -201,11 +192,10 @@ std::vector<std::uint8_t> encode(const Frame &frame) {
 }
 
 // T.81 A.3.3 inverse DCT, level-shifted, rounded and clamped.
-std::array<int, 64> reference_samples(const Block &block, unsigned component) {
+std::array<int, 64> reference_samples(const Block& block, unsigned component) {
     std::array<double, 64> f{};
     f[0] = double(block.dc) * quantizer(component, 0);
-    for (const auto &[k, value] : block.ac)
-        f[natural_order[k]] = double(value) * quantizer(component, k);
+    for (const auto& [k, value] : block.ac) f[natural_order[k]] = double(value) * quantizer(component, k);
     const double pi = std::acos(-1.0);
     std::array<int, 64> samples;
     for (unsigned y = 0; y < 8; ++y)
@@ -224,12 +214,11 @@ std::size_t tiled(unsigned x, unsigned y, unsigned width) {
     return std::size_t(y / 4) * width * 4 + x / 8 * 32 + y % 4 * 8 + x % 8;
 }
 
-void expect(const Frame &frame, const Planes &out, int tolerance) {
+void expect(const Frame& frame, const Planes& out, int tolerance) {
     const unsigned columns = frame.width / 16, rows = (frame.height + 15) / 16;
     const std::array<unsigned, 3> width{frame.width, frame.width / 2, frame.width / 2};
     std::array<std::vector<int>, 3> samples;
-    for (unsigned i = 0; i < 3; ++i)
-        samples[i].resize(std::size_t(width[i]) * rows * (i ? 8 : 16));
+    for (unsigned i = 0; i < 3; ++i) samples[i].resize(std::size_t(width[i]) * rows * (i ? 8 : 16));
     for (unsigned m = 0; m < columns * rows; ++m)
         for (unsigned b = 0; b < 6; ++b) {
             const unsigned component = b < 4 ? 0 : b - 3, size = component ? 8 : 16;
@@ -250,7 +239,7 @@ void expect(const Frame &frame, const Planes &out, int tolerance) {
     out.canaries();
 }
 
-void decode_frame(const Frame &frame, Planes &out) {
+void decode_frame(const Frame& frame, Planes& out) {
     const auto bytes = encode(frame);
     platform::ThpVideoDecoder decoder;
     decoder.decode({bytes.data(), bytes.size()}, frame.width, frame.height, out.planes);
@@ -262,29 +251,25 @@ Block detailed(int dc, int scale) {
 
 void synthetic() {
     Frame flat{32, 16};
-    for (int i = 0; i < 12; ++i)
-        flat.blocks.push_back({i * 37 % 300 - 150, {}});
+    for (int i = 0; i < 12; ++i) flat.blocks.push_back({i * 37 % 300 - 150, {}});
     Planes flat_out(32, 16);
     decode_frame(flat, flat_out);
     expect(flat, flat_out, 0);
 
     Frame detail{16, 16};
-    for (int i = 0; i < 6; ++i)
-        detail.blocks.push_back(detailed(i * 11 - 30, i % 2 ? 1 : -1));
+    for (int i = 0; i < 6; ++i) detail.blocks.push_back(detailed(i * 11 - 30, i % 2 ? 1 : -1));
     Planes detail_out(16, 16);
     decode_frame(detail, detail_out);
     expect(detail, detail_out, 1);
 
     Frame restart{32, 32, 3};
-    for (int i = 0; i < 24; ++i)
-        restart.blocks.push_back(i % 3 ? detailed(i * 5 - 60, 1) : Block{i - 12, {}});
+    for (int i = 0; i < 24; ++i) restart.blocks.push_back(i % 3 ? detailed(i * 5 - 60, 1) : Block{i - 12, {}});
     Planes restart_out(32, 32);
     decode_frame(restart, restart_out);
     expect(restart, restart_out, 1);
 
     Frame short_frame{16, 8};
-    for (int i = 0; i < 6; ++i)
-        short_frame.blocks.push_back(detailed(40 - i * 13, 1));
+    for (int i = 0; i < 6; ++i) short_frame.blocks.push_back(detailed(40 - i * 13, 1));
     Planes short_out(16, 8);
     decode_frame(short_frame, short_out);
     expect(short_frame, short_out, 1);
@@ -294,9 +279,8 @@ void synthetic() {
         platform::ThpVideoDecoder decoder;
         rejects([&] { decoder.decode({bytes.data(), bytes.size()}, width, height, out.planes); });
         out.canaries();
-        for (const auto &p : out.storage)
-            for (auto value : p)
-                check(value == 0xa9, "failed frame must not publish output");
+        for (const auto& p : out.storage)
+            for (auto value : p) check(value == 0xa9, "failed frame must not publish output");
     };
     auto truncated = encode(detail);
     truncated.resize(truncated.size() - 2);
@@ -304,8 +288,7 @@ void synthetic() {
     malformed(encode(detail), 16, 32);
     Frame overflow = detail;
     overflow.blocks[0].ac.clear();
-    for (unsigned k = 1; k <= 64; ++k)
-        overflow.blocks[0].ac.push_back({k, 1});
+    for (unsigned k = 1; k <= 64; ++k) overflow.blocks[0].ac.push_back({k, 1});
     malformed(encode(overflow), 16, 16);
     Frame tables = detail;
     tables.chroma_tables = false;
@@ -314,11 +297,11 @@ void synthetic() {
     progressive.frame_marker = 0xc2;
     malformed(encode(progressive), 16, 16);
 }
-void movie(const char *name, const char *dump, JKRExpHeap *heap) {
+void movie(const char* name, const char* dump, JKRExpHeap* heap) {
     std::ifstream file(name, std::ios::binary);
     check(bool(file), "open original movie");
     std::array<std::uint8_t, 96> header{};
-    file.read(reinterpret_cast<char *>(header.data()), header.size());
+    file.read(reinterpret_cast<char*>(header.data()), header.size());
     check(file.gcount() == 96, "original movie metadata");
     assets::ByteView h(header.data(), header.size());
     check(h.be32(0) == 0x54485000 && h.be32(48) == 2 && h.u8(52) == 0 && h.u8(53) == 1,
@@ -334,7 +317,7 @@ void movie(const char *name, const char *dump, JKRExpHeap *heap) {
     for (unsigned frame = 0; frame < 5; ++frame) {
         std::vector<std::uint8_t> packet(size);
         file.seekg(offset);
-        file.read(reinterpret_cast<char *>(packet.data()), packet.size());
+        file.read(reinterpret_cast<char*>(packet.data()), packet.size());
         check(std::size_t(file.gcount()) == packet.size(), "original frame extent");
         assets::ByteView bytes(packet.data(), packet.size());
         const auto length = bytes.be32(8);
@@ -344,12 +327,10 @@ void movie(const char *name, const char *dump, JKRExpHeap *heap) {
         std::printf("THP_FRAME frame=%u size=%ux%u fnv64=%016llx\n", frame, w, height, (unsigned long long)digest(out));
         if (frame == 0 && dump) {
             std::ofstream output(dump, std::ios::binary);
-            for (const auto &p : out.planes)
-                output.write(reinterpret_cast<const char *>(p.data), p.size);
+            for (const auto& p : out.planes) output.write(reinterpret_cast<const char*>(p.data), p.size);
             check(bool(output), "write tiled frame proof");
         }
-        if (frame == 1)
-            decoder->reset();
+        if (frame == 1) decoder->reset();
         offset += size;
         size = bytes.be32(0);
     }
@@ -357,15 +338,15 @@ void movie(const char *name, const char *dump, JKRExpHeap *heap) {
     check(heap->check(), "native decoder heap ownership");
 }
 } // namespace
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
     try {
         alignas(64) static std::array<std::uint8_t, 2 << 20> arena;
         check(compat::configure_heap_arena(arena.data(), arena.size()), "THP test arena");
-        auto *heap = JKRExpHeap::createRoot(1, false);
+        auto* heap = JKRExpHeap::createRoot(1, false);
         check(heap, "THP test heap");
         alignas(platform::ThpVideoDecoder) std::array<unsigned char, sizeof(platform::ThpVideoDecoder)> state;
         const auto free = heap->getTotalFreeSize();
-        platform::ThpVideoDecoder *initial;
+        platform::ThpVideoDecoder* initial;
         {
             compat::HeapAllocationScope game(heap);
             initial = new (state.data()) platform::ThpVideoDecoder;
@@ -376,14 +357,12 @@ int main(int argc, char **argv) {
         initial->~ThpVideoDecoder();
         bounds();
         synthetic();
-        if (argc >= 2)
-            movie(argv[1], argc == 3 ? argv[2] : nullptr, heap);
-        else
-            check(argc == 1, "usage: thp_test [movie [tiled_dump]]");
+        if (argc >= 2) movie(argv[1], argc == 3 ? argv[2] : nullptr, heap);
+        else check(argc == 1, "usage: thp_test [movie [tiled_dump]]");
         heap->destroy();
         check(compat::reset_heap_arena_configuration(), "THP test shutdown");
         std::puts("native THP video contracts passed");
-    } catch (const std::exception &e) {
+    } catch (const std::exception& e) {
         std::fprintf(stderr, "THP video: %s\n", e.what());
         return 1;
     }

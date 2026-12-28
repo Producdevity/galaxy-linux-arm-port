@@ -38,7 +38,8 @@ int main(int argc, char** argv) {
         std::size_t consumed = 0;
         const auto parsed = std::stoull(argv[4], &consumed);
         const std::string limit_text = argv[4];
-        if (limit_text.empty() || !std::all_of(limit_text.begin(), limit_text.end(), [](unsigned char c) { return c >= '0' && c <= '9'; }) ||
+        if (limit_text.empty() ||
+            !std::all_of(limit_text.begin(), limit_text.end(), [](unsigned char c) { return c >= '0' && c <= '9'; }) ||
             consumed != limit_text.size() || parsed > std::numeric_limits<std::size_t>::max())
             throw AssetError("invalid byte limit");
         const auto limit = static_cast<std::size_t>(parsed);
@@ -60,17 +61,19 @@ int main(int argc, char** argv) {
         }
         if (format == "rarc") {
             const RarcArchive archive(std::move(bytes));
-            std::cout << "RARC: " << archive.directories().size() << " directories, " << archive.entries().size() << " entries\n";
+            std::cout << "RARC: " << archive.directories().size() << " directories, " << archive.entries().size()
+                      << " entries\n";
             if (action == "inspect") {
                 for (std::size_t i = 0; i < archive.entries().size(); ++i) {
                     const auto& entry = archive.entries()[i];
-                    std::cout << i << '\t' << (entry.is_directory() ? "directory" : "file") << '\t'
-                              << entry.size << '\t' << archive.entry_name(i) << '\n';
+                    std::cout << i << '\t' << (entry.is_directory() ? "directory" : "file") << '\t' << entry.size
+                              << '\t' << archive.entry_name(i) << '\n';
                 }
             }
         } else if (format == "bcsv") {
             const BcsvTable table(std::move(bytes));
-            std::cout << "BCSV: " << table.row_count() << " rows, " << table.fields().size() << " fields, " << table.row_size() << " bytes/row\n";
+            std::cout << "BCSV: " << table.row_count() << " rows, " << table.fields().size() << " fields, "
+                      << table.row_size() << " bytes/row\n";
             if (action == "inspect") {
                 for (const auto& field : table.fields())
                     std::cout << "hash=" << std::hex << field.hash << std::dec << " type=" << unsigned(field.type)

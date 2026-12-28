@@ -14,9 +14,7 @@ bool NWC24System::close(NWC24Err* error) {
     return false;
 }
 
-bool NWC24System::send(const PetariChar16*, const PetariChar16*, const u8*, u32, const u8*, u32) {
-    return false;
-}
+bool NWC24System::send(const PetariChar16*, const PetariChar16*, const u8*, u32, const u8*, u32) { return false; }
 
 bool NWC24System::isSent(NWC24Err* error, u32* size) {
     if (error) *error = NWC24_ERR_DISABLED;

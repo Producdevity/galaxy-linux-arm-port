@@ -16,7 +16,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace { JKRExpHeap* stationed_heap; }
+namespace {
+JKRExpHeap* stationed_heap;
+}
 namespace MR {
 JKRHeap* getCurrentHeap() { return JKRHeap::getCurrentHeap(); }
 JKRExpHeap* getStationedHeapNapa() { return stationed_heap; }
@@ -26,7 +28,10 @@ int strcasecmp(const char* a, const char* b) { return ::strcasecmp(a, b); }
 namespace {
 using Clock = std::chrono::steady_clock;
 void require(bool value, const char* reason) {
-    if (!value) { std::fprintf(stderr, "async executor check failed: %s\n", reason); std::abort(); }
+    if (!value) {
+        std::fprintf(stderr, "async executor check failed: %s\n", reason);
+        std::abort();
+    }
 }
 template <class Predicate> void until(Predicate predicate, const char* reason) {
     const auto deadline = Clock::now() + std::chrono::seconds(5);
@@ -47,11 +52,14 @@ public:
     using Function = void (*)(void*);
     TrackedFunctor(Function function, void* context, std::atomic<unsigned>& destroys, bool clone = false)
         : function_(function), context_(context), destroys_(destroys), clone_(clone) {}
-    ~TrackedFunctor() override { if (clone_) ++destroys_; }
+    ~TrackedFunctor() override {
+        if (clone_) ++destroys_;
+    }
     void operator()() const override { function_(context_); }
     MR::FunctorBase* clone(JKRHeap* heap) const override {
         return new (heap, 0) TrackedFunctor(function_, context_, destroys_, true);
     }
+
 private:
     Function function_;
     void* context_;
@@ -77,7 +85,10 @@ std::size_t holders(const FunctionAsyncExecutor& executor) {
 void expect_abort(void (*function)(), const char* reason) {
     const auto child = fork();
     require(child >= 0, "fork contract child");
-    if (child == 0) { function(); _exit(99); }
+    if (child == 0) {
+        function();
+        _exit(99);
+    }
     int status;
     require(waitpid(child, &status, 0) == child, "wait contract child");
     require(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT, reason);
@@ -93,16 +104,19 @@ void reservation_and_completion() {
     executor.start(b, 17, "second");
     auto* first_thread = executor.getOSThread("first");
     auto* second_thread = executor.getOSThread("second");
-    require(first_thread && second_thread && first_thread != second_thread, "producer reserves different workers before either can execute");
+    require(first_thread && second_thread && first_thread != second_thread,
+            "producer reserves different workers before either can execute");
     require(!first.entered && !second.entered, "worker publication does not require host scheduling");
     require(!executor.isEnd("first") && !executor.isEnd("second"), "active records are incomplete");
     OSRestoreInterrupts(gate);
     until([&] { return first.entered && second.entered; }, "both workers enter independently");
     first.gate.release();
     until([&] { return executor.isEnd("first"); }, "completion polling observes worker publication");
-    require(!executor.getOSThread("first") && holders(executor) == 2, "completed unconsumed record is separate from active worker");
+    require(!executor.getOSThread("first") && holders(executor) == 2,
+            "completed unconsumed record is separate from active worker");
     executor.waitForEnd("first");
-    require(destroys == 1 && holders(executor) == 1 && !executor.isEnd("first"), "wait consumes and destroys exactly one cloned functor");
+    require(destroys == 1 && holders(executor) == 1 && !executor.isEnd("first"),
+            "wait consumes and destroys exactly one cloned functor");
     second.gate.release();
     executor.waitForEnd("second");
     require(destroys == 2 && holders(executor) == 0, "both completions reclaimed");
@@ -162,7 +176,8 @@ void real_functors() {
     require(target.calls == 1, "actual FunctorV2M clone and invocation");
     std::atomic<unsigned> calls{0}, destroys{0};
     TrackedFunctor inline_functor(increment, &calls, destroys);
-    require(!executor.startOnMainThread(inline_functor, "inline") && calls == 1 && destroys == 0 && holders(executor) == 0,
+    require(!executor.startOnMainThread(inline_functor, "inline") && calls == 1 && destroys == 0 &&
+                holders(executor) == 0,
             "main-owner submission executes immediately without a completion record");
 }
 
@@ -227,7 +242,8 @@ void main_dispatch_heap_context() {
         void* result = nullptr;
         static void call(void* pointer) {
             auto& self = *static_cast<Allocation*>(pointer);
-            require(JKRHeap::getCurrentHeap() == self.owner && galaxy::compat::heap_allocation_enabled(), "main callback inherits submitting scene heap");
+            require(JKRHeap::getCurrentHeap() == self.owner && galaxy::compat::heap_allocation_enabled(),
+                    "main callback inherits submitting scene heap");
             self.result = new (32) unsigned char[295680];
             require(JKRHeap::findFromRoot(self.result) == self.owner, "real Mii-sized allocation belongs to scene");
         }
@@ -244,13 +260,15 @@ void main_dispatch_heap_context() {
     {
         galaxy::compat::HeapAllocationScope scope(main_heap);
         executor.update();
-        require(JKRHeap::getCurrentHeap() == main_heap && main_heap->getFreeSize() == main_free, "main owner heap restored without consuming its budget");
+        require(JKRHeap::getCurrentHeap() == main_heap && main_heap->getFreeSize() == main_free,
+                "main owner heap restored without consuming its budget");
     }
     producer.join();
     require(allocation.result && destroys == 1 && holders(executor) == 0, "scene callback completed once");
     delete[] static_cast<unsigned char*>(allocation.result);
     require(caller->getFreeSize() == caller_free, "scene payload released without leakage");
-    main_heap->destroy(); caller->destroy();
+    main_heap->destroy();
+    caller->destroy();
 }
 
 void idle_main_dispatch() {
@@ -271,7 +289,8 @@ void idle_main_dispatch() {
         executor.waitForEnd("idle-ordered");
     });
     until([&] { return idle_queued.load(); }, "idle callback publication");
-    require(!executor.mMainThreadExec->updateIdle() && !frame_calls && !idle_calls, "idle time neither runs nor reorders a frame-ordered head");
+    require(!executor.mMainThreadExec->updateIdle() && !frame_calls && !idle_calls,
+            "idle time neither runs nor reorders a frame-ordered head");
     executor.update();
     require(frame_calls == 1 && !idle_calls, "update keeps queue order");
     require(executor.mMainThreadExec->updateIdle() && idle_calls == 1, "idle head runs at idle time");
@@ -284,7 +303,10 @@ void idle_main_dispatch() {
 struct StepClock : galaxy::platform::VideoBackend {
     std::uint64_t now = 1000, sleeps = 0;
     std::uint64_t monotonic_ns() override { return now; }
-    void wait_until_ns(std::uint64_t deadline) override { now = deadline; ++sleeps; }
+    void wait_until_ns(std::uint64_t deadline) override {
+        now = deadline;
+        ++sleeps;
+    }
     void retrace(const galaxy::platform::VideoOutput&) override {}
 };
 void idle_retrace_wait() {
@@ -358,7 +380,8 @@ struct SuspendRequest {
     FunctionAsyncExecutor* executor;
     std::atomic<bool> resumed{false};
     void run() {
-        require(executor->getOSThread("suspend-self") == OSGetCurrentThread(), "reserved task identity available to its callback");
+        require(executor->getOSThread("suspend-self") == OSGetCurrentThread(),
+                "reserved task identity available to its callback");
         OSSuspendThread(OSGetCurrentThread());
         resumed = true;
     }
@@ -370,7 +393,8 @@ void named_suspend() {
     auto* thread = executor.getOSThread("suspend-self");
     require(thread, "named identity published before start returns");
     until([&] { return OSIsThreadSuspended(thread); }, "actual scene-style self suspension");
-    require(executor.getOSThread("suspend-self") == thread && !request.resumed, "suspended task retains name and identity");
+    require(executor.getOSThread("suspend-self") == thread && !request.resumed,
+            "suspended task retains name and identity");
     OSResumeThread(thread);
     executor.waitForEnd("suspend-self");
     require(request.resumed && !executor.getOSThread("suspend-self"), "named resume completes and releases worker");
@@ -387,7 +411,8 @@ void record_capacity() {
             executor.start(callback, 14, names[i].data());
             until([&] { return executor.isEnd(names[i].data()); }, "completed record retained until wait");
         }
-        require(holders(executor) == 256 && calls == 256 && destroys == 0, "typed record pool preserves original holder count at native size");
+        require(holders(executor) == 256 && calls == 256 && destroys == 0,
+                "typed record pool preserves original holder count at native size");
         for (auto& name : names) executor.waitForEnd(name.data());
         require(destroys == 256 && holders(executor) == 0, "all native record slots reclaimed");
         executor.start(callback, 14, "after-full");
@@ -419,13 +444,16 @@ void shutdown_pending() {
         TrackedFunctor callback(ShutdownRequest::run, &request, destroys);
         executor.start(callback, 14, "shutdown-worker");
         until([&] { return request.submitted.load(); }, "worker main callback queued before teardown");
-        until([&] {
-            const auto token = OSDisableInterrupts();
-            bool claimed = false;
-            for (auto* info : executor.mHolders) if (info->isSame("pending-shutdown")) claimed = info->mWaitClaimed;
-            OSRestoreInterrupts(token);
-            return claimed;
-        }, "worker owns a pending completion before teardown");
+        until(
+            [&] {
+                const auto token = OSDisableInterrupts();
+                bool claimed = false;
+                for (auto* info : executor.mHolders)
+                    if (info->isSame("pending-shutdown")) claimed = info->mWaitClaimed;
+                OSRestoreInterrupts(token);
+                return claimed;
+            },
+            "worker owns a pending completion before teardown");
     }
     require(callbacks == 0 && destroys == 2, "teardown cancels workers before reclaiming unexecuted main callbacks");
 }
@@ -452,12 +480,14 @@ void shutdown_submission_race() {
     executor->start(callback, 14, "shutdown-race");
     until([&] { return request.entered.load(); }, "owned worker waits before submission");
     std::thread release([&] {
-        until([&] {
-            const auto token = OSDisableInterrupts();
-            const bool stopping = executor->mStopping;
-            OSRestoreInterrupts(token);
-            return stopping;
-        }, "destructor publishes shutdown phase");
+        until(
+            [&] {
+                const auto token = OSDisableInterrupts();
+                const bool stopping = executor->mStopping;
+                OSRestoreInterrupts(token);
+                return stopping;
+            },
+            "destructor publishes shutdown phase");
         request.submit = true;
     });
     delete executor;
@@ -507,7 +537,10 @@ void ambiguous_background_failure() {
     std::thread producer([&] { executor.start(callback, 14, "ambiguous"); });
     producer.join();
 }
-void missing_wait_failure() { FunctionAsyncExecutor executor; executor.waitForEnd("never-submitted"); }
+void missing_wait_failure() {
+    FunctionAsyncExecutor executor;
+    executor.waitForEnd("never-submitted");
+}
 void duplicate_owner_failure() {
     FunctionAsyncExecutor executor;
     std::atomic<unsigned> calls{0}, destroys{0};
@@ -544,7 +577,8 @@ int main() {
     shutdown_pending();
     shutdown_submission_race();
     require(root->check() && stationed_heap->check() && root->getTotalFreeSize() == root_free &&
-            stationed_heap->getTotalFreeSize() == stationed_free, "all real executor records/functors/workers restore both heaps");
+                stationed_heap->getTotalFreeSize() == stationed_free,
+            "all real executor records/functors/workers restore both heaps");
     expect_abort(third_worker_failure, "third active worker request fails explicitly");
     expect_abort(main_queue_failure, "main queue saturation fails explicitly");
     expect_abort(record_pool_failure, "typed task pool exhaustion fails explicitly");

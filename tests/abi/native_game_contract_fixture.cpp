@@ -23,7 +23,5 @@ void sortSmall(s32 count, u32* values, s32* indices) {
         indices[i] = sorted[i].second;
     }
 }
-bool normalizeOrZero(TVec3f*) {
-    std::abort();
-}
+bool normalizeOrZero(TVec3f*) { std::abort(); }
 }

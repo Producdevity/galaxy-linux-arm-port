@@ -43,8 +43,7 @@ void put16(Buffer& b, std::size_t at, u16 v) {
     b.at(at + 1) = v;
 }
 void put32(Buffer& b, std::size_t at, u32 v) {
-    for (unsigned i = 0; i < 4; ++i)
-        b.at(at + i) = v >> (24 - 8 * i);
+    for (unsigned i = 0; i < 4; ++i) b.at(at + i) = v >> (24 - 8 * i);
 }
 Buffer yaz(u32 size, Buffer payload) {
     Buffer b(16);
@@ -79,8 +78,7 @@ Sample boundary(unsigned literals, unsigned distance, unsigned run) {
                     payload.push_back(((run - 2) << 4) | (offset >> 8));
                     payload.push_back(offset);
                 }
-                for (unsigned n = 0; n < run; ++n)
-                    s.expected.push_back(s.expected[s.expected.size() - distance]);
+                for (unsigned n = 0; n < run; ++n) s.expected.push_back(s.expected[s.expected.size() - distance]);
             }
         }
     }
@@ -120,8 +118,7 @@ struct Fixture {
         samples.push_back({"empty", {}, {}});
         samples.push_back({"yazempty", yaz(0, {}), {}});
         samples.push_back({"smallz", yaz(3, {0xe0, 'a', 'b', 'c'}), {'a', 'b', 'c'}});
-        for (unsigned i = 1; i <= 64; ++i)
-            samples.push_back(boundary(i, std::min<unsigned>(i, 3), 273));
+        for (unsigned i = 1; i <= 64; ++i) samples.push_back(boundary(i, std::min<unsigned>(i, 3), 273));
         samples.push_back(boundary(4096, 4096, 17));
         for (unsigned i = 100000; i < 131072; ++i) {
             const auto token = 16 + (i / 8) * 9 + 1 + i % 8;
@@ -156,8 +153,7 @@ struct Fixture {
         fst.insert(fst.end(), names.begin(), names.end());
     }
     ~Fixture() {
-        for (const auto& s : samples)
-            unlink((path + "/" + s.name).c_str());
+        for (const auto& s : samples) unlink((path + "/" + s.name).c_str());
         rmdir(path.c_str());
     }
 };
@@ -168,8 +164,7 @@ void* load(const std::string& path, JKRHeap* heap, bool decompress = true,
 void content_and_bounds(Fixture& fixture, JKRExpHeap* heap, bool small_buffer) {
     const auto before = heap->getTotalFreeSize();
     for (const auto& s : fixture.samples) {
-        if (s.name == "cancel" || (small_buffer && s.input.size() > 10000))
-            continue;
+        if (s.name == "cancel" || (small_buffer && s.input.size() > 10000)) continue;
         void* decoded = load("/" + s.name, heap);
         if (!s.valid) {
             require(!decoded, "malformed stream rejected");
@@ -256,8 +251,7 @@ void concurrency(JKRExpHeap* heap) {
                 ++completed;
             }
         });
-    for (auto& thread : threads)
-        thread.join();
+    for (auto& thread : threads) thread.join();
     require(completed == 80 && heap->getTotalFreeSize() == before, "parallel calls restore heap");
     DVDPause();
     std::atomic<bool> first_returned{false}, second_entered{false}, second_returned{false};
@@ -348,8 +342,7 @@ Buffer rarc(const std::vector<Sample>& samples) {
     for (std::size_t i = 0; i < samples.size(); ++i) {
         const auto p = table + i * 20;
         u16 hash = 0;
-        for (signed char c : samples[i].name)
-            hash = 3 * hash + c;
+        for (signed char c : samples[i].name) hash = 3 * hash + c;
         put16(b, p, i);
         put16(b, p + 2, hash);
         put32(b, p + 4, 0x11000000 | names[i]);
@@ -435,12 +428,14 @@ int main(int argc, char** argv) {
     auto* heap = JKRExpHeap::createRoot(arena.size(), false);
     require(heap, "root heap");
     JKRFileLoader::initializeVolumeList();
-    if ((argc >= 5 && !std::strcmp(argv[1], "--corpus")) || (argc >= 6 && !std::strcmp(argv[1], "--corpus-reference"))) {
+    if ((argc >= 5 && !std::strcmp(argv[1], "--corpus")) ||
+        (argc >= 6 && !std::strcmp(argv[1], "--corpus-reference"))) {
         corpus(heap, argc, argv, !std::strcmp(argv[1], "--corpus-reference"));
         heap->destroy();
         return 0;
     }
-    require(argc == 1, "usage: ripper test [--corpus FST FILES /paths...] or [--corpus-reference FST FILES REFERENCES /paths...]");
+    require(argc == 1,
+            "usage: ripper test [--corpus FST FILES /paths...] or [--corpus-reference FST FILES REFERENCES /paths...]");
     Fixture fixture;
     galaxy::platform::DiscFilesystem filesystem(galaxy::assets::Bytes(fixture.fst), fixture.path.c_str());
     galaxy::platform::start_native_dvd(filesystem);

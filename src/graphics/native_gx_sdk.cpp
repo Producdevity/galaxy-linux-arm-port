@@ -68,14 +68,23 @@ class RegistryMutex {
 public:
     void lock() {
         const auto self = std::this_thread::get_id();
-        if (owner_.load(std::memory_order_relaxed) == self) { ++depth_; return; }
+        if (owner_.load(std::memory_order_relaxed) == self) {
+            ++depth_;
+            return;
+        }
         const auto ticket = next_.fetch_add(1, std::memory_order_relaxed);
         std::chrono::steady_clock::time_point deadline{};
         for (unsigned spins = 0; serving_.load(std::memory_order_acquire) != ticket;) {
-            if (++spins % 256) { relax(); continue; }
+            if (++spins % 256) {
+                relax();
+                continue;
+            }
             const auto now = std::chrono::steady_clock::now();
             if (deadline == std::chrono::steady_clock::time_point{}) deadline = now + spin_limit;
-            else if (now >= deadline) { sleep_until_served(ticket); break; }
+            else if (now >= deadline) {
+                sleep_until_served(ticket);
+                break;
+            }
         }
         owner_.store(self, std::memory_order_relaxed);
         depth_ = 1;
@@ -89,6 +98,7 @@ public:
             served_.notify_all();
         }
     }
+
 private:
     static constexpr std::chrono::microseconds spin_limit{50};
     static void relax() {
@@ -112,7 +122,9 @@ private:
 };
 }
 
-extern "C" { GXData* const __GXData = &sdk_data; }
+extern "C" {
+GXData* const __GXData = &sdk_data;
+}
 
 namespace galaxy::gx {
 using starlet::gx::Decoder;
@@ -123,17 +135,24 @@ using starlet::gx::TextureCopy;
 
 namespace {
 const char* error_name(NativeError error) noexcept {
-    constexpr const char* names[]{"none", "invalid source", "overlapping source", "source limit", "token exhausted",
-        "missing source", "wrong encoding", "unsupported state", "recording state", "recording overflow",
+    constexpr const char* names[]{
+        "none",           "invalid source",  "overlapping source",  "source limit",    "token exhausted",
+        "missing source", "wrong encoding",  "unsupported state",   "recording state", "recording overflow",
         "reentrant call", "decoder failure", "processing exception"};
     return names[std::size_t(error)];
 }
 }
 // Loading threads register the sources of objects they create (fur, flags) as well.
-NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return object_context().register_source(data, bytes, encoding); }
-std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) { return object_context().share_source(data, bytes, encoding); }
+NativeSource register_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) {
+    return object_context().register_source(data, bytes, encoding);
+}
+std::shared_ptr<const NativeSource> share_bound_source(const void* data, std::size_t bytes, SourceEncoding encoding) {
+    return object_context().share_source(data, bytes, encoding);
+}
 // Scene initialization creates render-target textures on its loading thread.
-NativeSource register_bound_texture_storage(void* data, std::size_t bytes) { return object_context().register_texture_storage(data, bytes); }
+NativeSource register_bound_texture_storage(void* data, std::size_t bytes) {
+    return object_context().register_texture_storage(data, bytes);
+}
 FramebufferView bound_framebuffer(const void* data) { return current().framebuffer(data); }
 bool bound_bloom_available() { return current().bloom_available(); }
 bool bound_bloom_open() { return current().bloom_open(); }
@@ -172,21 +191,30 @@ struct SourceRegistry {
     // it covers.
     class ChunkIndex {
     public:
-        struct Entry { std::uintptr_t begin; std::size_t bytes; Regions::iterator region; };
+        struct Entry {
+            std::uintptr_t begin;
+            std::size_t bytes;
+            Regions::iterator region;
+        };
         void insert(std::uintptr_t begin, std::size_t bytes, Regions::iterator region) {
             try {
                 for (auto chunk = begin >> shift; chunk <= (begin + bytes - 1) >> shift; ++chunk) {
                     auto& list = chunks_[chunk];
-                    list.insert(std::upper_bound(list.begin(), list.end(), begin, starts_after), {begin, bytes, region});
+                    list.insert(std::upper_bound(list.begin(), list.end(), begin, starts_after),
+                                {begin, bytes, region});
                 }
-            } catch (...) { erase(begin, bytes); throw; }
+            } catch (...) {
+                erase(begin, bytes);
+                throw;
+            }
         }
         void erase(std::uintptr_t begin, std::size_t bytes) {
             for (auto chunk = begin >> shift; chunk <= (begin + bytes - 1) >> shift; ++chunk) {
                 const auto found = chunks_.find(chunk);
                 if (found == chunks_.end()) continue;
                 auto& list = found->second;
-                list.erase(std::remove_if(list.begin(), list.end(), [begin](const Entry& entry) { return entry.begin == begin; }),
+                list.erase(std::remove_if(list.begin(), list.end(),
+                                          [begin](const Entry& entry) { return entry.begin == begin; }),
                            list.end());
                 if (list.empty()) chunks_.erase(found);
             }
@@ -218,6 +246,7 @@ struct SourceRegistry {
             }
             return false;
         }
+
     private:
         static constexpr unsigned shift = 12;
         static bool starts_after(std::uintptr_t key, const Entry& entry) { return key < entry.begin; }
@@ -236,7 +265,10 @@ struct SourceRegistry {
     }
     Regions::iterator native_overlap(std::uintptr_t pointer, std::size_t bytes) {
         auto result = regions.end();
-        by_pointer.overlapping(pointer, bytes, [&](Regions::iterator region) { result = region; return true; });
+        by_pointer.overlapping(pointer, bytes, [&](Regions::iterator region) {
+            result = region;
+            return true;
+        });
         return result;
     }
     std::size_t bytes = 0;
@@ -250,7 +282,10 @@ struct SourceRegistry {
     std::atomic<std::uint64_t> removals{0};
     std::atomic<std::uint64_t> additions{0};
     const std::uint64_t id = next_id();
-    static std::uint64_t next_id() { static std::atomic<std::uint64_t> next{1}; return next.fetch_add(1); }
+    static std::uint64_t next_id() {
+        static std::atomic<std::uint64_t> next{1};
+        return next.fetch_add(1);
+    }
     std::uint64_t reserve_tokens(std::uint64_t reserved) {
         const auto fit = free_by_size.lower_bound(reserved);
         if (fit == free_by_size.end()) {
@@ -270,7 +305,10 @@ struct SourceRegistry {
     void erase_free(std::map<std::uint64_t, std::uint64_t>::iterator range) {
         const auto sizes = free_by_size.equal_range(range->second);
         for (auto it = sizes.first; it != sizes.second; ++it)
-            if (it->second == range->first) { free_by_size.erase(it); break; }
+            if (it->second == range->first) {
+                free_by_size.erase(it);
+                break;
+            }
         free_by_start.erase(range);
     }
     void release_tokens(std::uint64_t token, std::uint64_t reserved) {
@@ -307,7 +345,9 @@ NativeSource::NativeSource(std::weak_ptr<SourceRegistry> registry, std::uint32_t
     : registry_(std::move(registry)), token_(token) {}
 NativeSource::~NativeSource() { reset(); }
 NativeSource::NativeSource(NativeSource&& other) noexcept
-    : registry_(std::move(other.registry_)), token_(other.token_) { other.token_ = 0; }
+    : registry_(std::move(other.registry_)), token_(other.token_) {
+    other.token_ = 0;
+}
 NativeSource& NativeSource::operator=(NativeSource&& other) noexcept {
     if (this != &other) {
         reset();
@@ -337,9 +377,15 @@ void NativeSource::reset() noexcept {
             if (found->second.writable) {
                 // The tokens return to the free list only once the renderer has been told, so it
                 // cannot release a resident copy made through a reused token.
-                try { registry->released_writable.emplace_back(found->first, found->second.size); } catch (...) {}
+                try {
+                    registry->released_writable.emplace_back(found->first, found->second.size);
+                } catch (...) {
+                }
             } else {
-                try { registry->release_tokens(found->first, reserved_tokens(found->second.size)); } catch (...) {}
+                try {
+                    registry->release_tokens(found->first, reserved_tokens(found->second.size));
+                } catch (...) {
+                }
             }
             registry->shared.erase(pointer);
             registry->by_pointer.erase(pointer, found->second.size);
@@ -371,7 +417,12 @@ struct NativeGx::Impl {
     EfbAlphaFillBackend* alpha_fill = nullptr;
     DisplayCopyBackend* display_copy = nullptr;
     TextureCopyBackend* texture_copy = nullptr;
-    struct Framebuffer { std::uint8_t* data; std::size_t capacity; unsigned width=0,height=0; std::size_t stride=0; };
+    struct Framebuffer {
+        std::uint8_t* data;
+        std::size_t capacity;
+        unsigned width = 0, height = 0;
+        std::size_t stride = 0;
+    };
     std::vector<Framebuffer> framebuffers;
     struct ForwardSink final : CommandSink {
         NativeGx& context;
@@ -386,8 +437,14 @@ struct NativeGx::Impl {
         bool draw(const State& state, const Draw& command, MemoryReader& memory) override {
             auto& registry = *context.impl_->registry;
             registry.borrow();
-            struct DrawScope { bool& active; SourceRegistry& registry; ~DrawScope() { active = false; registry.return_borrow(); } }
-                scope{context.impl_->drawing, registry};
+            struct DrawScope {
+                bool& active;
+                SourceRegistry& registry;
+                ~DrawScope() {
+                    active = false;
+                    registry.return_borrow();
+                }
+            } scope{context.impl_->drawing, registry};
             context.impl_->drawing = true;
             return destination.draw(state, command, memory) && !failed();
         }
@@ -395,16 +452,18 @@ struct NativeGx::Impl {
             return destination.bp_write(state, address, value) && !failed();
         }
         bool observes_bp(std::uint8_t address) const override { return destination.observes_bp(address); }
-        bool invalidate_vertices() override {
-            return destination.invalidate_vertices() && !failed();
-        }
+        bool invalidate_vertices() override { return destination.invalidate_vertices() && !failed(); }
     } forward;
     Decoder decoder;
     std::atomic<NativeError> error{NativeError::none};
-    struct StartupSource { const void* data; std::size_t size; NativeSource lease; };
+    struct StartupSource {
+        const void* data;
+        std::size_t size;
+        NativeSource lease;
+    };
     std::vector<StartupSource> startup_sources;
     alignas(8) GXFifoObj startup_fifo{};
-    std::array<std::uint16_t,5> poke{};
+    std::array<std::uint16_t, 5> poke{};
     GXData cache{};
     GXData saved{};
     // FIFO bytes written since the last decoder submission; the first staged_used bytes are
@@ -422,7 +481,12 @@ struct NativeGx::Impl {
     bool texture_initialized = false;
     bool bound = false, forgiving = false;
     // The decode thread fills in the snapshot indices before the next drain completes.
-    struct DeferredSync { std::uint16_t token; std::shared_ptr<int> snapshot; GXDrawSyncCallback callback; std::uint64_t frame; };
+    struct DeferredSync {
+        std::uint16_t token;
+        std::shared_ptr<int> snapshot;
+        GXDrawSyncCallback callback;
+        std::uint64_t frame;
+    };
     std::deque<DeferredSync> deferred_syncs;
     // Worker mode: one decode thread owns the backends and runs staged FIFO bytes and backend
     // operations in submission order; the owner thread only stages.
@@ -446,19 +510,23 @@ struct NativeGx::Impl {
     }
 };
 
-NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear, DisplayCopyBackend* copy, TextureCopyBackend* texture_copy, EfbPeekBackend* peek)
+NativeGx::NativeGx(CommandSink& sink, NativeLimits limits, GpuCompletionBackend* completion, EfbClearBackend* clear,
+                   DisplayCopyBackend* copy, TextureCopyBackend* texture_copy, EfbPeekBackend* peek)
     : impl_(std::make_unique<Impl>(*this, sink, limits, completion)) {
-    impl_->registry->before_release = [this] { if (impl_->threaded) drain(); else submit_staged(); };
+    impl_->registry->before_release = [this] {
+        if (impl_->threaded) drain();
+        else submit_staged();
+    };
     impl_->clear = clear;
     impl_->display_copy = copy;
     impl_->texture_copy = texture_copy;
     impl_->peek = peek;
-    if (!limits.max_sources || !limits.max_source_bytes || !limits.max_recording_bytes ||
-        limits.token_end <= 32 || limits.token_end > 0x40000000 || (limits.token_end & 31)) {
+    if (!limits.max_sources || !limits.max_source_bytes || !limits.max_recording_bytes || limits.token_end <= 32 ||
+        limits.token_end > 0x40000000 || (limits.token_end & 31)) {
         fail(NativeError::invalid_source);
     }
 }
-void NativeGx::clear_efb(int x, int y, int width, int height, std::array<std::uint8_t,4> color) {
+void NativeGx::clear_efb(int x, int y, int width, int height, std::array<std::uint8_t, 4> color) {
     if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid EFB clear boundary");
     if (!impl_->clear) throw std::logic_error("native EFB clear backend required");
     galaxy::compat::HostAllocationScope host;
@@ -474,43 +542,49 @@ void NativeGx::clear_efb(int x, int y, int width, int height, std::array<std::ui
     backend([&] { impl_->clear->clear_efb(plan); }, false);
 }
 void NativeGx::backend(std::function<void()> call, bool wait) {
-    if (impl_->threaded) { if (wait) run_sync(call); else post(std::move(call)); return; }
+    if (impl_->threaded) {
+        if (wait) run_sync(call);
+        else post(std::move(call));
+        return;
+    }
     close_window();
     impl_->dispatching = true;
-    try { call(); } catch (...) { impl_->dispatching = false; fail(NativeError::processing_exception); open_window(); throw; }
+    try {
+        call();
+    } catch (...) {
+        impl_->dispatching = false;
+        fail(NativeError::processing_exception);
+        open_window();
+        throw;
+    }
     impl_->dispatching = false;
     open_window();
 }
-void NativeGx::register_framebuffer(void *data, std::size_t capacity) {
-    if (!impl_->bound || !enter_sdk() || recording())
-        throw std::logic_error("invalid native XFB registration");
+void NativeGx::register_framebuffer(void* data, std::size_t capacity) {
+    if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid native XFB registration");
     if (!pointer_range(data, capacity) || (reinterpret_cast<std::uintptr_t>(data) & 31) || (capacity & 31) ||
         capacity > 1024 * 1024)
         throw std::invalid_argument("invalid native XFB storage");
     galaxy::compat::HostAllocationScope host;
     const auto pointer = reinterpret_cast<std::uintptr_t>(data);
-    for (const auto &f : impl_->framebuffers) {
-        if (f.data == data && f.capacity == capacity)
-            return;
+    for (const auto& f : impl_->framebuffers) {
+        if (f.data == data && f.capacity == capacity) return;
         const auto base = reinterpret_cast<std::uintptr_t>(f.data);
         if (pointer < base + f.capacity && base < pointer + capacity)
             throw std::invalid_argument("overlapping native XFB storage");
     }
-    if (impl_->framebuffers.size() == 3)
-        throw std::runtime_error("native XFB buffer limit exceeded");
-    impl_->framebuffers.push_back({static_cast<std::uint8_t *>(data), capacity});
+    if (impl_->framebuffers.size() == 3) throw std::runtime_error("native XFB buffer limit exceeded");
+    impl_->framebuffers.push_back({static_cast<std::uint8_t*>(data), capacity});
 }
-FramebufferView NativeGx::framebuffer(const void *data) const {
+FramebufferView NativeGx::framebuffer(const void* data) const {
     if (!impl_->bound || impl_->decode_thread != std::this_thread::get_id() || error() != NativeError::none)
         throw std::logic_error("invalid native XFB access");
-    for (const auto &f : impl_->framebuffers)
-        if (f.data == data && f.width)
-            return {{f.data, f.capacity}, f.width, f.height, f.stride};
+    for (const auto& f : impl_->framebuffers)
+        if (f.data == data && f.width) return {{f.data, f.capacity}, f.width, f.height, f.stride};
     throw std::runtime_error("VI framebuffer has no completed native display copy");
 }
 std::uint32_t NativeGx::peek_efb(std::uint16_t x, std::uint16_t y, const std::uint32_t* output, bool color) {
-    if (!impl_->bound || !enter_sdk() || recording())
-        throw std::logic_error("invalid native EFB-read boundary");
+    if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid native EFB-read boundary");
     if (!output || x >= 640 || y >= 456) throw std::invalid_argument("invalid native EFB-read destination");
     auto* peek = impl_->peek;
     if (!peek) throw std::logic_error("native EFB-read backend required");
@@ -518,7 +592,8 @@ std::uint32_t NativeGx::peek_efb(std::uint16_t x, std::uint16_t y, const std::ui
     // A deferred callback reads its ready snapshot here, not after the decode thread.
     if (impl_->running_syncs && impl_->sync_snapshot >= 0 &&
         (color ? peek->peek_color_snapshot(impl_->sync_snapshot, x, y, value)
-               : peek->peek_depth_snapshot(impl_->sync_snapshot, x, y, value))) return value;
+               : peek->peek_depth_snapshot(impl_->sync_snapshot, x, y, value)))
+        return value;
     galaxy::compat::HostAllocationScope host;
     __GXSetDirtyState();
     if (!finish()) throw std::runtime_error("native GX stream failed before EFB read");
@@ -542,20 +617,16 @@ void NativeGx::peek_color(std::uint16_t x, std::uint16_t y, std::uint32_t* outpu
     default: *output = value;
     }
 }
-void NativeGx::copy_display(void *destination, bool clear) {
-    if (!impl_->bound || !enter_sdk() || recording())
-        throw std::logic_error("invalid native display-copy boundary");
+void NativeGx::copy_display(void* destination, bool clear) {
+    if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid native display-copy boundary");
     run_deferred_syncs();
-    if (!impl_->display_copy)
-        throw std::logic_error("native display-copy backend required");
+    if (!impl_->display_copy) throw std::logic_error("native display-copy backend required");
     galaxy::compat::HostAllocationScope host;
     auto found = std::find_if(impl_->framebuffers.begin(), impl_->framebuffers.end(),
-                              [&](const auto &f) { return f.data == destination; });
-    if (found == impl_->framebuffers.end())
-        throw std::invalid_argument("unregistered display-copy destination");
+                              [&](const auto& f) { return f.data == destination; });
+    if (found == impl_->framebuffers.end()) throw std::invalid_argument("unregistered display-copy destination");
     __GXSetDirtyState();
-    if (!finish())
-        throw std::runtime_error("native GX command stream failed before display copy");
+    if (!finish()) throw std::runtime_error("native GX command stream failed before display copy");
     auto* framebuffer = &*found;
     auto copy = [this, framebuffer](const DisplayCopy& plan) {
         impl_->display_copy->copy_display(plan, framebuffer->data, framebuffer->capacity);
@@ -574,8 +645,9 @@ void NativeGx::copy_display(void *destination, bool clear) {
             copy(plan);
         });
     } else {
-        const auto plan = plan_display_copy(
-            impl_->decoder.state(), {sdk_data.cpDispSrc, sdk_data.cpDispSize, sdk_data.cpDispStride, sdk_data.cpDisp}, clear);
+        const auto plan =
+            plan_display_copy(impl_->decoder.state(),
+                              {sdk_data.cpDispSrc, sdk_data.cpDispSize, sdk_data.cpDispStride, sdk_data.cpDisp}, clear);
         if (display_copy_bytes(plan) > found->capacity)
             throw std::invalid_argument("display copy exceeds registered XFB");
         backend([&] { copy(plan); }, false);
@@ -584,8 +656,7 @@ void NativeGx::copy_display(void *destination, bool clear) {
 }
 void NativeGx::copy_texture(void* destination, bool clear) {
     std::unique_lock<RegistryMutex> lock(impl_->registry->mutex);
-    if (!impl_->bound || !enter_sdk() || recording())
-        throw std::logic_error("invalid native texture-copy boundary");
+    if (!impl_->bound || !enter_sdk() || recording()) throw std::logic_error("invalid native texture-copy boundary");
     if (!impl_->texture_copy) throw std::logic_error("native texture-copy backend required");
     galaxy::compat::HostAllocationScope host;
     const auto address = reinterpret_cast<std::uintptr_t>(destination);
@@ -619,12 +690,17 @@ void NativeGx::copy_texture(void* destination, bool clear) {
         });
         return;
     }
-    const auto plan = plan_texture_copy(impl_->decoder.state(),
-        {sdk_data.cpTexSrc,sdk_data.cpTexSize,sdk_data.cpTexStride,sdk_data.cpTex,sdk_data.cpTexZ != 0},clear);
-    if (texture_copy_bytes(plan) > capacity)
-        throw std::invalid_argument("texture copy exceeds registered storage");
+    const auto plan = plan_texture_copy(
+        impl_->decoder.state(),
+        {sdk_data.cpTexSrc, sdk_data.cpTexSize, sdk_data.cpTexStride, sdk_data.cpTex, sdk_data.cpTexZ != 0}, clear);
+    if (texture_copy_bytes(plan) > capacity) throw std::invalid_argument("texture copy exceeds registered storage");
     ++impl_->registry->reading;
-    try { backend([&] { copy(plan); }, false); } catch (...) { --impl_->registry->reading; throw; }
+    try {
+        backend([&] { copy(plan); }, false);
+    } catch (...) {
+        --impl_->registry->reading;
+        throw;
+    }
     --impl_->registry->reading;
 }
 void NativeGx::set_bloom_backend(EfbBloomBackend* backend) {
@@ -654,7 +730,8 @@ void NativeGx::end_bloom(const EfbBloom& bloom) {
 void NativeGx::set_alpha_fill_backend(EfbAlphaFillBackend* backend) { impl_->alpha_fill = backend; }
 bool NativeGx::fills_by_alpha() const { return impl_->alpha_fill && impl_->alpha_fill->fills_by_alpha(); }
 void NativeGx::fill_by_alpha(const EfbAlphaFill& fill) {
-    if (!impl_->bound || !enter_sdk() || recording() || !fills_by_alpha()) throw std::logic_error("invalid native alpha fill boundary");
+    if (!impl_->bound || !enter_sdk() || recording() || !fills_by_alpha())
+        throw std::logic_error("invalid native alpha fill boundary");
     galaxy::compat::HostAllocationScope host;
     __GXSetDirtyState();
     if (!finish()) throw std::runtime_error("native GX command stream failed before an alpha fill");
@@ -662,11 +739,15 @@ void NativeGx::fill_by_alpha(const EfbAlphaFill& fill) {
 }
 GXDrawSyncCallback NativeGx::set_draw_sync_callback(GXDrawSyncCallback callback) {
     if (!enter_sdk() || recording()) throw std::logic_error("invalid draw-sync callback registration");
-    const auto previous = impl_->draw_sync; impl_->draw_sync = callback; return previous;
+    const auto previous = impl_->draw_sync;
+    impl_->draw_sync = callback;
+    return previous;
 }
 GXDrawDoneCallback NativeGx::set_draw_done_callback(GXDrawDoneCallback callback) {
     if (!enter_sdk() || recording()) throw std::logic_error("invalid draw-done callback registration");
-    const auto previous = impl_->draw_done; impl_->draw_done = callback; return previous;
+    const auto previous = impl_->draw_done;
+    impl_->draw_done = callback;
+    return previous;
 }
 void NativeGx::wait_until_gpu_idle() {
     if (!impl_->bound || !enter_sdk() || recording())
@@ -702,27 +783,40 @@ void NativeGx::run_deferred_syncs(bool all) {
     while (count < syncs.size() && (all || syncs[count].frame + delay <= impl_->frame)) {
         const int snapshot = *syncs[count].snapshot;
         if (!all && impl_->threaded && impl_->frame - syncs[count].frame < 6 && impl_->peek &&
-            (snapshot == -2 || (snapshot >= 0 && !impl_->peek->snapshot_ready(snapshot)))) break;
+            (snapshot == -2 || (snapshot >= 0 && !impl_->peek->snapshot_ready(snapshot))))
+            break;
         ++count;
     }
     if (!count) return;
     // Snapshot indices of queued syncs are known once the decode thread reached them.
-    for (std::size_t i = 0; i < count; ++i) if (*syncs[i].snapshot == -2) { drain(); break; }
+    for (std::size_t i = 0; i < count; ++i)
+        if (*syncs[i].snapshot == -2) {
+            drain();
+            break;
+        }
     impl_->running_syncs = true;
     std::vector<int> taken;
-    struct Scope { NativeGx& gx; std::size_t count; std::vector<int>& taken; ~Scope() {
-        gx.impl_->running_syncs = false;
-        gx.impl_->sync_snapshot = -1;
-        auto& syncs = gx.impl_->deferred_syncs;
-        syncs.erase(syncs.begin(), syncs.begin() + static_cast<std::ptrdiff_t>(count));
-        auto* peek = gx.impl_->peek;
-        try {
-            gx.backend([peek, indices = taken] {
-                peek->select_snapshot(-1);
-                for (const auto index : indices) peek->release_snapshot(index);
-            }, false);
-        } catch (...) {}
-    } } scope{*this, count, taken};
+    struct Scope {
+        NativeGx& gx;
+        std::size_t count;
+        std::vector<int>& taken;
+        ~Scope() {
+            gx.impl_->running_syncs = false;
+            gx.impl_->sync_snapshot = -1;
+            auto& syncs = gx.impl_->deferred_syncs;
+            syncs.erase(syncs.begin(), syncs.begin() + static_cast<std::ptrdiff_t>(count));
+            auto* peek = gx.impl_->peek;
+            try {
+                gx.backend(
+                    [peek, indices = taken] {
+                        peek->select_snapshot(-1);
+                        for (const auto index : indices) peek->release_snapshot(index);
+                    },
+                    false);
+            } catch (...) {
+            }
+        }
+    } scope{*this, count, taken};
     // Callbacks see the EFB depth as of their token, one to six frames later than on the console:
     // the game only reads these results on later frames.
     for (std::size_t i = 0; i < count; ++i) {
@@ -810,7 +904,8 @@ void report_ignored(NativeError error, const TextureShape* texture) noexcept {
 void NativeGx::fail(NativeError error, const TextureShape* texture) noexcept {
     // Earlier staged commands fail first, as they would have when written.
     if (this->error() == NativeError::none && !impl_->dispatching && !impl_->threaded &&
-        std::this_thread::get_id() == impl_->thread) submit_staged();
+        std::this_thread::get_id() == impl_->thread)
+        submit_staged();
     if (this->error() != NativeError::none) return;
     if (impl_->forgiving && (error == NativeError::invalid_source || error == NativeError::missing_source ||
                              error == NativeError::wrong_encoding)) {
@@ -838,7 +933,8 @@ const Status& NativeGx::decoder_status() const {
 }
 const State& NativeGx::state() const {
     auto* self = const_cast<NativeGx*>(this);
-    if (impl_->threaded) self->drain(); else self->submit_staged();
+    if (impl_->threaded) self->drain();
+    else self->submit_staged();
     return impl_->decoder.state();
 }
 std::size_t NativeGx::source_count() const {
@@ -858,38 +954,59 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
     auto& registry = *impl_->registry;
     // Reentrancy is owner-thread state; loading threads only need a healthy context.
     if (std::this_thread::get_id() == impl_->thread && (impl_->dispatching || registry.reading)) {
-        fail(NativeError::reentrant_call); return {};
+        fail(NativeError::reentrant_call);
+        return {};
     }
-    const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
-        (encoding == SourceEncoding::native_u32 || encoding == SourceEncoding::native_f32 ? 4u : 1u);
+    const auto unit =
+        encoding == SourceEncoding::native_u16
+            ? 2u
+            : (encoding == SourceEncoding::native_u32 || encoding == SourceEncoding::native_f32 ? 4u : 1u);
     if (!pointer_range(source, bytes) || bytes % unit ||
         (encoding != SourceEncoding::canonical_big_endian && encoding != SourceEncoding::native_u16 &&
          encoding != SourceEncoding::native_u32 && encoding != SourceEncoding::native_f32)) {
-        fail(NativeError::invalid_source); return {};
+        fail(NativeError::invalid_source);
+        return {};
     }
     const auto begin = reinterpret_cast<std::uintptr_t>(source);
     const auto overlap = registry.native_overlap(begin, bytes);
     if (overlap != registry.regions.end()) {
-        fail(NativeError::overlapping_source); return {};
+        fail(NativeError::overlapping_source);
+        return {};
     }
     if (registry.regions.size() >= impl_->limits.max_sources ||
         bytes > impl_->limits.max_source_bytes - registry.bytes) {
-        fail(NativeError::source_limit); return {};
+        fail(NativeError::source_limit);
+        return {};
     }
-    if (bytes > impl_->limits.token_end) { fail(NativeError::token_exhausted); return {}; }
+    if (bytes > impl_->limits.token_end) {
+        fail(NativeError::token_exhausted);
+        return {};
+    }
     const auto reserved = reserved_tokens(bytes);
     const bool fits = registry.free_by_size.lower_bound(reserved) != registry.free_by_size.end() ||
                       reserved <= impl_->limits.token_end - registry.next;
-    if (!fits) { fail(NativeError::token_exhausted); return {}; }
+    if (!fits) {
+        fail(NativeError::token_exhausted);
+        return {};
+    }
     const auto token = static_cast<std::uint32_t>(registry.reserve_tokens(reserved));
     try {
-        const auto region = registry.regions.emplace(token, SourceRegistry::Region{
-            static_cast<const std::uint8_t*>(source), bytes, encoding, nullptr, ++registry.generations}).first;
+        const auto region = registry.regions
+                                .emplace(token, SourceRegistry::Region{static_cast<const std::uint8_t*>(source), bytes,
+                                                                       encoding, nullptr, ++registry.generations})
+                                .first;
         try {
             registry.by_pointer.insert(begin, bytes, region);
-            try { registry.by_token.insert(token, bytes, region); }
-            catch (...) { registry.by_pointer.erase(begin, bytes); throw; }
-        } catch (...) { registry.regions.erase(region); throw; }
+            try {
+                registry.by_token.insert(token, bytes, region);
+            } catch (...) {
+                registry.by_pointer.erase(begin, bytes);
+                throw;
+            }
+        } catch (...) {
+            registry.regions.erase(region);
+            throw;
+        }
     } catch (...) {
         registry.release_tokens(token, reserved);
         fail(NativeError::processing_exception);
@@ -902,30 +1019,35 @@ NativeSource NativeGx::register_source(const void* source, std::size_t bytes, So
 
 NativeSource NativeGx::register_texture_storage(void* data, std::size_t bytes) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    if (!pointer_range(data,bytes) || (reinterpret_cast<std::uintptr_t>(data) & 31) || (bytes & 31)) {
-        fail(NativeError::invalid_source); return {};
+    if (!pointer_range(data, bytes) || (reinterpret_cast<std::uintptr_t>(data) & 31) || (bytes & 31)) {
+        fail(NativeError::invalid_source);
+        return {};
     }
-    auto lease = register_source(data,bytes,SourceEncoding::canonical_big_endian);
+    auto lease = register_source(data, bytes, SourceEncoding::canonical_big_endian);
     if (lease) impl_->registry->regions.at(lease.token()).writable = static_cast<std::uint8_t*>(data);
     return lease;
 }
 
-std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std::size_t bytes, SourceEncoding encoding) {
+std::shared_ptr<const NativeSource> NativeGx::share_source(const void* data, std::size_t bytes,
+                                                           SourceEncoding encoding) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     galaxy::compat::HostAllocationScope allocations;
     if (error() != NativeError::none) return {};
     if (std::this_thread::get_id() == impl_->thread && (impl_->dispatching || impl_->registry->reading)) {
-        fail(NativeError::reentrant_call); return {};
+        fail(NativeError::reentrant_call);
+        return {};
     }
     const auto key = reinterpret_cast<std::uintptr_t>(data);
     const auto found = impl_->registry->shared.find(key);
-    if (found != impl_->registry->shared.end()) if (auto lease = found->second.lock()) {
-        const auto region = impl_->registry->at_address(lease->token());
-        if (region != impl_->registry->regions.end() && region->first == lease->token() &&
-            bytes <= region->second.size && region->second.encoding == encoding)
-            return lease;
-        fail(NativeError::overlapping_source); return {};
-    }
+    if (found != impl_->registry->shared.end())
+        if (auto lease = found->second.lock()) {
+            const auto region = impl_->registry->at_address(lease->token());
+            if (region != impl_->registry->regions.end() && region->first == lease->token() &&
+                bytes <= region->second.size && region->second.encoding == encoding)
+                return lease;
+            fail(NativeError::overlapping_source);
+            return {};
+        }
     auto lease = register_source(data, bytes, encoding);
     if (!lease) return {};
     auto result = std::make_shared<NativeSource>(std::move(lease));
@@ -939,21 +1061,22 @@ ByteView NativeGx::view(std::uint32_t address, std::size_t bytes) {
     if (found == impl_->registry->regions.end()) return {};
     const auto& region = found->second;
     const auto offset = std::size_t{address - found->first};
-    if (region.encoding != SourceEncoding::canonical_big_endian ||
-        offset > region.size || bytes > region.size - offset) return {};
+    if (region.encoding != SourceEncoding::canonical_big_endian || offset > region.size || bytes > region.size - offset)
+        return {};
     return {region.data + offset, bytes};
 }
 
 MemoryArrayView NativeGx::array_view(std::uint32_t address) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
-    if (error() != NativeError::none || !impl_->drawing ||
-        impl_->decode_thread != std::this_thread::get_id()) return {};
+    if (error() != NativeError::none || !impl_->drawing || impl_->decode_thread != std::this_thread::get_id())
+        return {};
     const auto found = impl_->registry->at_address(address);
     if (found == impl_->registry->regions.end()) return {};
     const auto& region = found->second;
     const auto offset = std::size_t{address - found->first};
-    const auto unit = region.encoding == SourceEncoding::canonical_big_endian ? 0u :
-        region.encoding == SourceEncoding::native_u16 ? 2u : 4u;
+    const auto unit = region.encoding == SourceEncoding::canonical_big_endian ? 0u
+                      : region.encoding == SourceEncoding::native_u16         ? 2u
+                                                                              : 4u;
     if (offset >= region.size || (unit && offset % unit)) return {};
     // ForwardSink holds a borrow until the draw callback returns.
     MemoryArrayView array{{region.data + offset, region.size - offset}, static_cast<std::uint8_t>(unit)};
@@ -963,7 +1086,10 @@ MemoryArrayView NativeGx::array_view(std::uint32_t address) {
 ByteView NativeGx::begin_borrow(std::uint32_t address, std::size_t bytes) {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     const auto found = view(address, bytes);
-    if (found.data && found.size == bytes) { ++impl_->registry->borrowers; return found; }
+    if (found.data && found.size == bytes) {
+        ++impl_->registry->borrowers;
+        return found;
+    }
     return {};
 }
 void NativeGx::end_borrow() { impl_->registry->return_borrow(); }
@@ -1035,37 +1161,54 @@ bool NativeGx::copy(std::uint32_t address, std::uint8_t* output, std::size_t byt
 bool NativeGx::retain_startup_source(const void* data, std::size_t size) {
     galaxy::compat::HostAllocationScope platform_allocations;
     if (!enter_sdk()) return false;
-    for (const auto& source:impl_->startup_sources)
-        if (source.data==data && source.size==size) return true;
-    auto lease=register_source(data,size,SourceEncoding::canonical_big_endian);
+    for (const auto& source : impl_->startup_sources)
+        if (source.data == data && source.size == size) return true;
+    auto lease = register_source(data, size, SourceEncoding::canonical_big_endian);
     if (!lease) return false;
-    impl_->startup_sources.push_back({data,size,std::move(lease)});
+    impl_->startup_sources.push_back({data, size, std::move(lease)});
     return true;
 }
 GXFifoObj* NativeGx::initialize_startup_fifo(void* data, std::uint32_t size) {
     if (!enter_sdk()) return nullptr;
-    if (recording()) {fail(NativeError::recording_state);return nullptr;}
-    if (!pointer_range(data,size) || (reinterpret_cast<std::uintptr_t>(data)&31) ||
-        size<0x10000 || (size&31)) {fail(NativeError::invalid_source);return nullptr;}
+    if (recording()) {
+        fail(NativeError::recording_state);
+        return nullptr;
+    }
+    if (!pointer_range(data, size) || (reinterpret_cast<std::uintptr_t>(data) & 31) || size < 0x10000 || (size & 31)) {
+        fail(NativeError::invalid_source);
+        return nullptr;
+    }
     __GXFifoObj value{};
-    value.base=static_cast<u8*>(data); value.top=value.base+size-4;value.size=size;
-    value.hiWatermark=size-0x4000;value.loWatermark=(size/2)&~31u;
-    value.rdPtr=data;value.wrPtr=data;value.bind_cpu=GX_TRUE;value.bind_gp=GX_TRUE;
-    static_assert(sizeof(value)<=sizeof(impl_->startup_fifo));
-    std::memset(&impl_->startup_fifo,0,sizeof(impl_->startup_fifo));
-    std::memcpy(&impl_->startup_fifo,&value,sizeof(value));
+    value.base = static_cast<u8*>(data);
+    value.top = value.base + size - 4;
+    value.size = size;
+    value.hiWatermark = size - 0x4000;
+    value.loWatermark = (size / 2) & ~31u;
+    value.rdPtr = data;
+    value.wrPtr = data;
+    value.bind_cpu = GX_TRUE;
+    value.bind_gp = GX_TRUE;
+    static_assert(sizeof(value) <= sizeof(impl_->startup_fifo));
+    std::memset(&impl_->startup_fifo, 0, sizeof(impl_->startup_fifo));
+    std::memcpy(&impl_->startup_fifo, &value, sizeof(value));
     return &impl_->startup_fifo;
 }
-std::array<std::uint16_t,5> NativeGx::poke_registers() const {return impl_->poke;}
-void NativeGx::set_poke_register(unsigned index,std::uint16_t value) {
+std::array<std::uint16_t, 5> NativeGx::poke_registers() const { return impl_->poke; }
+void NativeGx::set_poke_register(unsigned index, std::uint16_t value) {
     if (!enter_sdk()) return;
-    if(index>=impl_->poke.size()) {fail(NativeError::unsupported_state);return;}
-    impl_->poke[index]=value;
+    if (index >= impl_->poke.size()) {
+        fail(NativeError::unsupported_state);
+        return;
+    }
+    impl_->poke[index] = value;
 }
 
 bool NativeGx::enter_sdk() noexcept {
     if (error() != NativeError::none) return false;
-    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return false; }
+    if (impl_->dispatching || impl_->resource_callback) {
+        fail(NativeError::reentrant_call);
+        return false;
+    }
     return true;
 }
 
@@ -1085,16 +1228,28 @@ bool NativeGx::end_resource_callback() noexcept {
 std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes) noexcept {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (std::this_thread::get_id() == impl_->thread ? !enter_sdk() : error() != NativeError::none) return 0;
-    if (!pointer_range(source, bytes)) { fail(NativeError::invalid_source); return 0; }
+    if (!pointer_range(source, bytes)) {
+        fail(NativeError::invalid_source);
+        return 0;
+    }
     const auto pointer = reinterpret_cast<std::uintptr_t>(source);
     const auto found = impl_->registry->containing(pointer);
     if (found != impl_->registry->regions.end()) {
         const auto offset = pointer - reinterpret_cast<std::uintptr_t>(found->second.data);
-        if (found->second.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding); return 0; }
-        if (bytes > found->second.size - offset) { fail(NativeError::invalid_source); return 0; }
+        if (found->second.encoding != SourceEncoding::canonical_big_endian) {
+            fail(NativeError::wrong_encoding);
+            return 0;
+        }
+        if (bytes > found->second.size - offset) {
+            fail(NativeError::invalid_source);
+            return 0;
+        }
         const auto token = found->first + static_cast<std::uint32_t>(offset);
         // BP texture addresses hold token >> 5 in 24 bits.
-        if ((token & 31) || token >= 0x20000000) { fail(NativeError::invalid_source); return 0; }
+        if ((token & 31) || token >= 0x20000000) {
+            fail(NativeError::invalid_source);
+            return 0;
+        }
         return token;
     }
     fail(NativeError::missing_source);
@@ -1103,14 +1258,26 @@ std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes)
 void* NativeGx::canonical_pointer(std::uint32_t token, std::size_t bytes, const TextureShape* texture) noexcept {
     std::lock_guard<RegistryMutex> lock(impl_->registry->mutex);
     if (error() != NativeError::none) return nullptr;
-    if (impl_->dispatching && std::this_thread::get_id() == impl_->thread) { fail(NativeError::reentrant_call); return nullptr; }
+    if (impl_->dispatching && std::this_thread::get_id() == impl_->thread) {
+        fail(NativeError::reentrant_call);
+        return nullptr;
+    }
     auto found = impl_->registry->regions.upper_bound(token);
-    if (found == impl_->registry->regions.begin()) { fail(NativeError::missing_source, texture); return nullptr; }
+    if (found == impl_->registry->regions.begin()) {
+        fail(NativeError::missing_source, texture);
+        return nullptr;
+    }
     --found;
     const auto offset = std::size_t{token - found->first};
     const auto& region = found->second;
-    if (region.encoding != SourceEncoding::canonical_big_endian) { fail(NativeError::wrong_encoding, texture); return nullptr; }
-    if (offset >= region.size || bytes > region.size - offset) { fail(NativeError::missing_source, texture); return nullptr; }
+    if (region.encoding != SourceEncoding::canonical_big_endian) {
+        fail(NativeError::wrong_encoding, texture);
+        return nullptr;
+    }
+    if (offset >= region.size || bytes > region.size - offset) {
+        fail(NativeError::missing_source, texture);
+        return nullptr;
+    }
     return const_cast<std::uint8_t*>(region.data + offset);
 }
 
@@ -1118,7 +1285,8 @@ void NativeGx::close_window() noexcept {
     if (!window_) return;
     if (window_recording_) impl_->recorded = static_cast<std::size_t>(window_ - impl_->recording);
     else impl_->staged_used = static_cast<std::size_t>(window_ - impl_->staged.data());
-    window_ = nullptr; window_room_ = 0;
+    window_ = nullptr;
+    window_room_ = 0;
 }
 // Plain writes need no checks while no error is latched and no backend call or resource callback
 // runs; every change of those, of the buffer or of its use must close the window first.
@@ -1137,12 +1305,24 @@ void NativeGx::open_window() noexcept {
 }
 void NativeGx::write(ByteView bytes) noexcept {
     close_window();
-    struct Reopen { NativeGx& gx; ~Reopen() { gx.open_window(); } } reopen{*this};
+    struct Reopen {
+        NativeGx& gx;
+        ~Reopen() { gx.open_window(); }
+    } reopen{*this};
     if (impl_->error != NativeError::none) return;
-    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
-    if (bytes.size && !bytes.data) { fail(NativeError::invalid_source); return; }
+    if (impl_->dispatching || impl_->resource_callback) {
+        fail(NativeError::reentrant_call);
+        return;
+    }
+    if (bytes.size && !bytes.data) {
+        fail(NativeError::invalid_source);
+        return;
+    }
     if (impl_->recording) {
-        if (bytes.size > impl_->capacity - impl_->recorded) { fail(NativeError::recording_overflow); return; }
+        if (bytes.size > impl_->capacity - impl_->recorded) {
+            fail(NativeError::recording_overflow);
+            return;
+        }
         if (bytes.size) std::memcpy(impl_->recording + impl_->recorded, bytes.data, bytes.size);
         impl_->recorded += bytes.size;
         return;
@@ -1155,8 +1335,12 @@ void NativeGx::write(ByteView bytes) noexcept {
         if (impl_->error != NativeError::none) return;
         if (staged.size() - used < bytes.size) {
             galaxy::compat::HostAllocationScope platform_allocations;
-            try { staged.resize(std::max<std::size_t>(64u << 10, used + bytes.size)); }
-            catch (...) { fail(NativeError::processing_exception); return; }
+            try {
+                staged.resize(std::max<std::size_t>(64u << 10, used + bytes.size));
+            } catch (...) {
+                fail(NativeError::processing_exception);
+                return;
+            }
         }
     }
     if (bytes.size) std::memcpy(staged.data() + used, bytes.data, bytes.size);
@@ -1173,7 +1357,10 @@ void NativeGx::push_job(Job&& job) {
 }
 void NativeGx::submit_staged() noexcept {
     close_window();
-    struct Reopen { NativeGx& gx; ~Reopen() { gx.open_window(); } } reopen{*this};
+    struct Reopen {
+        NativeGx& gx;
+        ~Reopen() { gx.open_window(); }
+    } reopen{*this};
     auto& staged = impl_->staged;
     auto& used = impl_->staged_used;
     if (!used || impl_->dispatching) return;
@@ -1188,7 +1375,10 @@ void NativeGx::submit_staged() noexcept {
                 std::vector<std::uint8_t> next;
                 {
                     std::lock_guard<std::mutex> lock(impl_->jobs_mutex);
-                    if (!impl_->spare.empty()) { next = std::move(impl_->spare.back()); impl_->spare.pop_back(); }
+                    if (!impl_->spare.empty()) {
+                        next = std::move(impl_->spare.back());
+                        impl_->spare.pop_back();
+                    }
                 }
                 next.resize(64u << 10);
                 staged.resize(used);
@@ -1197,23 +1387,32 @@ void NativeGx::submit_staged() noexcept {
             }
             used = 0;
             push_job(std::move(job));
-        } catch (...) { fail(NativeError::processing_exception); }
+        } catch (...) {
+            fail(NativeError::processing_exception);
+        }
         return;
     }
     galaxy::compat::HostAllocationScope platform_allocations;
     impl_->dispatching = true;
     ++impl_->registry->reading;
-    try { impl_->decoder.feed({staged.data(), used}); }
-    catch (...) { fail(NativeError::processing_exception); }
+    try {
+        impl_->decoder.feed({staged.data(), used});
+    } catch (...) {
+        fail(NativeError::processing_exception);
+    }
     --impl_->registry->reading;
     impl_->dispatching = false;
     used = 0;
 }
 void NativeGx::post(std::function<void()> call) {
-    if (!impl_->threaded) { call(); return; }
+    if (!impl_->threaded) {
+        call();
+        return;
+    }
     submit_staged();
     galaxy::compat::HostAllocationScope platform_allocations;
-    Job job; job.call = std::move(call);
+    Job job;
+    job.call = std::move(call);
     push_job(std::move(job));
 }
 void NativeGx::drain() {
@@ -1224,10 +1423,19 @@ void NativeGx::drain() {
     impl_->jobs_done.wait(lock, [&] { return impl_->completed >= target; });
 }
 void NativeGx::run_sync(const std::function<void()>& call) {
-    if (!impl_->threaded) { call(); return; }
+    if (!impl_->threaded) {
+        call();
+        return;
+    }
     galaxy::compat::HostAllocationScope host;
     std::exception_ptr failure;
-    post([&] { try { call(); } catch (...) { failure = std::current_exception(); } });
+    post([&] {
+        try {
+            call();
+        } catch (...) {
+            failure = std::current_exception();
+        }
+    });
     drain();
     if (failure) std::rethrow_exception(failure);
 }
@@ -1241,30 +1449,42 @@ void NativeGx::run_job(Job& job) noexcept {
             if (!impl_->decoder.call_display_list({job.bytes.data() + offset, size}, true)) break;
             at = offset + size;
         }
-        if (at < job.bytes.size() && impl_->decoder.status()) impl_->decoder.feed({job.bytes.data() + at, job.bytes.size() - at});
+        if (at < job.bytes.size() && impl_->decoder.status())
+            impl_->decoder.feed({job.bytes.data() + at, job.bytes.size() - at});
         const auto& status = impl_->decoder.status();
         if (!status) {
             report_failure(status.message.c_str());
-            fail(status.error == Error::processing_exception ? NativeError::processing_exception : NativeError::decoder_failure);
+            fail(status.error == Error::processing_exception ? NativeError::processing_exception
+                                                             : NativeError::decoder_failure);
         }
     } catch (const std::exception& e) {
         report_failure(e.what());
         fail(NativeError::processing_exception);
-    } catch (...) { fail(NativeError::processing_exception); }
+    } catch (...) {
+        fail(NativeError::processing_exception);
+    }
 }
 void NativeGx::start_worker(std::function<void()> start, std::function<void()> stop) {
     if (impl_->threaded || !impl_->bound || std::this_thread::get_id() != impl_->thread)
         throw std::logic_error("GX worker requires the bound owner thread");
     galaxy::compat::HostAllocationScope host;
     if (!finish()) throw std::runtime_error("native GX command stream failed before worker start");
-    impl_->stopping = false; impl_->worker_started = false;
+    impl_->stopping = false;
+    impl_->worker_started = false;
     impl_->threaded = true;
     impl_->worker = std::thread([this, start = std::move(start), stop = std::move(stop)] {
         galaxy::compat::HostAllocationScope host;
         impl_->decode_thread = std::this_thread::get_id();
         impl_->registry->decoder = impl_->decode_thread;
-        try { start(); } catch (...) { fail(NativeError::processing_exception); }
-        { std::lock_guard<std::mutex> lock(impl_->jobs_mutex); impl_->worker_started = true; }
+        try {
+            start();
+        } catch (...) {
+            fail(NativeError::processing_exception);
+        }
+        {
+            std::lock_guard<std::mutex> lock(impl_->jobs_mutex);
+            impl_->worker_started = true;
+        }
         impl_->jobs_done.notify_all();
         for (;;) {
             Job job;
@@ -1279,11 +1499,18 @@ void NativeGx::start_worker(std::function<void()> start, std::function<void()> s
             {
                 std::lock_guard<std::mutex> lock(impl_->jobs_mutex);
                 ++impl_->completed;
-                if (job.bytes.capacity() >= (64u << 10) && impl_->spare.size() < 8) { job.bytes.clear(); impl_->spare.push_back(std::move(job.bytes)); }
+                if (job.bytes.capacity() >= (64u << 10) && impl_->spare.size() < 8) {
+                    job.bytes.clear();
+                    impl_->spare.push_back(std::move(job.bytes));
+                }
             }
             impl_->jobs_done.notify_all();
         }
-        try { stop(); } catch (...) { fail(NativeError::processing_exception); }
+        try {
+            stop();
+        } catch (...) {
+            fail(NativeError::processing_exception);
+        }
     });
     std::unique_lock<std::mutex> lock(impl_->jobs_mutex);
     impl_->jobs_done.wait(lock, [&] { return impl_->worker_started; });
@@ -1292,7 +1519,10 @@ void NativeGx::stop_worker() {
     if (!impl_->threaded) return;
     galaxy::compat::HostAllocationScope host;
     drain();
-    { std::lock_guard<std::mutex> lock(impl_->jobs_mutex); impl_->stopping = true; }
+    {
+        std::lock_guard<std::mutex> lock(impl_->jobs_mutex);
+        impl_->stopping = true;
+    }
     impl_->jobs_ready.notify_all();
     impl_->worker.join();
     impl_->threaded = false;
@@ -1314,7 +1544,8 @@ void NativeGx::release_writable(bool here) {
         auto call = [this, released = std::move(released)] {
             for (const auto& range : released) impl_->texture_copy->release_resident(range.first, range.second);
         };
-        if (here || !impl_->threaded) call(); else post(std::move(call));
+        if (here || !impl_->threaded) call();
+        else post(std::move(call));
     } else {
         ranges = std::move(released);
     }
@@ -1325,25 +1556,47 @@ void NativeGx::release_writable(bool here) {
 bool NativeGx::finish() {
     galaxy::compat::HostAllocationScope platform_allocations;
     if (error() != NativeError::none) return false;
-    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return false; }
-    if (recording()) { fail(NativeError::recording_state); return false; }
+    if (impl_->dispatching || impl_->resource_callback) {
+        fail(NativeError::reentrant_call);
+        return false;
+    }
+    if (recording()) {
+        fail(NativeError::recording_state);
+        return false;
+    }
     submit_staged();
     if (error() != NativeError::none) return false;
     if (impl_->threaded) return true;
-    try { release_writable(); }
-    catch (...) { fail(NativeError::processing_exception); return false; }
-    try { impl_->decoder.finish(); }
-    catch (...) { fail(NativeError::processing_exception); }
+    try {
+        release_writable();
+    } catch (...) {
+        fail(NativeError::processing_exception);
+        return false;
+    }
+    try {
+        impl_->decoder.finish();
+    } catch (...) {
+        fail(NativeError::processing_exception);
+    }
     return error() == NativeError::none;
 }
 
 namespace {
 // Per thread: J3D binds the same arrays draw after draw, and this skips the registry lock and
 // lookup.
-struct ArrayHit { std::uint64_t registry = 0, removals = 0; std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0, unit = 1; };
+struct ArrayHit {
+    std::uint64_t registry = 0, removals = 0;
+    std::uintptr_t begin = 0, end = 0;
+    std::uint32_t token = 0, unit = 1;
+};
 thread_local std::array<ArrayHit, 16> array_hits;
 // Worker mode only, where the lookup is the lock's only purpose.
-struct ListHit { std::uint64_t registry = 0, stamp = 0; std::uintptr_t begin = 0, end = 0; std::uint32_t token = 0; bool registered = false; };
+struct ListHit {
+    std::uint64_t registry = 0, stamp = 0;
+    std::uintptr_t begin = 0, end = 0;
+    std::uint32_t token = 0;
+    bool registered = false;
+};
 thread_local std::array<ListHit, 1024> list_hits;
 } // namespace
 
@@ -1360,17 +1613,22 @@ std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) no
     std::lock_guard<RegistryMutex> lock(registry.mutex);
     if (error() != NativeError::none) return 0;
     if (attribute > 15 || impl_->dispatching || impl_->resource_callback) {
-        fail(attribute > 15 ? NativeError::invalid_source : NativeError::reentrant_call); return 0;
+        fail(attribute > 15 ? NativeError::invalid_source : NativeError::reentrant_call);
+        return 0;
     }
     const auto found = registry.containing(pointer);
     if (found != registry.regions.end()) {
         const auto begin = reinterpret_cast<std::uintptr_t>(found->second.data);
         const auto offset = pointer - begin;
         const auto encoding = found->second.encoding;
-        const auto unit = encoding == SourceEncoding::native_u16 ? 2u :
-            (encoding == SourceEncoding::canonical_big_endian ? 1u : 4u);
-        if (offset % unit) { fail(NativeError::invalid_source); return 0; }
-        array_hits[attribute] = {registry.id, registry.removals.load(std::memory_order_relaxed), begin, begin + found->second.size,
+        const auto unit =
+            encoding == SourceEncoding::native_u16 ? 2u : (encoding == SourceEncoding::canonical_big_endian ? 1u : 4u);
+        if (offset % unit) {
+            fail(NativeError::invalid_source);
+            return 0;
+        }
+        array_hits[attribute] = {registry.id,  registry.removals.load(std::memory_order_relaxed),
+                                 begin,        begin + found->second.size,
                                  found->first, unit};
         return found->first + static_cast<std::uint32_t>(offset);
     }
@@ -1381,10 +1639,14 @@ std::uint32_t NativeGx::array_address(unsigned attribute, const void* source) no
 void NativeGx::begin_list(void* destination, std::size_t capacity) noexcept {
     if (error() != NativeError::none) return;
     if (!enter_sdk()) return;
-    if (recording()) { fail(NativeError::recording_state); return; }
+    if (recording()) {
+        fail(NativeError::recording_state);
+        return;
+    }
     if (!pointer_range(destination, capacity) || capacity > impl_->limits.max_recording_bytes ||
         capacity > std::numeric_limits<std::uint32_t>::max()) {
-        fail(NativeError::invalid_source); return;
+        fail(NativeError::invalid_source);
+        return;
     }
     if (!finish()) return;
     impl_->saved = sdk_data;
@@ -1398,10 +1660,19 @@ void NativeGx::begin_list(void* destination, std::size_t capacity) noexcept {
 }
 
 std::uint32_t NativeGx::end_list() noexcept {
-    if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return 0; }
-    if (!recording()) { fail(NativeError::recording_state); return 0; }
+    if (impl_->dispatching || impl_->resource_callback) {
+        fail(NativeError::reentrant_call);
+        return 0;
+    }
+    if (!recording()) {
+        fail(NativeError::recording_state);
+        return 0;
+    }
     close_window();
-    struct Reopen { NativeGx& gx; ~Reopen() { gx.open_window(); } } reopen{*this};
+    struct Reopen {
+        NativeGx& gx;
+        ~Reopen() { gx.open_window(); }
+    } reopen{*this};
     const auto padded = std::max<std::size_t>(32, (impl_->recorded + 31) & ~std::size_t{31});
     if (padded > impl_->capacity) fail(NativeError::recording_overflow);
     if (error() == NativeError::none && padded > impl_->recorded)
@@ -1426,7 +1697,8 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     std::unique_lock<RegistryMutex> lock(registry.mutex, std::defer_lock);
     galaxy::compat::HostAllocationScope platform_allocations;
     std::uint32_t token = 0;
-    if (impl_->threaded && bytes && bytes <= impl_->limits.decoder.max_display_list_bytes && hit.registry == registry.id &&
+    if (impl_->threaded && bytes && bytes <= impl_->limits.decoder.max_display_list_bytes &&
+        hit.registry == registry.id &&
         hit.stamp == (hit.registered ? registry.removals : registry.additions).load(std::memory_order_acquire) &&
         pointer - hit.begin < hit.end - hit.begin && bytes <= hit.end - pointer && !(recording() && !hit.registered) &&
         !impl_->dispatching && !impl_->resource_callback && error() == NativeError::none) {
@@ -1434,27 +1706,39 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     } else {
         lock.lock();
         if (error() != NativeError::none) return;
-        if (impl_->dispatching || impl_->resource_callback) { fail(NativeError::reentrant_call); return; }
+        if (impl_->dispatching || impl_->resource_callback) {
+            fail(NativeError::reentrant_call);
+            return;
+        }
         if ((bytes && !pointer_range(source, bytes)) || bytes > std::numeric_limits<std::uint32_t>::max() ||
             bytes > impl_->limits.decoder.max_display_list_bytes) {
-            fail(NativeError::invalid_source); return;
+            fail(NativeError::invalid_source);
+            return;
         }
         auto found = bytes ? registry.containing(pointer) : registry.regions.end();
         if (found == registry.regions.end()) found = registry.native_overlap(pointer, bytes);
         if (found != registry.regions.end()) {
             const auto base = reinterpret_cast<std::uintptr_t>(found->second.data);
-            if (pointer < base || pointer - base > found->second.size || bytes > found->second.size - (pointer - base)) {
-                fail(NativeError::invalid_source); return;
+            if (pointer < base || pointer - base > found->second.size ||
+                bytes > found->second.size - (pointer - base)) {
+                fail(NativeError::invalid_source);
+                return;
             }
             if (found->second.encoding != SourceEncoding::canonical_big_endian) {
-                fail(NativeError::wrong_encoding); return;
+                fail(NativeError::wrong_encoding);
+                return;
             }
             token = found->first + static_cast<std::uint32_t>(pointer - base);
-            hit = {registry.id, registry.removals.load(std::memory_order_relaxed), base, base + found->second.size, found->first, true};
+            hit = {registry.id,  registry.removals.load(std::memory_order_relaxed),
+                   base,         base + found->second.size,
+                   found->first, true};
         } else if (bytes) {
             hit = {registry.id, registry.additions.load(std::memory_order_relaxed), pointer, pointer + bytes, 0, false};
         }
-        if (recording() && bytes && !token) { fail(NativeError::missing_source); return; }
+        if (recording() && bytes && !token) {
+            fail(NativeError::missing_source);
+            return;
+        }
         if (impl_->threaded) lock.unlock();
     }
     // A registered list, or a worker-mode copy of an unregistered one, is a FIFO call command,
@@ -1462,10 +1746,15 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
     if (!recording() && !token && !impl_->threaded && !finish()) return;
     if (token || recording()) {
         const auto size = static_cast<std::uint32_t>(bytes);
-        const std::uint8_t command[] = {0x40, static_cast<std::uint8_t>(token >> 24),
-            static_cast<std::uint8_t>(token >> 16), static_cast<std::uint8_t>(token >> 8), static_cast<std::uint8_t>(token),
-            static_cast<std::uint8_t>(size >> 24), static_cast<std::uint8_t>(size >> 16),
-            static_cast<std::uint8_t>(size >> 8), static_cast<std::uint8_t>(size)};
+        const std::uint8_t command[] = {0x40,
+                                        static_cast<std::uint8_t>(token >> 24),
+                                        static_cast<std::uint8_t>(token >> 16),
+                                        static_cast<std::uint8_t>(token >> 8),
+                                        static_cast<std::uint8_t>(token),
+                                        static_cast<std::uint8_t>(size >> 24),
+                                        static_cast<std::uint8_t>(size >> 16),
+                                        static_cast<std::uint8_t>(size >> 8),
+                                        static_cast<std::uint8_t>(size)};
         write({command, sizeof(command)});
     } else if (impl_->threaded) {
         // Unregistered list memory is only borrowed for this call, so a copy joins the staged
@@ -1482,7 +1771,11 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
                 if (staged.size() - used < bytes) staged.resize(std::max<std::size_t>(64u << 10, used + bytes));
             }
             impl_->staged_lists.emplace_back(used, bytes);
-        } catch (...) { fail(NativeError::processing_exception); open_window(); return; }
+        } catch (...) {
+            fail(NativeError::processing_exception);
+            open_window();
+            return;
+        }
         if (bytes) std::memcpy(staged.data() + used, source, bytes);
         used += bytes;
         open_window();
@@ -1490,8 +1783,11 @@ void NativeGx::call_list(const void* source, std::size_t bytes) noexcept {
         close_window();
         impl_->dispatching = true;
         ++impl_->registry->reading;
-        try { impl_->decoder.call_display_list({static_cast<const std::uint8_t*>(source), bytes}); }
-        catch (...) { fail(NativeError::processing_exception); }
+        try {
+            impl_->decoder.call_display_list({static_cast<const std::uint8_t*>(source), bytes});
+        } catch (...) {
+            fail(NativeError::processing_exception);
+        }
         --impl_->registry->reading;
         impl_->dispatching = false;
         open_window();
@@ -1505,7 +1801,10 @@ NativeGxBinding::NativeGxBinding(NativeGx& context) : context_(context) {
     sdk_data = context.impl_->cache;
     bound_context = &context;
     process_context.store(&context, std::memory_order_release);
-    { std::lock_guard<std::mutex> lock(write_report_mutex); write_report_context = &context; }
+    {
+        std::lock_guard<std::mutex> lock(write_report_mutex);
+        write_report_context = &context;
+    }
     galaxy::platform::cpu_write_report.store(&report_cpu_write, std::memory_order_release);
     context.impl_->bound = true;
     if (!context.impl_->texture_initialized) {
@@ -1523,7 +1822,10 @@ NativeGxBinding::~NativeGxBinding() {
     context_.impl_->cache = sdk_data;
     context_.impl_->bound = false;
     galaxy::platform::cpu_write_report.store(nullptr, std::memory_order_release);
-    { std::lock_guard<std::mutex> lock(write_report_mutex); write_report_context = nullptr; }
+    {
+        std::lock_guard<std::mutex> lock(write_report_mutex);
+        write_report_context = nullptr;
+    }
     process_context.store(nullptr, std::memory_order_release);
     bound_context = nullptr;
     binding_mutex.unlock();
@@ -1531,12 +1833,18 @@ NativeGxBinding::~NativeGxBinding() {
 } // namespace galaxy::gx
 
 extern "C" {
-void galaxy_gx_register_framebuffer(void* data, size_t capacity) { current().register_framebuffer(data,capacity); }
+void galaxy_gx_register_framebuffer(void* data, size_t capacity) { current().register_framebuffer(data, capacity); }
 
-void GXPeekZ(u16 x, u16 y, u32* output) { current().peek_depth(x,y,output); }
-void GXPeekARGB(u16 x, u16 y, u32* output) { current().peek_color(x,y,output); }
-void GXCopyTex(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid texture-copy clear flag");current().copy_texture(data,clear!=GX_FALSE); }
-void GXCopyDisp(void* data, GXBool clear) { if(clear!=GX_FALSE && clear!=GX_TRUE) throw std::invalid_argument("invalid display-copy clear flag");current().copy_display(data,clear!=GX_FALSE); }
+void GXPeekZ(u16 x, u16 y, u32* output) { current().peek_depth(x, y, output); }
+void GXPeekARGB(u16 x, u16 y, u32* output) { current().peek_color(x, y, output); }
+void GXCopyTex(void* data, GXBool clear) {
+    if (clear != GX_FALSE && clear != GX_TRUE) throw std::invalid_argument("invalid texture-copy clear flag");
+    current().copy_texture(data, clear != GX_FALSE);
+}
+void GXCopyDisp(void* data, GXBool clear) {
+    if (clear != GX_FALSE && clear != GX_TRUE) throw std::invalid_argument("invalid display-copy clear flag");
+    current().copy_display(data, clear != GX_FALSE);
+}
 void galaxy_gx_check_cpu_pointer(const void* pointer) {
     if (!pointer) throw std::invalid_argument("null native GX object");
 }
@@ -1553,7 +1861,7 @@ int galaxy_gx_object_guard(void) {
     return bound_context ? bound_context->enter_sdk() : object_context().error() == galaxy::gx::NativeError::none;
 }
 void galaxy_gx_clear_efb(int x, int y, int width, int height, u8 r, u8 g, u8 b, u8 a) {
-    current().clear_efb(x,y,width,height,{{r,g,b,a}});
+    current().clear_efb(x, y, width, height, {{r, g, b, a}});
 }
 void galaxy_gx_request_abort(void) { galaxy::gx::request_gpu_abort(); }
 void galaxy_gx_complete_draw_syncs(void) { current().complete_draw_syncs(); }
@@ -1565,7 +1873,9 @@ int galaxy_gx_texture_check(int condition) {
     if (!condition) object_context().fail(galaxy::gx::NativeError::invalid_source);
     return condition && object_context().error() == galaxy::gx::NativeError::none;
 }
-u32 galaxy_gx_texture_address(const void* source, u32 bytes) { return object_context().canonical_address(source, bytes); }
+u32 galaxy_gx_texture_address(const void* source, u32 bytes) {
+    return object_context().canonical_address(source, bytes);
+}
 void* galaxy_gx_texture_pointer(u32 token, u32 bytes) { return object_context().canonical_pointer(token, bytes); }
 int galaxy_gx_texture_readable(u32 token, u32 bytes, u16 width, u16 height, u32 format) {
     const galaxy::gx::TextureShape texture{width, height, format};
@@ -1578,7 +1888,7 @@ void galaxy_gx_write_u16(std::uint16_t value) {
 }
 void galaxy_gx_write_u32(std::uint32_t value) {
     const std::uint8_t bytes[] = {static_cast<std::uint8_t>(value >> 24), static_cast<std::uint8_t>(value >> 16),
-        static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
+                                  static_cast<std::uint8_t>(value >> 8), static_cast<std::uint8_t>(value)};
     current().put(bytes, sizeof(bytes));
 }
 void galaxy_gx_write_f32(float value) {
@@ -1635,23 +1945,39 @@ void GXSetMisc(GXMiscToken token, u32 value) {
         break;
     case GX_MT_DL_SAVE_CONTEXT:
         if (current().recording()) {
-            current().fail(galaxy::gx::NativeError::unsupported_state); return;
+            current().fail(galaxy::gx::NativeError::unsupported_state);
+            return;
         }
         sdk_data.dlSaveContext = value != 0;
         break;
     default: current().fail(galaxy::gx::NativeError::unsupported_state); break;
     }
 }
-GXDrawSyncCallback GXSetDrawSyncCallback(GXDrawSyncCallback callback) { return current().set_draw_sync_callback(callback); }
-GXDrawDoneCallback GXSetDrawDoneCallback(GXDrawDoneCallback callback) { return current().set_draw_done_callback(callback); }
-void GXSetDrawSync(u16 token) { sdk_data.bpSentNot = GX_FALSE; current().signal_draw_sync(token); }
+GXDrawSyncCallback GXSetDrawSyncCallback(GXDrawSyncCallback callback) {
+    return current().set_draw_sync_callback(callback);
+}
+GXDrawDoneCallback GXSetDrawDoneCallback(GXDrawDoneCallback callback) {
+    return current().set_draw_done_callback(callback);
+}
+void GXSetDrawSync(u16 token) {
+    sdk_data.bpSentNot = GX_FALSE;
+    current().signal_draw_sync(token);
+}
 void GXSetDrawDone() { current().signal_draw_done(); }
 void GXDrawDone() { current().signal_draw_done(); }
 // GPU-side pipeline syncs: the CPU never waits for them.
-void GXPixModeSync() { sdk_data.bpSentNot = GX_FALSE; if (!current().recording()) current().finish(); }
-void GXTexModeSync() { sdk_data.bpSentNot = GX_FALSE; if (!current().recording()) current().finish(); }
+void GXPixModeSync() {
+    sdk_data.bpSentNot = GX_FALSE;
+    if (!current().recording()) current().finish();
+}
+void GXTexModeSync() {
+    sdk_data.bpSentNot = GX_FALSE;
+    if (!current().recording()) current().finish();
+}
 GXBool GXGetCPUFifo(GXFifoObj*) { return GX_FALSE; }
-void GXGetFifoPtrs(const GXFifoObj*, void**, void**) { throw std::logic_error("native renderer has no memory-mapped GPU FIFO"); }
+void GXGetFifoPtrs(const GXFifoObj*, void**, void**) {
+    throw std::logic_error("native renderer has no memory-mapped GPU FIFO");
+}
 void GXEnableBreakPt(void*) { throw std::logic_error("native renderer has no hardware FIFO breakpoints"); }
 void GXDisableBreakPt() {}
 void GXFlush(void) {
@@ -1663,61 +1989,77 @@ void GXFlush(void) {
 }
 
 extern "C" {
-GXFifoObj* galaxy_gx_startup_fifo(void* data,u32 size) {
-    return current().initialize_startup_fifo(data,size);
+GXFifoObj* galaxy_gx_startup_fifo(void* data, u32 size) { return current().initialize_startup_fifo(data, size); }
+int galaxy_gx_startup_source(const void* data, u32 bytes) {
+    try {
+        return current().retain_startup_source(data, bytes);
+    } catch (...) {
+        current().fail(galaxy::gx::NativeError::processing_exception);
+        return 0;
+    }
 }
-int galaxy_gx_startup_source(const void* data,u32 bytes) {
-    try {return current().retain_startup_source(data,bytes);}
-    catch(...) {current().fail(galaxy::gx::NativeError::processing_exception);return 0;}
-}
-void GXPokeAlphaMode(GXCompare function,u8 threshold) {
-    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(static_cast<unsigned>(function)<=7)) return;
-    current().set_poke_register(3,(static_cast<u16>(function)<<8)|threshold);
+void GXPokeAlphaMode(GXCompare function, u8 threshold) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(static_cast<unsigned>(function) <= 7)) return;
+    current().set_poke_register(3, (static_cast<u16>(function) << 8) | threshold);
 }
 void GXPokeAlphaRead(GXAlphaReadMode mode) {
-    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(static_cast<unsigned>(mode)<=2)) return;
-    current().set_poke_register(4,static_cast<u16>(mode)|4);
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(static_cast<unsigned>(mode) <= 2)) return;
+    current().set_poke_register(4, static_cast<u16>(mode) | 4);
 }
 void GXPokeAlphaUpdate(GXBool enabled) {
-    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1)) return;
-    u32 reg=current().poke_registers()[1];SC_PE_CMODE0_SET_ALPHA_MASK(reg,enabled);
-    current().set_poke_register(1,reg);
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled <= 1)) return;
+    u32 reg = current().poke_registers()[1];
+    SC_PE_CMODE0_SET_ALPHA_MASK(reg, enabled);
+    current().set_poke_register(1, reg);
 }
 void GXPokeColorUpdate(GXBool enabled) {
-    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1)) return;
-    u32 reg=current().poke_registers()[1];SC_PE_CMODE0_SET_COLOR_MASK(reg,enabled);
-    current().set_poke_register(1,reg);
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled <= 1)) return;
+    u32 reg = current().poke_registers()[1];
+    SC_PE_CMODE0_SET_COLOR_MASK(reg, enabled);
+    current().set_poke_register(1, reg);
 }
 void GXPokeDither(GXBool enabled) {
-    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1)) return;
-    u32 reg=current().poke_registers()[1];SC_PE_CMODE0_SET_DITHER_ENABLE(reg,enabled);
-    current().set_poke_register(1,reg);
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled <= 1)) return;
+    u32 reg = current().poke_registers()[1];
+    SC_PE_CMODE0_SET_DITHER_ENABLE(reg, enabled);
+    current().set_poke_register(1, reg);
 }
-void GXPokeBlendMode(GXBlendMode type,GXBlendFactor source,GXBlendFactor destination,GXLogicOp operation) {
-    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(static_cast<unsigned>(type)<=3 &&
-        static_cast<unsigned>(source)<=7 && static_cast<unsigned>(destination)<=7 && static_cast<unsigned>(operation)<=15)) return;
-    u32 reg=current().poke_registers()[1];
-    SC_PE_CMODE0_SET_BLEND_ENABLE(reg,type==GX_BM_BLEND||type==GX_BM_SUBTRACT);
-    SC_PE_CMODE0_SET_BLENDOP(reg,type==GX_BM_SUBTRACT);SC_PE_CMODE0_SET_LOGICOP_ENABLE(reg,type==GX_BM_LOGIC);
-    SC_PE_CMODE0_SET_LOGICOP(reg,operation);SC_PE_CMODE0_SET_SFACTOR(reg,source);SC_PE_CMODE0_SET_DFACTOR(reg,destination);
-    current().set_poke_register(1,reg);
+void GXPokeBlendMode(GXBlendMode type, GXBlendFactor source, GXBlendFactor destination, GXLogicOp operation) {
+    if (!galaxy_gx_sdk_guard() ||
+        !galaxy_gx_state_check(static_cast<unsigned>(type) <= 3 && static_cast<unsigned>(source) <= 7 &&
+                               static_cast<unsigned>(destination) <= 7 && static_cast<unsigned>(operation) <= 15))
+        return;
+    u32 reg = current().poke_registers()[1];
+    SC_PE_CMODE0_SET_BLEND_ENABLE(reg, type == GX_BM_BLEND || type == GX_BM_SUBTRACT);
+    SC_PE_CMODE0_SET_BLENDOP(reg, type == GX_BM_SUBTRACT);
+    SC_PE_CMODE0_SET_LOGICOP_ENABLE(reg, type == GX_BM_LOGIC);
+    SC_PE_CMODE0_SET_LOGICOP(reg, operation);
+    SC_PE_CMODE0_SET_SFACTOR(reg, source);
+    SC_PE_CMODE0_SET_DFACTOR(reg, destination);
+    current().set_poke_register(1, reg);
 }
-void GXPokeDstAlpha(GXBool enabled,u8 alpha) {
-    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1)) return;
-    current().set_poke_register(2,alpha|(static_cast<u16>(enabled)<<8));
+void GXPokeDstAlpha(GXBool enabled, u8 alpha) {
+    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled <= 1)) return;
+    current().set_poke_register(2, alpha | (static_cast<u16>(enabled) << 8));
 }
-void GXPokeZMode(GXBool enabled,GXCompare function,GXBool update) {
-    if (!galaxy_gx_sdk_guard() || !galaxy_gx_state_check(enabled<=1 && update<=1 && static_cast<unsigned>(function)<=7)) return;
-    current().set_poke_register(0,enabled|(static_cast<u16>(function)<<1)|(static_cast<u16>(update)<<4));
+void GXPokeZMode(GXBool enabled, GXCompare function, GXBool update) {
+    if (!galaxy_gx_sdk_guard() ||
+        !galaxy_gx_state_check(enabled <= 1 && update <= 1 && static_cast<unsigned>(function) <= 7))
+        return;
+    current().set_poke_register(0, enabled | (static_cast<u16>(function) << 1) | (static_cast<u16>(update) << 4));
 }
-void GXSetGPMetric(GXPerf0 first,GXPerf1 second) {
+void GXSetGPMetric(GXPerf0 first, GXPerf1 second) {
     if (!galaxy_gx_sdk_guard()) return;
-    if(first!=GX_PERF0_NONE||second!=GX_PERF1_NONE) {current().fail(galaxy::gx::NativeError::unsupported_state);return;}
-    sdk_data.perf0=first;sdk_data.perf1=second;
+    if (first != GX_PERF0_NONE || second != GX_PERF1_NONE) {
+        current().fail(galaxy::gx::NativeError::unsupported_state);
+        return;
+    }
+    sdk_data.perf0 = first;
+    sdk_data.perf1 = second;
 }
 void GXClearGPMetric() {
     if (!galaxy_gx_sdk_guard()) return;
-    if(sdk_data.perf0!=GX_PERF0_NONE||sdk_data.perf1!=GX_PERF1_NONE)
+    if (sdk_data.perf0 != GX_PERF0_NONE || sdk_data.perf1 != GX_PERF1_NONE)
         current().fail(galaxy::gx::NativeError::unsupported_state);
 }
 }

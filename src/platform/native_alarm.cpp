@@ -15,11 +15,14 @@ namespace {
     std::fprintf(stderr, "Native alarm contract failure: %s\n", reason);
     std::abort();
 }
-void check(int status) { if (status) fail("pthread operation failed"); }
+void check(int status) {
+    if (status) fail("pthread operation failed");
+}
 class Gate {
 public:
     Gate() : enabled_(OSDisableInterrupts()) {}
     ~Gate() { OSRestoreInterrupts(enabled_); }
+
 private:
     BOOL enabled_;
 };
@@ -46,8 +49,7 @@ OSTime checked_time(__int128 value) {
 }
 OSTime periodic_fire(OSTime start, OSTime period, OSTime now) {
     if (start >= now) return start;
-    return checked_time(static_cast<__int128>(start) +
-        ((static_cast<__int128>(now) - start) / period + 1) * period);
+    return checked_time(static_cast<__int128>(start) + ((static_cast<__int128>(now) - start) / period + 1) * period);
 }
 std::uint64_t next_sequence() {
     if (service.sequence == UINT64_MAX) fail("alarm insertion sequence exhausted");
@@ -57,15 +59,16 @@ void require_running() {
     if (!service.running || service.stopping) fail("alarm service is not running");
 }
 Pending* find(const OSAlarm* alarm) {
-    for (auto& entry : service.pending) if (entry.alarm == alarm) return &entry;
+    for (auto& entry : service.pending)
+        if (entry.alarm == alarm) return &entry;
     return nullptr;
 }
 Pending* next() {
     Pending* result = nullptr;
     for (auto& entry : service.pending) {
         if (!entry.alarm) continue;
-        if (!result || entry.fire < result->fire ||
-            (entry.fire == result->fire && entry.sequence < result->sequence)) result = &entry;
+        if (!result || entry.fire < result->fire || (entry.fire == result->fire && entry.sequence < result->sequence))
+            result = &entry;
     }
     return result;
 }
@@ -88,7 +91,10 @@ void* run(void*) {
     std::unique_lock<std::mutex> lock(service.mutex);
     while (!service.stopping) {
         auto* pending = next();
-        if (!pending) { service.changed.wait(lock); continue; }
+        if (!pending) {
+            service.changed.wait(lock);
+            continue;
+        }
         const __int128 remaining = static_cast<__int128>(pending->fire) - OSGetTime();
         if (remaining > 0) {
             const __int128 ns = (remaining * 1000000000 + galaxy::platform::wii_ticks_per_second - 1) /
@@ -122,8 +128,11 @@ void* run(void*) {
             }
             if (handler) {
                 OSDisableScheduler();
-                try { handler(alarm, nullptr); }
-                catch (...) { fail("exception escaped alarm callback"); }
+                try {
+                    handler(alarm, nullptr);
+                } catch (...) {
+                    fail("exception escaped alarm callback");
+                }
                 if (OSEnableScheduler() != 1) fail("callback left unbalanced scheduler scope");
                 // The callback may free its alarm, so nothing touches it from here.
             }
@@ -137,7 +146,8 @@ void* run(void*) {
 
 namespace galaxy::platform {
 ScopedAlarm::ScopedAlarm(OSTime delay, OSAlarmHandler callback) {
-    OSCreateAlarm(&alarm_); OSSetAlarm(&alarm_, delay, callback);
+    OSCreateAlarm(&alarm_);
+    OSSetAlarm(&alarm_, delay, callback);
 }
 ScopedAlarm::~ScopedAlarm() { OSCancelAlarm(&alarm_); }
 void start_native_alarms() {

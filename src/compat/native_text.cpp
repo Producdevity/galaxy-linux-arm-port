@@ -14,7 +14,8 @@ size_t petari_text_length(const PetariChar16* text) {
 
 PetariChar16* petari_text_copy(PetariChar16* destination, const PetariChar16* source) {
     PetariChar16* result = destination;
-    while ((*destination++ = *source++)) {}
+    while ((*destination++ = *source++)) {
+    }
     return result;
 }
 
@@ -48,7 +49,8 @@ PetariChar16* petari_text_copy_units(PetariChar16* destination, const PetariChar
 }
 
 const PetariChar16* petari_text_find_unit(const PetariChar16* source, PetariChar16 value, size_t count) {
-    for (size_t i = 0; i < count; ++i) if (source[i] == value) return source + i;
+    for (size_t i = 0; i < count; ++i)
+        if (source[i] == value) return source + i;
     return nullptr;
 }
 
@@ -113,15 +115,30 @@ width:
     switch (*text) {
     case u'h':
         f.length = Length::short_integer;
-        if (*++text == u'h') { f.length = Length::character; ++text; }
+        if (*++text == u'h') {
+            f.length = Length::character;
+            ++text;
+        }
         break;
     case u'l':
         f.length = Length::long_integer;
-        if (*++text == u'l') { f.length = Length::long_long; ++text; }
+        if (*++text == u'l') {
+            f.length = Length::long_long;
+            ++text;
+        }
         break;
-    case u'j': f.length = Length::intmax; ++text; break;
-    case u'z': f.length = Length::size; ++text; break;
-    case u't': f.length = Length::difference; ++text; break;
+    case u'j':
+        f.length = Length::intmax;
+        ++text;
+        break;
+    case u'z':
+        f.length = Length::size;
+        ++text;
+        break;
+    case u't':
+        f.length = Length::difference;
+        ++text;
+        break;
     default: break;
     }
     f.conversion = *text;
@@ -139,7 +156,9 @@ struct Writer {
         if (capacity && count < capacity - 1) destination[count] = value;
         if (count <= static_cast<size_t>(INT_MAX)) ++count;
     }
-    void repeat(PetariChar16 value, size_t length) { while (length--) put(value); }
+    void repeat(PetariChar16 value, size_t length) {
+        while (length--) put(value);
+    }
     void finish() {
         if (capacity) destination[count < capacity ? count : capacity - 1] = 0;
     }
@@ -192,7 +211,8 @@ void integer(Writer& writer, Format f, va_list& args) {
     if (!suppressed) {
         do {
             const unsigned value = magnitude % base;
-            *--start = static_cast<PetariChar16>(value < 10 ? u'0' + value : (f.conversion == u'X' ? u'A' : u'a') + value - 10);
+            *--start = static_cast<PetariChar16>(value < 10 ? u'0' + value
+                                                            : (f.conversion == u'X' ? u'A' : u'a') + value - 10);
             magnitude /= base;
         } while (magnitude);
         if (base == 8 && f.alternate && *start != u'0') *--start = u'0';
@@ -207,7 +227,10 @@ void integer(Writer& writer, Format f, va_list& args) {
     const size_t spaces = f.width > static_cast<int>(content) ? f.width - content : 0;
     if (!f.left) writer.repeat(u' ', spaces);
     if (sign) writer.put(sign);
-    if (hex_prefix) { writer.put(u'0'); writer.put(f.conversion); }
+    if (hex_prefix) {
+        writer.put(u'0');
+        writer.put(f.conversion);
+    }
     writer.repeat(u'0', zeroes);
     while (start != end) writer.put(*start++);
     if (f.left) writer.repeat(u' ', spaces);
@@ -215,25 +238,37 @@ void integer(Writer& writer, Format f, va_list& args) {
 
 int format_impl(Writer& writer, const PetariChar16* format, va_list& arguments) {
     while (*format) {
-        if (*format != u'%') { writer.put(*format++); continue; }
+        if (*format != u'%') {
+            writer.put(*format++);
+            continue;
+        }
         ++format;
-        if (*format == u'%') { writer.put(*format++); continue; }
+        if (*format == u'%') {
+            writer.put(*format++);
+            continue;
+        }
         Format f;
         if (!parse(format, arguments, f)) return PETARI_TEXT_UNSUPPORTED_FORMAT;
         switch (f.conversion) {
-        case u'd': case u'i': case u'o': case u'u': case u'x': case u'X':
-            integer(writer, f, arguments);
-            break;
-        case u's': case u'c': {
+        case u'd':
+        case u'i':
+        case u'o':
+        case u'u':
+        case u'x':
+        case u'X': integer(writer, f, arguments); break;
+        case u's':
+        case u'c': {
             if ((f.length != Length::normal && f.length != Length::long_integer) || f.alternate ||
-                (f.conversion == u'c' && f.precision_set)) return PETARI_TEXT_UNSUPPORTED_FORMAT;
+                (f.conversion == u'c' && f.precision_set))
+                return PETARI_TEXT_UNSUPPORTED_FORMAT;
             const PetariChar16* wide = nullptr;
             const unsigned char* narrow = nullptr;
             PetariChar16 character = 0;
             size_t length = 0;
             if (f.conversion == u'c') {
                 const int value = va_arg(arguments, int);
-                character = static_cast<PetariChar16>(f.length == Length::long_integer ? value : static_cast<unsigned char>(value));
+                character = static_cast<PetariChar16>(
+                    f.length == Length::long_integer ? value : static_cast<unsigned char>(value));
                 wide = &character;
                 length = 1;
             } else {
@@ -252,7 +287,10 @@ int format_impl(Writer& writer, const PetariChar16* format, va_list& arguments) 
             size_t first = 0;
             if (!f.left && f.zero && length) {
                 const PetariChar16 leading = wide ? wide[0] : static_cast<PetariChar16>(narrow[0]);
-                if (leading == u'+' || leading == u'-' || leading == u' ') { writer.put(leading); first = 1; }
+                if (leading == u'+' || leading == u'-' || leading == u' ') {
+                    writer.put(leading);
+                    first = 1;
+                }
             }
             if (!f.left) writer.repeat(f.zero ? u'0' : u' ', spaces);
             for (size_t i = first; i < length; ++i) writer.put(wide ? wide[i] : static_cast<PetariChar16>(narrow[i]));
@@ -263,7 +301,8 @@ int format_impl(Writer& writer, const PetariChar16* format, va_list& arguments) 
         }
     }
     return writer.count > static_cast<size_t>(INT_MAX) || writer.count >= writer.capacity
-        ? PETARI_TEXT_TRUNCATED : static_cast<int>(writer.count);
+               ? PETARI_TEXT_TRUNCATED
+               : static_cast<int>(writer.count);
 }
 }
 
@@ -286,7 +325,8 @@ int petari_text_format(PetariChar16* destination, size_t capacity, const PetariC
     return result;
 }
 
-int petari_text_vformat_checked(PetariChar16* destination, size_t capacity, const PetariChar16* format, va_list arguments) {
+int petari_text_vformat_checked(PetariChar16* destination, size_t capacity, const PetariChar16* format,
+                                va_list arguments) {
     const int result = petari_text_vformat(destination, capacity, format, arguments);
     if (result < 0) {
         std::fprintf(stderr, "Petari UTF-16 formatting failed (%d)\n", result);

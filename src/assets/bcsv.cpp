@@ -7,10 +7,13 @@ namespace {
 
 std::size_t width(BcsvType type) {
     switch (type) {
-    case BcsvType::inline_string: case BcsvType::byte_value: return 1;
+    case BcsvType::inline_string:
+    case BcsvType::byte_value: return 1;
     case BcsvType::short_value: return 2;
-    case BcsvType::long_value: case BcsvType::long_value_2:
-    case BcsvType::float_value: case BcsvType::string_offset: return 4;
+    case BcsvType::long_value:
+    case BcsvType::long_value_2:
+    case BcsvType::float_value:
+    case BcsvType::string_offset: return 4;
     }
     throw AssetError("unknown BCSV field type");
 }
@@ -34,19 +37,17 @@ BcsvView::BcsvView(ByteView source) : source_(source) {
     fields_.reserve(field_count);
     for (std::size_t i = 0; i < field_count; ++i) {
         const auto at = 16 + i * 12;
-        BcsvField field{source_.be32(at), source_.be32(at + 4), source_.be16(at + 8),
-                         source_.u8(at + 10), static_cast<BcsvType>(source_.u8(at + 11))};
+        BcsvField field{source_.be32(at), source_.be32(at + 4), source_.be16(at + 8), source_.u8(at + 10),
+                        static_cast<BcsvType>(source_.u8(at + 11))};
         const auto size = width(field.type);
-        if (field.offset > row_size_ || size > row_size_ - field.offset)
-            throw AssetError("BCSV field outside row");
+        if (field.offset > row_size_ || size > row_size_ - field.offset) throw AssetError("BCSV field outside row");
         if (field.shift >= 32) throw AssetError("invalid BCSV field shift");
         fields_.push_back(field);
     }
     for (std::size_t field = 0; field < fields_.size(); ++field) {
         const auto type = fields_[field].type;
         if (type == BcsvType::inline_string || type == BcsvType::string_offset) {
-            for (std::size_t row = 0; row < row_count_; ++row)
-                (void)string_value(row, field);
+            for (std::size_t row = 0; row < row_count_; ++row) (void)string_value(row, field);
         }
     }
 }
@@ -89,7 +90,8 @@ std::uint32_t BcsvView::unsigned_value(std::size_t row, std::size_t field_index)
     const auto at = value_offset(row, field);
     std::uint32_t value;
     switch (field.type) {
-    case BcsvType::long_value: case BcsvType::long_value_2: value = source_.be32(at); break;
+    case BcsvType::long_value:
+    case BcsvType::long_value_2: value = source_.be32(at); break;
     case BcsvType::short_value: value = source_.be16(at); break;
     case BcsvType::byte_value: value = source_.u8(at); break;
     default: throw AssetError("BCSV field is not an integer");
@@ -105,9 +107,18 @@ std::int32_t BcsvView::signed_value(std::size_t row, std::size_t field_index) co
     std::uint32_t raw;
     unsigned bits;
     switch (field.type) {
-    case BcsvType::long_value: bits = 32; raw = source_.be32(at); break;
-    case BcsvType::short_value: bits = 16; raw = source_.be16(at); break;
-    case BcsvType::byte_value: bits = 8; raw = source_.u8(at); break;
+    case BcsvType::long_value:
+        bits = 32;
+        raw = source_.be32(at);
+        break;
+    case BcsvType::short_value:
+        bits = 16;
+        raw = source_.be16(at);
+        break;
+    case BcsvType::byte_value:
+        bits = 8;
+        raw = source_.u8(at);
+        break;
     default: throw AssetError("BCSV field has no signed JMap interpretation");
     }
     const auto mask = bits == 32 ? 0xffffffffu : (1u << bits) - 1u;
@@ -125,8 +136,7 @@ float BcsvView::float_value(std::size_t row, std::size_t field_index) const {
 std::string_view BcsvView::string_value(std::size_t row, std::size_t field_index) const {
     const auto& field = field_at(field_index);
     const auto at = value_offset(row, field);
-    if (field.type == BcsvType::inline_string)
-        return source_.cstring(at, row_size_ - field.offset);
+    if (field.type == BcsvType::inline_string) return source_.cstring(at, row_size_ - field.offset);
     if (field.type != BcsvType::string_offset) throw AssetError("BCSV field is not a string");
     const auto offset = checked_add(strings_offset_, source_.be32(at));
     source_.check(offset, 0);

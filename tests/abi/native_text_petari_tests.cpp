@@ -15,7 +15,9 @@ static_assert(sizeof(RFLiCharData) == 0x4a);
 static_assert(offsetof(RFLiStoreData, checksum) == 0x4a);
 
 namespace {
-void require(bool value) { if (!value) std::abort(); }
+void require(bool value) {
+    if (!value) std::abort();
+}
 }
 namespace MR {
 const PetariChar16* getGameMessageDirect(const char*) { return u"Mario"; }
@@ -26,13 +28,18 @@ extern "C" RFLErrcode RFLGetAdditionalInfo(RFLAdditionalInfo* info, RFLDataSourc
 }
 
 int main() {
-    struct GuardedName { PetariChar16 before; PetariChar16 name[11]; PetariChar16 after; } value{0x1234, {}, 0xabcd};
+    struct GuardedName {
+        PetariChar16 before;
+        PetariChar16 name[11];
+        PetariChar16 after;
+    } value{0x1234, {}, 0xabcd};
     FileSelectIconID icon;
     FileSelectFunc::copyMiiName(value.name, icon);
     require(value.before == 0x1234 && value.after == 0xabcd && petari_text_compare(value.name, u"Mario") == 0);
     icon.setMiiIndex(7);
     FileSelectFunc::copyMiiName(value.name, icon);
-    require(value.before == 0x1234 && value.after == 0xabcd && petari_text_length(value.name) == 10 && value.name[10] == 0);
+    require(value.before == 0x1234 && value.after == 0xabcd && petari_text_length(value.name) == 10 &&
+            value.name[10] == 0);
     nw4r::ut::CharStrmReader reader(&nw4r::ut::CharStrmReader::ReadNextCharUTF16);
     const PetariChar16 text[] = u"Aéあ😀";
     const u16 expected[] = {0x41, 0xe9, 0x3042, 0xd83d, 0xde00, 0};

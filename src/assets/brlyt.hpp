@@ -6,7 +6,10 @@
 #include <string>
 
 namespace galaxy::assets {
-struct LayoutTexture { std::uint16_t index; std::uint8_t wrap_s_filter, wrap_t_filter; };
+struct LayoutTexture {
+    std::uint16_t index;
+    std::uint8_t wrap_s_filter, wrap_t_filter;
+};
 using LayoutSrt = std::array<float, 5>;
 using LayoutBytes4 = std::array<std::uint8_t, 4>;
 struct LayoutMaterial {
@@ -20,7 +23,10 @@ struct LayoutMaterial {
     std::vector<std::array<std::uint8_t, 16>> tev_stages;
     std::optional<LayoutBytes4> channel, material_color, swaps, alpha, blend;
 };
-struct LayoutWindowFrame { std::uint16_t material; std::uint8_t texture_flip; };
+struct LayoutWindowFrame {
+    std::uint16_t material;
+    std::uint8_t texture_flip;
+};
 struct LayoutPane {
     std::uint32_t kind = 0;
     std::optional<std::size_t> parent;

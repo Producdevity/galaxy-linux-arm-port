@@ -4,7 +4,7 @@
 
 namespace galaxy::platform {
 class LoaderLock {
-  public:
+public:
     explicit LoaderLock(OSMutex& mutex) : mutex_(mutex) { OSLockMutex(&mutex_); }
     ~LoaderLock() {
         CancellationDeferral defer;
@@ -12,16 +12,16 @@ class LoaderLock {
     }
     LoaderLock(const LoaderLock&) = delete;
 
-  private:
+private:
     OSMutex& mutex_;
 };
 class LoaderCompletionGuard {
-  public:
+public:
     LoaderCompletionGuard() : previous_(OSDisableInterrupts()) {}
     ~LoaderCompletionGuard() { OSRestoreInterrupts(previous_); }
     LoaderCompletionGuard(const LoaderCompletionGuard&) = delete;
 
-  private:
+private:
     BOOL previous_;
 };
 } // namespace galaxy::platform

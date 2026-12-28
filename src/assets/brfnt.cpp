@@ -10,8 +10,7 @@ struct Block {
     std::size_t body, end;
 };
 void require(bool condition, const char* reason) {
-    if (!condition)
-        throw AssetError(reason);
+    if (!condition) throw AssetError(reason);
 }
 std::int8_t signed_byte(std::uint8_t value) {
     return static_cast<std::int8_t>(value < 128 ? int(value) : int(value) - 256);
@@ -105,8 +104,7 @@ BrfntView::BrfntView(ByteView source) {
         tile_width = 4;
         tile_height = 4;
         break; // GX_TF_RGB5A3
-    default:
-        throw AssetError("unsupported BRFNT sheet format");
+    default: throw AssetError("unsupported BRFNT sheet format");
     }
     const auto sheet_bytes = std::size_t((glyphs.width + tile_width - 1) / tile_width) *
                              ((glyphs.height + tile_height - 1) / tile_height) * 32;
@@ -165,28 +163,18 @@ BrfntView::BrfntView(ByteView source) {
         require(begin <= end && bytes.be16(p + 6) == 0, "BRFNT code map range or reserved field");
         std::size_t count = 0;
         switch (method) {
-        case 0:
-            count = 1;
-            break;
-        case 1:
-            count = std::size_t(end) - begin + 1;
-            break;
-        case 2:
-            count = 1 + std::size_t(bytes.be16(p + 12)) * 2;
-            break;
-        default:
-            throw AssetError("unsupported BRFNT map method");
+        case 0: count = 1; break;
+        case 1: count = std::size_t(end) - begin + 1; break;
+        case 2: count = 1 + std::size_t(bytes.be16(p + 12)) * 2; break;
+        default: throw AssetError("unsupported BRFNT map method");
         }
         exact_body(block, 12 + count * 2);
         BrfntCodeMap map{begin, end, method, {}};
         map.words.reserve(count);
-        for (std::size_t i = 0; i < count; ++i)
-            map.words.push_back(bytes.be16(p + 12 + i * 2));
-        if (method == 0)
-            check_index(std::size_t(map.words[0]) + end - begin, false);
+        for (std::size_t i = 0; i < count; ++i) map.words.push_back(bytes.be16(p + 12 + i * 2));
+        if (method == 0) check_index(std::size_t(map.words[0]) + end - begin, false);
         else if (method == 1) {
-            for (auto index : map.words)
-                check_index(index, true);
+            for (auto index : map.words) check_index(index, true);
         } else {
             for (std::size_t i = 0; i < map.words[0]; ++i) {
                 const auto code = map.words[1 + i * 2];

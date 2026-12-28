@@ -56,9 +56,9 @@ constexpr std::uint32_t kResetLoad = 0x01000000;
 constexpr std::uint32_t kSpanAlign = 0x100000;
 
 enum class Layout {
-    BigEndian,      // bytes as the console holds them
-    Native16,       // native 16-bit words; voices and effect lines by their structures
-    Native32,       // native 32-bit words, high half first
+    BigEndian, // bytes as the console holds them
+    Native16,  // native 16-bit words; voices and effect lines by their structures
+    Native32,  // native 32-bit words, high half first
 };
 
 struct Span {
@@ -68,9 +68,7 @@ struct Span {
 };
 
 // Words of JASDsp::TChannel that are halves of a 32-bit field.
-bool voice_pair_word(std::uint32_t word) {
-    return (word >= 0x34 && word < 0x3C) || (word >= 0x86 && word < 0x90);
-}
+bool voice_pair_word(std::uint32_t word) { return (word >= 0x34 && word < 0x3C) || (word >= 0x86 && word < 0x90); }
 
 class AddressMap {
 public:
@@ -147,7 +145,9 @@ public:
             return true;
         case Layout::Native16:
             if (data == DmaData::voice) {
-                VoiceWords(address, *span).each(count, [&](std::uint32_t i, std::uint8_t* at) { std::memcpy(&words[i], at, 2); });
+                VoiceWords(address, *span).each(count, [&](std::uint32_t i, std::uint8_t* at) {
+                    std::memcpy(&words[i], at, 2);
+                });
                 return true;
             }
             if (data == DmaData::table) return false;
@@ -167,11 +167,12 @@ public:
                 host[2 * i + 1] = std::uint8_t(words[i]);
             }
             return true;
-        case Layout::Native32:
-            return false;
+        case Layout::Native32: return false;
         case Layout::Native16:
             if (data == DmaData::voice) {
-                VoiceWords(address, *span).each(count, [&](std::uint32_t i, std::uint8_t* at) { std::memcpy(at, &words[i], 2); });
+                VoiceWords(address, *span).each(count, [&](std::uint32_t i, std::uint8_t* at) {
+                    std::memcpy(at, &words[i], 2);
+                });
                 return true;
             }
             std::memcpy(host, words, count * 2);

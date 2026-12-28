@@ -29,8 +29,13 @@ using HeapNew = void* (*)(std::size_t, JKRHeap*, int);
 static_assert(std::is_same_v<decltype(static_cast<HeapNew>(&::operator new)), HeapNew>);
 static_assert(std::is_same_v<decltype(static_cast<HeapNew>(&::operator new[])), HeapNew>);
 
-struct ATTRIBUTE_ALIGN(32) AlignedRecord { u8 value; };
-struct ATTRIBUTE_PACKED PackedRecord { u8 tag; u32 value; };
+struct ATTRIBUTE_ALIGN(32) AlignedRecord {
+    u8 value;
+};
+struct ATTRIBUTE_PACKED PackedRecord {
+    u8 tag;
+    u32 value;
+};
 static_assert(alignof(AlignedRecord) == 32);
 static_assert(sizeof(PackedRecord) == 5);
 
@@ -46,8 +51,7 @@ static void require(bool condition, const char* name) {
 int main() {
     require(check_c_types() == 0, "C fixed-width header");
     alignas(32) u8 buffer[96]{};
-    require(reinterpret_cast<std::uintptr_t>(buffer) > UINT32_MAX,
-            "test address exercises upper 32 bits");
+    require(reinterpret_cast<std::uintptr_t>(buffer) > UINT32_MAX, "test address exercises upper 32 bits");
     require(ROUND_UP_PTR(buffer + 3, 32) == buffer + 32, "ROUND_UP_PTR");
     require(IS_ALIGNED(buffer + 32, 32), "IS_ALIGNED");
     require(GetUIntPtr(buffer) == reinterpret_cast<std::uintptr_t>(buffer), "GetUIntPtr");

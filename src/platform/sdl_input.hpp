@@ -14,6 +14,7 @@ public:
     void poll(std::uint64_t time_ns) override;
     void pointer_sensor_height(unsigned channel, float height) override;
     WPADFSStatus sample(unsigned channel, std::uint64_t time_ns) override;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

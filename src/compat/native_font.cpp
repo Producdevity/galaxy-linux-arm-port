@@ -16,7 +16,8 @@ NativeFontData::NativeFontData(const void* resource, std::size_t size) {
     HostAllocationScope payload;
     assets::BrfntView font(assets::ByteView(resource, size));
     const auto& g = font.glyphs;
-    sheets_ = g.sheets.data(); sheet_bytes_ = g.sheets.size();
+    sheets_ = g.sheets.data();
+    sheet_bytes_ = g.sheets.size();
     glyphs_ = {g.cell_width, g.cell_height, g.baseline, g.max_width, g.sheet_size, g.sheet_count,
                g.format,     g.columns,     g.rows,     g.width,     g.height,     const_cast<u8*>(g.sheets.data())};
     widths_.resize(font.widths.size());
@@ -25,8 +26,7 @@ NativeFontData::NativeFontData(const void* resource, std::size_t size) {
         const auto& range = font.widths[i];
         auto& values = width_values_[i];
         values.reserve(range.widths.size());
-        for (auto value : range.widths)
-            values.push_back(native_widths(value));
+        for (auto value : range.widths) values.push_back(native_widths(value));
         widths_[i] = {range.begin, range.end, i + 1 < widths_.size() ? &widths_[i + 1] : nullptr, values.data()};
     }
     maps_.resize(font.maps.size());

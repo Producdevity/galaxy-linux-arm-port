@@ -68,10 +68,14 @@ void RenderPacer::end_frame(std::uint64_t busy_ns) noexcept {
     if (since_shortened_ != ~0u) ++since_shortened_;
 
     if (!fits(interval_, stay_share)) {
-        if (interval_ == max_interval) { headroom_frames_ = 0; return; }
+        if (interval_ == max_interval) {
+            headroom_frames_ = 0;
+            return;
+        }
         ++interval_;
         headroom_required_ = since_shortened_ < 2 * headroom_required_
-            ? std::min(headroom_required_ * 2, longest_headroom) : initial_headroom;
+                                 ? std::min(headroom_required_ * 2, longest_headroom)
+                                 : initial_headroom;
         headroom_frames_ = 0;
         since_shortened_ = ~0u;
         return;

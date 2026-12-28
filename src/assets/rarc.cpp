@@ -39,8 +39,7 @@ RarcView::RarcView(ByteView source) : source_(std::move(source)) {
     const auto metadata = [&](std::size_t relative, std::size_t length) {
         if (relative < 32) throw AssetError("RARC table overlaps header");
         const auto offset = checked_add(info, relative);
-        if (offset > data_offset_ || length > data_offset_ - offset)
-            throw AssetError("RARC table outside metadata");
+        if (offset > data_offset_ || length > data_offset_ - offset) throw AssetError("RARC table outside metadata");
         source_.check(offset, length);
         return offset;
     };
@@ -58,8 +57,7 @@ RarcView::RarcView(ByteView source) : source_(std::move(source)) {
     directories_.reserve(directory_count);
     for (std::size_t i = 0; i < directory_count; ++i) {
         const auto at = directory_offset + i * 16;
-        RarcDirectory directory{source_.be32(at), source_.be32(at + 4),
-                                source_.be32(at + 12), source_.be16(at + 10)};
+        RarcDirectory directory{source_.be32(at), source_.be32(at + 4), source_.be32(at + 12), source_.be16(at + 10)};
         (void)name_at(directory.name_offset);
         if (directory.first_entry > entry_count || directory.entry_count > entry_count - directory.first_entry)
             throw AssetError("RARC directory entries outside table");
@@ -69,11 +67,10 @@ RarcView::RarcView(ByteView source) : source_(std::move(source)) {
     for (std::size_t i = 0; i < entry_count; ++i) {
         const auto at = entry_offset + i * 20;
         const auto attributes = source_.be32(at + 4);
-        RarcEntry entry{source_.be16(at), source_.be16(at + 2), static_cast<std::uint8_t>(attributes >> 24),
+        RarcEntry entry{source_.be16(at),       source_.be16(at + 2), static_cast<std::uint8_t>(attributes >> 24),
                         attributes & 0xffffffu, source_.be32(at + 8), source_.be32(at + 12)};
         const auto name = name_at(entry.name_offset);
-        if ((entry.flags & 3u) != 1u && (entry.flags & 3u) != 2u)
-            throw AssetError("invalid RARC entry type");
+        if ((entry.flags & 3u) != 1u && (entry.flags & 3u) != 2u) throw AssetError("invalid RARC entry type");
         if (entry.is_directory()) {
             if (entry.offset_or_directory >= directory_count &&
                 !(name == ".." && entry.offset_or_directory == std::numeric_limits<std::uint32_t>::max()))
@@ -108,7 +105,10 @@ std::optional<std::size_t> RarcView::find(std::string_view path) const {
         const auto& directory = directories_[directory_index];
         std::optional<std::size_t> match;
         for (std::size_t i = directory.first_entry; i < directory.first_entry + directory.entry_count; ++i) {
-            if (same_name(component, entry_name(i), entries_[i].hash)) { match = i; break; }
+            if (same_name(component, entry_name(i), entries_[i].hash)) {
+                match = i;
+                break;
+            }
         }
         if (!match) return std::nullopt;
         const auto& entry = entries_[*match];

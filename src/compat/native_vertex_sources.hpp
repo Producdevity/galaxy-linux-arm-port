@@ -29,5 +29,5 @@ inline void retain_vertex_floats(const void* data, std::size_t bytes) {
 inline void retain_vertex_shorts(const void* data, std::size_t bytes) {
     retain_vertex_source(data, bytes, galaxy::gx::SourceEncoding::native_u16);
 }
-}  // namespace galaxy::compat
+} // namespace galaxy::compat
 #pragma pop_macro("gx")

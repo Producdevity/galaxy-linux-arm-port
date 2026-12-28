@@ -7,24 +7,20 @@
 
 namespace galaxy::compat {
 std::int32_t truncate_word(float value) {
-    if (std::isnan(value) || value <= -2147483648.0f)
-        return std::numeric_limits<std::int32_t>::min();
-    if (value >= 2147483648.0f)
-        return std::numeric_limits<std::int32_t>::max();
+    if (std::isnan(value) || value <= -2147483648.0f) return std::numeric_limits<std::int32_t>::min();
+    if (value >= 2147483648.0f) return std::numeric_limits<std::int32_t>::max();
     return static_cast<std::int32_t>(value);
 }
 
-float reciprocal_sqrt(float value) {
-    return static_cast<float>(1.0 / std::sqrt(static_cast<double>(value)));
-}
+float reciprocal_sqrt(float value) { return static_cast<float>(1.0 / std::sqrt(static_cast<double>(value))); }
 } // namespace galaxy::compat
 
 u32 __cntlzw(u32 value) { return value ? static_cast<u32>(__builtin_clz(value)) : 32u; }
 
 f32 __frsqrte(f32 value) { return galaxy::compat::reciprocal_sqrt(value); }
 
-f32 JMAHermiteInterpolation(f32 time, f32 start, f32 start_value, f32 start_tangent,
-                           f32 end, f32 end_value, f32 end_tangent) {
+f32 JMAHermiteInterpolation(f32 time, f32 start, f32 start_value, f32 start_tangent, f32 end, f32 end_value,
+                            f32 end_tangent) {
     const f32 delta = time - start;
     const f32 duration = end - start;
     const f32 u = delta / duration;
@@ -117,9 +113,7 @@ void PSVECCrossProduct(const Vec* a, const Vec* b, Vec* out) {
     const f32 bx_az = b->x * a->z;
     const f32 by_az = b->y * a->z;
     const f32 by_ax = b->y * a->x;
-    const Vec result = {std::fma(a->y, b->z, -by_az),
-                        -std::fma(a->x, b->z, -bx_az),
-                        -std::fma(a->y, b->x, -by_ax)};
+    const Vec result = {std::fma(a->y, b->z, -by_az), -std::fma(a->x, b->z, -bx_az), -std::fma(a->y, b->x, -by_ax)};
     *out = result;
 }
 void PSMTXScale(Mtx out, f32 x, f32 y, f32 z) {

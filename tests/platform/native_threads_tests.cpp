@@ -24,7 +24,10 @@ void JASCalc::bcopy(const void* source, void* destination, u32 size) { std::memc
 namespace {
 using Clock = std::chrono::steady_clock;
 void require(bool value, const char* reason) {
-    if (!value) { std::fprintf(stderr, "native thread check failed: %s\n", reason); std::abort(); }
+    if (!value) {
+        std::fprintf(stderr, "native thread check failed: %s\n", reason);
+        std::abort();
+    }
 }
 template <class Predicate> void until(Predicate predicate, const char* reason) {
     const auto deadline = Clock::now() + std::chrono::seconds(4);
@@ -38,10 +41,15 @@ struct Thread {
     std::array<unsigned char, 8192> console_stack{};
     std::function<void*()> function;
     explicit Thread(std::function<void*()> work, bool detached = false) : function(std::move(work)) {
-        require(OSCreateThread(&record, [](void* p) { return static_cast<Thread*>(p)->function(); }, this,
-                               console_stack.data() + console_stack.size(), console_stack.size(), 16, detached), "create thread");
+        require(OSCreateThread(
+                    &record, [](void* p) { return static_cast<Thread*>(p)->function(); }, this,
+                    console_stack.data() + console_stack.size(), console_stack.size(), 16, detached),
+                "create thread");
     }
-    ~Thread() { OSCancelThread(&record); if (!(record.attr & 1)) OSJoinThread(&record, nullptr); }
+    ~Thread() {
+        OSCancelThread(&record);
+        if (!(record.attr & 1)) OSJoinThread(&record, nullptr);
+    }
     void resume() { require(OSResumeThread(&record) == 1, "initial resume count"); }
     void* join() {
         void* result = nullptr;
@@ -50,12 +58,14 @@ struct Thread {
     }
 };
 void queued(OSThread* thread, OSThreadQueue* queue) {
-    until([&] {
-        const auto previous = OSDisableInterrupts();
-        const bool sleeping = thread->queue == queue;
-        OSRestoreInterrupts(previous);
-        return sleeping;
-    }, "thread reaches expected wait queue");
+    until(
+        [&] {
+            const auto previous = OSDisableInterrupts();
+            const bool sleeping = thread->queue == queue;
+            OSRestoreInterrupts(previous);
+            return sleeping;
+        },
+        "thread reaches expected wait queue");
 }
 void queue_order() {
     std::array<OSMessage, 3> storage{};
@@ -82,22 +92,24 @@ void producers_consumers() {
     OSMessageQueue queue{};
     OSInitMessageQueue(&queue, storage.data(), storage.size());
     std::vector<std::thread> consumers, producers;
-    for (unsigned i = 0; i < consumer_count; ++i) consumers.emplace_back([&] {
-        OSMessage message;
-        while (OSReceiveMessage(&queue, &message, 1) && message) {
-            auto* value = static_cast<unsigned*>(message);
-            require(value >= values.data() && value < values.data() + values.size(), "complete native pointer");
-            require(*value == static_cast<unsigned>(value - values.data()), "message payload publication");
-            ++seen[*value];
-        }
-    });
-    for (unsigned i = 0; i < producer_count; ++i) producers.emplace_back([&, i] {
-        for (unsigned n = 0; n < per_producer; ++n) {
-            const auto index = i * per_producer + n;
-            values[index] = index;
-            require(OSSendMessage(&queue, &values[index], 1), "blocked producer eventually sends");
-        }
-    });
+    for (unsigned i = 0; i < consumer_count; ++i)
+        consumers.emplace_back([&] {
+            OSMessage message;
+            while (OSReceiveMessage(&queue, &message, 1) && message) {
+                auto* value = static_cast<unsigned*>(message);
+                require(value >= values.data() && value < values.data() + values.size(), "complete native pointer");
+                require(*value == static_cast<unsigned>(value - values.data()), "message payload publication");
+                ++seen[*value];
+            }
+        });
+    for (unsigned i = 0; i < producer_count; ++i)
+        producers.emplace_back([&, i] {
+            for (unsigned n = 0; n < per_producer; ++n) {
+                const auto index = i * per_producer + n;
+                values[index] = index;
+                require(OSSendMessage(&queue, &values[index], 1), "blocked producer eventually sends");
+            }
+        });
     for (auto& producer : producers) producer.join();
     for (unsigned i = 0; i < consumer_count; ++i) OSSendMessage(&queue, nullptr, 1);
     for (auto& consumer : consumers) consumer.join();
@@ -122,12 +134,14 @@ void atomic_sleep_wake() {
         published = n;
         OSWakeupThread(&waiters);
         OSRestoreInterrupts(previous);
-        until([&] {
-            const auto token = OSDisableInterrupts();
-            const bool ready = consumed == n;
-            OSRestoreInterrupts(token);
-            return ready;
-        }, "atomic predicate/sleep cannot lose wake");
+        until(
+            [&] {
+                const auto token = OSDisableInterrupts();
+                const bool ready = consumed == n;
+                OSRestoreInterrupts(token);
+                return ready;
+            },
+            "atomic predicate/sleep cannot lose wake");
     }
     require(consumer.join() == &published, "thread return pointer");
     require(waiters.head == nullptr && waiters.tail == nullptr, "sleep queue drained");
@@ -165,7 +179,10 @@ void critical_and_mutex() {
     std::thread non_owner([&] { OSUnlockMutex(&mutex); });
     non_owner.join();
     std::atomic<bool> acquired{true};
-    std::thread checker([&] { acquired = OSTryLockMutex(&mutex); if (acquired) OSUnlockMutex(&mutex); });
+    std::thread checker([&] {
+        acquired = OSTryLockMutex(&mutex);
+        if (acquired) OSUnlockMutex(&mutex);
+    });
     checker.join();
     require(!acquired, "non-owner unlock cannot release owner's mutex");
     OSUnlockMutex(&mutex);
@@ -198,18 +215,21 @@ void cancel_waiting_with_mutex() {
     OSInitMessageQueue(&queue, &slot, 1);
     OSSendMessage(&queue, nullptr, 0);
     std::atomic<bool> escaped{false};
-    Thread worker([&]() -> void* {
-        OSLockMutex(&mutex);
-        OSLockMutex(&mutex);
-        OSSendMessage(&queue, &mutex, 1);
-        escaped = true;
-        return nullptr;
-    }, true);
+    Thread worker(
+        [&]() -> void* {
+            OSLockMutex(&mutex);
+            OSLockMutex(&mutex);
+            OSSendMessage(&queue, &mutex, 1);
+            escaped = true;
+            return nullptr;
+        },
+        true);
     worker.resume();
     queued(&worker.record, &queue.queueSend);
     OSDetachThread(&worker.record);
     OSCancelThread(&worker.record);
-    require(OSIsThreadTerminated(&worker.record) && !escaped, "detached cancel synchronously quiesces blocked producer");
+    require(OSIsThreadTerminated(&worker.record) && !escaped,
+            "detached cancel synchronously quiesces blocked producer");
     require(queue.queueSend.head == nullptr && queue.queueSend.tail == nullptr, "cancel unlinks waiter");
     require(OSTryLockMutex(&mutex), "cancel releases all recursive OS mutex ownership");
     OSUnlockMutex(&mutex);
@@ -230,14 +250,17 @@ void blocked_mutex_control() {
     });
     canceled.resume();
     until([&] { return attempted.load(); }, "mutex cancellation worker enters");
-    until([&] {
-        const auto token = OSDisableInterrupts();
-        const bool waiting = canceled.record.state == OS_THREAD_STATE_WAITING;
-        OSRestoreInterrupts(token);
-        return waiting;
-    }, "worker blocks inside owned mutex API");
+    until(
+        [&] {
+            const auto token = OSDisableInterrupts();
+            const bool waiting = canceled.record.state == OS_THREAD_STATE_WAITING;
+            OSRestoreInterrupts(token);
+            return waiting;
+        },
+        "worker blocks inside owned mutex API");
     OSCancelThread(&canceled.record);
-    require(!acquired && canceled.join() == reinterpret_cast<void*>(UINTPTR_MAX), "cancel mutex waiter while parent retains mutex");
+    require(!acquired && canceled.join() == reinterpret_cast<void*>(UINTPTR_MAX),
+            "cancel mutex waiter while parent retains mutex");
     attempted = false;
     Thread suspended([&]() -> void* {
         attempted = true;
@@ -310,7 +333,8 @@ void pending_suspend_waits() {
         entered = true;
         until([] { return OSIsThreadSuspended(OSGetCurrentThread()); }, "pending suspend before receive");
         OSMessage message;
-        require(OSReceiveMessage(&queue, &message, 1) && message == &identity, "message produced while receiver suspended");
+        require(OSReceiveMessage(&queue, &message, 1) && message == &identity,
+                "message produced while receiver suspended");
         completed = true;
         return nullptr;
     });
@@ -341,7 +365,10 @@ void pending_suspend_waits() {
     OSMessage message;
     require(OSReceiveMessage(&queue, &message, 0) && message == &identity, "pending-suspend send preserves value");
 
-    Thread target([&]() -> void* { OSReceiveMessage(&queue, nullptr, 1); return &identity; });
+    Thread target([&]() -> void* {
+        OSReceiveMessage(&queue, nullptr, 1);
+        return &identity;
+    });
     target.resume();
     queued(&target.record, &queue.queueReceive);
     entered = completed = false;
@@ -377,14 +404,21 @@ void termination_wakes_mutex_waiter() {
     owner.resume();
     queued(&owner.record, &queue.queueReceive);
     std::atomic<bool> acquired{false};
-    Thread waiter([&]() -> void* { OSLockMutex(&mutex); acquired = true; OSUnlockMutex(&mutex); return nullptr; });
+    Thread waiter([&]() -> void* {
+        OSLockMutex(&mutex);
+        acquired = true;
+        OSUnlockMutex(&mutex);
+        return nullptr;
+    });
     waiter.resume();
-    until([&] {
-        const auto token = OSDisableInterrupts();
-        const bool waiting = waiter.record.state == OS_THREAD_STATE_WAITING;
-        OSRestoreInterrupts(token);
-        return waiting;
-    }, "waiter sleeps behind recursive mutex owner");
+    until(
+        [&] {
+            const auto token = OSDisableInterrupts();
+            const bool waiting = waiter.record.state == OS_THREAD_STATE_WAITING;
+            OSRestoreInterrupts(token);
+            return waiting;
+        },
+        "waiter sleeps behind recursive mutex owner");
     OSCancelThread(&owner.record);
     owner.join();
     waiter.join();
@@ -419,13 +453,17 @@ void deferred_cancellation() {
         return nullptr;
     });
     returning.resume();
-    require(returning.join() == reinterpret_cast<void*>(UINTPTR_MAX), "thread return delivers pending cancellation after scope unwind");
+    require(returning.join() == reinterpret_cast<void*>(UINTPTR_MAX),
+            "thread return delivers pending cancellation after scope unwind");
 }
 void lifecycle() {
     std::atomic<unsigned> progress{0};
     std::atomic<bool> stop{false};
     Thread worker([&]() -> void* {
-        while (!stop) { ++progress; galaxy::platform::thread_checkpoint(); }
+        while (!stop) {
+            ++progress;
+            galaxy::platform::thread_checkpoint();
+        }
         OSExitThread(&stop);
         std::abort();
     });
@@ -441,20 +479,24 @@ void lifecycle() {
     require(OSResumeThread(&worker.record) == 1, "resume remote suspension");
     until([&] { return progress > frozen; }, "resumed worker progresses");
     require(!OSSetThreadPriority(&worker.record, 32), "invalid priority rejected");
-    require(!OSSetThreadPriority(&worker.record, 4) && OSGetThreadPriority(&worker.record) == 16, "unsupported host priority change fails explicitly");
+    require(!OSSetThreadPriority(&worker.record, 4) && OSGetThreadPriority(&worker.record) == 16,
+            "unsupported host priority change fails explicitly");
     require(OSSetThreadPriority(&worker.record, 16), "unchanged priority succeeds");
     stop = true;
     require(worker.join() == &stop, "OSExitThread return value");
     require(!OSJoinThread(&worker.record, nullptr), "completed join consumes thread");
     worker.function = [&]() -> void* { return &worker; };
-    require(OSCreateThread(&worker.record, [](void* p) { return static_cast<Thread*>(p)->function(); }, &worker,
-                           worker.console_stack.data() + worker.console_stack.size(), worker.console_stack.size(), 16, 0), "reuse after join");
+    require(OSCreateThread(
+                &worker.record, [](void* p) { return static_cast<Thread*>(p)->function(); }, &worker,
+                worker.console_stack.data() + worker.console_stack.size(), worker.console_stack.size(), 16, 0),
+            "reuse after join");
     worker.resume();
     require(worker.join() == &worker, "restarted storage runs new entry");
     Thread never_started([]() -> void* { std::abort(); });
     OSCancelThread(&never_started.record);
     require(OSIsThreadTerminated(&never_started.record), "cancel before first resume");
-    require(never_started.join() == reinterpret_cast<void*>(UINTPTR_MAX), "canceled joinable thread retains its join result");
+    require(never_started.join() == reinterpret_cast<void*>(UINTPTR_MAX),
+            "canceled joinable thread retains its join result");
     Thread completed([]() -> void* { return reinterpret_cast<void*>(0x12345); });
     completed.resume();
     until([&] { return OSIsThreadTerminated(&completed.record); }, "joinable completion");
@@ -469,9 +511,15 @@ void join_ownership() {
     OSMessage slot;
     OSMessageQueue queue{};
     OSInitMessageQueue(&queue, &slot, 1);
-    Thread target([&]() -> void* { OSReceiveMessage(&queue, nullptr, 1); return &queue; });
+    Thread target([&]() -> void* {
+        OSReceiveMessage(&queue, nullptr, 1);
+        return &queue;
+    });
     target.resume();
-    Thread joiner([&]() -> void* { require(!OSJoinThread(&target.record, nullptr), "detach wakes and rejects pending join"); return nullptr; });
+    Thread joiner([&]() -> void* {
+        require(!OSJoinThread(&target.record, nullptr), "detach wakes and rejects pending join");
+        return nullptr;
+    });
     joiner.resume();
     queued(&joiner.record, &target.record.queueJoin);
     OSDetachThread(&target.record);
@@ -479,9 +527,15 @@ void join_ownership() {
     OSSendMessage(&queue, nullptr, 1);
     until([&] { return OSIsThreadTerminated(&target.record); }, "detached target completes after rejected join");
 
-    Thread target2([&]() -> void* { OSReceiveMessage(&queue, nullptr, 1); return &queue; });
+    Thread target2([&]() -> void* {
+        OSReceiveMessage(&queue, nullptr, 1);
+        return &queue;
+    });
     target2.resume();
-    Thread joiner2([&]() -> void* { OSJoinThread(&target2.record, nullptr); std::abort(); });
+    Thread joiner2([&]() -> void* {
+        OSJoinThread(&target2.record, nullptr);
+        std::abort();
+    });
     joiner2.resume();
     queued(&joiner2.record, &target2.record.queueJoin);
     OSCancelThread(&joiner2.record);
@@ -497,7 +551,11 @@ void timed_wait() {
     OSSleepTicks(10000);
     require(Clock::now() - before >= std::chrono::milliseconds(10), "tick sleep never returns early");
     std::atomic<bool> sleeping{false};
-    Thread sleeper([&]() -> void* { sleeping = true; OSSleepTicks(1000000000); std::abort(); });
+    Thread sleeper([&]() -> void* {
+        sleeping = true;
+        OSSleepTicks(1000000000);
+        std::abort();
+    });
     sleeper.resume();
     until([&] { return sleeping.load(); }, "timed sleeper entered");
     OSCancelThread(&sleeper.record);
@@ -525,16 +583,22 @@ void check_worker_heap(JKRHeap* expected) {
 }
 class HeapThread : public JKRThread {
 public:
-    HeapThread(JKRHeap* storage_heap, JKRHeap* expected)
-        : JKRThread(storage_heap, 8192, 2, 16), expected_(expected) {}
-    void* run() override { check_worker_heap(expected_); return nullptr; }
+    HeapThread(JKRHeap* storage_heap, JKRHeap* expected) : JKRThread(storage_heap, 8192, 2, 16), expected_(expected) {}
+    void* run() override {
+        check_worker_heap(expected_);
+        return nullptr;
+    }
+
 private:
     JKRHeap* expected_;
 };
 class HeapWrapper : public OSThreadWrapper {
 public:
     explicit HeapWrapper(JKRHeap* heap) : OSThreadWrapper(8192, 2, 16, heap) {}
-    void* run() override { check_worker_heap(mHeap); return nullptr; }
+    void* run() override {
+        check_worker_heap(mHeap);
+        return nullptr;
+    }
 };
 void worker_heap_scopes(JKRExpHeap* root) {
     auto* inherited = JKRExpHeap::create(128 * 1024, root, false);
@@ -582,17 +646,21 @@ template <class Operation> void cancel_during_heap_operation(JKRHeap* root, Oper
     });
     root->lock();
     worker.resume();
-    until([&] {
-        const auto token = OSDisableInterrupts();
-        const bool waiting = worker.record.state == OS_THREAD_STATE_WAITING;
-        OSRestoreInterrupts(token);
-        return waiting;
-    }, "canceled worker reaches masked allocator mutex wait");
+    until(
+        [&] {
+            const auto token = OSDisableInterrupts();
+            const bool waiting = worker.record.state == OS_THREAD_STATE_WAITING;
+            OSRestoreInterrupts(token);
+            return waiting;
+        },
+        "canceled worker reaches masked allocator mutex wait");
     root->unlock();
     require(worker.join() == reinterpret_cast<void*>(UINTPTR_MAX) && completed,
             "allocator operation completes before pending cancellation reaches safe checkpoint");
 }
-struct PoolValue : JASPoolAllocObject_MultiThreaded<PoolValue> { unsigned value = 37; };
+struct PoolValue : JASPoolAllocObject_MultiThreaded<PoolValue> {
+    unsigned value = 37;
+};
 void allocator_cancellation(JKRExpHeap* root) {
     cancel_during_heap_operation(root, [&] { check_worker_heap(root); });
     auto* global_delete = new (root, 0) unsigned(73);
@@ -611,7 +679,8 @@ void allocator_cancellation(JKRExpHeap* root) {
             OSCancelThread(OSGetCurrentThread());
         }
         auto* object = new PoolValue;
-        require(object && object->value == 37, "noexcept class-specific allocation does not translate cancellation to OOM");
+        require(object && object->value == 37,
+                "noexcept class-specific allocation does not translate cancellation to OOM");
         delete object;
         completed = true;
         galaxy::platform::thread_checkpoint();
@@ -619,12 +688,14 @@ void allocator_cancellation(JKRExpHeap* root) {
     });
     OSLockMutex(&PoolValue::memPool_);
     worker.resume();
-    until([&] {
-        const auto token = OSDisableInterrupts();
-        const bool waiting = worker.record.state == OS_THREAD_STATE_WAITING;
-        OSRestoreInterrupts(token);
-        return waiting;
-    }, "canceled worker reaches masked class allocator mutex wait");
+    until(
+        [&] {
+            const auto token = OSDisableInterrupts();
+            const bool waiting = worker.record.state == OS_THREAD_STATE_WAITING;
+            OSRestoreInterrupts(token);
+            return waiting;
+        },
+        "canceled worker reaches masked class allocator mutex wait");
     OSUnlockMutex(&PoolValue::memPool_);
     require(worker.join() == reinterpret_cast<void*>(UINTPTR_MAX) && completed,
             "class allocation/deallocation complete before pending cancellation");
@@ -632,7 +703,12 @@ void allocator_cancellation(JKRExpHeap* root) {
     PoolValue::memPool_.~Pool();
     ::new (static_cast<void*>(&PoolValue::memPool_)) Pool;
 }
-struct Payload { std::atomic<unsigned>* calls; OSThread* owner; unsigned value; std::atomic<unsigned>* result; };
+struct Payload {
+    std::atomic<unsigned>* calls;
+    OSThread* owner;
+    unsigned value;
+    std::atomic<unsigned>* result;
+};
 void task_callback(void* pointer) {
     auto& value = *static_cast<Payload*>(pointer);
     require(OSGetCurrentThread() == value.owner, "JAS task callback executes on owning worker");
@@ -652,7 +728,8 @@ void real_jkr_jas() {
     allocator_cancellation(root);
     {
         EchoThread echo;
-        require(JKRHeap::getSize(echo.mMesgBuffer, root) >= 3 * sizeof(OSMessage), "real JKR queue allocation holds native pointers");
+        require(JKRHeap::getSize(echo.mMesgBuffer, root) >= 3 * sizeof(OSMessage),
+                "real JKR queue allocation holds native pointers");
         echo.sendMessage(&echo.identity);
         echo.resume();
         until([&] { return OSIsThreadTerminated(echo.mThread); }, "real JKR worker completes");
@@ -687,13 +764,15 @@ void real_jkr_jas() {
             queued(task.mThread, &task.threadQueue_);
             require(task.sendCmdMsg(task_callback, &payload, sizeof(payload)), "queued packet before destruction");
             require(task.sendCmdMsg(task_callback, &payload, sizeof(payload)), "full queue before destruction");
-            require(!task.sendCmdMsg(task_callback, &payload, sizeof(payload)), "rejected producer reclaims command packet");
+            require(!task.sendCmdMsg(task_callback, &payload, sizeof(payload)),
+                    "rejected producer reclaims command packet");
         }
         for (auto* chunk = pool.mChunk; chunk; chunk = chunk->mNextChunk)
             require(chunk->mChunks == 0, "derived destruction reclaims popped and queued command packets");
         JASKernel::sCommandHeap = nullptr;
     }
-    require(root->getTotalFreeSize() == initial && root->check(), "real thread/task destruction restores heap capacity");
+    require(root->getTotalFreeSize() == initial && root->check(),
+            "real thread/task destruction restores heap capacity");
     JASKernel::sSystemHeap = nullptr;
     root->destroy();
     std::free(storage);
@@ -703,7 +782,10 @@ void unsupported_cancel_is_fatal() {
     require(child >= 0, "fork cancellation contract check");
     if (child == 0) {
         std::atomic<bool> started{false};
-        Thread worker([&]() -> void* { started = true; for (;;) std::this_thread::yield(); });
+        Thread worker([&]() -> void* {
+            started = true;
+            for (;;) std::this_thread::yield();
+        });
         worker.resume();
         until([&] { return started.load(); }, "uncooperative worker starts");
         OSCancelThread(&worker.record);
@@ -711,7 +793,8 @@ void unsupported_cancel_is_fatal() {
     }
     int status = 0;
     require(waitpid(child, &status, 0) == child, "wait cancellation contract child");
-    require(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT, "unsupported arbitrary preemption fails before freeing storage");
+    require(WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT,
+            "unsupported arbitrary preemption fails before freeing storage");
 }
 }
 int main() {

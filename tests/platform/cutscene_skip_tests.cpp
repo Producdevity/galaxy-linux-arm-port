@@ -4,7 +4,10 @@
 
 namespace {
 void require(bool value, const char* what) {
-    if (!value) { std::fprintf(stderr, "cutscene skip: %s\n", what); std::abort(); }
+    if (!value) {
+        std::fprintf(stderr, "cutscene skip: %s\n", what);
+        std::abort();
+    }
 }
 unsigned fast_frames(unsigned count, bool cutscene) {
     unsigned fast = 0;
@@ -22,7 +25,7 @@ int main() {
     set_cutscene_skip_held(true);
     require(fast_frames(8, false) == 0, "the button alone changes nothing outside cutscenes");
     require(fast_frames(cutscene_speed * 5, true) == (cutscene_speed - 1) * 5,
-        "a held button runs cutscene_speed logic frames per retrace");
+            "a held button runs cutscene_speed logic frames per retrace");
     note_cutscene_frame();
     require(plan_fast_forward_frame(), "a cutscene frame plans the next frame to start at once");
     require(!plan_fast_forward_frame(), "a cutscene that ended stops fast-forwarding at once");

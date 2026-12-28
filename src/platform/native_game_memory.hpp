@@ -7,10 +7,12 @@ class JKRExpHeap;
 
 namespace galaxy::platform {
 // Caller-owned, disjoint storage. Configure before boot; release after all heap users.
-bool configure_game_arenas(void* primary, std::size_t primary_size,
-                           void* secondary, std::size_t secondary_size) noexcept;
+bool configure_game_arenas(void* primary, std::size_t primary_size, void* secondary,
+                           std::size_t secondary_size) noexcept;
 bool release_game_arenas() noexcept;
-struct GameArenaSpans { std::uintptr_t primary, primary_end, secondary, secondary_end; };
+struct GameArenaSpans {
+    std::uintptr_t primary, primary_end, secondary, secondary_end;
+};
 GameArenaSpans game_arena_spans() noexcept;
 // Returns the secondary root, which the game keeps as its graphics root
 // (HeapMemoryWatcher::sRootHeapGDDR3, Petari patch 0049).

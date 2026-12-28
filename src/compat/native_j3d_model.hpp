@@ -16,8 +16,8 @@ struct NativeModelResource : JKRDisposer {
     std::size_t bytes = 0;
     std::vector<ModelSourceRegion> regions;
     std::vector<gx::NativeSource> sources;
-    void *data() { return words.data(); }
+    void* data() { return words.data(); }
 };
 std::shared_ptr<NativeModelResource> native_model_resource(assets::ByteView);
-void bind_native_model_sources(NativeModelResource &);
+void bind_native_model_sources(NativeModelResource&);
 } // namespace galaxy::compat

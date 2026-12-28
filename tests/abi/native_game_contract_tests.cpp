@@ -20,9 +20,12 @@ void require(bool condition, const char* message) {
 }
 static_assert(std::is_same_v<decltype(std::declval<const SimpleEffectObj&>().getClippingCenterOffset()), TVec3f>);
 static_assert(std::is_same_v<decltype(std::declval<const EffectObjGravityDust&>().getClippingCenterOffset()), TVec3f>);
-static_assert(std::is_same_v<decltype(std::declval<const EffectObj20x20x10SyncClipping&>().getClippingCenterOffset()), TVec3f>);
-static_assert(std::is_same_v<decltype(std::declval<const EffectObj50x50x10SyncClipping&>().getClippingCenterOffset()), TVec3f>);
-static_assert(std::is_same_v<decltype(std::declval<const EffectObj10x10x10SyncClipping&>().getClippingCenterOffset()), TVec3f>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const EffectObj20x20x10SyncClipping&>().getClippingCenterOffset()), TVec3f>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const EffectObj50x50x10SyncClipping&>().getClippingCenterOffset()), TVec3f>);
+static_assert(
+    std::is_same_v<decltype(std::declval<const EffectObj10x10x10SyncClipping&>().getClippingCenterOffset()), TVec3f>);
 static_assert(sizeof(CameraGeneralParam::mNum1) == 4);
 
 void table_contract() {
@@ -38,7 +41,8 @@ void table_contract() {
     require(!table.addPointer("a-pointer", high_b, true), "duplicate skip preserves pointer");
     table.sort();
     int* pointer = nullptr;
-    require(table.searchPointer("z-pointer", &pointer) && pointer == &original && *pointer == 37, "real pointer survives sorting and lookup");
+    require(table.searchPointer("z-pointer", &pointer) && pointer == &original && *pointer == 37,
+            "real pointer survives sorting and lookup");
     require(table.searchPointer("a-pointer", &pointer) && pointer == high_a, "first high identity survives sorting");
     require(table.searchPointer("b-pointer", &pointer) && pointer == high_b, "matching low bits remain distinct");
     require(!table.searchPointer("missing", &pointer) && pointer == nullptr, "missing pointer lookup clears output");
@@ -87,11 +91,14 @@ void gravity_contract() {
     manager.registerGravity(&other);
     manager.registerGravity(&own);
     GravityInfo info;
-    require(manager.calcTotalGravityVector(nullptr, &info, TVec3f(0.0f, 0.0f, 0.0f), GRAVITY_TYPE_NORMAL, a), "other host remains eligible");
+    require(manager.calcTotalGravityVector(nullptr, &info, TVec3f(0.0f, 0.0f, 0.0f), GRAVITY_TYPE_NORMAL, a),
+            "other host remains eligible");
     require(info.mGravityInstance == &other && info.mLargestPriority == 5, "only exact host identity is excluded");
-    require(manager.calcTotalGravityVector(nullptr, &info, TVec3f(0.0f, 0.0f, 0.0f), GRAVITY_TYPE_NORMAL, b), "first host remains eligible");
+    require(manager.calcTotalGravityVector(nullptr, &info, TVec3f(0.0f, 0.0f, 0.0f), GRAVITY_TYPE_NORMAL, b),
+            "first host remains eligible");
     require(info.mGravityInstance == &own && info.mLargestPriority == 10, "full host identity and priority selection");
-    require(!manager.calcTotalGravityVector(nullptr, &info, TVec3f(0.0f, 0.0f, 0.0f), GRAVITY_TYPE_SHADOW, nullptr), "gravity type filter");
+    require(!manager.calcTotalGravityVector(nullptr, &info, TVec3f(0.0f, 0.0f, 0.0f), GRAVITY_TYPE_SHADOW, nullptr),
+            "gravity type filter");
     require(info.mGravityInstance == nullptr && info.mLargestPriority == -1, "failed query resets info");
 }
 }

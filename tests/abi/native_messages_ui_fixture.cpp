@@ -63,7 +63,9 @@ void Material::SetAnimationEnable(AnimTransform*, bool) { graphics_boundary(); }
 ResourceAccessor::ResourceAccessor() = default;
 ResourceAccessor::~ResourceAccessor() = default;
 ut::Font* ResourceAccessor::GetFont(const char*) { return nullptr; }
-namespace { MEMAllocator fixture_allocator{}; }
+namespace {
+MEMAllocator fixture_allocator{};
+}
 MEMAllocator* Layout::mspAllocator = &fixture_allocator;
 } // namespace nw4r::lyt
 extern "C" void* MEMAllocFromAllocator(MEMAllocator*, u32 size) {
@@ -117,8 +119,7 @@ void exercise_textbox_lifecycle() {
     box.SetTagProcessor(&processor);
     const PetariChar16 text[] = {u'A', 0x1a, 0x0e07, 0, 0, 0, 0, 0, u'/', 0x1a, 0x0e06, 0, 0, 0, 0, 0, 0};
     auto check = [](bool ok) {
-        if (!ok)
-            std::abort();
+        if (!ok) std::abort();
     };
     check(box.SetString(text, 0, 16) == 16);
     processor.setArgString(u"あいう", 0);
@@ -148,8 +149,7 @@ void exercise_textbox_lifecycle() {
           processor.mArgumentBindings.find(box.mTextBuf + 2) == nullptr);
     PetariChar16 repeated[36]{};
     const PetariChar16 string_tag[] = {0x1a, 0x0e07, 0, 0, 0, 0, 0};
-    for (int n = 0; n < 5; ++n)
-        std::memcpy(repeated + n * 7, string_tag, sizeof(string_tag));
+    for (int n = 0; n < 5; ++n) std::memcpy(repeated + n * 7, string_tag, sizeof(string_tag));
     box.SetString(repeated, 0, 35);
     processor.setArgString(u"bounded", 0);
     for (int n = 0; n < 5; ++n)
@@ -181,8 +181,11 @@ void exercise_textbox_lifecycle() {
     check(layout_allocations == allocations_before);
     --font_accessor.length;
     rejected = false;
-    try { TextBox invalid_font(&resource, resources); }
-    catch (const std::runtime_error&) { rejected = true; }
+    try {
+        TextBox invalid_font(&resource, resources);
+    } catch (const std::runtime_error&) {
+        rejected = true;
+    }
     check(rejected && layout_allocations == allocations_before);
 }
 class GameSystemObjHolder;
@@ -216,8 +219,7 @@ void exercise_system_textbox(const PetariChar16* message) {
     CustomTagProcessor processor(&box);
     box.SetTagProcessor(&processor);
     const auto length = LayoutCoreUtil::setTextBoxMessage(&box, message);
-    if (galaxy::text::validate_message(box.mTextBuf, box.mTextLen + 1) != length)
-        std::abort();
+    if (galaxy::text::validate_message(box.mTextBuf, box.mTextLen + 1) != length) std::abort();
     for (std::size_t at = 0; at < box.mTextLen;) {
         if (box.mTextBuf[at] != 0x1a) {
             ++at;
@@ -228,8 +230,7 @@ void exercise_system_textbox(const PetariChar16* message) {
         const auto skip = tag.getSkipLength();
         MessageTagSkipTagProcessor skipProcessor;
         skipProcessor.Process(0x1a, &context);
-        if (context.str != box.mTextBuf + at + 1 + skip)
-            std::abort();
+        if (context.str != box.mTextBuf + at + 1 + skip) std::abort();
         at += skip + 1;
     }
     box.SetTagProcessor(nullptr);

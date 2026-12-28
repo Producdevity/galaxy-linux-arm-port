@@ -92,8 +92,8 @@ bool parse_display(const std::string& value, DisplayChoice& choice) {
     }
     int width = 0, height = 0;
     char rest = 0;
-    if (std::sscanf(text.c_str(), "%d:%d%c", &width, &height, &rest) != 2 || width < 1 || height < 1 ||
-        width > 10000 || height > 10000)
+    if (std::sscanf(text.c_str(), "%d:%d%c", &width, &height, &rest) != 2 || width < 1 || height < 1 || width > 10000 ||
+        height > 10000)
         return false;
     choice = {DisplayChoice::Kind::ratio, width, height};
     return true;

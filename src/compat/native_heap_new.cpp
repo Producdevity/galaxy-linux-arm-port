@@ -11,7 +11,8 @@ void* allocate(std::size_t size, std::size_t alignment) {
     for (;;) {
         void* result = nullptr;
         if (galaxy::compat::heap_allocation_enabled()) {
-            if (alignment <= INT_MAX) result = galaxy::compat::try_standard_heap_allocate(size, static_cast<int>(alignment));
+            if (alignment <= INT_MAX)
+                result = galaxy::compat::try_standard_heap_allocate(size, static_cast<int>(alignment));
         } else if (alignment <= alignof(std::max_align_t)) {
             result = std::malloc(size ? size : 1);
         } else if (alignment && !(alignment & (alignment - 1))) {
@@ -28,12 +29,40 @@ void release(void* pointer) noexcept { galaxy::compat::release_owned_allocation(
 
 void* operator new(std::size_t size) { return allocate(size, __STDCPP_DEFAULT_NEW_ALIGNMENT__); }
 void* operator new[](std::size_t size) { return allocate(size, __STDCPP_DEFAULT_NEW_ALIGNMENT__); }
-void* operator new(std::size_t size, std::align_val_t alignment) { return allocate(size, static_cast<std::size_t>(alignment)); }
-void* operator new[](std::size_t size, std::align_val_t alignment) { return allocate(size, static_cast<std::size_t>(alignment)); }
-void* operator new(std::size_t size, const std::nothrow_t&) noexcept { try { return ::operator new(size); } catch (...) { return nullptr; } }
-void* operator new[](std::size_t size, const std::nothrow_t&) noexcept { try { return ::operator new[](size); } catch (...) { return nullptr; } }
-void* operator new(std::size_t size, std::align_val_t a, const std::nothrow_t&) noexcept { try { return ::operator new(size, a); } catch (...) { return nullptr; } }
-void* operator new[](std::size_t size, std::align_val_t a, const std::nothrow_t&) noexcept { try { return ::operator new[](size, a); } catch (...) { return nullptr; } }
+void* operator new(std::size_t size, std::align_val_t alignment) {
+    return allocate(size, static_cast<std::size_t>(alignment));
+}
+void* operator new[](std::size_t size, std::align_val_t alignment) {
+    return allocate(size, static_cast<std::size_t>(alignment));
+}
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
+    try {
+        return ::operator new(size);
+    } catch (...) {
+        return nullptr;
+    }
+}
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
+    try {
+        return ::operator new[](size);
+    } catch (...) {
+        return nullptr;
+    }
+}
+void* operator new(std::size_t size, std::align_val_t a, const std::nothrow_t&) noexcept {
+    try {
+        return ::operator new(size, a);
+    } catch (...) {
+        return nullptr;
+    }
+}
+void* operator new[](std::size_t size, std::align_val_t a, const std::nothrow_t&) noexcept {
+    try {
+        return ::operator new[](size, a);
+    } catch (...) {
+        return nullptr;
+    }
+}
 void operator delete(void* p) noexcept { release(p); }
 void operator delete[](void* p) noexcept { release(p); }
 void operator delete(void* p, std::size_t) noexcept { release(p); }

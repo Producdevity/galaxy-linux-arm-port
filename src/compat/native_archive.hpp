@@ -6,7 +6,9 @@
 class JKRMemArchive;
 class JKRArchive;
 class JKRHeap;
-namespace galaxy::assets { class ByteView; }
+namespace galaxy::assets {
+class ByteView;
+}
 
 namespace galaxy::compat {
 // The largest archive on the RMGE01 disc is 3,089,920 bytes.

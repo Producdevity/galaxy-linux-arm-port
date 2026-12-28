@@ -10,9 +10,16 @@
 
 namespace {
 void require(bool condition, const char* reason) {
-    if (!condition) { std::fprintf(stderr, "Solid heap check failed: %s\n", reason); std::abort(); }
+    if (!condition) {
+        std::fprintf(stderr, "Solid heap check failed: %s\n", reason);
+        std::abort();
+    }
 }
-struct Allocation { u8* data; unsigned size; u8 value; };
+struct Allocation {
+    u8* data;
+    unsigned size;
+    u8 value;
+};
 struct Node : JKRDisposer {
     static unsigned alive;
     Node() { ++alive; }
@@ -33,8 +40,9 @@ void allocations(JKRSolidHeap* heap) {
         const auto address = reinterpret_cast<std::uintptr_t>(memory);
         require(address % std::max<unsigned>(alignment, alignof(void*)) == 0, "native alignment");
         require(address >= reinterpret_cast<std::uintptr_t>(heap->mStart) &&
-                address <= reinterpret_cast<std::uintptr_t>(heap->mEnd) &&
-                size <= reinterpret_cast<std::uintptr_t>(heap->mEnd) - address, "allocation remains in backing extent");
+                    address <= reinterpret_cast<std::uintptr_t>(heap->mEnd) &&
+                    size <= reinterpret_cast<std::uintptr_t>(heap->mEnd) - address,
+                "allocation remains in backing extent");
         for (unsigned n = 0; n < count; ++n) {
             const auto other = reinterpret_cast<std::uintptr_t>(live[n].data);
             require(address + size <= other || other + live[n].size <= address, "live allocations do not overlap");
@@ -46,7 +54,8 @@ void allocations(JKRSolidHeap* heap) {
     }
     for (const auto& allocation : live) {
         require(std::all_of(allocation.data, allocation.data + allocation.size,
-                           [&](u8 value) { return value == allocation.value; }), "later allocations preserve earlier bytes");
+                            [&](u8 value) { return value == allocation.value; }),
+                "later allocations preserve earlier bytes");
         const auto remaining = heap->getTotalFreeSize();
         heap->free(allocation.data);
         require(heap->getTotalFreeSize() == remaining, "individual free preserves original solid policy");
@@ -76,7 +85,8 @@ void disposal(JKRSolidHeap* heap) {
     require(nested && Node::alive == 2, "nested disposer");
     heap->freeAll();
     require(Node::alive == 0 && heap->mChildTree.getNumChildren() == 0 && heap->check() &&
-                heap->getTotalFreeSize() == free, "freeAll destroys child users before reclaiming backing");
+                heap->getTotalFreeSize() == free,
+            "freeAll destroys child users before reclaiming backing");
 }
 void new_and_errors(JKRSolidHeap* heap) {
     const auto free = heap->getTotalFreeSize();
@@ -90,14 +100,16 @@ void new_and_errors(JKRSolidHeap* heap) {
     }
     heap->freeAll();
     const auto previous = JKRHeap::mErrorHandler;
-    JKRHeap::mErrorHandler = returning_error; heap->mErrorFlag = true;
+    JKRHeap::mErrorHandler = returning_error;
+    heap->mErrorFlag = true;
     require(!heap->alloc(heap->mSize + 1, 16) && errors == 1, "raw failure invokes configured handler");
     {
         galaxy::compat::HeapAllocationScope scope(heap);
         require(!::operator new(heap->mSize + 1, std::nothrow), "standard nothrow preserves allocation failure");
         require(errors == 1, "standard allocation suppresses legacy fatal callback");
     }
-    heap->mErrorFlag = false; JKRHeap::mErrorHandler = previous;
+    heap->mErrorFlag = false;
+    JKRHeap::mErrorHandler = previous;
     require(heap->check() && heap->getTotalFreeSize() == free, "failure leaves heap intact");
 }
 }
@@ -108,10 +120,13 @@ int main() {
     auto* root = JKRExpHeap::createRoot(1, false);
     require(root, "root heap");
     const auto free = root->getTotalFreeSize();
-    require(!JKRSolidHeap::create(32, root, false) && !JKRSolidHeap::create(u32(INT_MAX), root, false), "invalid or excessive heap creation");
+    require(!JKRSolidHeap::create(32, root, false) && !JKRSolidHeap::create(u32(INT_MAX), root, false),
+            "invalid or excessive heap creation");
     auto* heap = JKRSolidHeap::create(65536, root, false);
     require(heap && heap->getHeapType() == 'SLID', "solid heap creation");
-    allocations(heap); disposal(heap); new_and_errors(heap);
+    allocations(heap);
+    disposal(heap);
+    new_and_errors(heap);
     require(heap->resize(heap->mStart, 4) == -1, "individual resize unsupported");
     heap->destroy();
     require(root->check() && root->getTotalFreeSize() == free, "heap destruction recovers exact parent allocation");
@@ -119,6 +134,7 @@ int main() {
     require(largest && largest->check(), "largest available parent allocation");
     largest->destroy();
     require(root->getTotalFreeSize() == free && root->check(), "largest heap returns backing");
-    root->destroy(); std::free(storage);
+    root->destroy();
+    std::free(storage);
     std::puts("Native solid heap allocation, rewind and nested ownership tests passed");
 }

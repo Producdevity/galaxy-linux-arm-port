@@ -101,7 +101,14 @@ NativeAiBinding::~NativeAiBinding() {
 }
 AiStats native_ai_stats() {
     const auto s = starlet::ai::stats();
-    return {starlet::ai::initialized(), s.running, starlet::ai::sample_rate_selector(), s.frames, s.completions, s.waits, s.repeats, s.wait_us};
+    return {starlet::ai::initialized(),
+            s.running,
+            starlet::ai::sample_rate_selector(),
+            s.frames,
+            s.completions,
+            s.waits,
+            s.repeats,
+            s.wait_us};
 }
 }
 

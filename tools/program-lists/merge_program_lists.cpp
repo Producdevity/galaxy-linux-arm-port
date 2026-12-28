@@ -18,7 +18,8 @@ std::string program_sources(std::vector<std::uint32_t> words) {
     if (words.size() == 4 && words[0] == internal_program_word)
         return std::string(reinterpret_cast<const char*>(words.data()), words.size() * sizeof words[0]);
     std::uint32_t options = 0;
-    if (words.size() == 103 && words[101] == batched_program_word && words[102] && !(words[102] & ~batched_options_mask)) {
+    if (words.size() == 103 && words[101] == batched_program_word && words[102] &&
+        !(words[102] & ~batched_options_mask)) {
         options = words.back();
         words.pop_back();
     }
@@ -74,7 +75,10 @@ int main(int argc, char** argv) {
         std::size_t unusable = 0, fresh = 0;
         for (const auto& words : recorded) {
             const auto sources = program_sources(words);
-            if (sources.empty()) { ++unusable; continue; }
+            if (sources.empty()) {
+                ++unusable;
+                continue;
+            }
             if (!programs.insert(sources).second) continue;
             added.push_back(words);
             ++fresh;
@@ -85,7 +89,10 @@ int main(int argc, char** argv) {
 
     const std::string temporary = shipped_path + ".new";
     std::FILE* out = std::fopen(temporary.c_str(), "w");
-    if (!out) { std::perror(temporary.c_str()); return 1; }
+    if (!out) {
+        std::perror(temporary.c_str());
+        return 1;
+    }
     std::fputs("# galaxy program list 1\n", out);
     for (const auto& words : shipped) write_entry(out, words);
     for (const auto& words : added) write_entry(out, words);
@@ -93,7 +100,8 @@ int main(int argc, char** argv) {
         std::perror(shipped_path.c_str());
         return 1;
     }
-    std::printf("%s: %zu programs before, %zu after (%zu added)", shipped_path.c_str(), before, programs.size(), added.size());
+    std::printf("%s: %zu programs before, %zu after (%zu added)", shipped_path.c_str(), before, programs.size(),
+                added.size());
     if (shipped_unusable) std::printf("; %zu shipped entries this build cannot plan", shipped_unusable);
     std::printf("\n");
     return 0;

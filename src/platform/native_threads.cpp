@@ -27,7 +27,9 @@ constexpr auto quiesce_timeout = std::chrono::seconds(5);
     std::fprintf(stderr, "Native thread contract failure: %s\n", reason);
     std::abort();
 }
-void check(int result) { if (result) fail("pthread operation failed"); }
+void check(int result) {
+    if (result) fail("pthread operation failed");
+}
 
 // Platform bookkeeping must not recurse through the game's global new/heap.
 template <class T> struct HostAllocator {
@@ -43,7 +45,10 @@ template <class T> struct HostAllocator {
     template <class U> bool operator==(const HostAllocator<U>&) const { return true; }
     template <class U> bool operator!=(const HostAllocator<U>&) const { return false; }
 };
-struct OwnedMutex { OSMutex* mutex; unsigned count; };
+struct OwnedMutex {
+    OSMutex* mutex;
+    unsigned count;
+};
 struct ThreadState {
     OSThread* record = nullptr;
     pthread_t native{};
@@ -63,7 +68,8 @@ using State = std::shared_ptr<ThreadState>;
 struct Kernel {
     std::mutex gate;
     std::unordered_map<OSThread*, State, std::hash<OSThread*>, std::equal_to<OSThread*>,
-                       HostAllocator<std::pair<OSThread* const, State>>> threads;
+                       HostAllocator<std::pair<OSThread* const, State>>>
+        threads;
     std::uint64_t tick_frequency = 0;
     // An unlock that sees none skips the gate: a waiter counts itself before its last try, so that
     // try sees the unlock or the unlocker sees the waiter.
@@ -100,6 +106,7 @@ class Gate {
 public:
     Gate() : previous_(set_interrupts(false)) {}
     ~Gate() { set_interrupts(previous_); }
+
 private:
     bool previous_;
 };
@@ -118,13 +125,18 @@ State current() {
             state->record->base = state->record->priority = 16;
             kernel().threads.emplace(state->record, state);
             local.current = state;
-        } catch (const std::bad_alloc&) { fail("thread bookkeeping allocation failed"); }
+        } catch (const std::bad_alloc&) {
+            fail("thread bookkeeping allocation failed");
+        }
     }
     return local.current;
 }
 // Registering a host thread needs the gate; finding a registered one does not.
 ThreadState& self() {
-    if (!local.current) { Gate guard; current(); }
+    if (!local.current) {
+        Gate guard;
+        current();
+    }
     return *local.current;
 }
 class MutexWait {
@@ -138,6 +150,7 @@ public:
         state_.waiting_mutex = nullptr;
         kernel().mutex_waiters.fetch_sub(1);
     }
+
 private:
     ThreadState& state_;
 };
@@ -172,7 +185,9 @@ Local::~Local() {
     }
     if (owns_gate()) fail("host thread exited inside a native critical section");
 }
-struct ThreadExit { void* value; };
+struct ThreadExit {
+    void* value;
+};
 void cancellation_point(const State& state) {
     if (state->cancel && !local.cancellation_deferrals) throw ThreadExit{reinterpret_cast<void*>(UINTPTR_MAX)};
 }
@@ -225,9 +240,15 @@ void* thread_entry(void* argument) {
         local.current = state;
     }
     try {
-        { Gate guard; checkpoint(state); }
+        {
+            Gate guard;
+            checkpoint(state);
+        }
         result = state->entry(state->argument);
-        { Gate guard; cancellation_point(state); }
+        {
+            Gate guard;
+            cancellation_point(state);
+        }
     } catch (const ThreadExit& exit) {
         result = exit.value;
     } catch (const std::exception& error) {
@@ -259,10 +280,16 @@ void* thread_entry(void* argument) {
 }
 void remember_mutex(ThreadState& state, OSMutex* mutex) {
     for (auto& owned : state.mutexes) {
-        if (owned.mutex == mutex) { ++owned.count; return; }
+        if (owned.mutex == mutex) {
+            ++owned.count;
+            return;
+        }
     }
-    try { state.mutexes.push_back({mutex, 1}); }
-    catch (...) { fail("mutex ownership allocation failed"); }
+    try {
+        state.mutexes.push_back({mutex, 1});
+    } catch (...) {
+        fail("mutex ownership allocation failed");
+    }
 }
 }
 
@@ -280,17 +307,24 @@ extern "C" s32 OSEnableScheduler() {
     if (!owns_gate()) kernel().gate.unlock();
     return static_cast<s32>(previous);
 }
-extern "C" void __OSThreadInit() { Gate guard; current(); }
-extern "C" OSThread* OSGetCurrentThread() { Gate guard; return current()->record; }
+extern "C" void __OSThreadInit() {
+    Gate guard;
+    current();
+}
+extern "C" OSThread* OSGetCurrentThread() {
+    Gate guard;
+    return current()->record;
+}
 extern "C" void OSInitThreadQueue(OSThreadQueue* queue) {
     if (!queue) fail("null thread queue");
     Gate guard;
     queue->head = queue->tail = nullptr;
 }
-extern "C" BOOL OSCreateThread(OSThread* record, void* (*entry)(void*), void* argument,
-                                 void* stack_top, u32 stack_size, OSPriority priority, u16 attr) {
+extern "C" BOOL OSCreateThread(OSThread* record, void* (*entry)(void*), void* argument, void* stack_top, u32 stack_size,
+                               OSPriority priority, u16 attr) {
     if (!record || !entry || priority < 0 || priority > 31 || !stack_top || !stack_size ||
-        reinterpret_cast<std::uintptr_t>(stack_top) < stack_size) return FALSE;
+        reinterpret_cast<std::uintptr_t>(stack_top) < stack_size)
+        return FALSE;
     Gate guard;
     if (lookup(record)) return FALSE;
     try {
@@ -314,11 +348,21 @@ extern "C" BOOL OSCreateThread(OSThread* record, void* (*entry)(void*), void* ar
         int result = pthread_attr_setstacksize(&attributes, native_size);
         if (!result) result = pthread_create(&state->native, &attributes, thread_entry, state.get());
         check(pthread_attr_destroy(&attributes));
-        if (result) { kernel().threads.erase(record); record->state = 0; return FALSE; }
+        if (result) {
+            kernel().threads.erase(record);
+            record->state = 0;
+            return FALSE;
+        }
         return TRUE;
-    } catch (const std::bad_alloc&) { record->state = 0; return FALSE; }
+    } catch (const std::bad_alloc&) {
+        record->state = 0;
+        return FALSE;
+    }
 }
-extern "C" BOOL OSIsThreadSuspended(OSThread* record) { Gate guard; return record->suspend > 0; }
+extern "C" BOOL OSIsThreadSuspended(OSThread* record) {
+    Gate guard;
+    return record->suspend > 0;
+}
 extern "C" BOOL OSIsThreadTerminated(OSThread* record) {
     Gate guard;
     return record->state == 0 || record->state == OS_THREAD_STATE_MORIBUND;
@@ -343,7 +387,8 @@ extern "C" s32 OSSuspendThread(OSThread* record) {
     else if (!state->parked) {
         if (local.scheduler_depth) fail("suspending another thread while the scheduler is disabled");
         std::unique_lock<std::mutex> lock(kernel().gate, std::adopt_lock);
-        const bool stopped = state->changed.wait_for(lock, quiesce_timeout, [&] { return state->parked || state->done; });
+        const bool stopped =
+            state->changed.wait_for(lock, quiesce_timeout, [&] { return state->parked || state->done; });
         lock.release();
         if (!stopped) fail("suspension did not reach a cooperative checkpoint within five seconds");
     }
@@ -434,9 +479,15 @@ extern "C" void OSSleepThread(OSThreadQueue* queue) {
     queue->tail = record;
     record->state = OS_THREAD_STATE_WAITING;
     try {
-        while (record->queue) { wait_once(state); cancellation_point(state); }
+        while (record->queue) {
+            wait_once(state);
+            cancellation_point(state);
+        }
         checkpoint(state);
-    } catch (...) { unlink_waiter(record); throw; }
+    } catch (...) {
+        unlink_waiter(record);
+        throw;
+    }
 }
 extern "C" void OSWakeupThread(OSThreadQueue* queue) {
     Gate guard;
@@ -462,7 +513,10 @@ extern "C" BOOL OSSetThreadPriority(OSThread* record, OSPriority priority) {
     // Host scheduling cannot provide the console's strict priorities.
     return record->base == priority;
 }
-extern "C" OSPriority OSGetThreadPriority(OSThread* record) { Gate guard; return record->base; }
+extern "C" OSPriority OSGetThreadPriority(OSThread* record) {
+    Gate guard;
+    return record->base;
+}
 extern "C" void OSSleepTicks(OSTime ticks) {
     Gate guard;
     auto state = current();
@@ -508,16 +562,21 @@ BOOL send_message(OSMessageQueue* queue, OSMessage message, s32 flags, bool jam)
         OSSleepThread(&queue->queueSend);
     }
     if (jam) queue->firstIndex = queue->firstIndex ? queue->firstIndex - 1 : queue->msgCount - 1;
-    const auto index = jam ? queue->firstIndex :
-        static_cast<s32>((static_cast<std::uint64_t>(queue->firstIndex) + queue->usedCount) % queue->msgCount);
+    const auto index =
+        jam ? queue->firstIndex
+            : static_cast<s32>((static_cast<std::uint64_t>(queue->firstIndex) + queue->usedCount) % queue->msgCount);
     queue->msgArray[index] = message;
     ++queue->usedCount;
     OSWakeupThread(&queue->queueReceive);
     return TRUE;
 }
 }
-extern "C" BOOL OSSendMessage(OSMessageQueue* queue, OSMessage message, s32 flags) { return send_message(queue, message, flags, false); }
-extern "C" BOOL OSJamMessage(OSMessageQueue* queue, OSMessage message, s32 flags) { return send_message(queue, message, flags, true); }
+extern "C" BOOL OSSendMessage(OSMessageQueue* queue, OSMessage message, s32 flags) {
+    return send_message(queue, message, flags, false);
+}
+extern "C" BOOL OSJamMessage(OSMessageQueue* queue, OSMessage message, s32 flags) {
+    return send_message(queue, message, flags, true);
+}
 extern "C" BOOL OSReceiveMessage(OSMessageQueue* queue, OSMessage* message, s32 flags) {
     Gate guard;
     while (!queue->usedCount) {
@@ -539,7 +598,10 @@ extern "C" void OSInitMutex(OSMutex* mutex) {
 }
 extern "C" void OSDestroyMutex(OSMutex* mutex) { check(pthread_mutex_destroy(&mutex->native)); }
 extern "C" void OSLockMutex(OSMutex* mutex) {
-    if (!pthread_mutex_trylock(&mutex->native)) { remember_mutex(self(), mutex); return; }
+    if (!pthread_mutex_trylock(&mutex->native)) {
+        remember_mutex(self(), mutex);
+        return;
+    }
     Gate guard;
     auto state = current();
     int result;
@@ -567,7 +629,8 @@ extern "C" BOOL OSTryLockMutex(OSMutex* mutex) {
 extern "C" void OSUnlockMutex(OSMutex* mutex) {
     if (!local.current) return;
     auto& owned = local.current->mutexes;
-    auto it = std::find_if(owned.begin(), owned.end(), [mutex](const OwnedMutex& value) { return value.mutex == mutex; });
+    auto it =
+        std::find_if(owned.begin(), owned.end(), [mutex](const OwnedMutex& value) { return value.mutex == mutex; });
     if (it == owned.end()) return;
     check(pthread_mutex_unlock(&mutex->native));
     if (--it->count) return;
@@ -592,9 +655,13 @@ CancellationDeferral::CancellationDeferral() noexcept { begin_cancellation_defer
 CancellationDeferral::~CancellationDeferral() noexcept { end_cancellation_deferral(); }
 bool configure_thread_tick_frequency(std::uint64_t frequency) noexcept {
     Gate guard;
-    if (!frequency || frequency > UINT32_MAX || (kernel().tick_frequency && kernel().tick_frequency != frequency)) return false;
+    if (!frequency || frequency > UINT32_MAX || (kernel().tick_frequency && kernel().tick_frequency != frequency))
+        return false;
     kernel().tick_frequency = frequency;
     return true;
 }
-void thread_checkpoint() { Gate guard; checkpoint(current()); }
+void thread_checkpoint() {
+    Gate guard;
+    checkpoint(current());
+}
 }

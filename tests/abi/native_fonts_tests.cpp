@@ -23,8 +23,7 @@ JKRMemArchive* received_font_archive = nullptr;
 }
 namespace MR {
 JKRMemArchive* receiveArchive(const char* path) {
-    if (std::strcmp(path, "/LayoutData/Font.arc") || !received_font_archive)
-        std::abort();
+    if (std::strcmp(path, "/LayoutData/Font.arc") || !received_font_archive) std::abort();
     return received_font_archive;
 }
 void getMountedArchiveAndHeap(const char*, JKRArchive**, JKRHeap**) {
@@ -242,13 +241,10 @@ u16 disk_index(const Buffer& data, u16 code) {
         const auto* p = data.data() + at;
         const auto begin = read16(p), end = read16(p + 2), method = read16(p + 4);
         if (code >= begin && code <= end) {
-            if (!method)
-                return read16(p + 12) + code - begin;
-            if (method == 1)
-                return read16(p + 12 + 2 * (code - begin));
+            if (!method) return read16(p + 12) + code - begin;
+            if (method == 1) return read16(p + 12 + 2 * (code - begin));
             for (unsigned n = 0; n < read16(p + 12); ++n)
-                if (read16(p + 14 + 4 * n) == code)
-                    return read16(p + 16 + 4 * n);
+                if (read16(p + 14 + 4 * n) == code) return read16(p + 16 + 4 * n);
             return 0xffff;
         }
         at = read32(p + 8);
@@ -358,8 +354,7 @@ void corpus(JKRExpHeap* heap, int count, char** paths) {
                 require(glyph.cellX + glyph.widths.glyphWidth <= glyph.texWidth &&
                             glyph.cellY + glyph.height <= glyph.texHeight,
                         "original glyph rectangles bounded");
-                if (expected != 0xffff)
-                    ++mapped;
+                if (expected != 0xffff) ++mapped;
             }
             require(!std::memcmp(source, original.data(), original.size()), "original corpus bytes unchanged");
             std::printf("font %s bytes=%zu metadata=%u mapped=%u sheets=%u\n", paths[f], original.size(), metadata,
@@ -378,10 +373,8 @@ int main(int argc, char** argv) {
     JKRFileLoader::initializeVolumeList();
     semantics(heap);
     malformed();
-    if (argc == 3 && !std::strcmp(argv[1], "--archive"))
-        archive_corpus(heap, argv[2]);
-    else if (argc > 1)
-        corpus(heap, argc - 1, argv + 1);
+    if (argc == 3 && !std::strcmp(argv[1], "--archive")) archive_corpus(heap, argv[2]);
+    else if (argc > 1) corpus(heap, argc - 1, argv + 1);
     heap->destroy();
     std::puts("Native font actual nw4r lookup, ownership, malformed and corpus "
               "tests passed");

@@ -21,8 +21,9 @@ void ThpVideoDecoder::reset() { impl_->decoder.reset(); }
 void ThpVideoDecoder::decode(assets::ByteView source, unsigned width, unsigned height, std::array<ThpPlane, 3> planes) {
     compat::HostAllocationScope host;
     try {
-        impl_->decoder.decode(source.data(), source.size(), width, height,
-                              {{{planes[0].data, planes[0].size}, {planes[1].data, planes[1].size}, {planes[2].data, planes[2].size}}});
+        impl_->decoder.decode(
+            source.data(), source.size(), width, height,
+            {{{planes[0].data, planes[0].size}, {planes[1].data, planes[1].size}, {planes[2].data, planes[2].size}}});
     } catch (const starlet::thp::Error& error) {
         throw assets::AssetError(error.what());
     }

@@ -12,13 +12,16 @@
 namespace {
 namespace sdk = starlet::sdk;
 static_assert(sizeof(NANDFileInfo) == sizeof(sdk::NANDFileInfo) &&
-              offsetof(NANDFileInfo, fileDescriptor) == offsetof(sdk::NANDFileInfo, fileDescriptor) &&
-              offsetof(NANDFileInfo, origFd) == offsetof(sdk::NANDFileInfo, origFd) &&
-              offsetof(NANDFileInfo, accType) == offsetof(sdk::NANDFileInfo, accType) &&
-              offsetof(NANDFileInfo, mark) == offsetof(sdk::NANDFileInfo, mark), "Petari's NANDFileInfo matches Starlet's");
+                  offsetof(NANDFileInfo, fileDescriptor) == offsetof(sdk::NANDFileInfo, fileDescriptor) &&
+                  offsetof(NANDFileInfo, origFd) == offsetof(sdk::NANDFileInfo, origFd) &&
+                  offsetof(NANDFileInfo, accType) == offsetof(sdk::NANDFileInfo, accType) &&
+                  offsetof(NANDFileInfo, mark) == offsetof(sdk::NANDFileInfo, mark),
+              "Petari's NANDFileInfo matches Starlet's");
 static_assert(sizeof(NANDCommandBlock) == sizeof(sdk::NANDCommandBlock) &&
-              offsetof(NANDCommandBlock, userData) == offsetof(sdk::NANDCommandBlock, userData), "Petari's NANDCommandBlock matches Starlet's");
-static_assert(sizeof(NANDBanner) == sizeof(sdk::NANDBanner) && offsetof(NANDBanner, comment) == offsetof(sdk::NANDBanner, comment),
+                  offsetof(NANDCommandBlock, userData) == offsetof(sdk::NANDCommandBlock, userData),
+              "Petari's NANDCommandBlock matches Starlet's");
+static_assert(sizeof(NANDBanner) == sizeof(sdk::NANDBanner) &&
+                  offsetof(NANDBanner, comment) == offsetof(sdk::NANDBanner, comment),
               "Petari's NANDBanner matches Starlet's");
 static_assert(sizeof(sdk::NANDFileInfo::origPath) == NAND_MAX_PATH, "Petari's NAND_MAX_PATH matches Starlet's");
 

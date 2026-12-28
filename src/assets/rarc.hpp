@@ -47,6 +47,7 @@ class RarcArchive : public RarcView {
 public:
     explicit RarcArchive(Bytes source);
     Bytes file(std::size_t entry_index) const;
+
 private:
     Bytes storage_;
 };

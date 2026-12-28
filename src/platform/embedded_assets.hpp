@@ -15,6 +15,7 @@ public:
     EmbeddedAssets(const EmbeddedAssets&) = delete;
     EmbeddedAssets& operator=(const EmbeddedAssets&) = delete;
     assets::ByteView get(EmbeddedAsset asset) const;
+
 private:
     std::array<std::uint8_t, 0x1e0> story_{};
     std::array<std::uint8_t, 0xd20> galaxy_{};

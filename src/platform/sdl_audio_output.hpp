@@ -11,6 +11,7 @@ public:
     void close() noexcept override;
     starlet::host::AudioStats stats() const noexcept { return output_.stats(); }
     std::string device_error() const { return output_.device_error(); }
+
 private:
     starlet::host::AudioOutput output_;
 };

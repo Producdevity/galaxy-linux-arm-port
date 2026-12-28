@@ -20,7 +20,7 @@ struct JpacTexture {
 };
 // Views borrow the original bytes.
 class Jpac {
-  public:
+public:
     explicit Jpac(ByteView);
     std::vector<JpacResource> resources;
     std::vector<JpacTexture> textures;

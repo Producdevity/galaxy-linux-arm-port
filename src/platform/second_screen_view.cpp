@@ -26,8 +26,10 @@ constexpr std::uint32_t kind_picture = 0x70696331, kind_text = 0x74787431;
 constexpr std::uint32_t anim_pane = 0x524c5041, anim_colors = 0x524c5643;
 // Panes outside these subtrees are the menu's buttons and letter. BG is the menu's striped dimming.
 constexpr std::string_view drawn_roots[]{"BG", "PicStagebase", "Stars", "PicStagebase1", "Counter"};
-constexpr const char* star_shadow_names[7]{"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD", "ShaStarE", "ShaStarF", "ShaStarG"};
-constexpr const char* star_picture_names[7]{"PicStarA", "PicStarB", "PicStarC", "PicStarD", "PicStarE", "PicStarF", "PicStarG"};
+constexpr const char* star_shadow_names[7]{"ShaStarA", "ShaStarB", "ShaStarC", "ShaStarD",
+                                           "ShaStarE", "ShaStarF", "ShaStarG"};
+constexpr const char* star_picture_names[7]{"PicStarA", "PicStarB", "PicStarC", "PicStarD",
+                                            "PicStarE", "PicStarF", "PicStarG"};
 
 Bytes read_archive(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
@@ -40,8 +42,8 @@ Bytes read_archive(const std::string& path) {
 
 bool same_name(std::string_view a, std::string_view b) {
     return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) {
-        return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
-    });
+               return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y));
+           });
 }
 
 Bytes archive_file(const RarcArchive& archive, std::string_view name) {
@@ -58,11 +60,32 @@ std::array<std::uint8_t, 4> rgba(unsigned r, unsigned g, unsigned b, unsigned a)
 std::vector<std::uint8_t> decode(std::uint32_t format, unsigned width, unsigned height, ByteView data) {
     unsigned tile_w, tile_h, bits;
     switch (format) {
-    case 0: tile_w = 8; tile_h = 8; bits = 4; break;
-    case 1: tile_w = 8; tile_h = 4; bits = 8; break;
-    case 2: tile_w = 8; tile_h = 4; bits = 8; break;
-    case 3: tile_w = 4; tile_h = 4; bits = 16; break;
-    case 4: case 5: tile_w = 4; tile_h = 4; bits = 16; break;
+    case 0:
+        tile_w = 8;
+        tile_h = 8;
+        bits = 4;
+        break;
+    case 1:
+        tile_w = 8;
+        tile_h = 4;
+        bits = 8;
+        break;
+    case 2:
+        tile_w = 8;
+        tile_h = 4;
+        bits = 8;
+        break;
+    case 3:
+        tile_w = 4;
+        tile_h = 4;
+        bits = 16;
+        break;
+    case 4:
+    case 5:
+        tile_w = 4;
+        tile_h = 4;
+        bits = 16;
+        break;
     default: throw AssetError("unsupported texture format " + std::to_string(format));
     }
     std::vector<std::uint8_t> out(std::size_t(width) * height * 4);
@@ -84,10 +107,14 @@ std::vector<std::uint8_t> decode(std::uint32_t format, unsigned width, unsigned 
                         const auto v = data.be16(at * 2);
                         if (format == 3) px = rgba(v & 255, v & 255, v & 255, v >> 8);
                         else if (format == 4)
-                            px = rgba(((v >> 11) & 31) * 255 / 31, ((v >> 5) & 63) * 255 / 63, (v & 31) * 255 / 31, 255);
+                            px =
+                                rgba(((v >> 11) & 31) * 255 / 31, ((v >> 5) & 63) * 255 / 63, (v & 31) * 255 / 31, 255);
                         else if (v & 0x8000)
-                            px = rgba(((v >> 10) & 31) * 255 / 31, ((v >> 5) & 31) * 255 / 31, (v & 31) * 255 / 31, 255);
-                        else px = rgba(((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17, (v & 15) * 17, ((v >> 12) & 7) * 255 / 7);
+                            px =
+                                rgba(((v >> 10) & 31) * 255 / 31, ((v >> 5) & 31) * 255 / 31, (v & 31) * 255 / 31, 255);
+                        else
+                            px = rgba(((v >> 8) & 15) * 17, ((v >> 4) & 15) * 17, (v & 15) * 17,
+                                      ((v >> 12) & 7) * 255 / 7);
                     }
                     ++at;
                     if (tx + x < width && ty + y < height)
@@ -134,7 +161,8 @@ GLuint upload(std::uint32_t format, unsigned width, unsigned height, ByteView da
     GLuint texture = 0;
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, GLsizei(width), GLsizei(height), 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, GLsizei(width), GLsizei(height), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                 pixels.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -149,7 +177,8 @@ struct Font {
     explicit Font(Bytes bytes) : file(std::move(bytes)), view(ByteView(file)) {
         const auto& g = view.glyphs;
         for (unsigned i = 0; i < g.sheet_count; ++i)
-            sheets.push_back(upload(g.format, g.width, g.height, g.sheets.subview(std::size_t(i) * g.sheet_size, g.sheet_size)));
+            sheets.push_back(
+                upload(g.format, g.width, g.height, g.sheets.subview(std::size_t(i) * g.sheet_size, g.sheet_size)));
     }
     std::optional<std::uint16_t> glyph(std::uint16_t code) const {
         for (const auto& map : view.maps) {
@@ -176,8 +205,8 @@ struct Font {
 struct Affine {
     float a = 1, b = 0, c = 0, d = 1, e = 0, f = 0;
     Affine operator*(const Affine& o) const {
-        return {a * o.a + c * o.b, b * o.a + d * o.b, a * o.c + c * o.d, b * o.c + d * o.d, a * o.e + c * o.f + e,
-                b * o.e + d * o.f + f};
+        return {a * o.a + c * o.b, b * o.a + d * o.b,     a * o.c + c * o.d,
+                b * o.c + d * o.d, a * o.e + c * o.f + e, b * o.e + d * o.f + f};
     }
     std::array<float, 2> apply(float x, float y) const { return {a * x + c * y + e, b * x + d * y + f}; }
 };
@@ -333,12 +362,18 @@ struct View::Impl {
         for (std::size_t i = 0; i < layout.panes.size(); ++i) {
             const auto& pane = layout.panes[i];
             auto& node = base[i];
-            node.translate = pane.translate; node.rotate = pane.rotate; node.scale = pane.scale; node.size = pane.size;
-            node.colors = pane.colors; node.alpha = pane.alpha; node.visible = (pane.flags & 1) != 0;
+            node.translate = pane.translate;
+            node.rotate = pane.rotate;
+            node.scale = pane.scale;
+            node.size = pane.size;
+            node.colors = pane.colors;
+            node.alpha = pane.alpha;
+            node.visible = (pane.flags & 1) != 0;
             node.text.assign(pane.text.begin(), pane.text.end());
             if (!node.text.empty() && node.text.back() == 0) node.text.pop_back();
             by_name.emplace(pane.name, i);
-            const bool root = std::find(std::begin(drawn_roots), std::end(drawn_roots), pane.name) != std::end(drawn_roots);
+            const bool root =
+                std::find(std::begin(drawn_roots), std::end(drawn_roots), pane.name) != std::end(drawn_roots);
             const bool language = (pane.name.rfind("ShaScenario", 0) == 0 || pane.name.rfind("TxtScenario", 0) == 0) &&
                                   pane.name.size() > 11;
             drawn[i] = !language && (root || (pane.parent && drawn[*pane.parent]));
@@ -410,8 +445,8 @@ struct View::Impl {
     Affine local(const Node& node) const {
         const float radians = node.rotate[2] * 3.14159265f / 180;
         const float cs = std::cos(radians), sn = std::sin(radians);
-        return {cs * node.scale[0], sn * node.scale[0], -sn * node.scale[1], cs * node.scale[1], node.translate[0],
-                node.translate[1]};
+        return {cs * node.scale[0], sn * node.scale[0], -sn * node.scale[1],
+                cs * node.scale[1], node.translate[0],  node.translate[1]};
     }
 
     Affine global(const std::vector<Node>& nodes, std::size_t index) const {
@@ -457,13 +492,17 @@ struct View::Impl {
             // PauseMenu adds a screen-space (y-down) follow offset of 39.
             if (auto* title = node(nodes, "ShaStageTitle")) title->translate[1] -= 39;
         for (unsigned i = 0; i < 7; ++i) {
-            if (auto* n = node(nodes, star_shadow_names[i])) n->visible = !status.hide_scenario && (status.star_shadows >> i & 1);
+            if (auto* n = node(nodes, star_shadow_names[i]))
+                n->visible = !status.hide_scenario && (status.star_shadows >> i & 1);
             if (auto* n = node(nodes, star_picture_names[i])) n->visible = (status.star_pictures >> i & 1) != 0;
         }
         if (!status.hide_scenario) animate(nodes, stars, status.star_frame);
         place(nodes, "Coin", status.coins >= 100 ? "CPosition3" : status.coins >= 10 ? "CPosition2" : "CPosition1");
-        place(nodes, "Piece", status.star_bits >= 1000 ? "PPosition4" : status.star_bits >= 100 ? "PPosition3" :
-                              status.star_bits >= 10 ? "PPosition2" : "PPosition1");
+        place(nodes, "Piece",
+              status.star_bits >= 1000  ? "PPosition4"
+              : status.star_bits >= 100 ? "PPosition3"
+              : status.star_bits >= 10  ? "PPosition2"
+                                        : "PPosition1");
     }
 
     void quad(const Affine& m, const std::array<std::array<float, 2>, 4>& corners, const std::array<float, 8>& uv,
@@ -483,10 +522,13 @@ struct View::Impl {
         glDrawArrays(GL_TRIANGLES, 0, 6);
     }
 
-    static std::array<std::array<float, 2>, 4> rectangle(const LayoutPane& pane, const Node& node, float& left, float& top) {
+    static std::array<std::array<float, 2>, 4> rectangle(const LayoutPane& pane, const Node& node, float& left,
+                                                         float& top) {
         left = -node.size[0] * float(pane.base_position % 3) / 2;
         top = node.size[1] * float(pane.base_position / 3) / 2;
-        return {{{left, top}, {left + node.size[0], top}, {left, top - node.size[1]},
+        return {{{left, top},
+                 {left + node.size[0], top},
+                 {left, top - node.size[1]},
                  {left + node.size[0], top - node.size[1]}}};
     }
 
@@ -522,11 +564,18 @@ struct View::Impl {
         float left, top;
         const auto corners = rectangle(pane, node, left, top);
         std::array<std::array<float, 4>, 4> colors;
-        for (unsigned i = 0; i < 4; ++i) { colors[i] = unpack(node.colors[i]); colors[i][3] *= alpha; }
+        for (unsigned i = 0; i < 4; ++i) {
+            colors[i] = unpack(node.colors[i]);
+            colors[i][3] *= alpha;
+        }
         quad(m, corners, uv, colors, texture, tev_color(material, 0), tev_color(material, 1));
     }
 
-    struct Glyph { const Font* font; std::uint16_t index; float advance; };
+    struct Glyph {
+        const Font* font;
+        std::uint16_t index;
+        float advance;
+    };
 
     void text(const LayoutPane& pane, const Node& node, const Affine& m, float alpha, bool luigi) {
         if (node.text.empty() || pane.font >= fonts.size()) return;
@@ -539,7 +588,10 @@ struct View::Impl {
         std::vector<std::vector<Glyph>> lines(1);
         for (std::size_t i = 0; i < node.text.size(); ++i) {
             const char16_t unit = node.text[i];
-            if (unit == '\n') { lines.emplace_back(); continue; }
+            if (unit == '\n') {
+                lines.emplace_back();
+                continue;
+            }
             const Font* source = &font;
             std::uint16_t code = unit;
             if (unit == 0x1a) {
@@ -575,7 +627,8 @@ struct View::Impl {
         const auto& material = layout.materials[pane.material];
         const auto c0 = tev_color(material, 0), c1 = tev_color(material, 1);
         auto top_color = unpack(node.colors[0]), bottom_color = unpack(node.colors[1]);
-        top_color[3] *= alpha; bottom_color[3] *= alpha;
+        top_color[3] *= alpha;
+        bottom_color[3] *= alpha;
         for (std::size_t l = 0; l < lines.size(); ++l, line_top -= line_height) {
             const unsigned align = pane.text_alignment == 0 ? pane.text_position % 3 : pane.text_alignment - 1u;
             float x = block_left + (block_width - widths[l]) * float(align) / 2;
@@ -586,15 +639,19 @@ struct View::Impl {
                 const auto w = glyph.font->widths(glyph.index);
                 const unsigned per_sheet = unsigned(g.columns) * g.rows;
                 const unsigned sheet = glyph.index / per_sheet, cell = glyph.index % per_sheet;
-                if (sheet >= glyph.font->sheets.size()) { x += glyph.advance; continue; }
+                if (sheet >= glyph.font->sheets.size()) {
+                    x += glyph.advance;
+                    continue;
+                }
                 const float cell_x = float((cell % g.columns) * (g.cell_width + 1u) + 1),
                             cell_y = float((cell / g.columns) * (g.cell_height + 1u) + 1);
                 const float u0 = cell_x / g.width, v0 = cell_y / g.height, u1 = (cell_x + w.glyph_width) / g.width,
                             v1 = (cell_y + g.cell_height) / g.height;
                 const float gx = x + float(w.left) * sx, gw = float(w.glyph_width) * sx, gh = float(g.cell_height) * sy;
                 const float gy = line_top - float(glyph.font->view.ascent - g.baseline) * sy;
-                quad(m, {{{gx, gy}, {gx + gw, gy}, {gx, gy - gh}, {gx + gw, gy - gh}}}, {u0, v0, u1, v0, u0, v1, u1, v1},
-                     {top_color, top_color, bottom_color, bottom_color}, glyph.font->sheets[sheet], c0, c1);
+                quad(m, {{{gx, gy}, {gx + gw, gy}, {gx, gy - gh}, {gx + gw, gy - gh}}},
+                     {u0, v0, u1, v0, u0, v1, u1, v1}, {top_color, top_color, bottom_color, bottom_color},
+                     glyph.font->sheets[sheet], c0, c1);
                 x += glyph.advance;
             }
         }
@@ -623,7 +680,8 @@ struct View::Impl {
     void draw_missions(const std::vector<Node>& nodes, const Status& status) {
         const auto sha_star = by_name.find("ShaStarA"), pic_star = by_name.find("PicStarA");
         const auto sha_text = by_name.find("ShaScenario"), txt_text = by_name.find("TxtScenario");
-        if (sha_star == by_name.end() || pic_star == by_name.end() || sha_text == by_name.end() || txt_text == by_name.end())
+        if (sha_star == by_name.end() || pic_star == by_name.end() || sha_text == by_name.end() ||
+            txt_text == by_name.end())
             return;
         const unsigned count = std::min<unsigned>(status.missions, mission_slots);
         constexpr float top = 66, bottom = -112, text_left = -170, text_width = 440;
@@ -639,7 +697,8 @@ struct View::Impl {
             picture(layout.panes[pic_star->second], nodes[pic_star->second], star * local(nodes[pic_star->second]),
                     owned ? 1 : 0.3f);
             std::vector<char16_t> name;
-            for (unsigned i = 0; i < name_units && status.mission_names[row][i]; ++i) name.push_back(status.mission_names[row][i]);
+            for (unsigned i = 0; i < name_units && status.mission_names[row][i]; ++i)
+                name.push_back(status.mission_names[row][i]);
             if (row == status.mission_current && status.purple_coins >= 0) {
                 const std::string coins = "  " + std::to_string(status.purple_coins) + "/100";
                 name.insert(name.end(), coins.begin(), coins.end());
@@ -711,9 +770,9 @@ void View::draw(unsigned width, unsigned height, const Status* status) {
     try {
         if (!impl_) {
             const std::string folder = gamedata_ + "/files/LayoutData/";
-            impl_ = std::make_unique<Impl>(RarcArchive(read_archive(folder + "PauseMenu.arc")),
-                                           RarcArchive(read_archive(folder + "Font.arc")),
-                                           RarcArchive(read_archive(gamedata_ + "/files/ObjectData/ScenarioSelectSky.arc")));
+            impl_ = std::make_unique<Impl>(
+                RarcArchive(read_archive(folder + "PauseMenu.arc")), RarcArchive(read_archive(folder + "Font.arc")),
+                RarcArchive(read_archive(gamedata_ + "/files/ObjectData/ScenarioSelectSky.arc")));
             std::printf("Second screen: pause menu status\n");
         }
         impl_->draw(width, height, status);

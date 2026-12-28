@@ -1,4 +1,5 @@
 """Checks galaxy_merge_program_lists against the shipped program list."""
+
 import pathlib
 import subprocess
 import sys

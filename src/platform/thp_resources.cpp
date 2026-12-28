@@ -9,8 +9,10 @@
 namespace galaxy::platform {
 namespace {
 namespace sdk = starlet::sdk;
-static_assert(sizeof(THPHeader) == sizeof(sdk::THPHeader) && sizeof(THPFrameCompInfo) == sizeof(sdk::THPFrameCompInfo) &&
-                  sizeof(THPVideoInfo) == sizeof(sdk::THPVideoInfo) && sizeof(THPAudioInfo) == sizeof(sdk::THPAudioInfo),
+static_assert(sizeof(THPHeader) == sizeof(sdk::THPHeader) &&
+                  sizeof(THPFrameCompInfo) == sizeof(sdk::THPFrameCompInfo) &&
+                  sizeof(THPVideoInfo) == sizeof(sdk::THPVideoInfo) &&
+                  sizeof(THPAudioInfo) == sizeof(sdk::THPAudioInfo),
               "Petari's THP types match Starlet's");
 static_assert(thp_audio_sample_limit == starlet::thp::audio_sample_limit);
 template <class To, class From> To same(const From& from) {
@@ -40,10 +42,14 @@ THPAudioInfo read_thp_audio_info(assets::ByteView b) {
     return asset([&] { return same<THPAudioInfo>(starlet::thp::read_audio_info(b.data(), b.size())); });
 }
 std::array<std::uint32_t, 16> read_thp_frame_sizes(assets::ByteView b, const THPFrameCompInfo& c, unsigned tracks) {
-    return asset([&] { return starlet::thp::read_frame_sizes(b.data(), b.size(), same<sdk::THPFrameCompInfo>(c), tracks); });
+    return asset(
+        [&] { return starlet::thp::read_frame_sizes(b.data(), b.size(), same<sdk::THPFrameCompInfo>(c), tracks); });
 }
-unsigned decode_thp_audio(assets::ByteView source, std::int16_t* output, std::size_t capacity, unsigned max_samples, bool planar) {
+unsigned decode_thp_audio(assets::ByteView source, std::int16_t* output, std::size_t capacity, unsigned max_samples,
+                          bool planar) {
     compat::HostAllocationScope host;
-    return asset([&] { return starlet::thp::decode_audio(source.data(), source.size(), output, capacity, max_samples, planar); });
+    return asset([&] {
+        return starlet::thp::decode_audio(source.data(), source.size(), output, capacity, max_samples, planar);
+    });
 }
 } // namespace galaxy::platform

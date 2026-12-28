@@ -34,7 +34,8 @@ std::atomic_flag outside_lock = ATOMIC_FLAG_INIT;
 bool in_outside_span(std::uintptr_t begin, std::uintptr_t end) noexcept {
     const auto count = outside_count.load(std::memory_order_acquire);
     for (std::size_t i = 0; i < count; ++i)
-        if (begin >= outside_spans[i][0].load(std::memory_order_relaxed) && end <= outside_spans[i][1].load(std::memory_order_relaxed))
+        if (begin >= outside_spans[i][0].load(std::memory_order_relaxed) &&
+            end <= outside_spans[i][1].load(std::memory_order_relaxed))
             return true;
     return false;
 }
@@ -42,7 +43,8 @@ bool in_outside_span(std::uintptr_t begin, std::uintptr_t end) noexcept {
 void include_outside_span(std::uintptr_t begin, std::uintptr_t end) noexcept {
     for (const auto& span : game_arenas)
         if (begin >= span[0].load(std::memory_order_acquire) && end <= span[1].load(std::memory_order_acquire)) return;
-    while (outside_lock.test_and_set(std::memory_order_acquire)) {}
+    while (outside_lock.test_and_set(std::memory_order_acquire)) {
+    }
     if (!in_outside_span(begin, end)) {
         const auto count = outside_count.load(std::memory_order_relaxed);
         if (count == outside_limit) {
@@ -61,11 +63,13 @@ void include_heap_span(const void* pointer, std::size_t bytes) noexcept {
     const auto end = bytes > UINTPTR_MAX - begin ? UINTPTR_MAX : begin + bytes;
     include_outside_span(begin, end);
     auto lower = heap_begin.load(std::memory_order_relaxed);
-    while (begin < lower && !heap_begin.compare_exchange_weak(lower, begin, std::memory_order_release,
-                                                            std::memory_order_relaxed)) {}
+    while (begin < lower &&
+           !heap_begin.compare_exchange_weak(lower, begin, std::memory_order_release, std::memory_order_relaxed)) {
+    }
     auto upper = heap_end.load(std::memory_order_relaxed);
-    while (end > upper && !heap_end.compare_exchange_weak(upper, end, std::memory_order_release,
-                                                        std::memory_order_relaxed)) {}
+    while (end > upper &&
+           !heap_end.compare_exchange_weak(upper, end, std::memory_order_release, std::memory_order_relaxed)) {
+    }
 }
 thread_local bool scoped_allocations;
 thread_local bool suppress_heap_errors;
@@ -74,6 +78,7 @@ class HeapErrorSuppression {
 public:
     HeapErrorSuppression() noexcept : previous_(suppress_heap_errors) { suppress_heap_errors = true; }
     ~HeapErrorSuppression() { suppress_heap_errors = previous_; }
+
 private:
     bool previous_;
 };
@@ -127,7 +132,8 @@ bool configure_heap_arena(void* storage, std::size_t size) noexcept {
 
 bool reset_heap_arena_configuration() noexcept {
     if (JKRHeap::sRootHeap) return false;
-    arena_storage=nullptr; arena_size=0;
+    arena_storage = nullptr;
+    arena_size = 0;
     return true;
 }
 
@@ -219,7 +225,8 @@ void JKRHeap::fillMemory(void* pointer, u32 size, u8 value) { std::memset(pointe
 void JKRHeap::fillMemory(u8* pointer, u32 size, u8 value) { std::memset(pointer, value, size); }
 bool JKRHeap::checkMemoryFilled(void* pointer, u32 size, u8 value) {
     const auto* bytes = static_cast<const u8*>(pointer);
-    for (u32 i = 0; i < size; ++i) if (bytes[i] != value) return false;
+    for (u32 i = 0; i < size; ++i)
+        if (bytes[i] != value) return false;
     return true;
 }
 bool JKRHeap::checkMemoryFilled(u8* pointer, u32 size, u8 value) {
@@ -269,7 +276,9 @@ void operator delete(void* pointer, std::align_val_t, JKRHeap* heap) noexcept { 
 void* operator new(std::size_t size, std::align_val_t type_alignment, JKRHeap* heap, int alignment) noexcept {
     return allocate_aligned_heap(size, type_alignment, heap, alignment);
 }
-void operator delete(void* pointer, std::align_val_t, JKRHeap* heap, int alignment) noexcept { JKRHeap::free(pointer, heap); }
+void operator delete(void* pointer, std::align_val_t, JKRHeap* heap, int alignment) noexcept {
+    JKRHeap::free(pointer, heap);
+}
 void* operator new[](std::size_t size, std::align_val_t type_alignment, int alignment) noexcept {
     return allocate_aligned_heap(size, type_alignment, nullptr, alignment);
 }
@@ -277,4 +286,6 @@ void operator delete[](void* pointer, std::align_val_t, int alignment) noexcept 
 void* operator new[](std::size_t size, std::align_val_t type_alignment, JKRHeap* heap, int alignment) noexcept {
     return allocate_aligned_heap(size, type_alignment, heap, alignment);
 }
-void operator delete[](void* pointer, std::align_val_t, JKRHeap* heap, int alignment) noexcept { JKRHeap::free(pointer, heap); }
+void operator delete[](void* pointer, std::align_val_t, JKRHeap* heap, int alignment) noexcept {
+    JKRHeap::free(pointer, heap);
+}

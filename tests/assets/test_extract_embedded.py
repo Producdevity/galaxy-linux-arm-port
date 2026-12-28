@@ -1,9 +1,9 @@
 import hashlib
 import importlib.util
-from pathlib import Path
 import struct
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("extract_embedded", ROOT / "tools/extract_embedded_assets.py")
@@ -45,7 +45,7 @@ class EmbeddedTests(unittest.TestCase):
             self.extract()
         self.assertFalse(self.output.exists())
         self.expected = hashlib.sha1(self.data).hexdigest()
-        self.symbols["asset.bin"] = (0x8000313f, 2)
+        self.symbols["asset.bin"] = (0x8000313F, 2)
         with self.assertRaisesRegex(ValueError, "one DOL section"):
             self.extract()
         self.assertFalse(self.output.exists())
@@ -70,14 +70,14 @@ class EmbeddedTests(unittest.TestCase):
     def test_section_validation(self):
         with self.assertRaisesRegex(ValueError, "Truncated"):
             module.section_spans(bytes(255))
-        for offset, address, size in [(0xff, 0x80000000, 1), (0x100, 0xffffffff, 2), (0x100, 0, 65)]:
+        for offset, address, size in [(0xFF, 0x80000000, 1), (0x100, 0xFFFFFFFF, 2), (0x100, 0, 65)]:
             changed = bytearray(self.data)
             for where, value in [(0, offset), (0x48, address), (0x90, size)]:
                 struct.pack_into(">I", changed, where, value)
             with self.assertRaisesRegex(ValueError, "bounds"):
                 module.section_spans(changed)
         changed = bytearray(self.data)
-        for where, value in [(4, 0x120), (0x4c, 0x80003200), (0x94, 0x10)]:
+        for where, value in [(4, 0x120), (0x4C, 0x80003200), (0x94, 0x10)]:
             struct.pack_into(">I", changed, where, value)
         with self.assertRaisesRegex(ValueError, "Overlapping"):
             module.section_spans(changed)
@@ -85,7 +85,7 @@ class EmbeddedTests(unittest.TestCase):
     def test_pinned_source_contract(self):
         digest, symbols = module.pinned_contract()
         self.assertEqual(digest, "9a71008ae1ee9010e267fa67d1f0b0d4f0e895dd")
-        self.assertEqual(symbols["ErrorMessageArchive.arc"], (0x8053dfe0, 0x9ac0))
+        self.assertEqual(symbols["ErrorMessageArchive.arc"], (0x8053DFE0, 0x9AC0))
         self.assertEqual(set(symbols), {output for _, output in module.ASSETS.values()})
         digest, european = module.pinned_contract("RMGP01")
         self.assertEqual(digest, "9bd1daa520bd1f573b6a4b82e03336e9c51b511f")

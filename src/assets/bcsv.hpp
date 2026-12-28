@@ -7,8 +7,13 @@
 namespace galaxy::assets {
 
 enum class BcsvType : std::uint8_t {
-    long_value = 0, inline_string = 1, float_value = 2, long_value_2 = 3,
-    short_value = 4, byte_value = 5, string_offset = 6
+    long_value = 0,
+    inline_string = 1,
+    float_value = 2,
+    long_value_2 = 3,
+    short_value = 4,
+    byte_value = 5,
+    string_offset = 6
 };
 
 struct BcsvField {
@@ -49,6 +54,7 @@ class BcsvTable : public BcsvView {
 public:
     explicit BcsvTable(Bytes source);
     Bytes row_bytes(std::size_t row) const;
+
 private:
     Bytes storage_;
 };

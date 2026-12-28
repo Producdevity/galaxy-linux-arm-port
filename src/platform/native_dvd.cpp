@@ -18,11 +18,14 @@ constexpr u32 closed_entry = UINT32_MAX;
     std::fprintf(stderr, "Native DVD contract failure: %s\n", reason);
     std::abort();
 }
-void check(int result) { if (result) fail("pthread operation failed"); }
+void check(int result) {
+    if (result) fail("pthread operation failed");
+}
 class Gate {
 public:
     Gate() : previous_(OSDisableInterrupts()) {}
     ~Gate() { OSRestoreInterrupts(previous_); }
+
 private:
     BOOL previous_;
 };
@@ -75,7 +78,8 @@ Request* next_request() {
     Request* next = nullptr;
     for (auto& r : service.requests) {
         if (r.phase != Phase::queued) continue;
-        if (!next || r.priority < next->priority || (r.priority == next->priority && r.sequence < next->sequence)) next = &r;
+        if (!next || r.priority < next->priority || (r.priority == next->priority && r.sequence < next->sequence))
+            next = &r;
     }
     return next;
 }
@@ -107,7 +111,8 @@ void* run(void*) {
             s32 result;
             {
                 Gate gate;
-                while (!service.stopping && (service.paused || !(request = next_request()))) OSSleepThread(&service.work);
+                while (!service.stopping && (service.paused || !(request = next_request())))
+                    OSSleepThread(&service.work);
                 if (service.stopping) break;
                 request->phase = Phase::reading;
                 request->block->state = DVD_STATE_BUSY;
@@ -125,7 +130,9 @@ void* run(void*) {
             Gate gate;
             finish(*request, request->canceled ? -3 : result);
         }
-    } catch (...) { fail("exception escaped I/O worker or completion callback"); }
+    } catch (...) {
+        fail("exception escaped I/O worker or completion callback");
+    }
     on_dvd_worker = false;
     return nullptr;
 }
@@ -133,8 +140,8 @@ Request* reserve(DVDCommandBlock* block, s32 priority) {
     filesystem();
     if (!block || priority < 0 || priority > 3 || active(block)) return nullptr;
     for (const auto& r : service.requests)
-        if (r.block == block && r.phase == Phase::callback &&
-            (r.canceled || r.callback_owner != OSGetCurrentThread())) return nullptr;
+        if (r.block == block && r.phase == Phase::callback && (r.canceled || r.callback_owner != OSGetCurrentThread()))
+            return nullptr;
     for (auto& r : service.requests) {
         if (r.phase != Phase::free) continue;
         if (service.next_sequence == UINT64_MAX) fail("request sequence exhausted");
@@ -145,14 +152,16 @@ Request* reserve(DVDCommandBlock* block, s32 priority) {
     }
     return nullptr;
 }
-bool submit(DVDFileInfo* info, void* output, s32 length, s32 offset, DVDCallback callback, s32 priority, Waiter* waiter) {
+bool submit(DVDFileInfo* info, void* output, s32 length, s32 offset, DVDCallback callback, s32 priority,
+            Waiter* waiter) {
     // The SDK accepts reads up to 31 bytes past the end of a file.
     if (!info || offset < 0 || (offset & 3) || length < 0 || (!output && length)) return false;
     auto& fs = filesystem();
     if (info->nativeEntry >= fs.table().size()) return false;
     const auto& entry = fs.table().entry(info->nativeEntry);
     if (entry.directory || info->length != entry.length || offset > entry.length ||
-        std::uint64_t(offset) + std::uint64_t(length) > std::uint64_t(entry.length) + 31) return false;
+        std::uint64_t(offset) + std::uint64_t(length) > std::uint64_t(entry.length) + 31)
+        return false;
     auto* r = reserve(&info->cb, priority);
     if (!r) return false;
     r->file = info;
@@ -195,7 +204,8 @@ void stop_native_dvd() {
     {
         Gate gate;
         filesystem();
-        for (const auto& r : service.requests) if (r.phase != Phase::free) fail("DVD shutdown requires completed requests");
+        for (const auto& r : service.requests)
+            if (r.phase != Phase::free) fail("DVD shutdown requires completed requests");
         service.stopping = true;
         OSWakeupThread(&service.work);
     }
@@ -206,7 +216,10 @@ void stop_native_dvd() {
 }
 
 extern "C" {
-void DVDInit() { Gate gate; filesystem(); }
+void DVDInit() {
+    Gate gate;
+    filesystem();
+}
 s32 DVDConvertPathToEntrynum(const char* path) {
     Gate gate;
     if (!path) return -1;
@@ -234,7 +247,8 @@ s32 DVDCancel(DVDCommandBlock* block) {
     for (;;) {
         Request* r = nullptr;
         for (auto& pending : service.requests) {
-            if (pending.block == block && pending.phase == Phase::callback && pending.callback_owner != OSGetCurrentThread()) {
+            if (pending.block == block && pending.phase == Phase::callback &&
+                pending.callback_owner != OSGetCurrentThread()) {
                 r = &pending;
                 break;
             }
@@ -280,7 +294,8 @@ s32 DVDGetDriveStatus() {
     Gate gate;
     filesystem();
     if (service.fatal) return DVD_STATE_FATAL_ERROR;
-    for (const auto& r : service.requests) if (r.phase == Phase::reading) return DVD_STATE_BUSY;
+    for (const auto& r : service.requests)
+        if (r.phase == Phase::reading) return DVD_STATE_BUSY;
     return service.paused ? DVD_STATE_PAUSING : DVD_STATE_END;
 }
 BOOL DVDCheckDiskAsync(DVDCommandBlock* block, DVDCBCallback callback) {
@@ -296,8 +311,17 @@ BOOL DVDCheckDiskAsync(DVDCommandBlock* block, DVDCBCallback callback) {
     OSWakeupThread(&service.work);
     return TRUE;
 }
-void DVDPause() { Gate gate; filesystem(); service.paused = true; }
-void DVDResume() { Gate gate; filesystem(); service.paused = false; OSWakeupThread(&service.work); }
+void DVDPause() {
+    Gate gate;
+    filesystem();
+    service.paused = true;
+}
+void DVDResume() {
+    Gate gate;
+    filesystem();
+    service.paused = false;
+    OSWakeupThread(&service.work);
+}
 BOOL DVDOpenDir(const char* path, DVDDir* dir) {
     Gate gate;
     const auto index = DVDConvertPathToEntrynum(path);
@@ -311,7 +335,9 @@ BOOL DVDReadDir(DVDDir* dir, DVDDirEntry* result) {
     Gate gate;
     if (!dir || !result || dir->location <= dir->entryNum || dir->location >= dir->next) return FALSE;
     const auto& table = filesystem().table();
-    if (dir->entryNum >= table.size() || !table.entry(dir->entryNum).directory || dir->next != table.entry(dir->entryNum).next) return FALSE;
+    if (dir->entryNum >= table.size() || !table.entry(dir->entryNum).directory ||
+        dir->next != table.entry(dir->entryNum).next)
+        return FALSE;
     const auto& entry = table.entry(dir->location);
     *result = {dir->location, entry.directory, const_cast<char*>(entry.name.c_str())};
     dir->location = entry.directory ? entry.next : dir->location + 1;

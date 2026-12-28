@@ -31,7 +31,7 @@ bool unix_time_to_wii_ticks(std::int64_t seconds, std::uint32_t nanoseconds, std
     if (nanoseconds >= 1000000000) return false;
     constexpr std::int64_t unix_to_2000 = 946684800;
     const __int128 ticks = (static_cast<__int128>(seconds) - unix_to_2000) * wii_ticks_per_second +
-                          static_cast<__int128>(nanoseconds) * wii_ticks_per_second / 1000000000;
+                           static_cast<__int128>(nanoseconds) * wii_ticks_per_second / 1000000000;
     if (ticks < INT64_MIN || ticks > INT64_MAX) return false;
     result = static_cast<std::int64_t>(ticks);
     return true;
@@ -39,8 +39,10 @@ bool unix_time_to_wii_ticks(std::int64_t seconds, std::uint32_t nanoseconds, std
 void start_native_clock() {
     if (ready.load(std::memory_order_acquire)) fail("clock already initialized");
     timespec wall{};
-    if (clock_gettime(CLOCK_REALTIME, &wall) || clock_gettime(CLOCK_MONOTONIC, &monotonic_origin)) fail("clock_gettime failed");
-    if (!unix_time_to_wii_ticks(wall.tv_sec, static_cast<std::uint32_t>(wall.tv_nsec), calendar_origin)) fail("host wall clock is out of range");
+    if (clock_gettime(CLOCK_REALTIME, &wall) || clock_gettime(CLOCK_MONOTONIC, &monotonic_origin))
+        fail("clock_gettime failed");
+    if (!unix_time_to_wii_ticks(wall.tv_sec, static_cast<std::uint32_t>(wall.tv_nsec), calendar_origin))
+        fail("host wall clock is out of range");
     if (!configure_thread_tick_frequency(wii_ticks_per_second)) fail("thread wait frequency differs from timebase");
     ready.store(true, std::memory_order_release);
 }
@@ -51,10 +53,11 @@ OSTime OSGetTime() {
     if (!ready.load(std::memory_order_acquire)) fail("clock has not been initialized");
     timespec now{};
     if (clock_gettime(CLOCK_MONOTONIC, &now)) fail("monotonic clock read failed");
-    const __int128 elapsed = (static_cast<__int128>(now.tv_sec) - monotonic_origin.tv_sec) * 1000000000 +
-                             now.tv_nsec - monotonic_origin.tv_nsec;
+    const __int128 elapsed = (static_cast<__int128>(now.tv_sec) - monotonic_origin.tv_sec) * 1000000000 + now.tv_nsec -
+                             monotonic_origin.tv_nsec;
     if (elapsed < 0) fail("monotonic clock moved backwards");
-    return checked(static_cast<__int128>(calendar_origin) + elapsed * galaxy::platform::wii_ticks_per_second / 1000000000);
+    return checked(static_cast<__int128>(calendar_origin) +
+                   elapsed * galaxy::platform::wii_ticks_per_second / 1000000000);
 }
 OSTick OSGetTick() { return static_cast<OSTick>(OSGetTime()); }
 // The time base is never rebased, so the system-time bias is zero.

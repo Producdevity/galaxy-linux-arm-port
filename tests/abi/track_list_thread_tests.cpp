@@ -7,7 +7,12 @@
 #include <thread>
 
 namespace {
-void require(bool ok, const char* why) { if (!ok) { std::fprintf(stderr, "track list threads: %s\n", why); std::abort(); } }
+void require(bool ok, const char* why) {
+    if (!ok) {
+        std::fprintf(stderr, "track list threads: %s\n", why);
+        std::abort();
+    }
+}
 
 constexpr unsigned track_count = 4;
 constexpr unsigned restarts = 20000;
@@ -15,7 +20,10 @@ alignas(JASTrack) unsigned char storage[track_count][sizeof(JASTrack)];
 u8 sequence[32] = {0xff};
 
 JASTrack* track(unsigned i) { return std::launder(reinterpret_cast<JASTrack*>(storage[i])); }
-void start(JASTrack* t) { t->setSeqData(sequence, 0); t->startSeq(); }
+void start(JASTrack* t) {
+    t->setSeqData(sequence, 0);
+    t->startSeq();
+}
 }
 
 // The game's sounds restart a stopped track in place or reuse its pool slot. Both must wait until
@@ -23,7 +31,9 @@ void start(JASTrack* t) { t->setSeqData(sequence, 0); t->startSeq(); }
 int main() {
     for (unsigned i = 0; i < track_count; ++i) start(::new (storage[i]) JASTrack);
     std::atomic<bool> done{false};
-    std::thread audio([&] { while (!done.load(std::memory_order_relaxed)) JASTrack::sTrackList.seqMain(); });
+    std::thread audio([&] {
+        while (!done.load(std::memory_order_relaxed)) JASTrack::sTrackList.seqMain();
+    });
     // The audio thread hardly lets go of the lock, so a busy host is slow.
     auto progress = std::chrono::steady_clock::now();
     for (unsigned n = 0; n < restarts;) {

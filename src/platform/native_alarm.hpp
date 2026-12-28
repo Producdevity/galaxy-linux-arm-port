@@ -14,6 +14,7 @@ public:
     ~ScopedAlarm();
     ScopedAlarm(const ScopedAlarm&) = delete;
     ScopedAlarm& operator=(const ScopedAlarm&) = delete;
+
 private:
     OSAlarm alarm_{};
 };

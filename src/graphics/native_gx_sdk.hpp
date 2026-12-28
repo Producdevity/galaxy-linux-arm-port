@@ -38,13 +38,22 @@ using starlet::gx::TextureCopyBackend;
 // Safe from an alarm callback; the GX owner observes it at completion.
 void request_gpu_abort() noexcept;
 
-
 // canonical_big_endian: original GX bytes. native_*: converted to big-endian when read.
 enum class SourceEncoding { canonical_big_endian, native_u16, native_u32, native_f32 };
 enum class NativeError {
-    none, invalid_source, overlapping_source, source_limit, token_exhausted,
-    missing_source, wrong_encoding, unsupported_state, recording_state,
-    recording_overflow, reentrant_call, decoder_failure, processing_exception
+    none,
+    invalid_source,
+    overlapping_source,
+    source_limit,
+    token_exhausted,
+    missing_source,
+    wrong_encoding,
+    unsupported_state,
+    recording_state,
+    recording_overflow,
+    reentrant_call,
+    decoder_failure,
+    processing_exception
 };
 struct NativeLimits {
     // The castle garden after Bowser's attack holds over 4096 live ranges.
@@ -55,7 +64,9 @@ struct NativeLimits {
     std::uint32_t token_end = 0x40000000;
     Limits decoder;
 };
-struct TextureShape { unsigned width, height, format; };
+struct TextureShape {
+    unsigned width, height, format;
+};
 struct SourceRegistry;
 
 class NativeSource {
@@ -69,6 +80,7 @@ public:
     explicit operator bool() const { return token_ != 0; }
     std::uint32_t token() const { return token_; }
     void reset() noexcept;
+
 private:
     friend class NativeGx;
     NativeSource(std::weak_ptr<SourceRegistry> registry, std::uint32_t token);
@@ -93,8 +105,8 @@ class NativeGx final : public MemoryReader {
 public:
     // The borrowed sink and optional GPU backends must outlive this context.
     explicit NativeGx(CommandSink& sink, NativeLimits limits = {}, GpuCompletionBackend* completion = nullptr,
-                      EfbClearBackend* clear = nullptr, DisplayCopyBackend* copy = nullptr, TextureCopyBackend* texture_copy = nullptr,
-                      EfbPeekBackend* peek = nullptr);
+                      EfbClearBackend* clear = nullptr, DisplayCopyBackend* copy = nullptr,
+                      TextureCopyBackend* texture_copy = nullptr, EfbPeekBackend* peek = nullptr);
     ~NativeGx();
     NativeGx(const NativeGx&) = delete;
     NativeGx& operator=(const NativeGx&) = delete;
@@ -113,7 +125,7 @@ public:
     const Status& decoder_status() const;
     const State& state() const;
     bool finish();
-    void clear_efb(int, int, int, int, std::array<std::uint8_t,4>);
+    void clear_efb(int, int, int, int, std::array<std::uint8_t, 4>);
     // At most three XFBs, which stay live until the context is destroyed.
     void register_framebuffer(void*, std::size_t);
     FramebufferView framebuffer(const void*) const;
@@ -152,7 +164,12 @@ public:
     void forgive_bad_sources() noexcept;
     void write(ByteView bytes) noexcept;
     void put(const std::uint8_t* data, std::size_t size) noexcept {
-        if (size <= window_room_) { std::memcpy(window_, data, size); window_ += size; window_room_ -= size; return; }
+        if (size <= window_room_) {
+            std::memcpy(window_, data, size);
+            window_ += size;
+            window_room_ -= size;
+            return;
+        }
         write({data, size});
     }
     std::uint32_t array_address(unsigned attribute, const void* source) noexcept;
@@ -180,6 +197,7 @@ public:
     void post(std::function<void()> call);
     void run_sync(const std::function<void()>& call);
     void drain();
+
 private:
     friend class NativeGxBinding;
     std::uint8_t* window_ = nullptr;
@@ -210,6 +228,7 @@ public:
     ~NativeGxBinding();
     NativeGxBinding(const NativeGxBinding&) = delete;
     NativeGxBinding& operator=(const NativeGxBinding&) = delete;
+
 private:
     NativeGx& context_;
 };

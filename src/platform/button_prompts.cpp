@@ -33,7 +33,8 @@ Image image(const char* name) {
     const auto end = header.find("ENDHDR\n");
     unsigned width = 0, height = 0, depth = 0, maxval = 0;
     if (end == std::string::npos ||
-        std::sscanf(header.c_str(), "P7\nWIDTH %u\nHEIGHT %u\nDEPTH %u\nMAXVAL %u", &width, &height, &depth, &maxval) != 4 ||
+        std::sscanf(header.c_str(), "P7\nWIDTH %u\nHEIGHT %u\nDEPTH %u\nMAXVAL %u", &width, &height, &depth, &maxval) !=
+            4 ||
         maxval != 255 || (depth != 2 && depth != 4) || size - end - 7 != std::size_t(width) * height * depth)
         throw std::logic_error(std::string("invalid embedded button glyph ") + name);
     return {width, height, depth, data + end + 7};
@@ -160,9 +161,17 @@ struct Recent {
 };
 
 // Rewritten in place, so each pair has the same length and its spaces in the same places.
-constexpr struct { const char* from; const char* to; } shake_phrases[] = {
-    {"shake ", "press "}, {"agita ", "pulsa "}, {"agitas ", "pulsas "}, {"secoue la ", "presse le "},
-    {"secouez la ", "pressez le "}, {"secouer la ", "presser le "}, {"secouant la ", "pressant le "},
+constexpr struct {
+    const char* from;
+    const char* to;
+} shake_phrases[] = {
+    {"shake ", "press "},
+    {"agita ", "pulsa "},
+    {"agitas ", "pulsas "},
+    {"secoue la ", "presse le "},
+    {"secouez la ", "pressez le "},
+    {"secouer la ", "presser le "},
+    {"secouant la ", "pressant le "},
 };
 
 PetariChar16 remote_control(PetariChar16* text, const Recent& recent) {
@@ -177,22 +186,25 @@ PetariChar16 remote_control(PetariChar16* text, const Recent& recent) {
         }
         return spin;
     }
-    for (const char* phrase : {"aim ", "aim your ", "point your ", "screen with ", "apunta con ", "apunta con tu ",
-                               "pantalla con ", "pointe la ", "pointez ", "pointez la ", "pointer la ", "cran avec la "})
+    for (const char* phrase :
+         {"aim ", "aim your ", "point your ", "screen with ", "apunta con ", "apunta con tu ", "pantalla con ",
+          "pointe la ", "pointez ", "pointez la ", "pointer la ", "cran avec la "})
         if (recent.ends(phrase)) return pointer;
     // Patch 0189 steers the game's tilt controls with the stick.
-    for (const char* phrase : {"tilt ", "twist ", "hold ", "hold your ", "up your ", "up on ", "inclina ", "gira ", "sujeta ",
-                               "incline la ", "inclinant la ", "tiens la ", "prends la "})
+    for (const char* phrase : {"tilt ", "twist ", "hold ", "hold your ", "up your ", "up on ", "inclina ", "gira ",
+                               "sujeta ", "incline la ", "inclinant la ", "tiens la ", "prends la "})
         if (recent.ends(phrase)) return stick;
     return remote;
 }
 
 std::size_t minus_or_plus(const PetariChar16* text, std::size_t units) {
-    static const PetariChar16 minus_tag[] = {tag_start, picture_tag, minus}, plus_tag[] = {tag_start, picture_tag, plus};
+    static const PetariChar16 minus_tag[] = {tag_start, picture_tag, minus},
+                              plus_tag[] = {tag_start, picture_tag, plus};
     if (units < 3 || !std::equal(minus_tag, minus_tag + 3, text)) return 0;
     for (const std::u16string_view word : {u" or ", u" o ", u" ou "})
         if (units >= 6 + word.size() && std::equal(word.begin(), word.end(), text + 3) &&
-            std::equal(plus_tag, plus_tag + 3, text + 3 + word.size())) return 3 + word.size();
+            std::equal(plus_tag, plus_tag + 3, text + 3 + word.size()))
+            return 3 + word.size();
     return 0;
 }
 
@@ -241,13 +253,17 @@ constexpr struct {
     {"Common_SurfingTutorial001", u"Point your #3 at the screen.", u"Let go of #?."},
     {"Common_SurfingTutorial001", u"Apunta con #3 a la pantalla.", u"Suelta #?."},
     {"Common_SurfingTutorial001", u"Pointe la #3 sur l'\u00e9cran.", u"L\u00e2che #?."},
-    {"Common_TamakoroTutorial004", u"All right, you're on! Now, ^1hold #3\nstraight up^0.", u"All right, you're on!\nNow, ^1let go of #?^0."},
-    {"Common_TamakoroTutorial004", u"\u00a1Muy bien, ya est\u00e1s encima! Ahora,\n^1sujeta #3 en posici\u00f3n vertical^0.",
+    {"Common_TamakoroTutorial004", u"All right, you're on! Now, ^1hold #3\nstraight up^0.",
+     u"All right, you're on!\nNow, ^1let go of #?^0."},
+    {"Common_TamakoroTutorial004",
+     u"\u00a1Muy bien, ya est\u00e1s encima! Ahora,\n^1sujeta #3 en posici\u00f3n vertical^0.",
      u"\u00a1Muy bien, ya est\u00e1s encima!\nAhora, ^1suelta #?^0."},
-    {"Common_TamakoroTutorial004", u"Bon, c'est fait! Ensuite, ^1tiens la^0 #3 \n^1verticalement^0.", u"Bon, c'est fait!\nEnsuite, ^1l\u00e2che #?^0."},
+    {"Common_TamakoroTutorial004", u"Bon, c'est fait! Ensuite, ^1tiens la^0 #3 \n^1verticalement^0.",
+     u"Bon, c'est fait!\nEnsuite, ^1l\u00e2che #?^0."},
 };
 
-void adapt_basic_position(galaxy::assets::BmgFile& messages, const char* identifier, const char16_t* original, const char16_t* adapted) {
+void adapt_basic_position(galaxy::assets::BmgFile& messages, const char* identifier, const char16_t* original,
+                          const char16_t* adapted) {
     const int index = messages.find(identifier);
     if (index < 0) return;
     const auto from = encode(original), to = encode(adapted);
@@ -272,11 +288,20 @@ void galaxy::platform::draw_button_glyphs(void* resource, std::size_t size) {
     Font font{static_cast<unsigned char*>(resource), size};
     if (!resource || !picture_font(font)) return report("the picture font has an unexpected shape");
     const unsigned sticks = prompt_sticks.load(std::memory_order_relaxed);
-    const auto glyph_of = [](const std::atomic<PadButton>& button) { return pad_button_name(button.load(std::memory_order_relaxed)); };
-    const struct { std::uint16_t code; const char* glyph; } glyphs[] = {
-        {'0', glyph_of(prompt_jump)}, {'1', glyph_of(prompt_star_bit)}, {'5', glyph_of(prompt_spin)},
-        {'6', sticks >= 2 ? "stick_r" : "dpad"}, {'?', sticks >= 1 ? "stick_l" : "dpad"}, {'C', "dpad"},
-        {'H', "start"}, {'I', glyph_of(prompt_crouch)}};
+    const auto glyph_of = [](const std::atomic<PadButton>& button) {
+        return pad_button_name(button.load(std::memory_order_relaxed));
+    };
+    const struct {
+        std::uint16_t code;
+        const char* glyph;
+    } glyphs[] = {{'0', glyph_of(prompt_jump)},
+                  {'1', glyph_of(prompt_star_bit)},
+                  {'5', glyph_of(prompt_spin)},
+                  {'6', sticks >= 2 ? "stick_r" : "dpad"},
+                  {'?', sticks >= 1 ? "stick_l" : "dpad"},
+                  {'C', "dpad"},
+                  {'H', "start"},
+                  {'I', glyph_of(prompt_crouch)}};
     const auto* t = font.bytes + font.glyphs;
     const unsigned cells = sheet_cells * be16(t + 16);
     for (const auto& entry : glyphs) {
@@ -293,10 +318,13 @@ void galaxy::platform::draw_button_glyphs(void* resource, std::size_t size) {
 }
 
 void galaxy::platform::draw_button_texture(const char* name, void* resource, std::size_t size) {
-    const char* size_suffix = !name ? nullptr : !std::strcmp(name, "myiconabutton00.tpl") ? "_48"
-                                              : !std::strcmp(name, "myiconabutton01.tpl") ? "_40" : nullptr;
+    const char* size_suffix = !name                                       ? nullptr
+                              : !std::strcmp(name, "myiconabutton00.tpl") ? "_48"
+                              : !std::strcmp(name, "myiconabutton01.tpl") ? "_40"
+                                                                          : nullptr;
     if (!size_suffix || !resource) return;
-    const auto glyph = std::string("talk_") + pad_button_name(prompt_jump.load(std::memory_order_relaxed)) + size_suffix;
+    const auto glyph =
+        std::string("talk_") + pad_button_name(prompt_jump.load(std::memory_order_relaxed)) + size_suffix;
     auto* b = static_cast<unsigned char*>(resource);
     const auto icon = image(glyph.c_str());
     if (size < 12 || be32(b) != 0x0020af30 || be32(b + 4) != 1 || be32(b + 8) > size - 8) return;
@@ -311,6 +339,7 @@ void galaxy::platform::draw_button_texture(const char* name, void* resource, std
 }
 
 void galaxy::platform::adapt_button_prompts(assets::BmgFile& messages) {
-    for (const auto& line : basic_positions) adapt_basic_position(messages, line.identifier, line.original, line.adapted);
+    for (const auto& line : basic_positions)
+        adapt_basic_position(messages, line.identifier, line.original, line.adapted);
     for (std::size_t i = 0; i < messages.messages().size(); ++i) messages.edit_text(i, adapt);
 }

@@ -19,7 +19,10 @@ extern "C" int native_text_c_contract(void);
 
 namespace {
 void require(bool condition, const char* name) {
-    if (!condition) { std::fprintf(stderr, "native text: %s\n", name); std::abort(); }
+    if (!condition) {
+        std::fprintf(stderr, "native text: %s\n", name);
+        std::abort();
+    }
 }
 void expect_format(const PetariChar16* expected, const PetariChar16* format, ...) {
     std::array<PetariChar16, 600> output;
@@ -89,20 +92,26 @@ int main() {
         PetariChar16 actual[64];
         const int count = std::snprintf(expected, sizeof(expected), "%+015d", value);
         require(petari_text_format(actual, 64, u"%+015d", value) == count, "numeric differential count");
-        for (int i = 0; i <= count; ++i) require(actual[i] == static_cast<unsigned char>(expected[i]), "numeric differential content");
+        for (int i = 0; i <= count; ++i)
+            require(actual[i] == static_cast<unsigned char>(expected[i]), "numeric differential content");
     }
     PetariChar16 boundary[] = {0xaaaa, 0xbbbb, 0xcccc, 0xdddd, 0xeeee};
     require(petari_text_format(boundary + 1, 3, u"abc") == PETARI_TEXT_TRUNCATED, "truncated return");
-    require(boundary[0] == 0xaaaa && boundary[1] == u'a' && boundary[2] == u'b' && boundary[3] == 0 && boundary[4] == 0xeeee, "truncated boundary");
+    require(boundary[0] == 0xaaaa && boundary[1] == u'a' && boundary[2] == u'b' && boundary[3] == 0 &&
+                boundary[4] == 0xeeee,
+            "truncated boundary");
     require(petari_text_format(boundary + 1, 1, u"x") == PETARI_TEXT_TRUNCATED && boundary[1] == 0, "capacity one");
     require(petari_text_format(nullptr, 0, u"abc") == PETARI_TEXT_TRUNCATED, "capacity zero");
     require(petari_text_format(boundary + 1, 3, u"ab") == 2 && boundary[3] == 0, "exact fit");
     require(petari_text_format(boundary + 1, 3, u"%f", 1.0) == PETARI_TEXT_UNSUPPORTED_FORMAT, "unsupported floating");
-    require(petari_text_format(boundary + 1, 3, u"%p", boundary) == PETARI_TEXT_UNSUPPORTED_FORMAT, "unsupported pointer");
+    require(petari_text_format(boundary + 1, 3, u"%p", boundary) == PETARI_TEXT_UNSUPPORTED_FORMAT,
+            "unsupported pointer");
     int untouched = 19;
-    require(petari_text_format(boundary + 1, 3, u"%n", &untouched) == PETARI_TEXT_UNSUPPORTED_FORMAT && untouched == 19, "unsupported write count");
+    require(petari_text_format(boundary + 1, 3, u"%n", &untouched) == PETARI_TEXT_UNSUPPORTED_FORMAT && untouched == 19,
+            "unsupported write count");
     require(petari_text_format(boundary + 1, 3, u"%510d", 3) == PETARI_TEXT_UNSUPPORTED_FORMAT, "MSL field limit");
-    require(petari_text_format(boundary + 1, 3, u"%*d", INT_MIN, 3) == PETARI_TEXT_UNSUPPORTED_FORMAT, "width overflow");
+    require(petari_text_format(boundary + 1, 3, u"%*d", INT_MIN, 3) == PETARI_TEXT_UNSUPPORTED_FORMAT,
+            "width overflow");
     require(petari_text_format(boundary + 1, 3, u"%") == PETARI_TEXT_UNSUPPORTED_FORMAT, "incomplete format");
     require(petari_text_format(nullptr, 1, u"") == PETARI_TEXT_INVALID_ARGUMENT, "null destination");
     require(std::wcslen(L"host") == 4, "host wchar ABI preserved");
@@ -115,5 +124,6 @@ int main() {
         _exit(0);
     }
     int status = 0;
-    require(waitpid(child, &status, 0) == child && WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT, "checked wrapper rejects explicitly");
+    require(waitpid(child, &status, 0) == child && WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT,
+            "checked wrapper rejects explicitly");
 }

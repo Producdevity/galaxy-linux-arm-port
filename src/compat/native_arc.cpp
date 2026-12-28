@@ -13,7 +13,7 @@ U8View view(const ARCHandle* handle) {
     if (!handle || handle->nativeTag != native_tag || !handle->archiveStartAddr)
         throw AssetError("ARC handle is not initialized");
     return U8View::from_validated(ByteView(handle->archiveStartAddr, handle->archiveSize),
-        {handle->fstOffset, handle->FSTLength, handle->fileOffset, handle->entryNum});
+                                  {handle->fstOffset, handle->FSTLength, handle->fileOffset, handle->entryNum});
 }
 std::string_view path(const char* name) {
     if (!name) throw AssetError("null ARC path");
@@ -48,7 +48,9 @@ extern "C" BOOL ARCInitHandleBounded(void* source, u32 size, ARCHandle* handle) 
         handle->fileOffset = layout.data_offset;
         handle->nativeTag = native_tag;
         return TRUE;
-    } catch (const std::exception&) { return FALSE; }
+    } catch (const std::exception&) {
+        return FALSE;
+    }
 }
 // U8 has no total-size field, so the bound comes from a known resource or allocation.
 extern "C" BOOL ARCInitHandle(void* source, ARCHandle* handle) {
@@ -58,7 +60,9 @@ extern "C" s32 ARCConvertPathToEntrynum(ARCHandle* handle, const char* name) {
     try {
         const auto found = view(handle).resolve(path(name), handle->currDir);
         return found ? static_cast<s32>(*found) : -1;
-    } catch (const std::exception&) { return -1; }
+    } catch (const std::exception&) {
+        return -1;
+    }
 }
 extern "C" BOOL ARCFastOpen(ARCHandle* handle, s32 index, ARCFileInfo* file) {
     if (!file) return FALSE;
@@ -68,9 +72,13 @@ extern "C" BOOL ARCFastOpen(ARCHandle* handle, s32 index, ARCFileInfo* file) {
         const auto archive = view(handle);
         const auto entry = archive.entry(index);
         (void)archive.file(index);
-        file->handle = handle; file->startOffset = entry.parent_or_offset; file->length = entry.next_or_length;
+        file->handle = handle;
+        file->startOffset = entry.parent_or_offset;
+        file->length = entry.next_or_length;
         return TRUE;
-    } catch (const std::exception&) { return FALSE; }
+    } catch (const std::exception&) {
+        return FALSE;
+    }
 }
 extern "C" BOOL ARCOpen(ARCHandle* handle, const char* name, ARCFileInfo* file) {
     return ARCFastOpen(handle, ARCConvertPathToEntrynum(handle, name), file);
@@ -79,21 +87,31 @@ extern "C" void* ARCGetStartAddrInMem(ARCFileInfo* file) {
     try {
         if (!file_bounds(file)) return nullptr;
         return static_cast<u8*>(file->handle->archiveStartAddr) + file->startOffset;
-    } catch (const std::exception&) { return nullptr; }
+    } catch (const std::exception&) {
+        return nullptr;
+    }
 }
 extern "C" u32 ARCGetLength(ARCFileInfo* file) {
-    try { return file_bounds(file) ? file->length : 0; } catch (const std::exception&) { return 0; }
+    try {
+        return file_bounds(file) ? file->length : 0;
+    } catch (const std::exception&) {
+        return 0;
+    }
 }
 extern "C" BOOL ARCClose(ARCFileInfo* file) {
     if (!file || !file->handle) return FALSE;
-    *file = {}; return TRUE;
+    *file = {};
+    return TRUE;
 }
 extern "C" BOOL ARCChangeDir(ARCHandle* handle, const char* name) {
     const auto index = ARCConvertPathToEntrynum(handle, name);
     try {
         if (index < 0 || !view(handle).entry(index).directory) return FALSE;
-        handle->currDir = index; return TRUE;
-    } catch (const std::exception&) { return FALSE; }
+        handle->currDir = index;
+        return TRUE;
+    } catch (const std::exception&) {
+        return FALSE;
+    }
 }
 extern "C" BOOL ARCGetCurrentDir(ARCHandle* handle, char* destination, u32 size) {
     if (!destination || !size) return FALSE;
@@ -101,9 +119,12 @@ extern "C" BOOL ARCGetCurrentDir(ARCHandle* handle, char* destination, u32 size)
     try {
         const auto result = view(handle).directory_path(handle->currDir);
         const auto count = std::min<std::size_t>(result.size(), size - 1);
-        std::memcpy(destination, result.data(), count); destination[count] = 0;
+        std::memcpy(destination, result.data(), count);
+        destination[count] = 0;
         return result.size() < size;
-    } catch (const std::exception&) { return FALSE; }
+    } catch (const std::exception&) {
+        return FALSE;
+    }
 }
 extern "C" BOOL ARCOpenDir(ARCHandle* handle, const char* name, ARCDir* directory) {
     if (!directory) return FALSE;
@@ -115,7 +136,9 @@ extern "C" BOOL ARCOpenDir(ARCHandle* handle, const char* name, ARCDir* director
         if (!record.directory) return FALSE;
         *directory = {handle, static_cast<u32>(index), static_cast<u32>(index) + 1, record.next_or_length};
         return TRUE;
-    } catch (const std::exception&) { return FALSE; }
+    } catch (const std::exception&) {
+        return FALSE;
+    }
 }
 extern "C" BOOL ARCReadDir(ARCDir* directory, ARCDirEntry* output) {
     if (!output) return FALSE;
@@ -136,10 +159,12 @@ extern "C" BOOL ARCReadDir(ARCDir* directory, ARCDirEntry* output) {
             *output = {directory->handle, index, record.directory ? TRUE : FALSE, const_cast<char*>(name.data())};
             return TRUE;
         }
-    } catch (const std::exception&) {}
+    } catch (const std::exception&) {
+    }
     return FALSE;
 }
 extern "C" BOOL ARCCloseDir(ARCDir* directory) {
     if (!directory || !directory->handle) return FALSE;
-    *directory = {}; return TRUE;
+    *directory = {};
+    return TRUE;
 }
