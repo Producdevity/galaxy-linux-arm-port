@@ -122,3 +122,12 @@
      updateNerve();
  
      return mIsTutorialPass;
+@@ -61,7 +61,7 @@
+ 
+     if (MR::tryTalkForceWithoutDemoMarioPuppetableAtEnd(mTalkCtrl)) {
+         nextTutorial();
+-        mSurfingGuidance->activate();
++        // SurfingGuidance stays hidden: it shows a hand twisting the Remote.
+     }
+ }
+ 

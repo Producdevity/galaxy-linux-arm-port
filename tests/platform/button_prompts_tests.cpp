@@ -77,7 +77,7 @@ std::vector<PetariChar16> words(const char* text) {
             out.insert(out.end(), {0x1a, 0x08ff, 0, PetariChar16((*++c - '0') << 8)});
             continue;
         }
-        out.push_back(PetariChar16(*c));
+        out.push_back(PetariChar16(std::uint8_t(*c)));
     }
     return out;
 }
@@ -106,6 +106,28 @@ void messages() {
     check(adapted("All right, you're on! Now, ^1hold #3\nstraight up^0.", "Common_TamakoroTutorial004") ==
           words("All right, you're on!\nNow, ^1let go of #?^0."));
     check(adapted("Point your #3 at it.", "Common_SurfingTutorial001") == words("Point your #6 at it."));
+    const struct {
+        const char *name, *original, *expected;
+    } turns[] = {
+        {"Common_SurfingTutorial003", "To turn left, ^1twist ^0#3 ^1left ^0from that\n^3starting position^0.",
+         "To turn left, ^1push ^0#? ^1left\nand hold it^0."},
+        {"Common_SurfingTutorial003",
+         "Para virar a la izquierda, ^1gira ^0#3 ^1a\nla izquierda^0 desde esa ^3posici\xf3n\nb\xe1sica^0.",
+         "Para virar a la izquierda, ^1mueve y\nmant\xe9n #? a la izquierda^0."},
+        {"Common_SurfingTutorial003",
+         "Pour tourner \xe0 gauche, prends la #3 \net ^1fais-la pivoter vers la gauche^0 \xe0 \n"
+         "partir de cette ^3position de base^0. ",
+         "Pour tourner \xe0 gauche, ^1pousse #?\nvers la gauche et maintiens-le^0."},
+        {"Common_SurfingTutorial005", "To ^3turn right^0, you've got to ^1twist ^0#3\n^1to the right^0.",
+         "To ^3turn right^0, ^1push ^0#? ^1right\nand hold it^0."},
+        {"Common_SurfingTutorial005", "Para ^3virar a la derecha^0, gira #3\n^1hacia la derecha^0.",
+         "Para virar a la derecha, ^1mueve y\nmant\xe9n #? a la derecha^0."},
+        {"Common_SurfingTutorial005",
+         "Pour tourner ^3\xe0 droite^0, prends la #3 \net ^1fais-la pivoter vers la droite^0.",
+         "Pour tourner ^3\xe0 droite^0, ^1pousse #?\nvers la droite et maintiens-le^0."},
+    };
+    for (const auto& turn : turns) check(adapted(turn.original, turn.name) == words(turn.expected));
+    check(adapted("Twist #3 left.", "Common_SurfingTutorial003") == words("Twist #? left."));
     check(adapted("Agita #3") == words("Pulsa #5"));
     check(adapted("Si agitas #3,") == words("Si pulsas #5,"));
     check(adapted("^1Secoue ^0la^1 ^0#3") == words("^1Presse ^0le^1 ^0#5"));

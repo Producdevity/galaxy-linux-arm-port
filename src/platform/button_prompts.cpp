@@ -243,16 +243,32 @@ std::u16string encode(std::u16string_view text) {
     return out;
 }
 
-// The tilt lessons open by holding the Remote still. With the stick that is the stick at rest, and
-// patch 0189 passes the step without any input.
+// Lesson lines for tilting the Remote, reworded for the stick that patch 0189 reads instead. At rest
+// it passes the opening step, and the Ray's turns have to be held.
 constexpr struct {
     const char* identifier;
     const char16_t* original;
     const char16_t* adapted;
-} basic_positions[] = {
+} lesson_lines[] = {
     {"Common_SurfingTutorial001", u"Point your #3 at the screen.", u"Let go of #?."},
     {"Common_SurfingTutorial001", u"Apunta con #3 a la pantalla.", u"Suelta #?."},
     {"Common_SurfingTutorial001", u"Pointe la #3 sur l'\u00e9cran.", u"L\u00e2che #?."},
+    {"Common_SurfingTutorial003", u"To turn left, ^1twist ^0#3 ^1left ^0from that\n^3starting position^0.",
+     u"To turn left, ^1push ^0#? ^1left\nand hold it^0."},
+    {"Common_SurfingTutorial003",
+     u"Para virar a la izquierda, ^1gira ^0#3 ^1a\nla izquierda^0 desde esa ^3posici\u00f3n\nb\u00e1sica^0.",
+     u"Para virar a la izquierda, ^1mueve y\nmant\u00e9n #? a la izquierda^0."},
+    {"Common_SurfingTutorial003",
+     u"Pour tourner \u00e0 gauche, prends la #3 \net ^1fais-la pivoter vers la gauche^0 \u00e0 \n"
+     u"partir de cette ^3position de base^0. ",
+     u"Pour tourner \u00e0 gauche, ^1pousse #?\nvers la gauche et maintiens-le^0."},
+    {"Common_SurfingTutorial005", u"To ^3turn right^0, you've got to ^1twist ^0#3\n^1to the right^0.",
+     u"To ^3turn right^0, ^1push ^0#? ^1right\nand hold it^0."},
+    {"Common_SurfingTutorial005", u"Para ^3virar a la derecha^0, gira #3\n^1hacia la derecha^0.",
+     u"Para virar a la derecha, ^1mueve y\nmant\u00e9n #? a la derecha^0."},
+    {"Common_SurfingTutorial005",
+     u"Pour tourner ^3\u00e0 droite^0, prends la #3 \net ^1fais-la pivoter vers la droite^0.",
+     u"Pour tourner ^3\u00e0 droite^0, ^1pousse #?\nvers la droite et maintiens-le^0."},
     {"Common_TamakoroTutorial004", u"All right, you're on! Now, ^1hold #3\nstraight up^0.",
      u"All right, you're on!\nNow, ^1let go of #?^0."},
     {"Common_TamakoroTutorial004",
@@ -262,8 +278,8 @@ constexpr struct {
      u"Bon, c'est fait!\nEnsuite, ^1l\u00e2che #?^0."},
 };
 
-void adapt_basic_position(galaxy::assets::BmgFile& messages, const char* identifier, const char16_t* original,
-                          const char16_t* adapted) {
+void adapt_lesson_line(galaxy::assets::BmgFile& messages, const char* identifier, const char16_t* original,
+                       const char16_t* adapted) {
     const int index = messages.find(identifier);
     if (index < 0) return;
     const auto from = encode(original), to = encode(adapted);
@@ -339,7 +355,6 @@ void galaxy::platform::draw_button_texture(const char* name, void* resource, std
 }
 
 void galaxy::platform::adapt_button_prompts(assets::BmgFile& messages) {
-    for (const auto& line : basic_positions)
-        adapt_basic_position(messages, line.identifier, line.original, line.adapted);
+    for (const auto& line : lesson_lines) adapt_lesson_line(messages, line.identifier, line.original, line.adapted);
     for (std::size_t i = 0; i < messages.messages().size(); ++i) messages.edit_text(i, adapt);
 }
