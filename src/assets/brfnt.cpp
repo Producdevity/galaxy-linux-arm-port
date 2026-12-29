@@ -1,4 +1,5 @@
 #include "assets/brfnt.hpp"
+#include "assets/texture_format.hpp"
 #include <algorithm>
 
 namespace galaxy::assets {
@@ -92,18 +93,18 @@ BrfntView::BrfntView(ByteView source) {
             "BRFNT cells exceed sheet");
     unsigned tile_width = 0, tile_height = 0;
     switch (glyphs.format) {
-    case 0:
+    case texture_format::i4:
         tile_width = 8;
         tile_height = 8;
-        break; // GX_TF_I4
-    case 2:
+        break;
+    case texture_format::ia4:
         tile_width = 8;
         tile_height = 4;
-        break; // GX_TF_IA4
-    case 5:
+        break;
+    case texture_format::rgb5a3:
         tile_width = 4;
         tile_height = 4;
-        break; // GX_TF_RGB5A3
+        break;
     default: throw AssetError("unsupported BRFNT sheet format");
     }
     const auto sheet_bytes = std::size_t((glyphs.width + tile_width - 1) / tile_width) *

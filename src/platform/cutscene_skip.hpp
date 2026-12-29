@@ -1,8 +1,7 @@
 #pragma once
 
 namespace galaxy::platform {
-// Logic frames per retrace while Select is held.
-constexpr unsigned cutscene_speed = 4;
+constexpr unsigned fast_forward_frames_per_retrace = 4;
 
 void set_cutscene_skip_held(bool held) noexcept;
 bool cutscene_skip_held() noexcept;

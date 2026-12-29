@@ -16,7 +16,7 @@ void note_cutscene_frame() noexcept { cutscene_noted.store(true, std::memory_ord
 
 bool plan_fast_forward_frame() noexcept {
     const bool cutscene = cutscene_noted.exchange(false, std::memory_order_relaxed);
-    if (cutscene && cutscene_skip_held() && fast_frames + 1 < cutscene_speed) {
+    if (cutscene && cutscene_skip_held() && fast_frames + 1 < fast_forward_frames_per_retrace) {
         ++fast_frames;
         return true;
     }

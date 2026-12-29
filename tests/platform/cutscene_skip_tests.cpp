@@ -24,8 +24,8 @@ int main() {
     require(!cutscene_skip_held() && fast_frames(8, true) == 0, "a cutscene plays normally without the button");
     set_cutscene_skip_held(true);
     require(fast_frames(8, false) == 0, "the button alone changes nothing outside cutscenes");
-    require(fast_frames(cutscene_speed * 5, true) == (cutscene_speed - 1) * 5,
-            "a held button runs cutscene_speed logic frames per retrace");
+    require(fast_frames(fast_forward_frames_per_retrace * 5, true) == (fast_forward_frames_per_retrace - 1) * 5,
+            "a held button runs fast_forward_frames_per_retrace logic frames per retrace");
     note_cutscene_frame();
     require(plan_fast_forward_frame(), "a cutscene frame plans the next frame to start at once");
     require(!plan_fast_forward_frame(), "a cutscene that ended stops fast-forwarding at once");

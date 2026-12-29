@@ -4,6 +4,7 @@
 #include "assets/brlyt.hpp"
 #include "assets/bytes.hpp"
 #include "assets/rarc.hpp"
+#include "assets/texture_format.hpp"
 #include "assets/tpl.hpp"
 #include "assets/yaz0.hpp"
 #include <GLES3/gl3.h>
@@ -56,32 +57,31 @@ std::array<std::uint8_t, 4> rgba(unsigned r, unsigned g, unsigned b, unsigned a)
     return {std::uint8_t(r), std::uint8_t(g), std::uint8_t(b), std::uint8_t(a)};
 }
 
-// GX tiled formats to RGBA8: I4, I8, IA4, IA8, RGB565, RGB5A3.
-std::vector<std::uint8_t> decode(std::uint32_t format, unsigned width, unsigned height, ByteView data) {
+std::vector<std::uint8_t> decode_tiles_to_rgba8(std::uint32_t format, unsigned width, unsigned height, ByteView data) {
     unsigned tile_w, tile_h, bits;
     switch (format) {
-    case 0:
+    case texture_format::i4:
         tile_w = 8;
         tile_h = 8;
         bits = 4;
         break;
-    case 1:
+    case texture_format::i8:
         tile_w = 8;
         tile_h = 4;
         bits = 8;
         break;
-    case 2:
+    case texture_format::ia4:
         tile_w = 8;
         tile_h = 4;
         bits = 8;
         break;
-    case 3:
+    case texture_format::ia8:
         tile_w = 4;
         tile_h = 4;
         bits = 16;
         break;
-    case 4:
-    case 5:
+    case texture_format::rgb565:
+    case texture_format::rgb5a3:
         tile_w = 4;
         tile_h = 4;
         bits = 16;
@@ -101,12 +101,12 @@ std::vector<std::uint8_t> decode(std::uint32_t format, unsigned width, unsigned 
                         px = rgba(v * 17, v * 17, v * 17, v * 17);
                     } else if (bits == 8) {
                         const auto v = data.u8(at);
-                        if (format == 1) px = rgba(v, v, v, v);
+                        if (format == texture_format::i8) px = rgba(v, v, v, v);
                         else px = rgba((v & 15) * 17, (v & 15) * 17, (v & 15) * 17, (v >> 4) * 17);
                     } else {
                         const auto v = data.be16(at * 2);
-                        if (format == 3) px = rgba(v & 255, v & 255, v & 255, v >> 8);
-                        else if (format == 4)
+                        if (format == texture_format::ia8) px = rgba(v & 255, v & 255, v & 255, v >> 8);
+                        else if (format == texture_format::rgb565)
                             px =
                                 rgba(((v >> 11) & 31) * 255 / 31, ((v >> 5) & 63) * 255 / 63, (v & 31) * 255 / 31, 255);
                         else if (v & 0x8000)
@@ -157,7 +157,8 @@ std::vector<std::uint8_t> decode_cmpr(unsigned width, unsigned height, ByteView 
 }
 
 GLuint upload(std::uint32_t format, unsigned width, unsigned height, ByteView data) {
-    const auto pixels = format == 14 ? decode_cmpr(width, height, data) : decode(format, width, height, data);
+    const auto pixels = format == texture_format::cmpr ? decode_cmpr(width, height, data)
+                                                       : decode_tiles_to_rgba8(format, width, height, data);
     GLuint texture = 0;
     glGenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);

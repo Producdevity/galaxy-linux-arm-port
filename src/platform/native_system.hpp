@@ -3,8 +3,8 @@
 namespace galaxy::platform {
 // Set it before the game boots.
 void set_widescreen(bool widescreen);
-// Units across, of 456 down: the game's 832, or fewer for a shape between 4:3 and 16:9 (Petari
-// patch 0205).
+// In the game's screen units. Petari patch 0205 narrows the 16:9 screen for shapes down to 4:3.
+constexpr int screen_height = 456, screen_width_4_3 = 608, screen_width_16_9 = 832;
 void set_wide_screen_width(int units);
 int wide_screen_width();
 
@@ -16,8 +16,7 @@ constexpr int star_bit_reach_levels = 5;
 int star_bit_reach();
 void set_star_bit_reach(int level);
 
-// 3 is the port's own speed.
-constexpr int pointer_speed_levels = 5;
+constexpr int pointer_speed_levels = 5, default_pointer_speed = 3;
 int pointer_speed();
 void set_pointer_speed(int level);
 

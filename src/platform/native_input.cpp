@@ -161,8 +161,7 @@ void pump_native_input() {
     auto& state = *value.state;
     if (state.pumping) throw std::logic_error("recursive native input pump");
     const auto now = value.backend.monotonic_ns();
-    // 200 Hz samples; KPAD keeps 120 of them.
-    constexpr std::uint64_t interval = 5000000, history = 120;
+    constexpr std::uint64_t interval = 1000000000 / 200, kpad_history = 120;
     if ((state.clock_started && now < state.last_poll) || now > UINT64_MAX - interval)
         throw std::runtime_error("invalid native input clock");
     if (!state.clock_started) {
@@ -170,8 +169,8 @@ void pump_native_input() {
         state.clock_started = true;
     }
     state.last_poll = now;
-    if (now >= state.next_sample && (now - state.next_sample) / interval >= history)
-        state.next_sample = now - (history - 1) * interval;
+    if (now >= state.next_sample && (now - state.next_sample) / interval >= kpad_history)
+        state.next_sample = now - (kpad_history - 1) * interval;
     state.pumping = true;
     try {
         if (state.next_sample <= now) {

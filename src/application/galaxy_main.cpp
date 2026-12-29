@@ -133,7 +133,8 @@ public:
     }
     // These get here only from raw display lists; the SDK calls implement their effects.
     bool observes_bp(std::uint8_t address) const override {
-        return address == 0x45 || address == 0x47 || address == 0x48 || address == 0x52;
+        constexpr std::uint8_t draw_done = 0x45, token = 0x47, token_interrupt = 0x48, copy_execute = 0x52;
+        return address == draw_done || address == token || address == token_interrupt || address == copy_execute;
     }
     bool bp_write(const starlet::gx::State&, std::uint8_t, std::uint32_t) override { return false; }
     bool invalidate_vertices() override { return true; }
@@ -241,16 +242,14 @@ unsigned analog_sticks() {
     return value && value[0] >= '0' && value[0] <= '2' && value[1] == 0 ? unsigned(value[0] - '0') : 2;
 }
 
-// Between 4:3 and 16:9 the game uses its 16:9 setting, which Petari patch 0205 narrows to `units`
-// across, of 456 down.
 struct ScreenShape {
     bool widescreen = false;
-    int units = 608;
+    int units = platform::screen_width_4_3;
     int across = 4, down = 3;
 };
 ScreenShape screen_shape(int width, int height, platform::DisplayChoice choice) {
     using Kind = platform::DisplayChoice::Kind;
-    const ScreenShape wide{true, 832, 16, 9};
+    const ScreenShape wide{true, platform::screen_width_16_9, 16, 9};
     // 1.54 is the geometric mean of 4:3 and 16:9.
     if (choice.kind == Kind::automatic)
         return std::int64_t(width) * 1000 >= std::int64_t(height) * 1540 ? wide : ScreenShape{};
@@ -258,9 +257,9 @@ ScreenShape screen_shape(int width, int height, platform::DisplayChoice choice) 
     const std::int64_t across = choice.width, down = choice.height;
     if (across * 9 >= down * 16) return wide;
     if (across * 3 <= down * 4) return {};
-    const int units = int(std::lround(456.0 * double(across) / double(down)));
-    if (units <= 608) return {};
-    return {true, units, units, 456};
+    const int units = int(std::lround(double(platform::screen_height) * double(across) / double(down)));
+    if (units <= platform::screen_width_4_3) return {};
+    return {true, units, units, platform::screen_height};
 }
 
 std::string shipped_program_list() {
@@ -324,7 +323,7 @@ platform::ExitReason run(const char* disc, const char* embedded, const char* sav
     if (const char* forced = std::getenv("GALAXY_ASPECT"); forced && !platform::parse_display(forced, options.display))
         std::printf("GALAXY_ASPECT ignored: %s\n", forced);
     const auto shape = screen_shape(width, height, options.display);
-    if (shape.units == 608 || shape.units == 832)
+    if (shape.units == platform::screen_width_4_3 || shape.units == platform::screen_width_16_9)
         std::printf("Display: %dx%d, %s\n", width, height, shape.widescreen ? "16:9" : "4:3");
     else std::printf("Display: %dx%d, widescreen narrowed to %d:456\n", width, height, shape.units);
     std::printf("Controls: %s\n", platform::describe(options.controls).c_str());

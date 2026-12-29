@@ -34,6 +34,7 @@
 
 namespace {
 GXData sdk_data{};
+constexpr int snapshot_queued = -2, live_efb = -1;
 std::atomic<bool> abort_requested{false};
 std::mutex binding_mutex;
 thread_local galaxy::gx::NativeGx* bound_context = nullptr;
@@ -493,7 +494,7 @@ struct NativeGx::Impl {
     std::thread::id decode_thread = std::this_thread::get_id();
     std::uint64_t frame = 0;
     bool running_syncs = false;
-    int sync_snapshot = -1;
+    int sync_snapshot = live_efb;
     std::thread::id thread = std::this_thread::get_id();
     Impl(NativeGx& memory, CommandSink& sink, NativeLimits value, GpuCompletionBackend* gpu)
         : limits(value), completion(gpu), forward(memory, sink), decoder(memory, forward, value.decoder) {
@@ -776,14 +777,13 @@ void NativeGx::run_deferred_syncs(bool all) {
     while (count < syncs.size() && (all || syncs[count].frame + delay <= impl_->frame)) {
         const int snapshot = *syncs[count].snapshot;
         if (!all && impl_->threaded && impl_->frame - syncs[count].frame < 6 && impl_->peek &&
-            (snapshot == -2 || (snapshot >= 0 && !impl_->peek->snapshot_ready(snapshot))))
+            (snapshot == snapshot_queued || (snapshot >= 0 && !impl_->peek->snapshot_ready(snapshot))))
             break;
         ++count;
     }
     if (!count) return;
-    // Snapshot indices of queued syncs are known once the decode thread reached them.
     for (std::size_t i = 0; i < count; ++i)
-        if (*syncs[i].snapshot == -2) {
+        if (*syncs[i].snapshot == snapshot_queued) {
             drain();
             break;
         }
@@ -795,14 +795,14 @@ void NativeGx::run_deferred_syncs(bool all) {
         std::vector<int>& taken;
         ~Scope() {
             gx.impl_->running_syncs = false;
-            gx.impl_->sync_snapshot = -1;
+            gx.impl_->sync_snapshot = live_efb;
             auto& syncs = gx.impl_->deferred_syncs;
             syncs.erase(syncs.begin(), syncs.begin() + static_cast<std::ptrdiff_t>(count));
             auto* peek = gx.impl_->peek;
             try {
                 gx.backend(
                     [peek, indices = taken] {
-                        peek->select_snapshot(-1);
+                        peek->select_snapshot(live_efb);
                         for (const auto index : indices) peek->release_snapshot(index);
                     },
                     false);
@@ -816,7 +816,7 @@ void NativeGx::run_deferred_syncs(bool all) {
         const auto sync = syncs[i];
         const int snapshot = *sync.snapshot;
         if (snapshot >= 0) taken.push_back(snapshot);
-        backend([this, snapshot] { impl_->peek->select_snapshot(snapshot < 0 ? -1 : snapshot); }, false);
+        backend([this, snapshot] { impl_->peek->select_snapshot(snapshot < 0 ? live_efb : snapshot); }, false);
         impl_->sync_snapshot = snapshot;
         if (sync.callback) sync.callback(sync.token);
     }
@@ -827,14 +827,13 @@ void NativeGx::signal_draw_sync(std::uint16_t token) {
         galaxy::compat::HostAllocationScope host;
         GXFlush();
         if (!finish()) throw std::runtime_error("native GX command stream failed before draw sync");
-        auto snapshot = std::make_shared<int>(-2);
+        auto snapshot = std::make_shared<int>(snapshot_queued);
         auto take = [this, snapshot] { *snapshot = impl_->peek->snapshot_efb(); };
         backend(take, false);
         if (!impl_->threaded && *snapshot < 0) {
             run_deferred_syncs(true);
             backend(take, false);
         }
-        // When the worker's pool is exhausted (-1), the callback reads the live EFB.
         if (impl_->threaded || *snapshot >= 0) {
             impl_->deferred_syncs.push_back({token, snapshot, impl_->draw_sync, impl_->frame});
             return;
@@ -1238,8 +1237,8 @@ std::uint32_t NativeGx::canonical_address(const void* source, std::size_t bytes)
             return 0;
         }
         const auto token = found->first + static_cast<std::uint32_t>(offset);
-        // BP texture addresses hold token >> 5 in 24 bits.
-        if ((token & 31) || token >= 0x20000000) {
+        constexpr std::uint32_t bp_address_bits = 24, bp_address_shift = 5;
+        if ((token & 31) || token >= 1u << (bp_address_bits + bp_address_shift)) {
             fail(NativeError::invalid_source);
             return 0;
         }

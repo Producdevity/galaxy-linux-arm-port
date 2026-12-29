@@ -148,7 +148,9 @@ std::vector<HomeMenuVertex> home_menu_geometry() {
     };
     auto text = [&](const char* value, float center_y) {
         const float wide =
-            galaxy::platform::wide_screen_width() == 832 ? .75f : 608.f / float(galaxy::platform::wide_screen_width());
+            galaxy::platform::wide_screen_width() == galaxy::platform::screen_width_16_9
+                ? .75f
+                : float(galaxy::platform::screen_width_4_3) / float(galaxy::platform::wide_screen_width());
         const float dx = menu.wide ? .025f * wide : .025f;
         constexpr float dy = .035f;
         const auto length = std::strlen(value);

@@ -41,10 +41,9 @@ using starlet::dsp::DmaData;
     std::abort();
 }
 
-// The DSP control register: the DSP, ARAM and AI interrupt bits (0x80, 0x20, 0x08) are acknowledged
-// by writing 1; PIINT (0x2) interrupts the DSP.
-constexpr u16 kControlAcknowledge = 0xA8;
-constexpr u16 kControlCpuInterrupt = 0x2;
+constexpr u16 kControlDspInterrupt = 0x80, kControlAramInterrupt = 0x20, kControlAiInterrupt = 0x08;
+constexpr u16 kControlAcknowledgedByWritingOne = kControlDspInterrupt | kControlAramInterrupt | kControlAiInterrupt;
+constexpr u16 kControlInterruptDsp = 0x2;
 // As the boot ROM leaves it: DSP, ARAM and AI interrupts unmasked.
 constexpr u16 kBootControl = 0x0950;
 // Leaving reset, the DSP loads 4 KiB from here into its instruction memory.
@@ -398,9 +397,9 @@ public:
     }
     void assert_interrupt() {
         galaxy::compat::HostAllocationScope host;
-        const u16 value = u16((control_ & ~kControlAcknowledge) | kControlCpuInterrupt);
+        const u16 value = u16((control_ & ~kControlAcknowledgedByWritingOne) | kControlInterruptDsp);
         if (recording_) recording_->recorder().control(value);
-        control_ = u16(value & ~(kControlAcknowledge | kControlCpuInterrupt));
+        control_ = u16(value & ~(kControlAcknowledgedByWritingOne | kControlInterruptDsp));
         if (model_) model_->cpu_interrupt();
     }
     // Callers poll this in a loop; blocking leaves the core to the model's thread, which sends the
