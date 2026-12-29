@@ -14,7 +14,6 @@ public:
     using std::runtime_error::runtime_error;
 };
 
-// Views returned by cstring need a live slice.
 class Bytes {
 public:
     Bytes();
@@ -40,4 +39,4 @@ private:
 std::size_t checked_add(std::size_t a, std::size_t b);
 std::size_t checked_multiply(std::size_t a, std::size_t b);
 
-} // namespace galaxy::assets
+}

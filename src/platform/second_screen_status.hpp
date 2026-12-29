@@ -12,13 +12,13 @@ struct Status {
     // Bit i: PauseMenu's ShaStar[A + i] and PicStar[A + i].
     std::uint8_t star_shadows = 0, star_pictures = 0;
     float star_frame = 0;
-    // Message units as the game stores them, tags included.
+    // Message units, tags included.
     char16_t title[name_units]{}, scenario[name_units]{};
     char16_t star_label[label_units]{}, player_label[label_units]{}, coin_label[label_units]{},
         piece_label[label_units]{};
     // Bit i of mission_owned: row i has its star.
     std::uint8_t missions = 0, mission_owned = 0, mission_current = 0xff;
-    // In a purple coin mission, else -1.
+    // -1 outside purple coin missions.
     std::int16_t purple_coins = -1;
     char16_t mission_names[mission_slots][name_units]{};
     bool operator==(const Status& other) const noexcept;

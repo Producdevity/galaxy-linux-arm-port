@@ -162,7 +162,7 @@ void boundaries() {
     rejects([&] { GXCopyDisp(outputs.data(), GX_FALSE); }, "unclamped outside-EFB sampling rejected");
     require(!backend.calls, "invalid copies emit no backend operations");
 }
-} // namespace
+}
 int main() {
     sdk_and_pixels();
     boundaries();

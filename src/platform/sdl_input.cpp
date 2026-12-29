@@ -20,13 +20,11 @@ constexpr starlet::host::StickResponse stick_response{
     starlet::host::StickResponse::Shape::axial, 8000, true, 32768.f, false, 71};
 bool button(const starlet::host::Gamepad& pad, Input input) { return (pad.buttons & starlet::host::bit(input)) != 0; }
 constexpr float pointer_speed_scales[pointer_speed_levels]{.5f, .7f, 1.f, 1.4f, 2.f};
-// Handhelds print the Nintendo layout: A on the right, B below, X above and Y on the left.
 constexpr Input labelled_a = Input::east, labelled_b = Input::south, labelled_x = Input::north,
                 labelled_y = Input::west;
-// The game reads a swing when the acceleration moves at least 1 g from its value 100 ms earlier, so
-// a press steps 1.5 g sideways, holds past that window, then eases back too slowly to read as a
-// second swing. Presses alternate direction, so one made during the ease-back still steps by more
-// than 1 g.
+// The game reads a swing when the acceleration moves at least 1 g within 100 ms. A press steps
+// 1.5 g sideways, holds past that window, then eases back too slowly to read as a second swing.
+// Presses alternate direction, so one made during the ease-back still steps by more than 1 g.
 class Shake {
 public:
     void press(std::uint64_t time) {
@@ -79,7 +77,7 @@ struct SdlInput::Impl {
         controllers.motor(0, motor && !overlay::captured());
         controllers.update();
         pad = controllers.state(0);
-        // PortMaster declares the handheld's sticks; a stick the mapping leaves unbound is absent.
+        // A stick the controller's mapping leaves unbound counts as absent.
         if (pad.connected)
             usable_sticks = std::min(sticks, !pad.left_stick_bound ? 0u : pad.right_stick_bound ? 2u : 1u);
     }
@@ -107,7 +105,6 @@ void SdlInput::poll(std::uint64_t time) {
     auto& state = *impl_;
     state.update();
 #ifdef PORT_HAS_OVERLAY
-    // The game reads neutral input while the overlay's menu is open or draining held buttons.
     constexpr std::uint64_t home_hold = 100000000;
     const bool captured = overlay::captured();
     if (captured) {
@@ -224,8 +221,7 @@ void SdlInput::poll(std::uint64_t time) {
     const float speed = (sticks > 0 && left_trigger ? .6f : 1.5f) * pointer_speed_scales[pointer_speed() - 1];
     state.pointer_x = std::clamp(state.pointer_x + aim_x * elapsed * speed, -1.f, 1.f);
     state.pointer_y = std::clamp(state.pointer_y + aim_y * elapsed * speed, -1.f, 1.f);
-    // On pointer screens the touch presses A after touch_settle, because the game's buttons ignore
-    // A until the pointer has hovered them for a few frames.
+    // The game's buttons ignore A until the pointer has hovered them for a few frames.
     constexpr std::uint64_t touch_hold = 50000000, touch_settle = 150000000;
     const auto finger = second_screen::wanted() ? second_screen::touch_state() : second_screen::Touch{};
     const bool new_touch = finger.downs != state.touch_downs;

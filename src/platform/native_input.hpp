@@ -14,14 +14,13 @@ public:
 private:
     bool previous_;
 };
-// Raw virtual Remote/Nunchuk samples, processed by Petari's KPAD code. Gravity is 100 raw units per
-// g; stick range is -71..71. Absent DPD objects have size zero. The backend is borrowed, on the
-// application owner thread.
+// Raw Remote and Nunchuk samples for Petari's KPAD code: 100 units per g, stick range -71..71,
+// absent DPD objects of size zero. The backend is borrowed, on the application owner thread.
 class InputBackend {
 public:
     virtual ~InputBackend() = default;
     virtual std::uint64_t monotonic_ns();
-    // Reads the current physical state once, before the timestamped samples.
+    // Runs once before the timestamped samples.
     virtual void poll(std::uint64_t time_ns) {}
     virtual void pointer_sensor_height(unsigned channel, float height) {}
     virtual WPADFSStatus sample(unsigned channel, std::uint64_t time_ns) = 0;

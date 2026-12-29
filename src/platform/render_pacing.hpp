@@ -5,9 +5,8 @@
 #include <thread>
 
 namespace galaxy::platform {
-// Game logic runs every retrace; a drawn frame and the logic-only frames after it span `interval()`
-// retraces, the shortest whose averaged costs fit. A frame that starts late skips drawing, so game
-// speed holds.
+// The interval is the shortest whose averaged costs fit. A frame that starts late skips drawing, so
+// game speed holds.
 class RenderPacer {
 public:
     static constexpr unsigned max_interval = 4;
@@ -15,11 +14,10 @@ public:
     void set_min_interval(unsigned min_interval) noexcept;
     // on_time is false when the frame starts a retrace or more behind its schedule.
     bool begin_frame(bool on_time) noexcept;
-    // Whether the next frame needs the work that only drawing uses. Always true off the thread that
-    // begins frames.
+    // Always true off the thread that begins frames.
     bool prepare_next_frame() noexcept;
     void end_frame(std::uint64_t busy_ns) noexcept;
-    // Call on the frame thread after the game's update, before the work that only drawing uses.
+    // Call after the game's update, before the work that only drawing uses.
     void plan_logic_frame() noexcept;
     unsigned interval() const noexcept { return interval_; }
 

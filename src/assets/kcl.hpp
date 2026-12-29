@@ -4,7 +4,6 @@
 #include <vector>
 
 namespace galaxy::assets {
-// Borrows the input while parsing.
 class Kcl {
 public:
     explicit Kcl(ByteView);

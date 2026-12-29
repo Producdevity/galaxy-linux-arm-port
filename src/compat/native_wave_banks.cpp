@@ -60,7 +60,7 @@ JASSimpleWaveBank* simple(const galaxy::assets::WsysMetadata& data, JKRHeap* hea
     JASWSParser::sUsedHeapSize += before - heap->getFreeSize();
     return bank.release();
 }
-} // namespace
+}
 u32 JASWSParser::sUsedHeapSize = 0;
 u32 JASWSParser::getGroupCount(const void* source) {
     galaxy::compat::HostAllocationScope host;

@@ -28,7 +28,7 @@ template <class F> auto asset(F f) -> decltype(f()) {
         throw assets::AssetError(error.what());
     }
 }
-} // namespace
+}
 THPHeader read_thp_header(assets::ByteView b, std::uint64_t file_bytes) {
     return asset([&] { return same<THPHeader>(starlet::thp::read_header(b.data(), b.size(), file_bytes)); });
 }
@@ -52,4 +52,4 @@ unsigned decode_thp_audio(assets::ByteView source, std::int16_t* output, std::si
         return starlet::thp::decode_audio(source.data(), source.size(), output, capacity, max_samples, planar);
     });
 }
-} // namespace galaxy::platform
+}

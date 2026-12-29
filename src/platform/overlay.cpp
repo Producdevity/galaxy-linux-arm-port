@@ -82,7 +82,7 @@ void draw_screen(const spo_screen_info* info, void*) {
     screen_view->draw(info->width, info->height, second_screen::current(status) ? &status : nullptr);
 }
 
-// Runs inside spo_handle_sdl_event, under the lock. The first finger down drives the pointer.
+// Runs inside spo_handle_sdl_event, under the lock.
 void touch_screen(std::uint32_t finger, std::uint32_t phase, float x, float y, void*) {
     if (phase == SPO_TOUCH_DOWN && !touch_tracked) {
         touch_tracked = true;

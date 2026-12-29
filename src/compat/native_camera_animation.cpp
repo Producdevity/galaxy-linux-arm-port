@@ -50,7 +50,7 @@ Layout inspect(assets::ByteView source) {
     return layout;
 }
 constexpr char native_magic[4] = {'A', 'N', 'D', 'N'};
-} // namespace
+}
 std::uint32_t native_camera_animation_frames(assets::ByteView source) {
     HostAllocationScope host;
     source.check(0, 32);
@@ -78,4 +78,4 @@ std::uint8_t* native_camera_animation(std::uint8_t* file, std::size_t size) {
     std::memcpy(file, native_magic, 4);
     return file;
 }
-} // namespace galaxy::compat
+}

@@ -39,7 +39,7 @@ extern const char galaxy_version[];
 namespace {
 using namespace galaxy;
 
-// A fatal signal logs module offsets and the build ID, which map onto the unstripped build.
+// Module offsets and the build ID map a crash onto the unstripped build.
 char build_id[41];
 
 void write_text(const char* text) { (void)!write(STDERR_FILENO, text, std::strlen(text)); }
@@ -87,7 +87,7 @@ void fatal_signal(int signal, siginfo_t* info, void* context) {
     raise(signal);
 }
 
-// Before the executable's other static constructors, so a crash in them is reported too.
+// Runs before the other static constructors, to report crashes in them.
 __attribute__((constructor(101))) void report_fatal_signals() {
     dl_iterate_phdr(
         [](dl_phdr_info* module, std::size_t, void*) {
@@ -110,7 +110,7 @@ __attribute__((constructor(101))) void report_fatal_signals() {
         },
         nullptr);
     void* warm[1];
-    backtrace(warm, 1); // Loads the unwinder now rather than inside the handler.
+    backtrace(warm, 1); // Loads the unwinder outside the handler.
     static char alternate[65536];
     stack_t stack{};
     stack.ss_sp = alternate;
@@ -131,8 +131,7 @@ public:
         renderer_.draw_direct(state, draw, memory, starlet::gx::TextureCmprModel::gx_candidate_v1);
         return true;
     }
-    // Draw-done, token and copy-execute writes only get here from raw display lists. Only the SDK
-    // calls implement their effects.
+    // These get here only from raw display lists; the SDK calls implement their effects.
     bool observes_bp(std::uint8_t address) const override {
         return address == 0x45 || address == 0x47 || address == 0x48 || address == 0x52;
     }
@@ -143,8 +142,6 @@ private:
     starlet::gx::GlesRenderer& renderer_;
 };
 
-// Retraces run on the game thread; presentation is queued behind the frame's GX work on the decode
-// thread, and the renderer's submission thread swaps.
 class AudioReport {
 public:
     explicit AudioReport(const platform::SdlAudioOutput& output) : output_(output) {}
@@ -172,6 +169,8 @@ private:
     std::uint64_t repeats_ = 0, late_ = 0;
 };
 
+// Presentation is queued behind the frame's GX work on the decode thread; the renderer's submission
+// thread swaps.
 class Video final : public platform::VideoBackend {
 public:
     Video(SDL_Window* window, starlet::gx::GlesRenderer& renderer, AudioReport& audio)
@@ -210,7 +209,7 @@ struct Display {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-        // The native mode: a requested 640x480 mode is emulated and rescaled on compositors.
+        // A requested 640x480 mode would be emulated and rescaled on compositors.
         window = SDL_CreateWindow("Super Mario Galaxy", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 0, 0,
                                   SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP);
         if (window) gl = SDL_GL_CreateContext(window);
@@ -236,7 +235,7 @@ private:
     }
 };
 
-// PortMaster's device_info.txt exports the device's stick count; other launches get two.
+// From PortMaster's device_info.txt.
 unsigned analog_sticks() {
     const char* value = std::getenv("ANALOG_STICKS");
     return value && value[0] >= '0' && value[0] <= '2' && value[1] == 0 ? unsigned(value[0] - '0') : 2;
@@ -272,8 +271,8 @@ std::string shipped_program_list() {
     return exe.substr(0, exe.rfind('/') + 1) + "programs.list";
 }
 
-// Builds the shaders the cache lacks before the game starts: beside the running game, builds stall
-// its GL thread on Mali drivers and the audio callback falls behind.
+// Shader builds beside the running game stall its GL thread on Mali drivers, and the audio callback
+// falls behind.
 void prepare_programs(starlet::gx::GlesRenderer& renderer, SDL_Window* window) {
     auto s = renderer.program_builder();
     while (s.running && !s.planned) {

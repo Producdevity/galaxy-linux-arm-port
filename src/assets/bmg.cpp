@@ -13,7 +13,7 @@ void zeroes(const Bytes& bytes, std::size_t begin, std::size_t end) {
     bytes.check(begin, end - begin);
     for (auto i = begin; i < end; ++i) require(bytes.u8(i) == 0, "unsupported BMG reserved data");
 }
-} // namespace
+}
 
 BmgFile::BmgFile(Bytes source, Bytes identifiers) {
     source.check(0, 32);
@@ -145,4 +145,4 @@ int BmgFile::find(std::string_view identifier) const noexcept {
                                         [](const auto& pair, std::string_view value) { return pair.first < value; });
     return found != identifiers_.end() && found->first == identifier ? found->second : -1;
 }
-} // namespace galaxy::assets
+}

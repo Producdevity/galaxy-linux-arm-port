@@ -18,7 +18,6 @@ struct JpacTexture {
     ByteView source;
     std::string_view name;
 };
-// Views borrow the original bytes.
 class Jpac {
 public:
     explicit Jpac(ByteView);

@@ -66,7 +66,7 @@ new file mode 100644
 +    f32 getCenter(s32 index, s32 count, f32 top, f32 bottom);
 +    // In screen units with y down.
 +    f32 getFollowOffsetY(f32 parentY, f32 paneY, f32 scale, f32 y);
-+};  // namespace PauseMenuPillLayout
++};
 +
 +class PauseMenuPill : public LayoutActor {
 +public:
@@ -252,7 +252,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 -    NEW_NERVE(PauseMenuOptionsNrvClosed, PauseMenuOptions, Closed);
 -    NEW_NERVE(PauseMenuOptionsNrvSelecting, PauseMenuOptions, Selecting);
 -    NEW_NERVE(PauseMenuOptionsNrvClose, PauseMenuOptions, Close);
--};  // namespace NrvPauseMenuOptions
+-};
 -
  PauseMenu::PauseMenu()
      : LayoutActor("ポーズメニュー"), _20(), _24(), _28(0.0f, 50.0f), _30(), mLuigiLetter(), _38(), mStageTitleOffset(0.0f, 39.0f),
@@ -610,7 +610,7 @@ diff --git a/src/Game/Screen/PauseMenuOptions.cpp b/src/Game/Screen/PauseMenuOpt
 new file mode 100644
 --- /dev/null
 +++ b/src/Game/Screen/PauseMenuOptions.cpp
-@@ -0,0 +1,502 @@
+@@ -0,0 +1,500 @@
 +#include "Game/Screen/PauseMenuOptions.hpp"
 +#include "Game/LiveActor/Nerve.hpp"
 +#include "Game/Screen/ButtonPaneController.hpp"
@@ -627,8 +627,7 @@ new file mode 100644
 +    const f32 cPillPanelY = 0.0f;
 +    const f32 cPillButtonY = 48.0f;
 +
-+    // A text box only has room for its layout's default text. Room for the longest text at init
-+    // means setting a text never allocates.
++    // A text box only has room for its layout's default text.
 +    const u32 cTextLength = 64;
 +
 +    class TextBoxRecursiveReserve : public TextBoxRecursiveOperation {
@@ -660,8 +659,7 @@ new file mode 100644
 +        return static_cast< s32 >(galaxy::platform::language());
 +    }
 +
-+    // The Star Bit's French name differs between the USA and PAL discs, so its texts have a sixth
-+    // row for PAL French.
++    // PAL French has its own name for the Star Bit, in a sixth row.
 +    s32 getStarBitRow() {
 +        galaxy::platform::Language language = galaxy::platform::language();
 +        return language == galaxy::platform::Language::french && galaxy::platform::european_disc() ? 5 : static_cast< s32 >(language);
@@ -762,7 +760,7 @@ new file mode 100644
 +            galaxy::platform::set_pointer_speed(level);
 +        }
 +    }
-+};  // namespace
++};
 +
 +namespace PauseMenuPillLayout {
 +    f32 getCenter(s32 index, s32 count, f32 top, f32 bottom) {
@@ -772,7 +770,7 @@ new file mode 100644
 +    f32 getFollowOffsetY(f32 parentY, f32 paneY, f32 scale, f32 y) {
 +        return parentY + paneY * scale - y;
 +    }
-+};  // namespace PauseMenuPillLayout
++};
 +
 +namespace NrvPauseMenuOptions {
 +    NEW_NERVE(PauseMenuOptionsNrvList, PauseMenuOptions, List);
@@ -780,7 +778,7 @@ new file mode 100644
 +    NEW_NERVE(PauseMenuOptionsNrvSlider, PauseMenuOptions, Slider);
 +    NEW_NERVE(PauseMenuOptionsNrvSliderToList, PauseMenuOptions, SliderToList);
 +    NEW_NERVE(PauseMenuOptionsNrvClose, PauseMenuOptions, Close);
-+};  // namespace NrvPauseMenuOptions
++};
 +
 +PauseMenuPill::PauseMenuPill() : LayoutActor("PauseMenuPill", true), mButton(), mOffset(0.0f, 0.0f) {
 +}

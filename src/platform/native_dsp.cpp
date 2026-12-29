@@ -1,11 +1,7 @@
-// The DSP interrupt handler runs on a thread of its own under the interrupt gate.
-//
 // The DSP's physical addresses: the primary arena from 0, the secondary arena (its first part is
-// the alternate ARAM with the wave data), then the JAudio tables. DMA converts between the
-// microcode's big-endian words and the native layout.
-//
-// Development: GALAXY_DSP_RECORD=FILE records what the CPU hands the model, for Starlet's
-// tools/dsp_replay; GALAXY_DSP_STATS=1 logs the model's CPU time every 10 s.
+// the ARAM with the wave data), then the JAudio tables. DMA converts between the microcode's
+// big-endian words and the native layout.
+// GALAXY_DSP_STATS=1 logs the model's CPU time every 10 s.
 #include "platform/native_dsp.hpp"
 #include "platform/native_game_memory.hpp"
 #include "platform/native_threads.hpp"
@@ -56,9 +52,9 @@ constexpr std::uint32_t kResetLoad = 0x01000000;
 constexpr std::uint32_t kSpanAlign = 0x100000;
 
 enum class Layout {
-    BigEndian, // bytes as the console holds them
-    Native16,  // native 16-bit words; voices and effect lines by their structures
-    Native32,  // native 32-bit words, high half first
+    BigEndian,
+    Native16, // voices and effect lines by their structures
+    Native32, // high half first
 };
 
 struct Span {
@@ -187,7 +183,7 @@ public:
     }
 
 private:
-    // The halves of 32-bit fields swap places.
+    // Swaps the halves of 32-bit fields.
     class VoiceWords {
     public:
         VoiceWords(std::uint32_t address, const Span& span)
@@ -288,8 +284,8 @@ private:
     std::vector<std::uint16_t> words_;
 };
 
-// The DSP interrupt: a latch that a thread of its own serves under the interrupt gate, as the
-// console takes it once the CPU enables interrupts again.
+// A latch served by its own thread under the interrupt gate, as the console takes the interrupt
+// once the CPU enables interrupts again.
 class Interrupt {
 public:
     void start() {
@@ -407,8 +403,8 @@ public:
         control_ = u16(value & ~(kControlAcknowledge | kControlCpuInterrupt));
         if (model_) model_->cpu_interrupt();
     }
-    // Every caller polls this in a loop, so it blocks to leave the core to the model's thread,
-    // which sends the mail.
+    // Callers poll this in a loop; blocking leaves the core to the model's thread, which sends the
+    // mail.
     bool mail_waiting() {
         std::unique_lock<std::mutex> lock(mutex_);
         if (from_dsp_.empty()) {
@@ -488,7 +484,7 @@ Dsp& dsp = *new Dsp();
 
 thread_local OSContext* current_context = nullptr;
 
-} // namespace
+}
 
 namespace galaxy::platform {
 void dsp_memory_fence(const void*, std::size_t) { std::atomic_thread_fence(std::memory_order_seq_cst); }

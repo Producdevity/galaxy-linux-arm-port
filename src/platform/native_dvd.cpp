@@ -91,8 +91,8 @@ void finish(Request& r, s32 result) {
     block->transferredSize = result >= 0 && !r.check_disc ? static_cast<u32>(result) : 0;
     block->currTransferSize = 0;
     if (result == -1) service.fatal = true;
-    // A callback may free or resubmit its command. Only the owned request and synchronous waiter
-    // may be accessed after it returns.
+    // A callback may free or resubmit its command; afterwards only the request and its waiter may
+    // be touched.
     if (r.callback) r.callback(result, r.file);
     else if (r.command_callback) r.command_callback(result, block);
     if (r.waiter) {

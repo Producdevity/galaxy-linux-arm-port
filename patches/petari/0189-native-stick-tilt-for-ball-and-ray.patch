@@ -1,21 +1,18 @@
 --- a/include/Game/Util/GamePadUtil.hpp
 +++ b/include/Game/Util/GamePadUtil.hpp
-@@ -25,6 +25,12 @@
+@@ -25,6 +25,9 @@
      /// @param pAccel The output pointer for the acceleration vector.
      /// @param channel The handle to the Wii Remote.
      void getCorePadAcceleration(TVec3f* pAccel, s32 channel);
 +
 +    /// @brief Returns the acceleration of a level Wii Remote twisted by the given Nunchuk's stick.
-+    /// Handhelds have no accelerometer, so the stick stands in for twisting the Remote to steer.
-+    /// @param pAccel The output pointer for the acceleration vector.
-+    /// @param channel The handle to the Wii Remote.
 +    void getCorePadStickTwistAcceleration(TVec3f* pAccel, s32 channel);
  
      /// @brief Determines if up on the given Wii Remote's +Control Pad is pressed.
      /// @param channel The handle to the Wii Remote.
 --- a/src/Game/Util/GamePadUtil.cpp
 +++ b/src/Game/Util/GamePadUtil.cpp
-@@ -42,6 +42,12 @@
+@@ -42,6 +39,12 @@
  
      void getCorePadAcceleration(TVec3f* pAccel, s32 channel) {
          MR::getWPad(channel)->mCorePadAccel->getAcceleration(pAccel);
@@ -30,7 +27,7 @@
      bool testCorePadButtonUp(s32 channel) {
 --- a/src/Game/Ride/SphereAccelSensorController.cpp
 +++ b/src/Game/Ride/SphereAccelSensorController.cpp
-@@ -76,55 +76,5 @@
+@@ -76,55 +73,5 @@
  }
  
  void SphereAccelSensorController::clacXY(f32* pX, f32* pY) {
@@ -89,7 +86,7 @@
  }
 --- a/src/Game/Ride/TamakoroTutorial.cpp
 +++ b/src/Game/Ride/TamakoroTutorial.cpp
-@@ -105,8 +105,8 @@
+@@ -105,8 +102,8 @@
  }
  
  void TamakoroTutorial::control() {
@@ -102,7 +99,7 @@
  void TamakoroTutorial::exeFirst() {
 --- a/src/Game/Ride/SurfRay.cpp
 +++ b/src/Game/Ride/SurfRay.cpp
-@@ -834,7 +834,7 @@
+@@ -834,7 +831,7 @@
  
      if (isRotateStart()) {
          TVec3f accel(0.0f, 0.0f, 0.0f);
@@ -113,7 +110,7 @@
              f32 twistAngle = accel.x;
 --- a/src/Game/Ride/SurfRayTutorial.cpp
 +++ b/src/Game/Ride/SurfRayTutorial.cpp
-@@ -46,7 +46,7 @@
+@@ -46,7 +43,7 @@
  }
  
  bool SurfRayTutorial::update() {
@@ -122,7 +119,7 @@
      updateNerve();
  
      return mIsTutorialPass;
-@@ -61,7 +61,7 @@
+@@ -61,7 +58,7 @@
  
      if (MR::tryTalkForceWithoutDemoMarioPuppetableAtEnd(mTalkCtrl)) {
          nextTutorial();

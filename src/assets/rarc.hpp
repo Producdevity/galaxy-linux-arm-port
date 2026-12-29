@@ -52,4 +52,4 @@ private:
     Bytes storage_;
 };
 
-} // namespace galaxy::assets
+}

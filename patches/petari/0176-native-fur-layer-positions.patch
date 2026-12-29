@@ -28,14 +28,13 @@
  #include "Game/Util/FurCtrl.hpp"
  #include "Game/LiveActor/LiveActor.hpp"
  #include "Game/Scene/SceneFunction.hpp"
-@@ -331,6 +334,24 @@
+@@ -331,6 +334,23 @@
          }
      }
  };  // namespace MR
 +
 +#undef gx
 +
-+// The disposer, allocated in the same heap, ends the registration with it.
 +void registerFurLayerPositions(void* pPositions, u32 bytes, s32 componentSize) {
 +    struct Positions : JKRDisposer {
 +        galaxy::gx::NativeSource mSource;

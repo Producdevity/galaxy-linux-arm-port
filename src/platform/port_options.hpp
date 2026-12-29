@@ -5,7 +5,6 @@
 #include <string>
 
 namespace galaxy::platform {
-// Named as printed in the Nintendo layout: A on the right, B below, X above, Y on the left.
 enum class PadButton : unsigned { a, b, x, y, l1, r1, l2, r2 };
 constexpr unsigned pad_button_count = 8;
 const char* pad_button_name(PadButton button);
@@ -22,7 +21,6 @@ struct ControlMap {
     bool operator==(const ControlMap& other) const { return buttons == other.buttons; }
 };
 
-// display= in options.txt.
 struct DisplayChoice {
     enum class Kind { automatic, fill, ratio } kind = Kind::automatic;
     int width = 0, height = 0;
@@ -33,8 +31,6 @@ struct PortOptions {
     ControlMap controls;
     DisplayChoice display;
 };
-// options.txt in the save directory. Writes a template when it is missing; an unusable line is
-// reported and keeps its default.
 PortOptions load_port_options(const char* save_directory, bool swap_right);
 std::string describe(const ControlMap& controls);
 }

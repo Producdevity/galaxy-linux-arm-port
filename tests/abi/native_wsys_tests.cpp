@@ -212,7 +212,7 @@ void corpus(const char* path, JKRHeap* heap) {
     std::printf("original WSYS banks=%u checked_wave_records=%u; no archive loading or game-sound claim\n",
                 reader.banks, checked_waves);
 }
-} // namespace
+}
 int main(int argc, char** argv) {
     galaxy::compat::HostAllocationScope host;
     JKRFileLoader::initializeVolumeList();

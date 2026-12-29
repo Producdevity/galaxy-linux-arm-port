@@ -59,7 +59,7 @@ diff --git a/include/math_types.hpp b/include/math_types.hpp
 +        return static_cast<f32>(std::atan2(static_cast<f64>(x), static_cast<f64>(y)));
      }
 -};  // namespace std
-+}  // namespace JMath
++}
 diff --git a/src/Game/Util/ActorMovementUtil.cpp b/src/Game/Util/ActorMovementUtil.cpp
 --- a/src/Game/Util/ActorMovementUtil.cpp
 +++ b/src/Game/Util/ActorMovementUtil.cpp

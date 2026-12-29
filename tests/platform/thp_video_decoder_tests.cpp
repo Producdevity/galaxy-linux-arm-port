@@ -337,7 +337,7 @@ void movie(const char* name, const char* dump, JKRExpHeap* heap) {
     decoder.reset();
     check(heap->check(), "native decoder heap ownership");
 }
-} // namespace
+}
 int main(int argc, char** argv) {
     try {
         alignas(64) static std::array<std::uint8_t, 2 << 20> arena;

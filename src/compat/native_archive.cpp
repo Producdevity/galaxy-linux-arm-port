@@ -362,7 +362,7 @@ bool JKRMemArchive::detachResource(void* resource) {
     file->mFileData = nullptr;
     return true;
 }
-// Size from the Yaz0 header, not of the bytes getResource returns.
+// The size in the Yaz0 header, not that of the bytes getResource returns.
 u32 JKRMemArchive::getExpandedResSize(const void* resource) const {
     auto* s = state(*this);
     if (!s) return UINT32_MAX;
@@ -428,4 +428,4 @@ ArchiveMemoryStats archive_memory_stats(const JKRMemArchive& archive) {
         if (archive.mFiles[i].mFileData) cached += std::max<u32>(archive.mFiles[i].mDataSize, 1);
     return {s->source_size, s->owned_size, s->metadata_bytes, cached};
 }
-} // namespace galaxy::compat
+}

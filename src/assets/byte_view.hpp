@@ -6,7 +6,6 @@
 
 namespace galaxy::assets {
 
-// Nonowning: the bytes must stay live and unchanged.
 class ByteView {
 public:
     ByteView() = default;
@@ -57,4 +56,4 @@ private:
     std::size_t size_ = 0;
 };
 
-} // namespace galaxy::assets
+}

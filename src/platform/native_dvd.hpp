@@ -9,4 +9,4 @@ namespace galaxy::platform {
 void start_native_dvd(DiscFilesystem& filesystem);
 void stop_native_dvd();
 
-} // namespace galaxy::platform
+}

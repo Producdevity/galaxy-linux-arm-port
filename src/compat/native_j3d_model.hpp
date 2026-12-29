@@ -20,4 +20,4 @@ struct NativeModelResource : JKRDisposer {
 };
 std::shared_ptr<NativeModelResource> native_model_resource(assets::ByteView);
 void bind_native_model_sources(NativeModelResource&);
-} // namespace galaxy::compat
+}

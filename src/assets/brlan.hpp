@@ -34,4 +34,4 @@ public:
     std::vector<LayoutAnimationContent> contents;
     std::vector<std::string> files;
 };
-} // namespace galaxy::assets
+}

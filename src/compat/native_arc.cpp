@@ -52,7 +52,6 @@ extern "C" BOOL ARCInitHandleBounded(void* source, u32 size, ARCHandle* handle) 
         return FALSE;
     }
 }
-// U8 has no total-size field, so the bound comes from a known resource or allocation.
 extern "C" BOOL ARCInitHandle(void* source, ARCHandle* handle) {
     return ARCInitHandleBounded(source, galaxy::compat::resolve_native_resource_size(source), handle);
 }

@@ -15,4 +15,4 @@ private:
     SDL_Window* window_;
     starlet::gx::GlesRenderer& renderer_;
 };
-} // namespace galaxy::platform
+}

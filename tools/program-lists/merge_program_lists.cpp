@@ -47,7 +47,7 @@ void write_entry(std::FILE* out, const std::vector<std::uint32_t>& words) {
     for (std::size_t i = 0; i < words.size(); ++i) std::fprintf(out, i ? " %x" : "%x", words[i]);
     std::fputc('\n', out);
 }
-} // namespace
+}
 
 int main(int argc, char** argv) {
     if (argc < 3) {

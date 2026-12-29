@@ -37,7 +37,7 @@ unsigned petari(const std::vector<std::uint8_t>& record, unsigned right, unsigne
     if (right) std::memcpy(packet.data.data() + encoded, &record[80 + right], encoded);
     return THPAudioDecode(out, reinterpret_cast<u8*>(&packet), planar ? 1 : 0);
 }
-} // namespace
+}
 
 int main() {
     std::mt19937 random(7);

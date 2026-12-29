@@ -93,4 +93,4 @@ DiscFile DiscFilesystem::open(std::uint32_t index) const {
         begin = end + 1;
     }
 }
-} // namespace galaxy::platform
+}

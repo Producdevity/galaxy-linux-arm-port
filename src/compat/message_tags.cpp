@@ -8,7 +8,7 @@ void check(const PetariChar16* header, std::size_t byte, std::size_t count) {
     if (byte > available || count > available - byte)
         throw std::runtime_error("message tag payload outside declared length");
 }
-} // namespace
+}
 
 std::size_t tag_bytes(const PetariChar16* header) {
     if (!header) throw std::runtime_error("null message tag");
@@ -99,4 +99,4 @@ const PetariChar16* ArgumentBindings::find(const PetariChar16* tag) const noexce
     const auto found = strings_.find((at - start) / sizeof(PetariChar16));
     return found == strings_.end() ? nullptr : found->second;
 }
-} // namespace galaxy::text
+}

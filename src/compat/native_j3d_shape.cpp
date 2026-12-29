@@ -49,7 +49,7 @@ ShapeLayout inspect(assets::ByteView input, std::uint32_t stride) {
     }
     return result;
 }
-} // namespace
+}
 std::shared_ptr<ShapeCommands> coalesce_shape_commands(assets::ByteView input, std::uint32_t stride) {
     if (!stride || input.size() > byte_limit) throw assets::AssetError("invalid shape command stride/size");
     std::size_t commands = 0, vertices = 0;
@@ -172,4 +172,4 @@ std::shared_ptr<ShapeCommands> add_shape_texture_matrix(assets::ByteView input, 
     if (!result->source) throw assets::AssetError("expanded shape command GPU registration failed");
     return result;
 }
-} // namespace galaxy::compat
+}

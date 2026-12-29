@@ -3,9 +3,8 @@
 
 namespace galaxy::platform {
 // Start after the native clock; stop after alarm producers, outside interrupt and scheduler scopes.
-// Alarm storage lives until cancel or stop.
-// Callbacks run one at a time with scheduling disabled and a null OSContext. They must not block or
-// call GLES; cancel, rearm and user-data calls are allowed.
+// Alarm storage lives until cancel or stop. Callbacks run one at a time with scheduling disabled
+// and a null OSContext; they may cancel and rearm.
 void start_native_alarms();
 void stop_native_alarms();
 class ScopedAlarm {
@@ -18,4 +17,4 @@ public:
 private:
     OSAlarm alarm_{};
 };
-} // namespace galaxy::platform
+}

@@ -28,7 +28,7 @@ enum PetariTextFormatError {
     PETARI_TEXT_INVALID_ARGUMENT = -3
 };
 
-// Capacities and results count 16-bit units; capacities include the terminator.
+// Capacities include the terminator.
 int petari_text_format(PetariChar16* destination, size_t capacity, const PetariChar16* format, ...);
 int petari_text_vformat(PetariChar16* destination, size_t capacity, const PetariChar16* format, va_list arguments);
 

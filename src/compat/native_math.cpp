@@ -13,7 +13,7 @@ std::int32_t truncate_word(float value) {
 }
 
 float reciprocal_sqrt(float value) { return static_cast<float>(1.0 / std::sqrt(static_cast<double>(value))); }
-} // namespace galaxy::compat
+}
 
 u32 __cntlzw(u32 value) { return value ? static_cast<u32>(__builtin_clz(value)) : 32u; }
 
@@ -72,13 +72,13 @@ f32 PSVECSquareDistance(const Vec* a, const Vec* b) {
     const f32 z_squared = z * z;
     return std::fma(x, x, y_squared) + z_squared;
 }
-} // namespace JMathInlineVEC
+}
 
 namespace {
 f32 refined_reciprocal_sqrt(f32 squared) {
     const f32 estimate = __frsqrte(squared);
-    // Below the normal range the estimate's square overflows a float. Gekko keeps these magnitudes
-    // finite; without this a Star Ball at rest (momentum near 5e-20) turns NaN.
+    // Below the normal range the estimate's square overflows a float. Gekko stays finite; here a
+    // Star Ball at rest (momentum near 5e-20) would turn NaN.
     if (squared < std::numeric_limits<f32>::min()) {
         const double wide = estimate;
         return static_cast<f32>(wide * 0.5 * (3.0 - wide * wide * squared));
@@ -88,7 +88,7 @@ f32 refined_reciprocal_sqrt(f32 squared) {
     const f32 correction = -std::fma(estimate_squared, squared, -3.0f);
     return correction * half_estimate;
 }
-} // namespace
+}
 
 void PSVECAdd(const Vec* a, const Vec* b, Vec* out) { JMathInlineVEC::PSVECAdd(a, b, out); }
 void PSVECSubtract(const Vec* a, const Vec* b, Vec* out) { JMathInlineVEC::PSVECSubtract(a, b, out); }

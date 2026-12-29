@@ -18,7 +18,7 @@ std::size_t width(BcsvType type) {
     throw AssetError("unknown BCSV field type");
 }
 
-} // namespace
+}
 
 BcsvView::BcsvView(ByteView source) : source_(source) {
     source_.check(0, 16);
@@ -54,7 +54,6 @@ BcsvView::BcsvView(ByteView source) : source_(source) {
 
 std::uint32_t BcsvView::hash_name(std::string_view name) noexcept {
     std::uint32_t hash = 0;
-    // Petari's JGadget hashes signed char values.
     for (unsigned char c : name) {
         if (c == 0) break;
         const auto signed_byte = c < 128 ? std::int32_t(c) : std::int32_t(c) - 256;
@@ -99,7 +98,6 @@ std::uint32_t BcsvView::unsigned_value(std::size_t row, std::size_t field_index)
     return (value & field.mask) >> field.shift;
 }
 
-// As in JMapInfo, only unshifted, full-mask LONG/SHORT/BYTE fields read as signed.
 std::int32_t BcsvView::signed_value(std::size_t row, std::size_t field_index) const {
     const auto& field = field_at(field_index);
     const auto at = value_offset(row, field);
@@ -150,4 +148,4 @@ Bytes BcsvTable::row_bytes(std::size_t row) const {
     return storage_.subview(static_cast<std::size_t>(view.data() - storage_.data()), view.size());
 }
 
-} // namespace galaxy::assets
+}

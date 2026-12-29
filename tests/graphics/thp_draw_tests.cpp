@@ -23,7 +23,7 @@ struct Sink : CommandSink {
     bool bp_write(const State&, std::uint8_t, std::uint32_t) override { return true; }
     bool invalidate_vertices() override { return true; }
 };
-} // namespace
+}
 int main() {
     try {
         Sink sink;

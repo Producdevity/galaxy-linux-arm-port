@@ -5,7 +5,7 @@
 
 namespace galaxy::assets::detail {
 
-// read() throws when the input runs out. The destination holds the entire requested output.
+// read() must throw when the input runs out.
 template <class Read, class Checkpoint>
 void decode_yaz0_payload(Read read, std::uint8_t* output, std::size_t output_size, Checkpoint checkpoint) {
     if (!output && output_size) throw AssetError("null Yaz0 destination");
@@ -27,7 +27,6 @@ void decode_yaz0_payload(Read read, std::uint8_t* output, std::size_t output_siz
             std::size_t count = (first >> 4) + 2;
             if ((first >> 4) == 0) count = read() + 18u;
             if (distance > written) throw AssetError("Yaz0 back-reference before output");
-            // JKR and FileRipper stop the final run at the requested size.
             count = std::min(count, output_size - written);
             for (std::size_t i = 0; i < count; ++i) {
                 output[written] = output[written - distance];
@@ -36,4 +35,4 @@ void decode_yaz0_payload(Read read, std::uint8_t* output, std::size_t output_siz
         }
     }
 }
-} // namespace galaxy::assets::detail
+}

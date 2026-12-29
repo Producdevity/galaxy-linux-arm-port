@@ -19,4 +19,4 @@ std::shared_ptr<ShapeCommands> coalesce_shape_commands(assets::ByteView, std::ui
 std::uint32_t shape_vertex_count(assets::ByteView, std::uint32_t stride);
 std::shared_ptr<ShapeCommands> add_shape_texture_matrix(assets::ByteView, std::uint32_t stride, std::uint32_t offset,
                                                         std::uint32_t base);
-} // namespace galaxy::compat
+}

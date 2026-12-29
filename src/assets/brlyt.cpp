@@ -81,7 +81,7 @@ std::vector<LayoutMaterial> materials(ByteView b) {
         require(ranges[i - 1].second <= ranges[i].first, "overlapping layout material records");
     return result;
 }
-} // namespace
+}
 Brlyt::Brlyt(ByteView source) {
     auto sections = layout_reader::blocks(source, 0x524c5954);
     bool layout = false, texture_list = false, font_list = false, material_list = false, root_group = false;
@@ -253,4 +253,4 @@ Brlyt::Brlyt(ByteView source) {
         for (const auto& texture : m.textures)
             require(texture.index < textures.size(), "material texture index outside list");
 }
-} // namespace galaxy::assets
+}

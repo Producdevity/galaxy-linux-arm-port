@@ -24,7 +24,7 @@ Bytes read_file(const char* path, std::size_t limit) {
         throw AssetError("could not read complete input");
     return Bytes(std::move(data));
 }
-} // namespace
+}
 
 int main(int argc, char** argv) {
     if (argc != 5) {

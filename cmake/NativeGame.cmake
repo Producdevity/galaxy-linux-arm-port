@@ -35,7 +35,6 @@ foreach(target IN LISTS petari_native_targets)
 endforeach()
 list(REMOVE_DUPLICATES petari_native_game_sources)
 
-# Game logic advances every retrace; frames draw at most every GALAXY_RENDER_INTERVAL-th retrace.
 set(GALAXY_RENDER_INTERVAL 1 CACHE STRING "Minimum retraces per rendered frame (1 or 2)")
 if(NOT GALAXY_RENDER_INTERVAL MATCHES "^[12]$")
     message(FATAL_ERROR "GALAXY_RENDER_INTERVAL must be 1 or 2")

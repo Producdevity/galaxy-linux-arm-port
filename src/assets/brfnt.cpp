@@ -22,7 +22,7 @@ std::size_t aligned4(std::size_t value) { return checked_add(value, 3) & ~std::s
 void exact_body(const Block& block, std::size_t bytes) {
     require(block.end - block.body == aligned4(bytes), "BRFNT section shape");
 }
-} // namespace
+}
 
 BrfntView::BrfntView(ByteView source) {
     source.check(0, 16);
@@ -187,4 +187,4 @@ BrfntView::BrfntView(ByteView source) {
         return bytes.be32(p + 8);
     });
 }
-} // namespace galaxy::assets
+}

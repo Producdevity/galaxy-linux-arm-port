@@ -320,7 +320,7 @@ void corpus(const char* bmg, const char* table) {
         if (before != after) std::printf("%zu: %s\n", i, after.c_str());
     }
 }
-} // namespace
+}
 
 int main(int argc, char** argv) {
     messages();

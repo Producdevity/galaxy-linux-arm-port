@@ -87,4 +87,4 @@ inline Buffer fixture() {
     put16(b, 280, 7);
     return b;
 }
-} // namespace font_fixture
+}

@@ -43,8 +43,7 @@ struct Owner {
         owned = false;
     }
 };
-// Anonymous mappings take memory only as pages are touched, so the unused part of the arenas costs
-// nothing.
+// Anonymous mappings take memory only for touched pages.
 struct Arena {
     void* data = nullptr;
     std::size_t size;

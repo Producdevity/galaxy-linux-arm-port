@@ -195,10 +195,9 @@ diff --git a/src/Game/System/MainLoopFramework.cpp b/src/Game/System/MainLoopFra
              while ((s32)(VIGetRetraceCount() - nextCount) < 0) {
                  VIWaitForRetrace();
                  while (OSReceiveMessage(queue, &message, OS_MESSAGE_NOBLOCK)) {
-@@ -524,12 +539,13 @@
+@@ -524,11 +539,12 @@
              frameStart = OSGetTime();
              const s32 late = static_cast< s32 >(VIGetRetraceCount() - nextCount);
-             // Less than a retrace behind counts as on time.
 -            sFrameOnTime = late == 0;
 -            if (late > catchUpLimit) {
 +            sFrameOnTime = late == 0 || fastForwarded;

@@ -13,9 +13,8 @@ public:
     DiscFile(const DiscFile&) = delete;
     DiscFile& operator=(const DiscFile&) = delete;
     std::uint32_t length() const noexcept { return length_; }
-    // Positional reads do not share seek state. The SDK permits up to 31 bytes beyond EOF for
-    // aligned transfers; that padding is zero-filled. Throws on errors, which may leave a partial
-    // result.
+    // Safe to call concurrently. Zero-fills up to 31 bytes past the end, which the SDK permits for
+    // aligned transfers. A failed read may leave a partial result.
     void read(void* output, std::size_t bytes, std::uint32_t offset) const;
 
 private:
@@ -39,4 +38,4 @@ private:
     int root_fd_ = -1;
 };
 
-} // namespace galaxy::platform
+}

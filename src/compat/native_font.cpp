@@ -11,7 +11,7 @@
 namespace galaxy::compat {
 namespace {
 nw4r::ut::CharWidths native_widths(assets::BrfntWidths value) { return {value.left, value.glyph_width, value.advance}; }
-} // namespace
+}
 NativeFontData::NativeFontData(const void* resource, std::size_t size) {
     HostAllocationScope payload;
     assets::BrfntView font(assets::ByteView(resource, size));
@@ -62,7 +62,7 @@ std::shared_ptr<NativeFontData> attach_native_font(const void* resource, std::si
     HeapAllocationScope allocations(heap ? heap : JKRHeap::getCurrentHeap());
     return std::make_shared<NativeFontData>(resource, size);
 }
-} // namespace galaxy::compat
+}
 
 u32 nw4r::ut::detail::ResFontBase::RetainNativeTextureSource() const {
     if (!mNativeResource) throw std::logic_error("native font has no attached resource");

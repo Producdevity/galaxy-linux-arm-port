@@ -134,7 +134,7 @@ void* run(void*) {
                     fail("exception escaped alarm callback");
                 }
                 if (OSEnableScheduler() != 1) fail("callback left unbalanced scheduler scope");
-                // The callback may free its alarm, so nothing touches it from here.
+                // The callback may have freed its alarm.
             }
         }
         lock.lock();

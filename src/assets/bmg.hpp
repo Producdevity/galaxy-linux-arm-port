@@ -45,4 +45,4 @@ private:
     std::vector<std::pair<std::string, int>> identifiers_;
 };
 
-} // namespace galaxy::assets
+}

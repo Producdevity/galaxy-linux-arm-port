@@ -39,7 +39,7 @@
      void waitForTick(u32 tickDuration, u16 retraceCount) {
          if (tickDuration) {
              static s64 nextTime;
-@@ -466,18 +471,47 @@
+@@ -466,18 +471,46 @@
              }
  
              u32 count = retraceCount ? retraceCount : 1;
@@ -69,7 +69,6 @@
 +            }
 +            frameStart = OSGetTime();
 +            const s32 late = static_cast< s32 >(VIGetRetraceCount() - nextCount);
-+            // Less than a retrace behind counts as on time.
 +            sFrameOnTime = late == 0;
 +            if (late > catchUpLimit) {
 +                nextCount = VIGetRetraceCount() + count;

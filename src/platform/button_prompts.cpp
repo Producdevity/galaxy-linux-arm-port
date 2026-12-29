@@ -45,8 +45,7 @@ std::uint32_t be32(const unsigned char* p) { return std::uint32_t(be16(p)) << 16
 
 unsigned scale(unsigned value, unsigned max) { return (value * max + 127) / 255; }
 
-// GX RGB5A3: opaque texels keep five bits per channel, translucent ones three alpha bits and four
-// per channel.
+// GX RGB5A3: RGB555 when opaque, ARGB3444 otherwise.
 std::uint16_t rgb5a3(const unsigned char* rgba) {
     const unsigned alpha = scale(rgba[3], 7);
     if (alpha == 7)
@@ -82,7 +81,7 @@ struct Font {
     }
 };
 
-// RMGE01's picture font: 34x35 RGB5A3 cells, three by three on 128x128 sheets.
+// RMGE01's picture font.
 constexpr unsigned cell_width = 34, cell_height = 35, sheet_side = 128, cells_per_row = 3, sheet_cells = 9;
 
 void draw_cell(unsigned char* sheet, unsigned cell, const Image& glyph) {
@@ -243,8 +242,8 @@ std::u16string encode(std::u16string_view text) {
     return out;
 }
 
-// Lesson lines for tilting the Remote, reworded for the stick that patch 0189 reads instead. At rest
-// it passes the opening step, and the Ray's turns have to be held.
+// Lesson lines for tilting the Remote, reworded for the stick (Petari patch 0189). At rest it
+// passes the opening step, and the Ray's turns have to be held.
 constexpr struct {
     const char* identifier;
     const char16_t* original;
@@ -289,7 +288,7 @@ void adapt_lesson_line(galaxy::assets::BmgFile& messages, const char* identifier
         std::fill(text + to.size(), text + units, PetariChar16(0));
     });
 }
-} // namespace
+}
 
 void galaxy::platform::set_prompt_sticks(unsigned sticks) { prompt_sticks.store(sticks, std::memory_order_relaxed); }
 

@@ -21,7 +21,7 @@ std::int32_t signed_word(std::uint32_t bits) {
 std::int16_t signed_half(std::uint16_t bits) {
     return bits <= INT16_MAX ? static_cast<std::int16_t>(bits) : static_cast<std::int16_t>(int(bits) - 65536);
 }
-} // namespace
+}
 WsysMetadata read_wsys(ByteView bytes) {
     if (bytes.size() > 32 * 1024 * 1024) throw AssetError("WSYS source exceeds native resource budget");
     bytes.check(0, 24);
@@ -72,4 +72,4 @@ WsysMetadata read_wsys(ByteView bytes) {
     }
     return result;
 }
-} // namespace galaxy::assets
+}

@@ -49,7 +49,6 @@ private:
     std::vector<BcsvField> fields_;
 };
 
-// Owns the source; BcsvView borrows it.
 class BcsvTable : public BcsvView {
 public:
     explicit BcsvTable(Bytes source);
@@ -59,4 +58,4 @@ private:
     Bytes storage_;
 };
 
-} // namespace galaxy::assets
+}

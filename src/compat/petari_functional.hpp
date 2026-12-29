@@ -13,4 +13,4 @@ template <class T, class Predicate> T* find_if_array(T* first, T* last, Predicat
     }
     return first;
 }
-} // namespace galaxy::compat
+}

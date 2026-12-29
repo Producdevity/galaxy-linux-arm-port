@@ -128,7 +128,7 @@ diff --git a/src/Game/Screen/PauseMenu.cpp b/src/Game/Screen/PauseMenu.cpp
 +    NEW_NERVE(PauseMenuOptionsNrvClosed, PauseMenuOptions, Closed);
 +    NEW_NERVE(PauseMenuOptionsNrvSelecting, PauseMenuOptions, Selecting);
 +    NEW_NERVE(PauseMenuOptionsNrvClose, PauseMenuOptions, Close);
-+};  // namespace NrvPauseMenuOptions
++};
 +
  PauseMenu::PauseMenu()
      : LayoutActor("ポーズメニュー"), _20(), _24(), _28(0.0f, 50.0f), _30(), mLuigiLetter(), _38(), mStageTitleOffset(0.0f, 39.0f),

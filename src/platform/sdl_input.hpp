@@ -4,8 +4,8 @@
 namespace galaxy::platform {
 class SdlInput final : public InputBackend {
 public:
-    // analog_sticks is PortMaster's stick count; the D-pad moves Mario only with none. swap_left
-    // exchanges L1 and L2 before controls applies.
+    // The D-pad moves Mario only with no analog stick. swap_left exchanges L1 and L2 before
+    // controls applies.
     explicit SdlInput(unsigned analog_sticks = 2, const ControlMap& controls = ControlMap::defaults(),
                       bool swap_left = false);
     ~SdlInput() override;

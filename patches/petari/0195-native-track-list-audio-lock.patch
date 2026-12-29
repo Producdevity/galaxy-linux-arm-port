@@ -23,8 +23,8 @@
  }
  
  void JASTrack::TList::seqMain() {
-+    // The audio thread walks this list in parallel with the main thread, so the walk holds the lock
-+    // that startSeq and getStatus take: a sound sees its track stopped only after it is unlinked.
++    // The audio thread walks this list too. startSeq and getStatus take the same lock, so a sound
++    // sees its track stopped only after it is unlinked.
 +    JASCriticalSection lock;
      iterator iter, next;
      for (iter = mTracks.begin(); iter != mTracks.end(); iter = next) {

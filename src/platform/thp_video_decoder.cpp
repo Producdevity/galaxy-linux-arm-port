@@ -28,4 +28,4 @@ void ThpVideoDecoder::decode(assets::ByteView source, unsigned width, unsigned h
         throw assets::AssetError(error.what());
     }
 }
-} // namespace galaxy::platform
+}

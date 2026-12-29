@@ -255,7 +255,7 @@ void corpus(const char* path, JKRHeap* heap) {
     std::printf("original IBNK banks=%u total programs=%u oscillator references=%u drums=%u; no DSP playback claim\n",
                 reader.banks, program_count, oscillator_count, drum_count);
 }
-} // namespace
+}
 int main(int argc, char** argv) {
     galaxy::compat::HostAllocationScope host;
     JKRFileLoader::initializeVolumeList();

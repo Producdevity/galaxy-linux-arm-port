@@ -82,4 +82,4 @@ assets::ByteView embedded_asset(EmbeddedAsset asset) {
     return assets->get(asset);
 }
 
-} // namespace galaxy::platform
+}

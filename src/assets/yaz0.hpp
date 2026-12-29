@@ -12,4 +12,4 @@ std::size_t decompress_yaz0_into(ByteView source, void* destination, std::size_t
 Bytes decompress_yaz0(const Bytes& source, std::size_t max_output_size);
 Bytes decompress_yaz0(ByteView source, std::size_t max_output_size);
 
-} // namespace galaxy::assets
+}

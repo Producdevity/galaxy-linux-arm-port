@@ -1,4 +1,3 @@
-# PETARI_SOURCE_DIR must name the generated, patched tree.
 if(NOT EXISTS "${PETARI_SOURCE_DIR}/libs/RVL_SDK/include/revolution/types.h")
     message(FATAL_ERROR "Prepare the pinned Petari tree before including PetariSources.cmake")
 endif()

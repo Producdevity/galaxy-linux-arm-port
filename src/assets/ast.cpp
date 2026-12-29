@@ -44,7 +44,6 @@ AstBlock decode_ast_block(ByteView bytes, std::uint32_t channels, std::uint32_t 
     const auto size = bytes.be32(4);
     if (!size || size > block) throw AssetError("AST channel payload exceeds configured block");
     const auto required = 32 + std::size_t(size) * channels;
-    // Some original streams end up to 32 bytes per channel short; the caller zero-fills the tail.
     const auto missing = required > bytes.size() ? required - bytes.size() : 0;
     if (missing && (!final || missing > 32 * channels)) throw AssetError("truncated AST block payload");
     AstBlock result;
@@ -57,4 +56,4 @@ AstBlock decode_ast_block(ByteView bytes, std::uint32_t channels, std::uint32_t 
         }
     return result;
 }
-} // namespace galaxy::assets
+}

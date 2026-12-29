@@ -21,8 +21,8 @@ constexpr int pointer_speed_levels = 5;
 int pointer_speed();
 void set_pointer_speed(int level);
 
-// The USA disc holds the first three languages and a PAL disc more. The game loads its text at
-// boot, so a change shows at the next start.
+// The USA disc holds the first three. The game loads its text at boot, so a change shows at the
+// next start.
 enum class Language { english, spanish, french, german, italian };
 constexpr int language_count = 5;
 Language language();
@@ -35,7 +35,6 @@ bool european_disc();
 Language language_after(Language value);
 const char* language_folder();
 
-// settings.txt only: swap_r=1 and swap_l=1 exchange R1 with R2 and L1 with L2.
 bool swap_right_buttons();
 bool swap_left_buttons();
 }

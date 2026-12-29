@@ -21,8 +21,8 @@ bool configure_heap_arena(void* storage, std::size_t size) noexcept;
 bool take_heap_arena(char** storage, std::uint32_t* size) noexcept;
 bool reset_heap_arena_configuration() noexcept;
 
-// Routes ordinary new/delete on this thread to the heap (needs petari_scoped_new), without falling
-// back to the host. Threads start outside any scope.
+// Routes this thread's new and delete to the heap, without falling back to the host. Threads start
+// outside any scope.
 class HeapAllocationScope {
 public:
     explicit HeapAllocationScope(JKRHeap* heap) noexcept;
@@ -35,7 +35,7 @@ private:
     bool previous_enabled_;
 };
 
-// Routes ordinary new to the host allocator, for bookkeeping that must not live in a game heap.
+// For bookkeeping that must not live in a game heap.
 class HostAllocationScope {
 public:
     HostAllocationScope() noexcept;
@@ -55,4 +55,4 @@ void release_owned_allocation(void* pointer) noexcept;
 void heap_report(const char* format, ...) __attribute__((format(printf, 1, 2)));
 [[noreturn]] void heap_panic(const char* file, int line, const char* message);
 
-} // namespace galaxy::compat
+}

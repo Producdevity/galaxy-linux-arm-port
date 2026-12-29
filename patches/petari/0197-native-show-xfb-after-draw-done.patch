@@ -8,13 +8,12 @@
  
      void handleGXAbortAlarm(OSAlarm*, OSContext*);
  };  // namespace
-@@ -187,7 +188,13 @@ void MainLoopFramework::exchangeXfb_triple() {
+@@ -187,7 +188,12 @@ void MainLoopFramework::exchangeXfb_triple() {
      if (pXfbMgr->mDrawingXfbIndex >= 0) {
          callDirectDraw();
      }
 -    pXfbMgr->mDrawnXfbIndex = pXfbMgr->mDrawingXfbIndex;
-+    // endFrame no longer waits for the drawn frame's GX work; a retrace before its display copy
-+    // keeps the previous buffer.
++    // endFrame no longer waits for the drawn frame's GX work.
 +    if (sDrawDonePending) {
 +        sPendingDrawnXfbIndex = pXfbMgr->mDrawingXfbIndex;
 +    } else {
@@ -23,7 +22,7 @@
      s16 nextIdx = pXfbMgr->mDrawingXfbIndex + 1;
      do {
          if (nextIdx >= 3 || nextIdx < 0) {
-@@ -336,6 +343,11 @@ void MainLoopFramework::completeDrawDone() {
+@@ -336,6 +342,11 @@ void MainLoopFramework::completeDrawDone() {
  
      sDrawDonePending = false;
      ::waitDrawDoneAndSetAlarm();

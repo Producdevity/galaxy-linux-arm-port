@@ -22,4 +22,4 @@ AstRead plan_ast_read(std::uint32_t file_bytes, std::uint32_t block_bytes, std::
                       std::uint32_t last, std::size_t capacity);
 // zero_tail_bytes is how much of a short final block the caller must zero.
 AstBlock decode_ast_block(ByteView, std::uint32_t channels, std::uint32_t block_bytes, bool final = false);
-} // namespace galaxy::assets
+}

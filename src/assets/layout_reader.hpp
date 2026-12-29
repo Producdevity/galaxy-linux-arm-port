@@ -56,4 +56,4 @@ inline std::size_t relative(ByteView b, std::size_t base, std::size_t field, std
     b.check(at, 1);
     return at;
 }
-} // namespace galaxy::assets::layout_reader
+}

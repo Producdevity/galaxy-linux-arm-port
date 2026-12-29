@@ -102,7 +102,7 @@ JASBasicBank* construct(const galaxy::assets::InstrumentBankMetadata& source, JK
     JASBNKParser::sUsedHeapSize += before - heap->getFreeSize();
     return bank;
 }
-} // namespace
+}
 JASInstParam::JASInstParam() { init(); }
 u32 JASBNKParser::sUsedHeapSize = 0;
 u32 JASBNKParser::getBankNumber(const void* data) {

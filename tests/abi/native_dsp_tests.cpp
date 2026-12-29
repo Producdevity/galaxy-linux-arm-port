@@ -45,8 +45,7 @@ void wait_blocks(unsigned count) {
     }
 }
 
-// The command that follows is acknowledged after the frame end, so the output is complete on
-// return.
+// The next command is acknowledged after the frame end, so the output is complete on return.
 void render(unsigned subframes, s16* left, s16* right) {
     const unsigned first = blocks.load();
     JASDsp::syncFrame(subframes, galaxy::platform::dsp_address(left), galaxy::platform::dsp_address(right));
@@ -62,7 +61,7 @@ template <class T> T* allocate(unsigned count) {
     require(p, "test buffer in the audio heap");
     return p;
 }
-} // namespace
+}
 
 int main() {
     alignas(64) static std::array<u8, 8 << 20> primary;

@@ -26,7 +26,7 @@
          clearEfb(mClearColor);
          preGX();
      }
-@@ -304,14 +307,13 @@
+@@ -304,14 +307,12 @@
          JUTXfb* xfb = JUTXfb::sManager;
          switch (xfb->mBufferNum) {
          case 1:
@@ -38,14 +38,13 @@
 +        case 2:
          case 3:
 -            ::waitDrawDoneAndSetAlarm();
-+            // The decoder works on this frame during the next frame's movement; completeDrawDone
-+            // waits before that frame animates or draws.
++            // completeDrawDone waits for this frame before the next one animates or draws.
              GXFlush();
 +            sDrawDonePending = true;
              break;
          }
      }
-@@ -323,7 +325,16 @@
+@@ -323,7 +324,16 @@
              lbl_806B6ED4 = 1;
          }
          VIGetRetraceCount();
@@ -64,7 +63,7 @@
  void MainLoopFramework::waitBlanking(int tickCount) {
 --- a/src/Game/System/GameSystem.cpp
 +++ b/src/Game/System/GameSystem.cpp
-@@ -201,6 +201,7 @@
+@@ -201,6 +200,7 @@
      }
      MainLoopFramework::sManager->endRender();
      update();

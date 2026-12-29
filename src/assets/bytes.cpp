@@ -78,4 +78,4 @@ std::size_t checked_multiply(std::size_t a, std::size_t b) {
     return a * b;
 }
 
-} // namespace galaxy::assets
+}

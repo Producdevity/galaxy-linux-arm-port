@@ -28,4 +28,4 @@ void SdlVideoOutput::retrace(const VideoOutput& output) {
     }
     if (renderer_.present_framebuffer(frame, width, height, black)) SDL_GL_SwapWindow(window_);
 }
-} // namespace galaxy::platform
+}

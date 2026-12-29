@@ -18,4 +18,4 @@ starlet::disc::Game supported_game(const starlet::disc::Manifest* manifest,
 starlet::disc::SetupOptions setup_options(const SupportedDisc* discs = supported_discs,
                                           std::size_t count = std::size(supported_discs));
 
-} // namespace galaxy::setup
+}

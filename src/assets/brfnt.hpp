@@ -27,7 +27,6 @@ struct BrfntGlyphs {
     ByteView sheets;
 };
 
-// Borrows the sheet bytes.
 class BrfntView {
 public:
     explicit BrfntView(ByteView resource);
@@ -40,4 +39,4 @@ public:
     std::vector<BrfntCodeMap> maps;
 };
 
-} // namespace galaxy::assets
+}

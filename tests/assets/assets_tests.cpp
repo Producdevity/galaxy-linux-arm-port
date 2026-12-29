@@ -306,7 +306,7 @@ void bcsv_tests() {
     require(BcsvTable(Bytes(empty)).row_count() == 0x7fffffff,
             "empty schema has no row iteration or payload allocation");
 }
-} // namespace
+}
 
 int main() {
     try {

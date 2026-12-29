@@ -27,4 +27,4 @@ void start_embedded_assets(const EmbeddedAssets& assets);
 void stop_embedded_assets();
 assets::ByteView embedded_asset(EmbeddedAsset asset);
 
-} // namespace galaxy::platform
+}

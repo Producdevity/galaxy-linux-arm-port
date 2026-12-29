@@ -32,7 +32,7 @@ void getMountedArchiveAndHeap(const char*, JKRArchive**, JKRHeap**) {
 void* decompressFileFromArchive(JKRArchive*, const char*, JKRHeap*, int, u32*) {
     throw std::runtime_error("embedded decompression outside font fixture");
 }
-} // namespace MR
+}
 namespace {
 using Buffer = std::vector<u8>;
 void require(bool value, const char* reason) {
@@ -364,7 +364,7 @@ void corpus(JKRExpHeap* heap, int count, char** paths) {
         heap->free(source);
     }
 }
-} // namespace
+}
 int main(int argc, char** argv) {
     alignas(64) static std::array<u8, 32 * 1024 * 1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(), arena.size()), "configure heap arena");

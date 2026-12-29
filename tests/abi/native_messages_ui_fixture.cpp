@@ -21,12 +21,12 @@ std::size_t layout_allocations = 0;
 [[noreturn]] void graphics_boundary() {
     throw std::runtime_error("unexpected graphics operation in text lifecycle fixture");
 }
-} // namespace
+}
 namespace nw4r::lyt {
 namespace detail {
 PaneBase::PaneBase() = default;
 PaneBase::~PaneBase() = default;
-} // namespace detail
+}
 Pane::Pane(const res::Pane*) : mpParent(nullptr), mpMaterial(nullptr) {}
 Pane::~Pane() = default;
 void Pane::CalculateMtx(const DrawInfo&) { graphics_boundary(); }
@@ -67,7 +67,7 @@ namespace {
 MEMAllocator fixture_allocator{};
 }
 MEMAllocator* Layout::mspAllocator = &fixture_allocator;
-} // namespace nw4r::lyt
+}
 extern "C" void* MEMAllocFromAllocator(MEMAllocator*, u32 size) {
     void* memory = std::malloc(size);
     if (memory) ++layout_allocations;
@@ -88,13 +88,13 @@ void CharWriter::SetupGX() { graphics_boundary(); }
 void CharWriter::UpdateVertexColor() { graphics_boundary(); }
 f32 CharWriter::Print(CharCode) { graphics_boundary(); }
 void CharWriter::EnableLinearFilter(bool, bool) { graphics_boundary(); }
-} // namespace nw4r::ut
+}
 namespace MR {
 u32 getLanguage() { return LANGUAGE_USENGLISH; }
 JAISoundHandle* startSystemSE(const char*, s32, s32) { graphics_boundary(); }
 nw4r::ut::Font* getPictureFontNW4R() { graphics_boundary(); }
 nw4r::ut::Font* getNumberFontNW4R() { graphics_boundary(); }
-} // namespace MR
+}
 
 void exercise_textbox_lifecycle() {
     using namespace nw4r::lyt;
@@ -191,10 +191,10 @@ void exercise_textbox_lifecycle() {
 class GameSystemObjHolder;
 namespace MR {
 GameSystemObjHolder* getGameSystemObjHolder() { graphics_boundary(); }
-} // namespace MR
+}
 namespace nw4r::lyt::detail {
 const ut::Color MultipleAlpha(const ut::Color, u8) { graphics_boundary(); }
-} // namespace nw4r::lyt::detail
+}
 extern "C" void GXSetAlphaCompare(GXCompare, u8, GXAlphaOp, GXCompare, u8) { graphics_boundary(); }
 
 void exercise_system_textbox(const PetariChar16* message) {
@@ -239,4 +239,4 @@ void exercise_system_textbox(const PetariChar16* message) {
 namespace MR {
 u32 getRaceBestTime(int) { graphics_boundary(); }
 u32 getRaceCurrentTime() { graphics_boundary(); }
-} // namespace MR
+}

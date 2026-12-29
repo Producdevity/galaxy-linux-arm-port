@@ -32,4 +32,4 @@ Bytes decompress_yaz0(ByteView source, std::size_t max_output_size) {
 bool is_yaz0(const Bytes& source) { return is_yaz0(ByteView(source)); }
 Bytes decompress_yaz0(const Bytes& source, std::size_t limit) { return decompress_yaz0(ByteView(source), limit); }
 
-} // namespace galaxy::assets
+}

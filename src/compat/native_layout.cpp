@@ -109,7 +109,7 @@ bool same_animation_source(const NativeAnimationData* a, const NativeAnimationDa
            a->definition.source.size() == b->definition.source.size() &&
            a->definition.animation_offset == b->definition.animation_offset;
 }
-} // namespace galaxy::compat
+}
 
 namespace nw4r::lyt {
 namespace {
@@ -142,7 +142,7 @@ void coordinates(detail::TexCoordAry& output, const galaxy::assets::LayoutPane& 
             output.mData[i][j] = math::VEC2(pane.coordinates[i][2 * j], pane.coordinates[i][2 * j + 1]);
     output.mNum = count;
 }
-} // namespace
+}
 Pane::Pane(const galaxy::assets::LayoutPane& p) {
     Init();
     mBasePosition = p.base_position;
@@ -344,4 +344,4 @@ bool Layout::Build(const void* source, std::size_t size, ResourceAccessor* acces
         return false;
     }
 }
-} // namespace nw4r::lyt
+}

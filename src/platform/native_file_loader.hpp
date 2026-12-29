@@ -24,4 +24,4 @@ public:
 private:
     BOOL previous_;
 };
-} // namespace galaxy::platform
+}

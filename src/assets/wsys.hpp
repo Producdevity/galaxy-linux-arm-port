@@ -20,4 +20,4 @@ struct WsysMetadata {
     std::uint32_t table_size = 1;
 };
 WsysMetadata read_wsys(ByteView);
-} // namespace galaxy::assets
+}

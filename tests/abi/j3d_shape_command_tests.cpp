@@ -306,7 +306,7 @@ void failed_registration() {
     require(failed && shape.getDisplayList() == input.data() && shape.getDisplayListSize() == input.size(),
             "failed registration must preserve previous shape");
 }
-} // namespace
+}
 int main() {
     try {
         array_rebinding();

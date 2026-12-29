@@ -3,7 +3,7 @@
 #include <typeinfo>
 
 namespace galaxy {
-// The game object and model this thread is running, named in reports of bad sources.
+// Named in reports of bad sources.
 struct ExecutingObject {
     const void* object = nullptr;
     const std::type_info& (*type)(const void*) = nullptr;

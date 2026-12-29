@@ -14,12 +14,12 @@ struct GameArenaSpans {
     std::uintptr_t primary, primary_end, secondary, secondary_end;
 };
 GameArenaSpans game_arena_spans() noexcept;
-// Returns the secondary root, which the game keeps as its graphics root
-// (HeapMemoryWatcher::sRootHeapGDDR3, Petari patch 0049).
+// The secondary root, which the game keeps as HeapMemoryWatcher::sRootHeapGDDR3 (Petari patch
+// 0049).
 JKRExpHeap* create_game_root_heaps();
 
-// Archive members are copied out of their cached archive on first use, so this holds about half as
-// much here.
+// Members are copied out of their cached archive on first use, so the console's size would hold
+// about half as much.
 constexpr std::uint32_t console_file_cache_bytes = 0x1040400;
 constexpr std::uint32_t native_file_cache_bytes = 2 * console_file_cache_bytes;
 

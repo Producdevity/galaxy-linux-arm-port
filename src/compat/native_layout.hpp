@@ -43,4 +43,4 @@ struct NativeAnimationData {
 std::unique_ptr<NativeLayoutData> decode_native_layout(const void*, std::size_t, nw4r::lyt::ResourceAccessor&);
 std::shared_ptr<const NativeAnimationData> decode_native_animation(const void*, std::size_t);
 bool same_animation_source(const NativeAnimationData*, const NativeAnimationData*) noexcept;
-} // namespace galaxy::compat
+}

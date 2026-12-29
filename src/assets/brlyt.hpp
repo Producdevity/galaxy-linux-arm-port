@@ -58,4 +58,4 @@ public:
     std::vector<LayoutPane> panes;
     std::vector<LayoutGroup> groups;
 };
-} // namespace galaxy::assets
+}

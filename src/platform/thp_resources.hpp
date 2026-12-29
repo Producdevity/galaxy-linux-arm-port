@@ -11,4 +11,4 @@ THPAudioInfo read_thp_audio_info(assets::ByteView);
 std::array<std::uint32_t, 16> read_thp_frame_sizes(assets::ByteView, const THPFrameCompInfo&, unsigned audio_tracks);
 unsigned decode_thp_audio(assets::ByteView, std::int16_t* output, std::size_t output_samples, unsigned max_samples,
                           bool planar = false);
-} // namespace galaxy::platform
+}

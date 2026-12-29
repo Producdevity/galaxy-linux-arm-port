@@ -173,7 +173,7 @@ void corpus(const char* root, JKRHeap* heap) {
     }
     std::printf("CAMERA_CORPUS archives=%u animations=%u bytes=%zu\n", archives, animations, total);
 }
-} // namespace
+}
 int main(int argc, char** argv) {
     try {
         alignas(64) static std::array<u8, 8 << 20> arena;

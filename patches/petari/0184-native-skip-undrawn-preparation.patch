@@ -5,12 +5,11 @@
  #include "Game/LiveActor/LiveActor.hpp"
  #include "Game/AudioLib/AudAnmSoundObject.hpp"
  #include "Game/LiveActor/ActorAnimKeeper.hpp"
-@@ -192,6 +193,12 @@
+@@ -192,6 +193,11 @@
          return;
      }
  
-+    // Actors overriding calcViewAndEntry, such as Mario with per-tick buffer swaps, still run every
-+    // frame.
++    // Overrides, such as Mario's with its per-tick buffer swaps, still run every frame.
 +    if (!galaxy::platform::main_render_pacer().prepare_next_frame()) {
 +        return;
 +    }
@@ -20,12 +19,12 @@
  
 --- a/src/Game/LiveActor/ModelManager.cpp
 +++ b/src/Game/LiveActor/ModelManager.cpp
-@@ -1,3 +1,4 @@
+@@ -1,3 +0,4 @@
 +#include "platform/render_pacing.hpp"
  #include "Game/LiveActor/ModelManager.hpp"
  #include "Game/Animation/BckCtrl.hpp"
  #include "Game/Animation/BpkPlayer.hpp"
-@@ -52,7 +53,9 @@
+@@ -52,7 +52,9 @@
  
  void ModelManager::calcAnim() {
      calc();

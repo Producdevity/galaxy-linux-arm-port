@@ -46,4 +46,4 @@ struct InstrumentBankMetadata {
     std::vector<std::optional<BankInstrument>> programs;
 };
 InstrumentBankMetadata read_ibnk(ByteView);
-} // namespace galaxy::assets
+}

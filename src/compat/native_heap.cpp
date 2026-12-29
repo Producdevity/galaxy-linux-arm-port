@@ -209,7 +209,7 @@ void heap_report(const char* format, ...) {
     std::fprintf(stderr, "Petari heap failure at %s:%d: %s\n", file, line, message);
     std::abort();
 }
-} // namespace galaxy::compat
+}
 
 JKRHeap* JKRHeap::sGameHeap;
 void JKRHeap::destroy() { do_destroy(); }

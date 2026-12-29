@@ -13,7 +13,7 @@ class NativeSource;
 
 namespace galaxy::compat {
 
-// Copies of ResFont share this metadata; the source bytes are borrowed.
+// Copies of ResFont share this metadata.
 class NativeFontData : public JKRDisposer {
 public:
     NativeFontData(const void* resource, std::size_t size);
@@ -36,4 +36,4 @@ private:
 
 std::shared_ptr<NativeFontData> attach_native_font(const void* resource, std::size_t size);
 
-} // namespace galaxy::compat
+}

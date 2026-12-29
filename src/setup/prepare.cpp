@@ -62,4 +62,4 @@ disc::SetupOptions setup_options(const SupportedDisc* discs, std::size_t count) 
     return options;
 }
 
-} // namespace galaxy::setup
+}

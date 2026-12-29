@@ -343,7 +343,7 @@ diff --git a/src/nw4r/ut/ut_ResFont.cpp b/src/nw4r/ut/ut_ResFont.cpp
 -    };  // namespace ut
 -};  // namespace nw4r
 +void ResFont::RemoveResource() { RemoveResourceBuffer(); }
-+} // namespace nw4r::ut
++}
 diff --git a/src/nw4r/ut/ut_ResFontBase.cpp b/src/nw4r/ut/ut_ResFontBase.cpp
 --- a/src/nw4r/ut/ut_ResFontBase.cpp
 +++ b/src/nw4r/ut/ut_ResFontBase.cpp

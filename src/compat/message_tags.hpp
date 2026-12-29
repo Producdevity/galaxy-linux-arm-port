@@ -29,4 +29,4 @@ private:
     std::map<std::size_t, const PetariChar16*> strings_;
 };
 
-} // namespace galaxy::text
+}

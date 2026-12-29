@@ -583,7 +583,7 @@ static_assert(sizeof(J3DJointBlock) == 24 && sizeof(J3DShapeBlock) == 44 && size
               sizeof(J3DTextureBlock) == 20 && sizeof(J3DMaterialDLBlock) == 36);
 static_assert(sizeof(J3DJointInitData) == 64 && sizeof(J3DShapeInitData) == 40 && sizeof(J3DMaterialInitData) == 332 &&
               sizeof(J3DIndInitData) == 312);
-} // namespace
+}
 std::shared_ptr<NativeModelResource> native_model_resource(assets::ByteView input) {
     require(input.size() >= 32 && input.size() <= 32u * 1024u * 1024u, "invalid native model extent");
     auto result = std::make_shared<NativeModelResource>();
@@ -606,4 +606,4 @@ void bind_native_model_sources(NativeModelResource& resource) {
     }
     resource.sources = std::move(sources);
 }
-} // namespace galaxy::compat
+}

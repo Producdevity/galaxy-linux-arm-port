@@ -20,7 +20,6 @@ Kcl::Kcl(ByteView data) : source_(data) {
     data.check(0, 56);
     require(data.size() <= 32u * 1024u * 1024u, "KCL exceeds native input bound");
     for (unsigned i = 0; i < 4; ++i) offsets[i] = data.be32(i * 4);
-    // Prism 0 is unused; its record can overlap the end of the normals section.
     const auto first_prism = checked_add(offsets[2], 16);
     require(offsets[0] >= 56 && offsets[0] <= offsets[1] && offsets[1] <= first_prism && first_prism <= offsets[3] &&
                 offsets[3] < data.size(),
@@ -126,7 +125,6 @@ std::vector<std::uint32_t> Kcl::native_words() const {
         word(at, source_.be32(at));
         for (unsigned i = 4; i < 16; i += 2) half(at + i, source_.be16(at + i));
     }
-    // Wii leaf lists can overlap node words, so the native u16 and u32 views are separate.
     for (auto at = offsets[3]; at + 1 < source_.size(); at += 2) half(mirror + at - offsets[3], source_.be16(at));
     for (auto at : nodes_) {
         auto value = source_.be32(at);

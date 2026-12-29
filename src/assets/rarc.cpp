@@ -6,8 +6,6 @@
 namespace galaxy::assets {
 namespace {
 
-// As CArcName: ASCII case-folded query; bytes >= 128 are compared unchanged and hashed as signed
-// chars.
 bool same_name(std::string_view query, std::string_view stored, std::uint16_t stored_hash) {
     if (query.size() != stored.size()) return false;
     std::uint16_t hash = 0;
@@ -21,7 +19,7 @@ bool same_name(std::string_view query, std::string_view stored, std::uint16_t st
     return hash == stored_hash;
 }
 
-} // namespace
+}
 
 RarcView::RarcView(ByteView source) : source_(std::move(source)) {
     source_.check(0, 32);
@@ -133,4 +131,4 @@ Bytes RarcArchive::file(std::size_t index) const {
     return storage_.subview(static_cast<std::size_t>(view.data() - storage_.data()), view.size());
 }
 
-} // namespace galaxy::assets
+}

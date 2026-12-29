@@ -97,8 +97,8 @@ void load_native_jpac(const void* data, std::size_t size, JPAResourceManager& ma
         resource->init(heap);
         manager.registRes(resource);
     }
-    // Ordered by user index for the binary search of patch native-particle-resource-index; stable,
-    // so a duplicate index resolves to the first resource registered.
+    // Petari patch 0164 searches by user index. Stable, so a duplicate index finds the first
+    // resource registered.
     std::stable_sort(manager.mpResArr, manager.mpResArr + manager.mResNum,
                      [](const JPAResource* a, const JPAResource* b) { return a->getUsrIdx() < b->getUsrIdx(); });
     for (const auto& texture : parsed.textures)

@@ -7,8 +7,6 @@
 extern "C" {
 #endif
 
-// GXTexObj, GXTlutObj and region initializers only fill the caller's object, so loading threads may
-// call them while a binding exists.
 int galaxy_gx_object_guard(void);
 int galaxy_gx_begin_resource_callback(void);
 int galaxy_gx_end_resource_callback(void);

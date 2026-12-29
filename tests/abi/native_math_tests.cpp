@@ -227,7 +227,7 @@ void reciprocal_sqrt_contract() {
     std::printf("reciprocal-sqrt max relative error %.3Le; Petari sqrt refinement %.3Le\n", maximum_error,
                 maximum_refinement_error);
 }
-} // namespace
+}
 
 int main() {
     copies_and_aliasing();

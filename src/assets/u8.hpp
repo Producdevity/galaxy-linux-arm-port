@@ -18,7 +18,6 @@ struct U8Entry {
     std::uint32_t next_or_length;
     bool directory;
 };
-// Borrows the source.
 class U8View {
 public:
     explicit U8View(ByteView source);
@@ -37,4 +36,4 @@ private:
     U8Layout layout_{};
     ByteView strings_;
 };
-} // namespace galaxy::assets
+}

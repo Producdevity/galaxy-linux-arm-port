@@ -123,7 +123,7 @@ std::vector<std::uint8_t> decode(std::uint32_t format, unsigned width, unsigned 
     return out;
 }
 
-// GX CMPR (S3TC blocks in 8x8 tiles of four 4x4 blocks) to RGBA8.
+// GX CMPR: S3TC blocks in 8x8 tiles.
 std::vector<std::uint8_t> decode_cmpr(unsigned width, unsigned height, ByteView data) {
     std::vector<std::uint8_t> out(std::size_t(width) * height * 4);
     const auto colour = [](unsigned v) {
@@ -551,8 +551,7 @@ struct View::Impl {
             glBindTexture(GL_TEXTURE_2D, texture);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap(map.wrap_s_filter));
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap(map.wrap_t_filter));
-            // Texture SRT: translate x y, rotate, scale x y, about the texture centre. No pane here
-            // rotates.
+            // Translate, rotate, scale about the texture centre. No pane here rotates.
             if (!material.srts.empty()) {
                 const auto& srt = material.srts.front();
                 for (unsigned k = 0; k < 4; ++k) {

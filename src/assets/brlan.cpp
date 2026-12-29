@@ -98,4 +98,4 @@ Brlan::Brlan(ByteView bytes) : source(bytes) {
     }
     require(animation, "missing animation data");
 }
-} // namespace galaxy::assets
+}

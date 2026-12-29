@@ -380,7 +380,7 @@ void scalar_algorithms() {
     C_MTXLookAt(view, &camera, &up, &camera);
     require(std::isnan(view[0][0]) && std::isnan(view[2][3]), "degenerate look-at retains undefined arithmetic");
 }
-} // namespace
+}
 
 int main() {
     angle_conversion();

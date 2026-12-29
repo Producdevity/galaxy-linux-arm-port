@@ -10,8 +10,7 @@ void init(const char* version);
 bool handle_event(const SDL_Event& event);
 // True while the menu is open or draining held buttons: the game sees neutral input.
 bool captured();
-// After init, with the GL context current. gamedata holds files/; across:down is the game image's
-// shape inside the game window.
+// After init, with the GL context current. across:down is the game image's shape inside the window.
 void open_second_screen(const char* gamedata, int across, int down);
 // Just before every buffer swap, on the GL thread, with the default framebuffer bound.
 void frame(int width, int height);

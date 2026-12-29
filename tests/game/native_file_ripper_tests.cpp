@@ -421,7 +421,7 @@ void corpus(JKRExpHeap* heap, int argc, char** argv, bool references) {
     FileRipper::shutdown();
     galaxy::platform::stop_native_dvd();
 }
-} // namespace
+}
 int main(int argc, char** argv) {
     alignas(64) static std::array<u8, 96 * 1024 * 1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(), arena.size()), "heap arena");

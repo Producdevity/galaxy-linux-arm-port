@@ -28,7 +28,7 @@ namespace {
 JKRExpHeap* stationed_heap;
 JKRHeap* paired_napa;
 JKRHeap* paired_gddr;
-} // namespace
+}
 void JUTException::panic_f(const char*, int, const char*, ...) { std::abort(); }
 namespace MR {
 JKRHeap* getCurrentHeap() { return JKRHeap::getCurrentHeap(); }
@@ -38,7 +38,7 @@ JKRHeap* getHeapGDDR3(const JKRHeap* heap) {
     return heap == paired_napa || heap == paired_gddr ? paired_gddr : nullptr;
 }
 bool isEqualStringCase(const char* a, const char* b) { return !::strcasecmp(a, b); }
-} // namespace MR
+}
 namespace {
 using Buffer = std::vector<u8>;
 void require(bool condition, const char* reason) {
@@ -552,7 +552,7 @@ void corpus(int argc, char** argv, JKRExpHeap* heap) {
     FileRipper::shutdown();
     galaxy::platform::stop_native_dvd();
 }
-} // namespace
+}
 int main(int argc, char** argv) {
     alignas(64) static std::array<u8, 96 * 1024 * 1024> arena;
     require(galaxy::compat::configure_heap_arena(arena.data(), arena.size()), "arena");

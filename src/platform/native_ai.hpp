@@ -9,8 +9,8 @@ using AudioPull = starlet::host::AudioPull;
 class AudioBackend {
 public:
     virtual ~AudioBackend() = default;
-    // Native-endian S16 stereo L/R; callbacks are serial. configure and close drain earlier
-    // callbacks before returning.
+    // Native-endian stereo, left first. Callbacks are serial; configure and close wait for earlier
+    // ones.
     virtual void configure(unsigned sample_rate, AudioPull, void*) = 0;
     virtual void close() noexcept = 0;
 };

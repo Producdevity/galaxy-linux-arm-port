@@ -55,7 +55,7 @@ struct BtiResource : JKRDisposer {
             require(palette + palette_bytes <= image || image + image_bytes <= palette,
                     "overlapping BTI image/palette");
         }
-        // Petari's default TLUT regions load 256 or 16384 entries, even for smaller palettes.
+        // A palette load transfers its whole TLUT region: 256 or 16384 entries.
         const auto native_palette = (bytes.size() + 31) & ~std::size_t(31);
         const auto palette_capacity = indexed ? (palette_count > 256 ? 32768u : 512u) : 0u;
         words.resize(((indexed ? native_palette + palette_capacity : bytes.size()) + 7) / 8);

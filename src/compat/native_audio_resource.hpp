@@ -15,4 +15,4 @@ private:
 };
 // The pointer must belong to a live BAA dispatch span or a native resource.
 assets::ByteView audio_resource_view(const void*);
-} // namespace galaxy::compat
+}

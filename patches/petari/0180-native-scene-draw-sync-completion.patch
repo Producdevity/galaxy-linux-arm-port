@@ -6,12 +6,10 @@
  #include "Game/System/GameSystemSceneController.hpp"
  #include "Game/LiveActor/Nerve.hpp"
  #include "Game/NameObj/NameObjHolder.hpp"
-@@ -325,6 +326,9 @@
+@@ -325,6 +326,7 @@
  }
  
  void GameSystemSceneController::exeWaitDrawDoneScene() {
-+    // Draw-sync callbacks run some frames late; the scene that issued them must still exist, and
-+    // the next one may reuse its token range.
 +    galaxy_gx_complete_draw_syncs();
      const Nerve* pNerve;
  

@@ -88,4 +88,4 @@ Tpl::Tpl(ByteView b) : source(b) {
         textures.push_back(t);
     }
 }
-} // namespace galaxy::assets
+}

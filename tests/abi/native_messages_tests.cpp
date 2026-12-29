@@ -162,11 +162,11 @@ void corpus(int argc, char** argv) {
     check(files > 0);
     std::printf("native MessageData corpus: %zu files, %zu messages\n", files, messages);
 }
-} // namespace
+}
 const nw4r::ut::detail::RuntimeTypeInfo nw4r::lyt::Pane::typeInfo(nullptr);
 namespace MR {
 bool isPlayerLuigi() { return false; }
-} // namespace MR
+}
 void exercise_textbox_lifecycle();
 int main(int argc, char** argv) {
     exercise_textbox_lifecycle();

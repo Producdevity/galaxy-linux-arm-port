@@ -121,4 +121,4 @@ std::string U8View::directory_path(std::uint32_t index) const {
     }
     return path;
 }
-} // namespace galaxy::assets
+}

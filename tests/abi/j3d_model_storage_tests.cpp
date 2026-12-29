@@ -268,7 +268,7 @@ void corpus(const char* path) {
     require(header->mMagic1 == 0x4a334432, "normalized model borrows original storage");
     std::cout << "original model normalized bytes=" << r->bytes << " GPU_regions=" << r->regions.size() << "\n";
 }
-} // namespace
+}
 int main(int argc, char** argv) {
     try {
         for (std::size_t n = 0; n < 32; ++n) {

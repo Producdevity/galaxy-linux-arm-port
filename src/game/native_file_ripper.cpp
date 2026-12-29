@@ -74,7 +74,6 @@ private:
 };
 class Stream {
 public:
-    // Input ends at DVDFileInfo.length, not at the 32-byte aligned transfer size.
     explicit Stream(DVDFileInfo& file) : file_(file) {
         if (file.length > u32(std::numeric_limits<s32>::max()))
             throw AssetError("input exceeds native DVD offset limit");
@@ -125,7 +124,6 @@ void* load(const char* path, u8* destination, std::size_t capacity, bool decompr
     Stream input(file.info);
     const auto kind = decompress ? compression(input.prefix()) : 0;
     if (kind == 1) throw AssetError("Yay0 decompression is unsupported");
-    // Raw output is rounded up to 32 bytes with a zeroed tail, as JKR allocates it.
     const auto size = kind == 2 ? galaxy::assets::yaz0_decoded_size(input.prefix())
                                 : (std::size_t(file.info.length) + 31) & ~std::size_t(31);
     Destination output(destination, capacity, size, heap, direction == FileRipper::UNK_0 ? 64 : -64);
@@ -141,7 +139,7 @@ void* load(const char* path, u8* destination, std::size_t capacity, bool decompr
     if (output_size) *output_size = kind == 2 ? static_cast<u32>(size) : file.info.length;
     return output.release();
 }
-} // namespace
+}
 
 void FileRipper::setup(u32 size, JKRHeap* heap) {
     if (state.buffer || size < 32 || size % 32 || size > u32(std::numeric_limits<s32>::max()))
@@ -227,4 +225,4 @@ void* decompress_archive_member(const void* source, std::size_t size, JKRHeap* h
         return nullptr;
     }
 }
-} // namespace galaxy::platform
+}

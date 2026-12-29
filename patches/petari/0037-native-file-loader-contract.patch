@@ -523,7 +523,7 @@ diff --git a/src/Game/System/FileLoaderThread.cpp b/src/Game/System/FileLoaderTh
 -}
 -
 +};
-+} // namespace
++}
 +FileLoaderThread::FileLoaderThread(int priority, int count, JKRHeap* heap, FileLoader* owner)
 +    : OSThreadWrapper(0x8000, count, priority, heap), mOwner(owner) {}
  void* FileLoaderThread::run() {
