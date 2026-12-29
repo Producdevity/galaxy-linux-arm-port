@@ -164,6 +164,50 @@ void verify_kpad_spin(int index, SDL_Joystick* joystick, SetButton set_button, S
     require(galaxy::compat::reset_heap_arena_configuration(), "spin fixture teardown");
     work_heap = nullptr;
 }
+void verify_rumble() {
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    SDL_version version;
+    SDL_GetVersion(&version);
+    if (version.patch >= 50) {
+        std::puts("SKIP rumble: sdl2-compat takes the Rumble callback's 0 for a failure");
+        return;
+    }
+    std::vector<bool> motor;
+    SDL_VirtualJoystickDesc pad{};
+    pad.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+    pad.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+    pad.naxes = SDL_CONTROLLER_AXIS_MAX;
+    pad.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+    pad.userdata = &motor;
+    pad.Rumble = [](void* user, Uint16 low, Uint16 high) {
+        static_cast<std::vector<bool>*>(user)->push_back(low && high);
+        return 0;
+    };
+    const int index = SDL_JoystickAttachVirtualEx(&pad);
+    require(index >= 0, "a virtual controller with a motor");
+    using Motor = std::vector<bool>;
+    {
+        galaxy::platform::SdlInput input;
+        input.rumble(0, true);
+        input.rumble(1, false);
+        input.poll(1);
+        input.poll(2);
+        require(motor == Motor{true}, "the game's motor command starts the motor once");
+        input.rumble(0, false);
+        input.poll(3);
+        require(motor == Motor{true, false}, "the game's motor command stops the motor");
+        input.rumble(0, true);
+        input.poll(4);
+        require(motor == Motor{true, false, true}, "the motor starts again");
+    }
+    require(motor == Motor{true, false, true, false}, "quitting stops the motor");
+    galaxy::platform::SdlInput input;
+    require(SDL_JoystickDetachVirtual(index) == 0, "disconnect the controller with a motor");
+    input.rumble(0, true);
+    input.poll(1);
+    require(motor.size() == 4, "no motor command without a controller");
+#endif
+}
 int main() {
     // The port runs on SDL 2.0.9; this test needs a newer virtual-device API.
     const auto attach =
@@ -531,6 +575,7 @@ int main() {
         require(sample().err == WPAD_ERR_NO_CONTROLLER, "physical disconnect propagated");
     }
     SDL_JoystickClose(joystick);
+    verify_rumble();
     SDL_Quit();
     std::puts(
         "SDL input: actual mapped buttons, two-stick and stickless D-pad roles, pointer modifiers, spin, bounds and disconnect passed without video/audio");

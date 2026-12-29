@@ -14,6 +14,8 @@ public:
     void poll(std::uint64_t time_ns) override;
     void pointer_sensor_height(unsigned channel, float height) override;
     WPADFSStatus sample(unsigned channel, std::uint64_t time_ns) override;
+    // For the next poll(). Off while the settings menu is open.
+    void rumble(unsigned channel, bool enabled) override;
 
 private:
     struct Impl;

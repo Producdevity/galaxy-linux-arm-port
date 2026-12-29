@@ -67,6 +67,7 @@ struct SdlInput::Impl {
     bool touch_press_pending = false, touch_a_held = false;
     std::uint64_t touch_a_until = 0, touch_b_until = 0;
     WPADFSStatus cached{};
+    bool motor = false;
     Impl(unsigned analog_sticks, const ControlMap& map, bool swap_l)
         : controllers(1, [](const char* line) { std::printf("%s\n", line); }), sticks(analog_sticks),
           usable_sticks(analog_sticks), controls(map), swap_left(swap_l) {
@@ -75,6 +76,7 @@ struct SdlInput::Impl {
     }
     void update() {
         SDL_PumpEvents();
+        controllers.motor(0, motor && !overlay::captured());
         controllers.update();
         pad = controllers.state(0);
         // PortMaster declares the handheld's sticks; a stick the mapping leaves unbound is absent.
@@ -86,7 +88,10 @@ SdlInput::SdlInput(unsigned analog_sticks, const ControlMap& controls, bool swap
     : impl_(std::make_unique<Impl>(analog_sticks, controls, swap_left)) {
     impl_->update();
 }
-SdlInput::~SdlInput() = default;
+SdlInput::~SdlInput() {
+    impl_->controllers.motor(0, false);
+    impl_->controllers.update();
+}
 unsigned SdlInput::analog_sticks() const { return impl_->usable_sticks; }
 void SdlInput::pointer_sensor_height(unsigned channel, float height) {
     if (channel != 0) return;
@@ -255,6 +260,9 @@ void SdlInput::poll(std::uint64_t time) {
         static_cast<s16>(std::lround(383.5f - 512.f * state.sensor_height + state.pointer_y * sensor_per_screen));
     raw.obj[0] = {static_cast<s16>(center_x - 102), center_y, 10, 0};
     raw.obj[1] = {static_cast<s16>(center_x + 102), center_y, 10, 1};
+}
+void SdlInput::rumble(unsigned channel, bool enabled) {
+    if (channel == 0) impl_->motor = enabled;
 }
 WPADFSStatus SdlInput::sample(unsigned channel, std::uint64_t time) {
     if (channel != 0) {

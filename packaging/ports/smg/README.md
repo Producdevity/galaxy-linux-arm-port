@@ -55,6 +55,8 @@ screens the D-Pad moves the pointer without R2.
 The left stick also moves the pointer on menu screens. The Star Ball and the Ray steer
 with the left stick.
 
+The game rumbles if the firmware offers the handheld's motor to games.
+
 ## Options
 
 The Game page of the settings menu has:
