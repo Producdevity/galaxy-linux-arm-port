@@ -25,6 +25,7 @@ if(GALAXY_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
     message(WARNING "The linker cannot link this compiler's LTO objects; building without LTO")
   endif()
 endif()
+set(PETARI_SOURCE_DIR "${CMAKE_BINARY_DIR}/petari")
 set(GALAXY_PROFILE_USE "" CACHE FILEPATH
   "Clang IR profile (.profdata) from an instrumented run of these sources, for profile-guided optimization")
 if(GALAXY_PROFILE_USE)
@@ -32,8 +33,15 @@ if(GALAXY_PROFILE_USE)
     message(FATAL_ERROR "GALAXY_PROFILE_USE needs Clang and an existing .profdata file")
   endif()
   add_compile_options("-fprofile-use=${GALAXY_PROFILE_USE}" -Wno-profile-instr-unprofiled)
+  # Profiles name file-local functions by source path; in another folder those functions lose their counts.
+  execute_process(COMMAND "${CMAKE_CXX_COMPILER}" --print-prog-name=llvm-profdata
+    OUTPUT_VARIABLE galaxy_profdata OUTPUT_STRIP_TRAILING_WHITESPACE)
+  execute_process(COMMAND "${galaxy_profdata}" show "--function=${PETARI_SOURCE_DIR}/" "${GALAXY_PROFILE_USE}"
+    OUTPUT_VARIABLE galaxy_profile RESULT_VARIABLE galaxy_profile_result)
+  if(NOT galaxy_profile_result EQUAL 0 OR NOT galaxy_profile MATCHES "Functions shown: [1-9]")
+    message(FATAL_ERROR "GALAXY_PROFILE_USE was not recorded for sources in ${PETARI_SOURCE_DIR}")
+  endif()
 endif()
-set(PETARI_SOURCE_DIR "${CMAKE_BINARY_DIR}/petari")
 execute_process(
   COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/prepare_petari.py"
     --output "${PETARI_SOURCE_DIR}"
